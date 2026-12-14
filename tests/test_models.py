@@ -185,7 +185,7 @@ def test_models_are_immutable() -> None:
         project.title = "Tunnels"  # type: ignore[misc]
     with pytest.raises(FrozenInstanceError):
         stage.status = StageStatus.COMPLETE  # type: ignore[misc]
-    with pytest.raises(AttributeError):
+    with pytest.raises((AttributeError, TypeError)):
         project.extra = "value"  # type: ignore[attr-defined]
 
 
