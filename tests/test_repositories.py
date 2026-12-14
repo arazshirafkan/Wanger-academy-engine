@@ -1,11 +1,13 @@
 """Tests for project-to-SQLite row conversion helpers."""
 
 import sqlite3
+from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta, timezone
 from uuid import UUID
 
 import pytest
 
+from wanger_academy_engine import repositories, storage
 from wanger_academy_engine.models import (
     DocumentaryProject,
     PipelineStage,
@@ -15,11 +17,13 @@ from wanger_academy_engine.models import (
 )
 from wanger_academy_engine.repositories import (
     InvalidStoredProjectError,
+    ProjectRepository,
     _language_row_values,
     _project_from_rows,
     _project_row_values,
     _stage_row_values,
 )
+from wanger_academy_engine.storage import database_connection
 
 _PROJECT_COLUMNS = (
     "project_id",
@@ -558,3 +562,385 @@ def test_missing_required_child_column_is_rejected_with_original_cause(
         _restore(project, **kwargs)
 
     assert isinstance(error.value.__cause__, IndexError)
+
+
+def test_repository_saves_and_restores_complete_project(tmp_path) -> None:
+    repository = ProjectRepository(tmp_path / "complete.sqlite3")
+    project = _sample_project()
+
+    repository.save(project)
+
+    assert repository.get_by_id(project.project_id) == project
+
+
+def test_repository_saves_and_restores_minimal_project(tmp_path) -> None:
+    repository = ProjectRepository(tmp_path / "minimal.sqlite3")
+    project = DocumentaryProject(title="Minimal project")
+
+    repository.save(project)
+
+    restored = repository.get_by_id(project.project_id)
+    assert restored == project
+    assert restored is not None
+    assert restored.languages == frozenset()
+    assert restored.stages == project.stages
+
+
+def test_repository_preserves_optional_fields_languages_and_stage_data(
+    tmp_path,
+) -> None:
+    repository = ProjectRepository(tmp_path / "fields.sqlite3")
+    project = _sample_project()
+
+    repository.save(project)
+    restored = repository.get_by_id(project.project_id)
+
+    assert restored == project
+    assert restored is not None
+    assert restored.summary == project.summary
+    assert restored.topic == project.topic
+    assert restored.audience == project.audience
+    assert restored.target_release_date == project.target_release_date
+    assert restored.languages == project.languages
+    assert tuple(
+        (stage.stage_type, stage.status, stage.notes) for stage in restored.stages
+    ) == tuple(
+        (stage.stage_type, stage.status, stage.notes) for stage in project.stages
+    )
+
+
+def test_repository_saves_project_with_empty_languages(tmp_path) -> None:
+    repository = ProjectRepository(tmp_path / "empty-languages.sqlite3")
+    project = _sample_project(languages=frozenset())
+
+    repository.save(project)
+
+    restored = repository.get_by_id(project.project_id)
+    assert restored is not None
+    assert restored.languages == frozenset()
+    assert restored == project
+
+
+def test_repository_returns_none_for_unknown_uuid_and_rejects_non_uuid(
+    tmp_path,
+) -> None:
+    repository = ProjectRepository(tmp_path / "lookup.sqlite3")
+
+    assert repository.get_by_id(UUID("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")) is None
+    with pytest.raises(TypeError, match="project_id must be a UUID"):
+        repository.get_by_id("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")  # type: ignore[arg-type]
+
+
+def test_repository_rejects_non_project_on_save_before_database_access(
+    tmp_path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repository = ProjectRepository(tmp_path / "invalid-input.sqlite3")
+    connection_calls = []
+
+    def unexpected_database_connection(*args, **kwargs):
+        connection_calls.append((args, kwargs))
+        raise AssertionError("database connection must not be accessed")
+
+    monkeypatch.setattr(
+        repositories, "database_connection", unexpected_database_connection
+    )
+
+    with pytest.raises(TypeError, match="DocumentaryProject") as error:
+        repository.save("not a project")  # type: ignore[arg-type]
+
+    assert type(error.value) is TypeError
+    assert connection_calls == []
+
+
+def test_repository_upsert_inserts_then_updates_without_duplicate_projects(
+    tmp_path,
+) -> None:
+    database_path = tmp_path / "upsert.sqlite3"
+    repository = ProjectRepository(database_path)
+    original = _sample_project()
+    updated = DocumentaryProject(
+        title="Updated title",
+        project_id=original.project_id,
+        summary="Updated summary",
+        created_at=original.created_at,
+        updated_at=original.updated_at + timedelta(days=1),
+        languages=frozenset({"de"}),
+    )
+
+    repository.save(original)
+    repository.save(updated)
+
+    assert repository.get_by_id(original.project_id) == updated
+    with database_connection(database_path) as connection:
+        count = connection.execute("SELECT COUNT(*) FROM projects").fetchone()[0]
+    assert count == 1
+
+
+def test_repository_update_replaces_stages_and_languages(tmp_path) -> None:
+    repository = ProjectRepository(tmp_path / "replace-children.sqlite3")
+    original = _sample_project()
+    changed_stages = tuple(
+        PipelineStage(
+            stage_type=stage_type,
+            status=StageStatus.COMPLETE,
+            notes=f"Updated {stage_type.value}",
+        )
+        for stage_type in StageType
+    )
+    updated = DocumentaryProject(
+        title=original.title,
+        project_id=original.project_id,
+        created_at=original.created_at,
+        updated_at=original.updated_at + timedelta(days=1),
+        languages=frozenset({"de"}),
+        stages=changed_stages,
+    )
+
+    repository.save(original)
+    repository.save(updated)
+
+    assert repository.get_by_id(original.project_id) == updated
+
+
+def test_repository_rolls_back_project_and_child_replacements_on_failure(
+    tmp_path,
+) -> None:
+    database_path = tmp_path / "rollback-save.sqlite3"
+    repository = ProjectRepository(database_path)
+    original = _sample_project()
+    updated = DocumentaryProject(
+        title="Must roll back",
+        project_id=original.project_id,
+        created_at=original.created_at,
+        updated_at=original.updated_at + timedelta(days=1),
+        languages=frozenset({"de"}),
+    )
+    repository.save(original)
+    with database_connection(database_path) as connection:
+        connection.execute(
+            """
+            CREATE TRIGGER reject_stage_insert
+            BEFORE INSERT ON project_stages
+            BEGIN
+                SELECT RAISE(ABORT, 'forced stage insert failure');
+            END
+            """
+        )
+
+    with pytest.raises(sqlite3.IntegrityError, match="forced stage insert failure"):
+        repository.save(updated)
+
+    assert repository.get_by_id(original.project_id) == original
+
+
+def test_repository_lists_projects_in_requested_order_and_handles_empty_list(
+    tmp_path,
+) -> None:
+    repository = ProjectRepository(tmp_path / "ordering.sqlite3")
+    first = DocumentaryProject(
+        title="First",
+        project_id=UUID("00000000-0000-0000-0000-000000000002"),
+        created_at=datetime(2026, 1, 1, tzinfo=UTC),
+        updated_at=datetime(2026, 1, 1, tzinfo=UTC),
+    )
+    same_time_lower_id = DocumentaryProject(
+        title="Tie breaker",
+        project_id=UUID("00000000-0000-0000-0000-000000000001"),
+        created_at=first.created_at,
+        updated_at=first.updated_at,
+    )
+    newest = DocumentaryProject(
+        title="Newest",
+        created_at=datetime(2026, 1, 2, tzinfo=UTC),
+        updated_at=datetime(2026, 1, 2, tzinfo=UTC),
+    )
+    empty_repository = ProjectRepository(tmp_path / "empty-list.sqlite3")
+
+    assert empty_repository.list_all() == ()
+    for project in (first, newest, same_time_lower_id):
+        repository.save(project)
+
+    assert repository.list_all() == (newest, same_time_lower_id, first)
+
+
+def test_repository_lists_many_projects_with_three_select_queries(
+    tmp_path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    database_path = tmp_path / "batch-list.sqlite3"
+    repository = ProjectRepository(database_path)
+    projects = tuple(
+        DocumentaryProject(title=f"Project {index}", languages=frozenset({"en"}))
+        for index in range(8)
+    )
+    for project in projects:
+        repository.save(project)
+
+    statements: list[str] = []
+    original_connection = database_connection
+
+    @contextmanager
+    def traced_connection(path=None):
+        with original_connection(path) as connection:
+            connection.set_trace_callback(statements.append)
+            yield connection
+
+    monkeypatch.setattr(
+        "wanger_academy_engine.repositories.database_connection", traced_connection
+    )
+
+    listed = repository.list_all()
+
+    selects = [
+        statement
+        for statement in statements
+        if statement.lstrip().upper().startswith("SELECT")
+    ]
+    assert len(listed) == len(projects)
+    assert len(selects) == 3
+
+
+def test_repository_keeps_child_rows_associated_with_each_project(tmp_path) -> None:
+    repository = ProjectRepository(tmp_path / "separate-projects.sqlite3")
+    project_one = DocumentaryProject(title="One", languages=frozenset({"en"}))
+    project_two = DocumentaryProject(title="Two", languages=frozenset({"fa"}))
+    repository.save(project_one)
+    repository.save(project_two)
+
+    restored_by_id = {project.project_id: project for project in repository.list_all()}
+
+    assert restored_by_id[project_one.project_id] == project_one
+    assert restored_by_id[project_two.project_id] == project_two
+    assert restored_by_id[project_one.project_id].languages == frozenset({"en"})
+    assert restored_by_id[project_two.project_id].languages == frozenset({"fa"})
+
+
+def test_repository_list_rejects_orphaned_child_rows(tmp_path) -> None:
+    database_path = tmp_path / "orphan.sqlite3"
+    repository = ProjectRepository(database_path)
+    with sqlite3.connect(database_path) as connection:
+        connection.execute("PRAGMA foreign_keys = OFF")
+        connection.execute(
+            "INSERT INTO project_languages (project_id, language_code) VALUES (?, ?)",
+            ("missing-project", "en"),
+        )
+
+    with pytest.raises(InvalidStoredProjectError, match="orphan language"):
+        repository.list_all()
+
+
+def test_repository_default_path_uses_storage_default_without_real_database(
+    tmp_path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    project_root = storage.default_database_path().parents[1]
+    assert storage.default_database_path() == (
+        project_root / "data" / "wanger_academy.db"
+    )
+
+    safe_default_path = tmp_path / "data" / "default-test.sqlite3"
+    monkeypatch.setattr(storage, "default_database_path", lambda: safe_default_path)
+    actual_initialize = repositories.initialize_database
+    effective_paths = []
+
+    def initialize_spy(database_path=None) -> None:
+        effective_paths.append(
+            database_path
+            if database_path is not None
+            else storage.default_database_path()
+        )
+        actual_initialize(database_path)
+
+    monkeypatch.setattr(repositories, "initialize_database", initialize_spy)
+
+    ProjectRepository()
+
+    assert effective_paths == [safe_default_path]
+    assert safe_default_path.is_file()
+
+
+def test_repository_custom_path_is_passed_to_database_initialization(
+    tmp_path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    custom_path = tmp_path / "custom" / "projects.sqlite3"
+    initialized_paths = []
+    monkeypatch.setattr(
+        repositories,
+        "initialize_database",
+        lambda database_path=None: initialized_paths.append(database_path),
+    )
+
+    ProjectRepository(custom_path)
+
+    assert initialized_paths == [custom_path]
+
+
+def test_get_by_id_rejects_corrupted_project_and_chains_cause(tmp_path) -> None:
+    database_path = tmp_path / "corrupt-read.sqlite3"
+    repository = ProjectRepository(database_path)
+    project = _sample_project()
+    repository.save(project)
+    with database_connection(database_path) as connection:
+        connection.execute(
+            "UPDATE projects SET title = ? WHERE project_id = ?",
+            ("   ", str(project.project_id)),
+        )
+
+    with pytest.raises(InvalidStoredProjectError, match="title") as error:
+        repository.get_by_id(project.project_id)
+
+    assert isinstance(error.value.__cause__, ValueError)
+
+
+def test_list_all_rejects_corrupted_required_project_data(tmp_path) -> None:
+    database_path = tmp_path / "corrupt-list.sqlite3"
+    repository = ProjectRepository(database_path)
+    project = _sample_project()
+    repository.save(project)
+    with database_connection(database_path) as connection:
+        connection.execute(
+            "UPDATE projects SET target_release_date = ? WHERE project_id = ?",
+            ("2027-02-30", str(project.project_id)),
+        )
+
+    with pytest.raises(InvalidStoredProjectError, match="target_release_date"):
+        repository.list_all()
+
+
+def test_list_all_rejects_orphaned_stage_rows(tmp_path) -> None:
+    database_path = tmp_path / "orphan-stage.sqlite3"
+    repository = ProjectRepository(database_path)
+    with sqlite3.connect(database_path) as connection:
+        connection.execute("PRAGMA foreign_keys = OFF")
+        connection.execute(
+            """
+            INSERT INTO project_stages (
+                project_id, stage_type, status, notes, stage_order
+            ) VALUES (?, ?, ?, ?, ?)
+            """,
+            ("missing-project", "research", "pending", None, 0),
+        )
+
+    with pytest.raises(InvalidStoredProjectError, match="orphan stage"):
+        repository.list_all()
+
+
+def test_list_all_does_not_ignore_corrupt_project_among_multiple_projects(
+    tmp_path,
+) -> None:
+    database_path = tmp_path / "corrupt-multiple.sqlite3"
+    repository = ProjectRepository(database_path)
+    valid_project = DocumentaryProject(title="Valid project")
+    corrupt_project = DocumentaryProject(title="Will be corrupted")
+    repository.save(valid_project)
+    repository.save(corrupt_project)
+    with database_connection(database_path) as connection:
+        connection.execute(
+            "UPDATE projects SET title = ? WHERE project_id = ?",
+            ("  ", str(corrupt_project.project_id)),
+        )
+
+    with pytest.raises(InvalidStoredProjectError, match="title"):
+        repository.list_all()

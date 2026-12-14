@@ -1,8 +1,10 @@
 """SQLite row conversion helpers for documentary projects."""
 
 import sqlite3
+from collections import defaultdict
 from collections.abc import Sequence
 from datetime import UTC, date, datetime
+from pathlib import Path
 from uuid import UUID
 
 from wanger_academy_engine.models import (
@@ -12,10 +14,162 @@ from wanger_academy_engine.models import (
     StageStatus,
     StageType,
 )
+from wanger_academy_engine.storage import database_connection, initialize_database
 
 
 class InvalidStoredProjectError(ValueError):
     """Raised when persisted project data cannot be reconstructed safely."""
+
+
+class ProjectRepository:
+    """Persist documentary projects and their child rows in SQLite."""
+
+    def __init__(self, database_path: str | Path | None = None) -> None:
+        self._database_path = database_path
+        initialize_database(database_path)
+
+    def save(self, project: DocumentaryProject) -> None:
+        """Insert or update a project and replace its child rows atomically."""
+        if not isinstance(project, DocumentaryProject):
+            raise TypeError("project must be a DocumentaryProject")
+
+        project_values = _project_row_values(project)
+        project_id = str(project.project_id)
+        stage_values = tuple(
+            _stage_row_values(project_id, stage, stage_order)
+            for stage_order, stage in enumerate(project.stages)
+        )
+        language_values = tuple(
+            _language_row_values(project_id, language_code)
+            for language_code in sorted(project.languages)
+        )
+
+        with database_connection(self._database_path) as connection:
+            connection.execute(
+                """
+                INSERT INTO projects (
+                    project_id, title, summary, topic, audience, status,
+                    created_at, updated_at, target_release_date
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(project_id) DO UPDATE SET
+                    title = excluded.title,
+                    summary = excluded.summary,
+                    topic = excluded.topic,
+                    audience = excluded.audience,
+                    status = excluded.status,
+                    created_at = excluded.created_at,
+                    updated_at = excluded.updated_at,
+                    target_release_date = excluded.target_release_date
+                """,
+                project_values,
+            )
+            connection.execute(
+                "DELETE FROM project_stages WHERE project_id = ?", (project_id,)
+            )
+            connection.executemany(
+                """
+                INSERT INTO project_stages (
+                    project_id, stage_type, status, notes, stage_order
+                ) VALUES (?, ?, ?, ?, ?)
+                """,
+                stage_values,
+            )
+            connection.execute(
+                "DELETE FROM project_languages WHERE project_id = ?", (project_id,)
+            )
+            connection.executemany(
+                """
+                INSERT INTO project_languages (project_id, language_code)
+                VALUES (?, ?)
+                """,
+                language_values,
+            )
+
+    def get_by_id(self, project_id: UUID) -> DocumentaryProject | None:
+        """Return one project by UUID, or ``None`` when it does not exist."""
+        if not isinstance(project_id, UUID):
+            raise TypeError("project_id must be a UUID")
+
+        stored_project_id = str(project_id)
+        with database_connection(self._database_path) as connection:
+            connection.row_factory = sqlite3.Row
+            project_row = connection.execute(
+                "SELECT * FROM projects WHERE project_id = ?",
+                (stored_project_id,),
+            ).fetchone()
+            if project_row is None:
+                return None
+
+            stage_rows = connection.execute(
+                """
+                SELECT * FROM project_stages
+                WHERE project_id = ?
+                ORDER BY stage_order ASC
+                """,
+                (stored_project_id,),
+            ).fetchall()
+            language_rows = connection.execute(
+                """
+                SELECT * FROM project_languages
+                WHERE project_id = ?
+                ORDER BY language_code ASC
+                """,
+                (stored_project_id,),
+            ).fetchall()
+
+        return _project_from_rows(project_row, stage_rows, language_rows)
+
+    def list_all(self) -> tuple[DocumentaryProject, ...]:
+        """Return all projects in stable creation-time order using three queries."""
+        with database_connection(self._database_path) as connection:
+            connection.row_factory = sqlite3.Row
+            project_rows = connection.execute(
+                """
+                SELECT * FROM projects
+                ORDER BY created_at DESC, project_id ASC
+                """
+            ).fetchall()
+            stage_rows = connection.execute(
+                """
+                SELECT * FROM project_stages
+                ORDER BY project_id ASC, stage_order ASC
+                """
+            ).fetchall()
+            language_rows = connection.execute(
+                """
+                SELECT * FROM project_languages
+                ORDER BY project_id ASC, language_code ASC
+                """
+            ).fetchall()
+
+        projects_by_id = {row["project_id"]: row for row in project_rows}
+        stages_by_id: defaultdict[object, list[sqlite3.Row]] = defaultdict(list)
+        languages_by_id: defaultdict[object, list[sqlite3.Row]] = defaultdict(list)
+        for row in stage_rows:
+            stages_by_id[row["project_id"]].append(row)
+        for row in language_rows:
+            languages_by_id[row["project_id"]].append(row)
+
+        for child_rows, child_kind in (
+            (stages_by_id, "stage"),
+            (languages_by_id, "language"),
+        ):
+            for child_project_id in child_rows:
+                if child_project_id not in projects_by_id:
+                    cause = ValueError(
+                        f"orphan {child_kind} rows reference project "
+                        f"{child_project_id!r}"
+                    )
+                    raise InvalidStoredProjectError(str(cause)) from cause
+
+        return tuple(
+            _project_from_rows(
+                project_row,
+                stages_by_id[project_row["project_id"]],
+                languages_by_id[project_row["project_id"]],
+            )
+            for project_row in project_rows
+        )
 
 
 def _project_row_values(project: DocumentaryProject) -> tuple[object, ...]:
