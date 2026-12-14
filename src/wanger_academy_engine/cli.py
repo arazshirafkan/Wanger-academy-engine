@@ -3,10 +3,26 @@
 import argparse
 import sys
 from collections.abc import Sequence
+from datetime import date
 from pathlib import Path
 from uuid import UUID
 
 from wanger_academy_engine import __version__
+from wanger_academy_engine.repositories import ProjectRepository
+from wanger_academy_engine.services import ProjectService
+
+
+def _parse_iso_date(value: str) -> date:
+    """Parse a date argument in the exact YYYY-MM-DD format."""
+    try:
+        parsed_date = date.fromisoformat(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(
+            "expected a valid date in YYYY-MM-DD format"
+        ) from exc
+    if parsed_date.isoformat() != value:
+        raise argparse.ArgumentTypeError("expected a valid date in YYYY-MM-DD format")
+    return parsed_date
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -46,6 +62,7 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     create_parser.add_argument(
         "--target-release-date",
+        type=_parse_iso_date,
         help="target release date in YYYY-MM-DD format",
     )
 
@@ -68,6 +85,27 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = _build_parser()
     parsed_arguments = parser.parse_args(arguments)
     if parsed_arguments.command == "project":
+        if parsed_arguments.project_command == "create":
+            repository = ProjectRepository(parsed_arguments.database)
+            service = ProjectService(repository)
+            try:
+                project = service.create_project(
+                    parsed_arguments.title,
+                    summary=parsed_arguments.summary,
+                    topic=parsed_arguments.topic,
+                    audience=parsed_arguments.audience,
+                    languages=frozenset(parsed_arguments.languages or ()),
+                    target_release_date=parsed_arguments.target_release_date,
+                )
+            except (TypeError, ValueError) as exc:
+                print(f"Error creating project: {exc}", file=sys.stderr)
+                return 2
+
+            print("Project created successfully.")
+            print(f"Title: {project.title}")
+            print(f"UUID: {project.project_id}")
+            return 0
+
         print(
             "Project commands are not implemented yet.",
             file=sys.stderr,
