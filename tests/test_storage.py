@@ -74,7 +74,6 @@ def _create_v1_database(database_path: Path) -> None:
         connection.execute("PRAGMA user_version = 1")
 
 
-
 def _create_v2_database(database_path: Path) -> None:
     """Create the exact schema-v2 shape used by migration tests."""
     _create_v1_database(database_path)
@@ -522,7 +521,10 @@ def test_v2_migration_preserves_project_children_events_and_custom_indexes(
             "SELECT notes FROM project_stages WHERE project_id = 'v2-project'"
         ).fetchone()
         language = connection.execute(
-            "SELECT language_code FROM project_languages WHERE project_id = 'v2-project'"
+            """
+            SELECT language_code FROM project_languages
+            WHERE project_id = 'v2-project'
+            """
         ).fetchone()
         event = connection.execute(
             """
@@ -579,7 +581,6 @@ def test_v2_migration_preflight_rejects_user_trigger_without_schema_changes(
         ).fetchone()[0]
     assert version == 2
     assert "'archived'" in project_sql
-
 
 
 def test_v1_migration_rolls_back_after_success_before_commit(
