@@ -78,6 +78,16 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     show_parser.add_argument("project_id", type=UUID, help="project UUID")
 
+    archive_parser = project_commands.add_parser(
+        "archive", help="archive a documentary project"
+    )
+    archive_parser.add_argument("project_id", type=UUID, help="project UUID")
+
+    restore_parser = project_commands.add_parser(
+        "restore", help="restore an archived documentary project"
+    )
+    restore_parser.add_argument("project_id", type=UUID, help="project UUID")
+
     update_parser = project_commands.add_parser(
         "update", help="update a documentary project"
     )
@@ -124,7 +134,7 @@ def _build_parser() -> argparse.ArgumentParser:
     update_parser.add_argument(
         "--status",
         choices=[status.value for status in ProjectStatus],
-        help="new project status",
+        help="project workflow status (separate from archive/restore state)",
     )
     return parser
 
@@ -177,6 +187,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"Status: {project.status.value}")
             print(f"Created At: {project.created_at.isoformat()}")
             print(f"Updated At: {project.updated_at.isoformat()}")
+            archived_at = (
+                project.archived_at.isoformat()
+                if project.archived_at is not None
+                else "-"
+            )
+            print(f"Archived At: {archived_at}")
             target_release_date = (
                 project.target_release_date.isoformat()
                 if project.target_release_date is not None
@@ -189,6 +205,41 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(f"    Stage Type: {stage.stage_type.value}")
                 print(f"    Status: {stage.status.value}")
                 print(f"    Notes: {stage.notes or '-'}")
+            return 0
+
+        if parsed_arguments.project_command in {"archive", "restore"}:
+            repository = ProjectRepository(parsed_arguments.database)
+            service = ProjectService(repository)
+            operation = (
+                service.archive_project
+                if parsed_arguments.project_command == "archive"
+                else service.unarchive_project
+            )
+            try:
+                project = operation(parsed_arguments.project_id)
+            except ProjectNotFoundError:
+                print(
+                    f"Project {parsed_arguments.project_id} not found.",
+                    file=sys.stderr,
+                )
+                return 1
+
+            action = (
+                "archived"
+                if parsed_arguments.project_command == "archive"
+                else "restored"
+            )
+            print(f"Project {action} successfully.")
+            print(f"Title: {project.title}")
+            print(f"UUID: {project.project_id}")
+            print(
+                "Archived At: "
+                + (
+                    project.archived_at.isoformat()
+                    if project.archived_at is not None
+                    else "-"
+                )
+            )
             return 0
 
         if parsed_arguments.project_command == "update":
