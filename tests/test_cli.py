@@ -20,7 +20,65 @@ from wanger_academy_engine.models import (
     StageStatus,
     StageType,
 )
-from wanger_academy_engine.repositories import ProjectRepository
+from wanger_academy_engine.repositories import (
+    InvalidStoredProjectError,
+    ProjectRepository,
+)
+from wanger_academy_engine.services import ProjectNotFoundError
+
+
+def _install_update_cli_fakes(
+    monkeypatch: pytest.MonkeyPatch,
+    project: DocumentaryProject | None,
+    *,
+    get_error: Exception | None = None,
+    update_error: Exception | None = None,
+) -> dict[str, list]:
+    calls: dict[str, list] = {"paths": [], "get": [], "updates": []}
+
+    class RecordingRepository:
+        def __init__(self, path=None) -> None:
+            calls["paths"].append(path)
+
+    class RecordingService:
+        def __init__(self, repository) -> None:
+            self.repository = repository
+
+        def get_project(self, project_id):
+            calls["get"].append(project_id)
+            if get_error is not None:
+                raise get_error
+            return project
+
+        def update_project(self, updated_project):
+            calls["updates"].append(updated_project)
+            if update_error is not None:
+                raise update_error
+            return updated_project
+
+    monkeypatch.setattr(cli_module, "ProjectRepository", RecordingRepository)
+    monkeypatch.setattr(cli_module, "ProjectService", RecordingService)
+    return calls
+
+
+def _update_test_project() -> DocumentaryProject:
+    created_at = datetime(2024, 1, 2, 3, 4, tzinfo=UTC)
+    return DocumentaryProject(
+        title="Original documentary",
+        project_id=UUID("12345678-1234-5678-1234-567812345678"),
+        summary="Original summary",
+        topic="Original topic",
+        languages=frozenset({"en", "fa"}),
+        audience="Original audience",
+        status=ProjectStatus.ACTIVE,
+        created_at=created_at,
+        updated_at=datetime(2024, 1, 3, 3, 4, tzinfo=UTC),
+        target_release_date=date(2025, 5, 6),
+        stages=(
+            PipelineStage(StageType.RESEARCH, StageStatus.COMPLETE, "Notes"),
+            *tuple(PipelineStage(stage_type) for stage_type in list(StageType)[1:]),
+        ),
+    )
 
 
 def test_main_prints_name_and_version(capsys) -> None:
@@ -99,6 +157,95 @@ def test_parser_recognizes_project_show_with_uuid() -> None:
     assert arguments.command == "project"
     assert arguments.project_command == "show"
     assert arguments.project_id == project_id
+
+
+def test_parser_recognizes_project_update_options(tmp_path: Path) -> None:
+    project_id = UUID("12345678-1234-5678-1234-567812345678")
+    database_path = tmp_path / "update-parser.sqlite3"
+
+    arguments = _build_parser().parse_args(
+        [
+            "--database",
+            str(database_path),
+            "project",
+            "update",
+            str(project_id),
+            "--title",
+            "New title",
+            "--summary",
+            "New summary",
+            "--topic",
+            "New topic",
+            "--audience",
+            "New audience",
+            "--language",
+            "en",
+            "--language",
+            "fa",
+            "--target-release-date",
+            "2028-04-05",
+            "--status",
+            ProjectStatus.ON_HOLD.value,
+        ]
+    )
+
+    assert arguments.project_command == "update"
+    assert arguments.project_id == project_id
+    assert arguments.database == database_path
+    assert arguments.title == "New title"
+    assert arguments.summary == "New summary"
+    assert arguments.topic == "New topic"
+    assert arguments.audience == "New audience"
+    assert arguments.languages == ["en", "fa"]
+    assert arguments.target_release_date == date(2028, 4, 5)
+    assert arguments.status == ProjectStatus.ON_HOLD.value
+
+
+@pytest.mark.parametrize("status", list(ProjectStatus))
+def test_update_parser_accepts_each_project_status(status: ProjectStatus) -> None:
+    arguments = _build_parser().parse_args(
+        [
+            "project",
+            "update",
+            "12345678-1234-5678-1234-567812345678",
+            "--status",
+            status.value,
+        ]
+    )
+
+    assert arguments.status == status.value
+
+
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [
+        (["--summary", "text", "--clear-summary"], "not allowed with argument"),
+        (["--topic", "text", "--clear-topic"], "not allowed with argument"),
+        (["--audience", "text", "--clear-audience"], "not allowed with argument"),
+        (["--language", "en", "--clear-languages"], "not allowed with argument"),
+        (
+            ["--target-release-date", "2028-04-05", "--clear-target-release-date"],
+            "not allowed with argument",
+        ),
+    ],
+)
+def test_update_parser_rejects_set_and_clear_options_together(
+    options: list[str],
+    message: str,
+    capsys,
+) -> None:
+    with pytest.raises(SystemExit) as result:
+        main(
+            [
+                "project",
+                "update",
+                "12345678-1234-5678-1234-567812345678",
+                *options,
+            ]
+        )
+
+    assert result.value.code == 2
+    assert message in capsys.readouterr().err
 
 
 def test_incomplete_project_create_shows_argparse_error(capsys) -> None:
@@ -543,6 +690,492 @@ def test_project_show_propagates_repository_construction_errors(
         main(["project", "show", "12345678-1234-5678-1234-567812345678"])
 
     assert result.value is error
+
+
+def test_project_update_changes_only_requested_fields(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys,
+    tmp_path: Path,
+) -> None:
+    original = _update_test_project()
+    original_values = (
+        original.title,
+        original.summary,
+        original.topic,
+        original.languages,
+        original.audience,
+        original.status,
+        original.created_at,
+        original.updated_at,
+        original.target_release_date,
+        original.stages,
+    )
+    calls = _install_update_cli_fakes(monkeypatch, original)
+    database_path = tmp_path / "update-one-field.sqlite3"
+
+    result = main(
+        [
+            "--database",
+            str(database_path),
+            "project",
+            "update",
+            str(original.project_id),
+            "--title",
+            "Revised documentary",
+        ]
+    )
+
+    assert result == 0
+    assert calls["paths"] == [database_path]
+    assert calls["get"] == [original.project_id]
+    assert len(calls["updates"]) == 1
+    updated = calls["updates"][0]
+    assert updated.title == "Revised documentary"
+    assert updated.project_id == original.project_id
+    assert updated.created_at == original.created_at
+    assert updated.summary == original.summary
+    assert updated.topic == original.topic
+    assert updated.languages == original.languages
+    assert updated.audience == original.audience
+    assert updated.status == original.status
+    assert updated.target_release_date == original.target_release_date
+    assert updated.stages == original.stages
+    assert (
+        original.title,
+        original.summary,
+        original.topic,
+        original.languages,
+        original.audience,
+        original.status,
+        original.created_at,
+        original.updated_at,
+        original.target_release_date,
+        original.stages,
+    ) == original_values
+    output = capsys.readouterr().out
+    assert "Project updated successfully." in output
+    assert "Title: Revised documentary" in output
+    assert f"UUID: {original.project_id}" in output
+
+
+def test_project_update_clears_nullable_fields_explicitly(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys,
+) -> None:
+    original = _update_test_project()
+    calls = _install_update_cli_fakes(monkeypatch, original)
+
+    assert (
+        main(
+            [
+                "project",
+                "update",
+                str(original.project_id),
+                "--clear-summary",
+                "--clear-topic",
+                "--clear-audience",
+                "--clear-target-release-date",
+            ]
+        )
+        == 0
+    )
+
+    updated = calls["updates"][0]
+    assert updated.summary is None
+    assert updated.topic is None
+    assert updated.audience is None
+    assert updated.target_release_date is None
+    assert updated.languages == original.languages
+    assert updated.stages == original.stages
+    assert capsys.readouterr().out.startswith("Project updated successfully.")
+
+
+def test_project_update_replaces_entire_language_set(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys,
+) -> None:
+    original = _update_test_project()
+    calls = _install_update_cli_fakes(monkeypatch, original)
+
+    assert (
+        main(
+            [
+                "project",
+                "update",
+                str(original.project_id),
+                "--language",
+                "de",
+                "--language",
+                "es",
+            ]
+        )
+        == 0
+    )
+
+    assert calls["updates"][0].languages == frozenset({"de", "es"})
+    assert capsys.readouterr().out.startswith("Project updated successfully.")
+
+
+def test_project_update_preserves_languages_when_option_is_absent(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys,
+) -> None:
+    original = _update_test_project()
+    calls = _install_update_cli_fakes(monkeypatch, original)
+
+    assert (
+        main(
+            [
+                "project",
+                "update",
+                str(original.project_id),
+                "--topic",
+                "New topic",
+            ]
+        )
+        == 0
+    )
+
+    updated = calls["updates"][0]
+    assert updated.languages == original.languages
+    assert updated.topic == "New topic"
+    assert calls["paths"] == [None]
+    assert capsys.readouterr().out.startswith("Project updated successfully.")
+
+
+def test_project_update_sets_valid_target_release_date(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys,
+) -> None:
+    original = _update_test_project()
+    calls = _install_update_cli_fakes(monkeypatch, original)
+
+    assert (
+        main(
+            [
+                "project",
+                "update",
+                str(original.project_id),
+                "--target-release-date",
+                "2029-12-31",
+            ]
+        )
+        == 0
+    )
+
+    assert calls["updates"][0].target_release_date == date(2029, 12, 31)
+    assert capsys.readouterr().out.startswith("Project updated successfully.")
+
+
+def test_project_update_can_clear_all_languages(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys,
+) -> None:
+    original = _update_test_project()
+    calls = _install_update_cli_fakes(monkeypatch, original)
+
+    assert (
+        main(
+            [
+                "project",
+                "update",
+                str(original.project_id),
+                "--clear-languages",
+            ]
+        )
+        == 0
+    )
+
+    assert calls["updates"][0].languages == frozenset()
+    assert capsys.readouterr().out.startswith("Project updated successfully.")
+
+
+def test_project_update_changes_status_and_preserves_stages(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys,
+) -> None:
+    original = _update_test_project()
+    calls = _install_update_cli_fakes(monkeypatch, original)
+
+    assert (
+        main(
+            [
+                "project",
+                "update",
+                str(original.project_id),
+                "--status",
+                ProjectStatus.ON_HOLD.value,
+            ]
+        )
+        == 0
+    )
+
+    updated = calls["updates"][0]
+    assert updated.status is ProjectStatus.ON_HOLD
+    assert updated.stages == original.stages
+    assert updated.project_id == original.project_id
+    assert updated.created_at == original.created_at
+    assert capsys.readouterr().out.startswith("Project updated successfully.")
+
+
+def test_project_update_rejects_empty_change_set(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys,
+) -> None:
+    original = _update_test_project()
+    calls = _install_update_cli_fakes(monkeypatch, original)
+
+    assert main(["project", "update", str(original.project_id)]) == 2
+
+    assert calls["get"] == [original.project_id]
+    assert calls["updates"] == []
+    assert "provide at least one field" in capsys.readouterr().err
+
+
+def test_project_update_missing_project_reports_not_found(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys,
+) -> None:
+    project_id = UUID("12345678-1234-5678-1234-567812345678")
+    calls = _install_update_cli_fakes(monkeypatch, None)
+
+    assert main(["project", "update", str(project_id), "--title", "Changed"]) == 1
+
+    assert calls["get"] == [project_id]
+    assert calls["updates"] == []
+    assert capsys.readouterr().err == f"Project {project_id} not found.\n"
+
+
+def test_project_update_maps_project_removed_before_save_to_not_found(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys,
+) -> None:
+    original = _update_test_project()
+    calls = _install_update_cli_fakes(
+        monkeypatch,
+        original,
+        update_error=ProjectNotFoundError("deleted during update"),
+    )
+
+    assert (
+        main(
+            [
+                "project",
+                "update",
+                str(original.project_id),
+                "--title",
+                "Changed",
+            ]
+        )
+        == 1
+    )
+
+    assert len(calls["updates"]) == 1
+    assert capsys.readouterr().err == f"Project {original.project_id} not found.\n"
+
+
+@pytest.mark.parametrize(
+    ("options", "expected_message"),
+    [
+        (["--title", "   "], "title must not be empty"),
+        (["--language", "EN"], "two lowercase letters"),
+    ],
+)
+def test_project_update_reports_model_validation_errors_without_saving(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys,
+    options: list[str],
+    expected_message: str,
+) -> None:
+    original = _update_test_project()
+    calls = _install_update_cli_fakes(monkeypatch, original)
+
+    assert main(["project", "update", str(original.project_id), *options]) == 2
+
+    assert calls["updates"] == []
+    error_output = capsys.readouterr().err
+    assert "Error updating project:" in error_output
+    assert expected_message in error_output
+
+
+def test_project_update_rejects_invalid_uuid_before_database_access(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys,
+) -> None:
+    calls = _install_update_cli_fakes(monkeypatch, _update_test_project())
+
+    with pytest.raises(SystemExit) as result:
+        main(["project", "update", "not-a-uuid", "--title", "Changed"])
+
+    assert result.value.code == 2
+    assert calls["paths"] == []
+    assert calls["get"] == []
+    assert "invalid UUID" in capsys.readouterr().err
+
+
+def test_project_update_rejects_invalid_date_before_database_access(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys,
+) -> None:
+    calls = _install_update_cli_fakes(monkeypatch, _update_test_project())
+
+    with pytest.raises(SystemExit) as result:
+        main(
+            [
+                "project",
+                "update",
+                "12345678-1234-5678-1234-567812345678",
+                "--target-release-date",
+                "2028-02-30",
+            ]
+        )
+
+    assert result.value.code == 2
+    assert calls["paths"] == []
+    assert "YYYY-MM-DD" in capsys.readouterr().err
+
+
+def test_project_update_rejects_status_not_in_project_enum(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys,
+) -> None:
+    calls = _install_update_cli_fakes(monkeypatch, _update_test_project())
+
+    with pytest.raises(SystemExit) as result:
+        main(
+            [
+                "project",
+                "update",
+                "12345678-1234-5678-1234-567812345678",
+                "--status",
+                "paused",
+            ]
+        )
+
+    assert result.value.code == 2
+    assert calls["paths"] == []
+    assert "invalid choice" in capsys.readouterr().err
+
+
+def test_project_update_propagates_unexpected_service_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    original = _update_test_project()
+    get_error = RuntimeError("initial lookup failed")
+    calls = _install_update_cli_fakes(monkeypatch, original, get_error=get_error)
+
+    with pytest.raises(RuntimeError, match="initial lookup failed") as result:
+        main(
+            [
+                "project",
+                "update",
+                str(original.project_id),
+                "--title",
+                "Changed",
+            ]
+        )
+
+    assert result.value is get_error
+    assert calls["updates"] == []
+
+
+def test_project_update_propagates_unexpected_save_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    original = _update_test_project()
+    save_error = RuntimeError("repository save failed")
+    calls = _install_update_cli_fakes(
+        monkeypatch,
+        original,
+        update_error=save_error,
+    )
+
+    with pytest.raises(RuntimeError, match="repository save failed") as result:
+        main(
+            [
+                "project",
+                "update",
+                str(original.project_id),
+                "--title",
+                "Changed",
+            ]
+        )
+
+    assert result.value is save_error
+    assert len(calls["updates"]) == 1
+
+
+def test_project_update_does_not_hide_corrupt_repository_data_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    original = _update_test_project()
+    error = InvalidStoredProjectError("invalid database record")
+    calls = _install_update_cli_fakes(
+        monkeypatch,
+        original,
+        update_error=error,
+    )
+
+    with pytest.raises(InvalidStoredProjectError) as result:
+        main(
+            [
+                "project",
+                "update",
+                str(original.project_id),
+                "--title",
+                "Changed",
+            ]
+        )
+
+    assert result.value is error
+    assert len(calls["updates"]) == 1
+
+
+def test_project_update_with_sqlite_preserves_other_project_and_timestamps(
+    tmp_path: Path,
+    capsys,
+) -> None:
+    database_path = tmp_path / "update-integration" / "projects.sqlite3"
+    repository = ProjectRepository(database_path)
+    original = _update_test_project()
+    other = DocumentaryProject(
+        title="Untouched documentary",
+        created_at=datetime(2023, 5, 6, tzinfo=UTC),
+        updated_at=datetime(2023, 5, 7, tzinfo=UTC),
+    )
+    repository.save(original)
+    repository.save(other)
+
+    assert (
+        main(
+            [
+                "--database",
+                str(database_path),
+                "project",
+                "update",
+                str(original.project_id),
+                "--title",
+                "Persisted revised title",
+                "--language",
+                "de",
+                "--clear-topic",
+            ]
+        )
+        == 0
+    )
+
+    updated = repository.get_by_id(original.project_id)
+    untouched = repository.get_by_id(other.project_id)
+    assert updated is not None
+    assert untouched == other
+    assert updated.title == "Persisted revised title"
+    assert updated.topic is None
+    assert updated.languages == frozenset({"de"})
+    assert updated.project_id == original.project_id
+    assert updated.created_at == original.created_at
+    assert updated.updated_at > original.updated_at
+    assert updated.stages == original.stages
+    assert "Project updated successfully." in capsys.readouterr().out
 
 
 def test_database_option_after_subcommand_is_rejected(capsys, tmp_path: Path) -> None:

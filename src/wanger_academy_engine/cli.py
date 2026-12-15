@@ -3,13 +3,18 @@
 import argparse
 import sys
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from uuid import UUID
 
 from wanger_academy_engine import __version__
-from wanger_academy_engine.repositories import ProjectRepository
-from wanger_academy_engine.services import ProjectService
+from wanger_academy_engine.models import ProjectStatus
+from wanger_academy_engine.repositories import (
+    InvalidStoredProjectError,
+    ProjectRepository,
+)
+from wanger_academy_engine.services import ProjectNotFoundError, ProjectService
 
 
 def _parse_iso_date(value: str) -> date:
@@ -72,6 +77,55 @@ def _build_parser() -> argparse.ArgumentParser:
         "show", help="show one documentary project"
     )
     show_parser.add_argument("project_id", type=UUID, help="project UUID")
+
+    update_parser = project_commands.add_parser(
+        "update", help="update a documentary project"
+    )
+    update_parser.add_argument("project_id", type=UUID, help="project UUID")
+    update_parser.add_argument("--title", help="new project title")
+    summary_group = update_parser.add_mutually_exclusive_group()
+    summary_group.add_argument("--summary", help="new project summary")
+    summary_group.add_argument(
+        "--clear-summary", action="store_true", help="clear the project summary"
+    )
+    topic_group = update_parser.add_mutually_exclusive_group()
+    topic_group.add_argument("--topic", help="new documentary topic")
+    topic_group.add_argument(
+        "--clear-topic", action="store_true", help="clear the project topic"
+    )
+    audience_group = update_parser.add_mutually_exclusive_group()
+    audience_group.add_argument("--audience", help="new intended audience")
+    audience_group.add_argument(
+        "--clear-audience", action="store_true", help="clear the project audience"
+    )
+    languages_group = update_parser.add_mutually_exclusive_group()
+    languages_group.add_argument(
+        "--language",
+        dest="languages",
+        action="append",
+        help="replace languages; repeat for multiple two-letter lowercase codes",
+    )
+    languages_group.add_argument(
+        "--clear-languages",
+        action="store_true",
+        help="remove all project languages",
+    )
+    release_date_group = update_parser.add_mutually_exclusive_group()
+    release_date_group.add_argument(
+        "--target-release-date",
+        type=_parse_iso_date,
+        help="new target release date in YYYY-MM-DD format",
+    )
+    release_date_group.add_argument(
+        "--clear-target-release-date",
+        action="store_true",
+        help="clear the target release date",
+    )
+    update_parser.add_argument(
+        "--status",
+        choices=[status.value for status in ProjectStatus],
+        help="new project status",
+    )
     return parser
 
 
@@ -135,6 +189,69 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(f"    Stage Type: {stage.stage_type.value}")
                 print(f"    Status: {stage.status.value}")
                 print(f"    Notes: {stage.notes or '-'}")
+            return 0
+
+        if parsed_arguments.project_command == "update":
+            repository = ProjectRepository(parsed_arguments.database)
+            service = ProjectService(repository)
+            project = service.get_project(parsed_arguments.project_id)
+            if project is None:
+                print(
+                    f"Project {parsed_arguments.project_id} not found.",
+                    file=sys.stderr,
+                )
+                return 1
+
+            changes = {}
+            if parsed_arguments.title is not None:
+                changes["title"] = parsed_arguments.title
+            for field_name in ("summary", "topic", "audience"):
+                value = getattr(parsed_arguments, field_name)
+                if value is not None:
+                    changes[field_name] = value
+                elif getattr(parsed_arguments, f"clear_{field_name}"):
+                    changes[field_name] = None
+            if parsed_arguments.languages is not None:
+                changes["languages"] = frozenset(parsed_arguments.languages)
+            elif parsed_arguments.clear_languages:
+                changes["languages"] = frozenset()
+            if parsed_arguments.target_release_date is not None:
+                changes["target_release_date"] = parsed_arguments.target_release_date
+            elif parsed_arguments.clear_target_release_date:
+                changes["target_release_date"] = None
+            if parsed_arguments.status is not None:
+                changes["status"] = ProjectStatus(parsed_arguments.status)
+
+            if not changes:
+                print(
+                    "Error updating project: provide at least one field to change.",
+                    file=sys.stderr,
+                )
+                return 2
+
+            try:
+                updated_input = replace(project, **changes)
+            except (TypeError, ValueError) as exc:
+                print(f"Error updating project: {exc}", file=sys.stderr)
+                return 2
+
+            try:
+                updated_project = service.update_project(updated_input)
+            except ProjectNotFoundError:
+                print(
+                    f"Project {parsed_arguments.project_id} not found.",
+                    file=sys.stderr,
+                )
+                return 1
+            except InvalidStoredProjectError:
+                raise
+            except (TypeError, ValueError) as exc:
+                print(f"Error updating project: {exc}", file=sys.stderr)
+                return 2
+
+            print("Project updated successfully.")
+            print(f"Title: {updated_project.title}")
+            print(f"UUID: {updated_project.project_id}")
             return 0
 
         if parsed_arguments.project_command == "create":
