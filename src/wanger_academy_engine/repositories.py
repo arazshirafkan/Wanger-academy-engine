@@ -45,6 +45,24 @@ class ProjectRepository:
         )
 
         with database_connection(self._database_path) as connection:
+            existing_project = connection.execute(
+                "SELECT archived_at FROM projects WHERE project_id = ?",
+                (project_id,),
+            ).fetchone()
+            if existing_project is None and project.archived_at is not None:
+                raise ValueError(
+                    "new projects cannot be saved with archived_at; "
+                    "save the project first, then use set_archive_state()"
+                )
+            if (
+                existing_project is not None
+                and existing_project[0] != project_values[-1]
+            ):
+                raise ValueError(
+                    "archived_at cannot be changed through save(); "
+                    "use set_archive_state()"
+                )
+
             connection.execute(
                 """
                 INSERT INTO projects (
@@ -59,8 +77,7 @@ class ProjectRepository:
                     status = excluded.status,
                     created_at = excluded.created_at,
                     updated_at = excluded.updated_at,
-                    target_release_date = excluded.target_release_date,
-                    archived_at = excluded.archived_at
+                    target_release_date = excluded.target_release_date
                 """,
                 project_values,
             )
@@ -85,6 +102,85 @@ class ProjectRepository:
                 """,
                 language_values,
             )
+
+    def set_archive_state(
+        self,
+        project_id: UUID,
+        *,
+        archived: bool,
+        occurred_at: datetime,
+    ) -> DocumentaryProject | None:
+        """Atomically transition archive state and append its history event.
+
+        Return ``None`` if the project does not exist. Repeating the requested
+        state returns the current project without changing timestamps or adding
+        an event.
+        """
+        if not isinstance(project_id, UUID):
+            raise TypeError("project_id must be a UUID")
+        if type(archived) is not bool:
+            raise TypeError("archived must be a bool")
+        occurred_at_text = _datetime_to_text(occurred_at)
+        stored_project_id = str(project_id)
+
+        with database_connection(self._database_path) as connection:
+            connection.row_factory = sqlite3.Row
+            if archived:
+                cursor = connection.execute(
+                    """
+                    UPDATE projects
+                    SET archived_at = ?, updated_at = ?
+                    WHERE project_id = ? AND archived_at IS NULL
+                    """,
+                    (occurred_at_text, occurred_at_text, stored_project_id),
+                )
+                event_type = "archive"
+            else:
+                cursor = connection.execute(
+                    """
+                    UPDATE projects
+                    SET archived_at = NULL, updated_at = ?
+                    WHERE project_id = ? AND archived_at IS NOT NULL
+                    """,
+                    (occurred_at_text, stored_project_id),
+                )
+                event_type = "restore"
+
+            if cursor.rowcount == 1:
+                connection.execute(
+                    """
+                    INSERT INTO project_archive_events (
+                        project_id, event_type, occurred_at
+                    ) VALUES (?, ?, ?)
+                    """,
+                    (stored_project_id, event_type, occurred_at_text),
+                )
+
+            project_row = connection.execute(
+                "SELECT * FROM projects WHERE project_id = ?",
+                (stored_project_id,),
+            ).fetchone()
+            if project_row is None:
+                return None
+
+            stage_rows = connection.execute(
+                """
+                SELECT * FROM project_stages
+                WHERE project_id = ?
+                ORDER BY stage_order ASC
+                """,
+                (stored_project_id,),
+            ).fetchall()
+            language_rows = connection.execute(
+                """
+                SELECT * FROM project_languages
+                WHERE project_id = ?
+                ORDER BY language_code ASC
+                """,
+                (stored_project_id,),
+            ).fetchall()
+
+            return _project_from_rows(project_row, stage_rows, language_rows)
 
     def get_by_id(self, project_id: UUID) -> DocumentaryProject | None:
         """Return one project by UUID, or ``None`` when it does not exist."""

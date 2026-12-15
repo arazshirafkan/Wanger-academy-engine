@@ -13,7 +13,7 @@ class ProjectNotFoundError(LookupError):
 
 
 class ProjectService:
-    """Coordinate documentary project creation and persistence."""
+    """Coordinate documentary project use cases and persistence."""
 
     def __init__(self, repository: ProjectRepository) -> None:
         self._repository = repository
@@ -61,6 +61,33 @@ class ProjectService:
             project,
             created_at=stored_project.created_at,
             updated_at=datetime.now(UTC),
+            archived_at=stored_project.archived_at,
         )
         self._repository.save(updated_project)
         return updated_project
+
+    def archive_project(self, project_id: UUID) -> DocumentaryProject:
+        """Archive an existing project and return its persisted state."""
+        return self._set_archive_state(project_id, archived=True)
+
+    def unarchive_project(self, project_id: UUID) -> DocumentaryProject:
+        """Restore an archived project and return its persisted state."""
+        return self._set_archive_state(project_id, archived=False)
+
+    def _set_archive_state(
+        self,
+        project_id: UUID,
+        *,
+        archived: bool,
+    ) -> DocumentaryProject:
+        if not isinstance(project_id, UUID):
+            raise TypeError("project_id must be a UUID")
+
+        project = self._repository.set_archive_state(
+            project_id,
+            archived=archived,
+            occurred_at=datetime.now(UTC),
+        )
+        if project is None:
+            raise ProjectNotFoundError(f"Project {project_id} was not found.")
+        return project

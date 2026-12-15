@@ -32,6 +32,8 @@ class FakeProjectRepository:
         self.list_error = None
         self.get_calls = []
         self.list_calls = 0
+        self.archive_calls = []
+        self.archive_error = None
 
     def save(self, project: DocumentaryProject) -> None:
         self.save_calls += 1
@@ -50,6 +52,25 @@ class FakeProjectRepository:
         if self.list_error is not None:
             raise self.list_error
         return self.projects_to_return
+
+    def set_archive_state(
+        self,
+        project_id: UUID,
+        *,
+        archived: bool,
+        occurred_at: datetime,
+    ) -> DocumentaryProject | None:
+        self.archive_calls.append((project_id, archived, occurred_at))
+        if self.archive_error is not None:
+            raise self.archive_error
+        project = self.project_to_return
+        if project is None:
+            return None
+        if archived and project.archived_at is None:
+            return replace(project, archived_at=occurred_at, updated_at=occurred_at)
+        if not archived and project.archived_at is not None:
+            return replace(project, archived_at=None, updated_at=occurred_at)
+        return project
 
 
 def test_create_project_transfers_fields_and_saves_once() -> None:
@@ -229,6 +250,36 @@ def test_update_project_success_saves_and_returns_new_model_once(
     assert repository.saved_projects == [result]
 
 
+def test_update_project_preserves_stored_archive_state(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repository = FakeProjectRepository()
+    archived_at = datetime(2026, 1, 2, tzinfo=UTC)
+    stored_project = DocumentaryProject(
+        title="Archived project",
+        archived_at=archived_at,
+        created_at=datetime(2025, 1, 1, tzinfo=UTC),
+        updated_at=datetime(2026, 1, 2, tzinfo=UTC),
+    )
+    update_input = replace(stored_project, title="Updated title", archived_at=None)
+    repository.project_to_return = stored_project
+
+    class FixedDateTime:
+        @staticmethod
+        def now(tz=None) -> datetime:
+            assert tz is UTC
+            return datetime(2026, 2, 1, tzinfo=UTC)
+
+    monkeypatch.setattr("wanger_academy_engine.services.datetime", FixedDateTime)
+    service = ProjectService(repository)  # type: ignore[arg-type]
+
+    updated = service.update_project(update_input)
+
+    assert updated.archived_at == archived_at
+    assert repository.saved_projects == [updated]
+    assert repository.archive_calls == []
+
+
 def test_update_project_does_not_mutate_input_model(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -369,6 +420,130 @@ def test_update_project_model_validation_error_prevents_save(
     assert repository.save_calls == 0
 
 
+def test_archive_project_sends_one_utc_timestamp_and_returns_project(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repository = FakeProjectRepository()
+    project = DocumentaryProject(
+        title="Project",
+        status=ProjectStatus.ON_HOLD,
+        languages=frozenset({"en", "fa"}),
+        created_at=datetime(2026, 1, 1, tzinfo=UTC),
+        updated_at=datetime(2026, 1, 2, tzinfo=UTC),
+    )
+    repository.project_to_return = project
+    fixed_now = datetime(2026, 3, 4, 10, 6, 7, tzinfo=UTC)
+
+    class FixedDateTime:
+        @staticmethod
+        def now(tz=None) -> datetime:
+            assert tz is UTC
+            return fixed_now
+
+    monkeypatch.setattr("wanger_academy_engine.services.datetime", FixedDateTime)
+    service = ProjectService(repository)  # type: ignore[arg-type]
+
+    archived = service.archive_project(project.project_id)
+
+    assert archived == replace(
+        project,
+        archived_at=fixed_now,
+        updated_at=fixed_now,
+    )
+    assert archived.archived_at == fixed_now
+    assert archived.updated_at == fixed_now
+    assert archived.status is project.status
+    assert archived.languages == project.languages
+    assert archived.stages == project.stages
+    assert archived is not project
+    assert repository.archive_calls == [(project.project_id, True, fixed_now)]
+
+
+def test_unarchive_project_sends_one_utc_timestamp_and_returns_project(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repository = FakeProjectRepository()
+    archived_at = datetime(2026, 3, 3, tzinfo=UTC)
+    project = DocumentaryProject(
+        title="Archived project",
+        archived_at=archived_at,
+        status=ProjectStatus.COMPLETED,
+        created_at=datetime(2026, 1, 1, tzinfo=UTC),
+        updated_at=archived_at,
+    )
+    repository.project_to_return = project
+    fixed_now = datetime(2026, 3, 4, 10, 6, 7, tzinfo=UTC)
+
+    class FixedDateTime:
+        @staticmethod
+        def now(tz=None) -> datetime:
+            assert tz is UTC
+            return fixed_now
+
+    monkeypatch.setattr("wanger_academy_engine.services.datetime", FixedDateTime)
+    service = ProjectService(repository)  # type: ignore[arg-type]
+
+    restored = service.unarchive_project(project.project_id)
+
+    assert restored == replace(project, archived_at=None, updated_at=fixed_now)
+    assert restored.archived_at is None
+    assert restored.updated_at == fixed_now
+    assert restored.status is project.status
+    assert restored.stages == project.stages
+    assert restored is not project
+    assert repository.archive_calls == [(project.project_id, False, fixed_now)]
+
+
+@pytest.mark.parametrize("method_name", ["archive_project", "unarchive_project"])
+def test_archive_service_missing_project_raises_not_found(
+    method_name: str,
+) -> None:
+    repository = FakeProjectRepository()
+    project_id = UUID("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
+    service = ProjectService(repository)  # type: ignore[arg-type]
+
+    with pytest.raises(ProjectNotFoundError, match=str(project_id)):
+        getattr(service, method_name)(project_id)
+
+    assert repository.archive_calls[0][:2] == (
+        project_id,
+        method_name == "archive_project",
+    )
+
+
+@pytest.mark.parametrize("method_name", ["archive_project", "unarchive_project"])
+def test_archive_service_rejects_non_uuid_before_repository_access(
+    method_name: str,
+) -> None:
+    repository = FakeProjectRepository()
+    service = ProjectService(repository)  # type: ignore[arg-type]
+
+    with pytest.raises(TypeError, match="project_id must be a UUID"):
+        getattr(service, method_name)("not-a-uuid")
+
+    assert repository.archive_calls == []
+
+
+@pytest.mark.parametrize("method_name", ["archive_project", "unarchive_project"])
+def test_archive_service_propagates_repository_error_unchanged(
+    method_name: str,
+) -> None:
+    repository = FakeProjectRepository()
+    expected_error = RuntimeError("archive persistence failed")
+    repository.archive_error = expected_error
+    service = ProjectService(repository)  # type: ignore[arg-type]
+    project_id = UUID("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
+
+    with pytest.raises(RuntimeError) as error:
+        getattr(service, method_name)(project_id)
+
+    assert error.value is expected_error
+    assert repository.archive_calls[0][:2] == (
+        project_id,
+        method_name == "archive_project",
+    )
+
+
 def test_integration_create_project_then_get_from_sqlite(tmp_path) -> None:
     repository = ProjectRepository(tmp_path / "service-create.sqlite3")
     service = ProjectService(repository)
@@ -448,3 +623,61 @@ def test_integration_update_missing_project_raises_not_found(tmp_path) -> None:
         service.update_project(missing_project)
 
     assert service.list_projects() == ()
+
+
+def test_integration_archive_restore_records_two_events_atomically(
+    tmp_path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from wanger_academy_engine.storage import database_connection
+
+    database_path = tmp_path / "service-archive-restore.sqlite3"
+    repository = ProjectRepository(database_path)
+    service = ProjectService(repository)
+    project = service.create_project(
+        "Archive integration",
+        summary="Preserve this project",
+        languages=frozenset({"en", "fa"}),
+    )
+    archive_time = datetime(2027, 3, 4, 10, 6, 7, tzinfo=UTC)
+    restore_time = datetime(2027, 3, 5, 11, 12, 13, tzinfo=UTC)
+
+    class FixedDateTime:
+        current = archive_time
+
+        @classmethod
+        def now(cls, tz=None) -> datetime:
+            assert tz is UTC
+            return cls.current
+
+    monkeypatch.setattr("wanger_academy_engine.services.datetime", FixedDateTime)
+    archived = service.archive_project(project.project_id)
+
+    assert service.get_project(project.project_id) == archived
+    assert archived.archived_at == archive_time
+    assert archived.updated_at == archive_time
+
+    FixedDateTime.current = restore_time
+    restored = service.unarchive_project(project.project_id)
+
+    assert service.get_project(project.project_id) == restored
+    assert restored.archived_at is None
+    assert restored.updated_at == restore_time
+    assert restored.title == project.title
+    assert restored.summary == project.summary
+    assert restored.languages == project.languages
+    assert restored.stages == project.stages
+
+    with database_connection(database_path) as connection:
+        events = connection.execute(
+            """
+            SELECT event_type, occurred_at FROM project_archive_events
+            WHERE project_id = ? ORDER BY event_id ASC
+            """,
+            (str(project.project_id),),
+        ).fetchall()
+
+    assert events == [
+        ("archive", archive_time.isoformat()),
+        ("restore", restore_time.isoformat()),
+    ]

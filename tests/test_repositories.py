@@ -2,6 +2,7 @@
 
 import sqlite3
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta, timezone
 from uuid import UUID
 
@@ -601,8 +602,8 @@ def test_repository_saves_and_restores_complete_project(tmp_path) -> None:
 
 def test_repository_round_trips_archived_at_and_unarchived_projects(tmp_path) -> None:
     repository = ProjectRepository(tmp_path / "archived-at.sqlite3")
-    archived_at = datetime(2026, 4, 5, 10, 7, 8, tzinfo=timezone(timedelta(hours=4)))
-    archived_project = _sample_project(archived_at=archived_at)
+    archived_at = datetime(2026, 8, 9, 10, 7, 8, tzinfo=timezone(timedelta(hours=4)))
+    archived_project = _sample_project()
     unarchived_project = DocumentaryProject(
         title="Not archived",
         project_id=UUID("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),
@@ -610,15 +611,284 @@ def test_repository_round_trips_archived_at_and_unarchived_projects(tmp_path) ->
 
     repository.save(archived_project)
     repository.save(unarchived_project)
+    repository.set_archive_state(
+        archived_project.project_id,
+        archived=True,
+        occurred_at=archived_at,
+    )
 
     restored_archived = repository.get_by_id(archived_project.project_id)
     restored_unarchived = repository.get_by_id(unarchived_project.project_id)
-    assert restored_archived == archived_project
     assert restored_archived is not None
-    assert restored_archived.archived_at == datetime(2026, 4, 5, 6, 7, 8, tzinfo=UTC)
+    assert restored_archived.archived_at == datetime(2026, 8, 9, 6, 7, 8, tzinfo=UTC)
+    assert restored_archived.updated_at == datetime(2026, 8, 9, 6, 7, 8, tzinfo=UTC)
+    assert restored_archived == replace(
+        archived_project,
+        archived_at=datetime(2026, 8, 9, 6, 7, 8, tzinfo=UTC),
+        updated_at=datetime(2026, 8, 9, 6, 7, 8, tzinfo=UTC),
+    )
     assert restored_unarchived == unarchived_project
     assert restored_unarchived is not None
     assert restored_unarchived.archived_at is None
+
+
+def test_repository_archive_and_restore_record_events_and_preserve_project(
+    tmp_path,
+) -> None:
+    database_path = tmp_path / "archive-restore.sqlite3"
+    repository = ProjectRepository(database_path)
+    project = _sample_project(status=ProjectStatus.ON_HOLD)
+    archive_time = datetime(2026, 8, 9, 10, 11, 12, tzinfo=UTC)
+    restore_time = datetime(2026, 8, 10, 11, 12, 13, tzinfo=UTC)
+    repository.save(project)
+
+    archived = repository.set_archive_state(
+        project.project_id,
+        archived=True,
+        occurred_at=archive_time,
+    )
+
+    expected_archived = replace(
+        project,
+        archived_at=archive_time,
+        updated_at=archive_time,
+    )
+    assert archived == expected_archived
+    assert archived is not None
+    assert archived.status is project.status
+    assert archived.languages == project.languages
+    assert archived.stages == project.stages
+    assert repository.get_by_id(project.project_id) == expected_archived
+
+    restored = repository.set_archive_state(
+        project.project_id,
+        archived=False,
+        occurred_at=restore_time,
+    )
+    expected_restored = replace(
+        expected_archived,
+        archived_at=None,
+        updated_at=restore_time,
+    )
+
+    assert restored == expected_restored
+    assert restored is not None
+    assert restored.status is project.status
+    assert restored.languages == project.languages
+    assert restored.stages == project.stages
+    assert restored.title == project.title
+    assert restored.summary == project.summary
+    assert restored.topic == project.topic
+    assert restored.audience == project.audience
+    assert restored.target_release_date == project.target_release_date
+    with database_connection(database_path) as connection:
+        events = connection.execute(
+            """
+            SELECT event_type, occurred_at FROM project_archive_events
+            WHERE project_id = ? ORDER BY event_id ASC
+            """,
+            (str(project.project_id),),
+        ).fetchall()
+    assert events == [
+        ("archive", archive_time.isoformat()),
+        ("restore", restore_time.isoformat()),
+    ]
+
+
+def test_repository_archive_and_restore_are_idempotent(tmp_path) -> None:
+    database_path = tmp_path / "archive-idempotence.sqlite3"
+    repository = ProjectRepository(database_path)
+    project = _sample_project()
+    archive_time = datetime(2026, 8, 9, tzinfo=UTC)
+    repeated_archive_time = datetime(2026, 8, 10, tzinfo=UTC)
+    restore_time = datetime(2026, 8, 11, tzinfo=UTC)
+    repeated_restore_time = datetime(2026, 8, 12, tzinfo=UTC)
+    repository.save(project)
+
+    archived = repository.set_archive_state(
+        project.project_id,
+        archived=True,
+        occurred_at=archive_time,
+    )
+    archived_again = repository.set_archive_state(
+        project.project_id,
+        archived=True,
+        occurred_at=repeated_archive_time,
+    )
+    assert archived_again == archived
+    assert archived_again is not None
+    assert archived_again.archived_at == archive_time
+    assert archived_again.updated_at == archive_time
+
+    restored = repository.set_archive_state(
+        project.project_id,
+        archived=False,
+        occurred_at=restore_time,
+    )
+    restored_again = repository.set_archive_state(
+        project.project_id,
+        archived=False,
+        occurred_at=repeated_restore_time,
+    )
+    assert restored_again == restored
+    assert restored_again is not None
+    assert restored_again.archived_at is None
+    assert restored_again.updated_at == restore_time
+
+    with database_connection(database_path) as connection:
+        events = connection.execute(
+            """
+            SELECT event_type, occurred_at FROM project_archive_events
+            WHERE project_id = ? ORDER BY event_id ASC
+            """,
+            (str(project.project_id),),
+        ).fetchall()
+    assert events == [
+        ("archive", archive_time.isoformat()),
+        ("restore", restore_time.isoformat()),
+    ]
+
+
+def test_repository_archive_missing_project_returns_none_without_event(
+    tmp_path,
+) -> None:
+    database_path = tmp_path / "archive-missing.sqlite3"
+    repository = ProjectRepository(database_path)
+    missing_id = UUID("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
+
+    assert (
+        repository.set_archive_state(
+            missing_id,
+            archived=True,
+            occurred_at=datetime(2026, 8, 9, tzinfo=UTC),
+        )
+        is None
+    )
+    with database_connection(database_path) as connection:
+        event_count = connection.execute(
+            "SELECT COUNT(*) FROM project_archive_events"
+        ).fetchone()[0]
+    assert event_count == 0
+
+
+@pytest.mark.parametrize("failure_point", ["event_insert", "project_update"])
+def test_repository_archive_rolls_back_on_each_write_failure(
+    tmp_path,
+    failure_point: str,
+) -> None:
+    database_path = tmp_path / f"archive-rollback-{failure_point}.sqlite3"
+    repository = ProjectRepository(database_path)
+    project = _sample_project()
+    repository.save(project)
+    with database_connection(database_path) as connection:
+        if failure_point == "event_insert":
+            connection.execute(
+                """
+                CREATE TRIGGER reject_archive_event
+                BEFORE INSERT ON project_archive_events
+                BEGIN
+                    SELECT RAISE(ABORT, 'forced archive event failure');
+                END
+                """
+            )
+        else:
+            connection.execute(
+                """
+                CREATE TRIGGER reject_archive_project_update
+                BEFORE UPDATE OF archived_at ON projects
+                BEGIN
+                    SELECT RAISE(ABORT, 'forced archive update failure');
+                END
+                """
+            )
+
+    with pytest.raises(sqlite3.IntegrityError, match="forced archive"):
+        repository.set_archive_state(
+            project.project_id,
+            archived=True,
+            occurred_at=datetime(2026, 8, 9, tzinfo=UTC),
+        )
+
+    assert repository.get_by_id(project.project_id) == project
+    with database_connection(database_path) as connection:
+        event_count = connection.execute(
+            "SELECT COUNT(*) FROM project_archive_events"
+        ).fetchone()[0]
+    assert event_count == 0
+
+
+def test_repository_save_cannot_change_existing_archive_state(tmp_path) -> None:
+    database_path = tmp_path / "save-archive-guard.sqlite3"
+    repository = ProjectRepository(database_path)
+    project = _sample_project()
+    repository.save(project)
+    archived_at = datetime(2026, 8, 9, tzinfo=UTC)
+    archived_project = repository.set_archive_state(
+        project.project_id,
+        archived=True,
+        occurred_at=archived_at,
+    )
+    assert archived_project is not None
+
+    repository.save(archived_project)
+    assert repository.get_by_id(project.project_id) == archived_project
+
+    attempted_unarchive = replace(
+        archived_project,
+        archived_at=None,
+        updated_at=datetime(2026, 8, 10, tzinfo=UTC),
+    )
+    with pytest.raises(ValueError, match="use set_archive_state"):
+        repository.save(attempted_unarchive)
+
+    assert repository.get_by_id(project.project_id) == archived_project
+    with database_connection(database_path) as connection:
+        events = connection.execute(
+            "SELECT event_type FROM project_archive_events WHERE project_id = ?",
+            (str(project.project_id),),
+        ).fetchall()
+    assert events == [("archive",)]
+
+
+def test_repository_save_accepts_new_active_project(tmp_path) -> None:
+    repository = ProjectRepository(tmp_path / "save-new-active.sqlite3")
+    project = DocumentaryProject(title="New active project")
+
+    repository.save(project)
+
+    assert repository.get_by_id(project.project_id) == project
+    assert project.archived_at is None
+
+
+def test_repository_save_rejects_new_archived_project_without_inserting_row(
+    tmp_path,
+) -> None:
+    database_path = tmp_path / "save-new-archived.sqlite3"
+    repository = ProjectRepository(database_path)
+    archived_at = datetime(2026, 8, 9, tzinfo=UTC)
+    project = DocumentaryProject(
+        title="Must not be inserted archived",
+        created_at=datetime(2026, 8, 8, tzinfo=UTC),
+        updated_at=datetime(2026, 8, 8, tzinfo=UTC),
+        archived_at=archived_at,
+    )
+
+    with pytest.raises(
+        ValueError, match="new projects cannot be saved with archived_at"
+    ):
+        repository.save(project)
+
+    with database_connection(database_path) as connection:
+        project_count = connection.execute(
+            "SELECT COUNT(*) FROM projects WHERE project_id = ?",
+            (str(project.project_id),),
+        ).fetchone()[0]
+        event_count = connection.execute(
+            "SELECT COUNT(*) FROM project_archive_events WHERE project_id = ?",
+            (str(project.project_id),),
+        ).fetchone()[0]
+    assert project_count == 0
+    assert event_count == 0
 
 
 def test_repository_saves_and_restores_minimal_project(tmp_path) -> None:
