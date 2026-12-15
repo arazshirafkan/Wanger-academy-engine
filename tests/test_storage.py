@@ -447,9 +447,7 @@ def test_migration_preflight_rejects_user_trigger_before_any_ddl(
             """
         )
 
-    with pytest.raises(
-        DatabaseMigrationError, match="reject_legacy_archive_update"
-    ):
+    with pytest.raises(DatabaseMigrationError, match="reject_legacy_archive_update"):
         initialize_database(database_path)
 
     with sqlite3.connect(database_path) as connection:
