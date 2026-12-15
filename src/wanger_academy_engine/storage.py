@@ -165,6 +165,35 @@ def _migrate_v2_to_v3(connection: sqlite3.Connection) -> None:
     replacement parent table. Existing user indexes on rebuilt tables are
     recreated. User-defined triggers are rejected by the migration preflight.
     """
+    legacy_archived_projects = connection.execute(
+        """
+        SELECT project_id, updated_at, archived_at
+        FROM projects
+        WHERE status = 'archived'
+        ORDER BY project_id
+        """
+    ).fetchall()
+    for project_id, updated_at, archived_at in legacy_archived_projects:
+        archive_timestamp = _validate_legacy_archive_timestamp(
+            project_id, archived_at if archived_at is not None else updated_at
+        )
+        connection.execute(
+            """
+            INSERT INTO project_archive_events (
+                project_id, event_type, occurred_at
+            ) VALUES (?, 'archive', ?)
+            """,
+            (project_id, archive_timestamp),
+        )
+        connection.execute(
+            """
+            UPDATE projects
+            SET status = 'active', archived_at = ?
+            WHERE project_id = ? AND status = 'archived'
+            """,
+            (archive_timestamp, project_id),
+        )
+
     rebuilt_tables = ("projects", "project_stages", "project_languages")
     for (table_name,) in connection.execute(
         """
