@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 class UnsupportedSchemaVersionError(RuntimeError):
@@ -26,7 +26,7 @@ _SCHEMA_STATEMENTS = (
         topic TEXT,
         audience TEXT,
         status TEXT NOT NULL CHECK (
-            status IN ('active', 'on_hold', 'completed', 'archived')
+            status IN ('active', 'on_hold', 'completed')
         ),
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
@@ -107,10 +107,10 @@ def database_connection(
 
 
 def initialize_database(database_path: str | Path | None = None) -> None:
-    """Create schema version 2 or atomically upgrade a version-1 database.
+    """Create schema version 3 or atomically upgrade a supported older database.
 
     Raises:
-        DatabaseMigrationError: A legacy project cannot be migrated safely.
+        DatabaseMigrationError: A legacy database cannot be migrated safely.
         UnsupportedSchemaVersionError: The database has a negative or newer
             schema version than this application supports.
     """
@@ -124,13 +124,204 @@ def initialize_database(database_path: str | Path | None = None) -> None:
         if current_version == SCHEMA_VERSION:
             return
 
+        if current_version in (1, 2):
+            user_triggers = connection.execute(
+                """
+                SELECT name
+                FROM sqlite_master
+                WHERE type = 'trigger'
+                  AND name NOT LIKE 'sqlite_%'
+                ORDER BY name
+                """
+            ).fetchall()
+            if user_triggers:
+                trigger_names = ", ".join(row[0] for row in user_triggers)
+                raise DatabaseMigrationError(
+                    "Cannot migrate database while user-defined trigger(s) exist: "
+                    f"{trigger_names}"
+                )
+
         if current_version == 0:
             for statement in _SCHEMA_STATEMENTS:
                 connection.execute(statement)
-        elif current_version == 1:
-            _migrate_v1_to_v2(connection)
+            connection.execute("PRAGMA user_version = 3")
+            return
 
-        connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        if current_version == 1:
+            _migrate_v1_to_v2(connection)
+            connection.execute("PRAGMA user_version = 2")
+            current_version = 2
+
+        if current_version == 2:
+            _migrate_v2_to_v3(connection)
+            connection.execute("PRAGMA user_version = 3")
+
+
+def _migrate_v2_to_v3(connection: sqlite3.Connection) -> None:
+    """Rebuild project tables to remove archived from the status CHECK.
+
+    SQLite cannot alter a CHECK constraint in place. The two child tables are
+    rebuilt alongside projects so their foreign keys continue to reference the
+    replacement parent table. Existing user indexes on rebuilt tables are
+    recreated. User-defined triggers are rejected by the migration preflight.
+    """
+    legacy_archived_projects = connection.execute(
+        """
+        SELECT project_id, updated_at, archived_at
+        FROM projects
+        WHERE status = 'archived'
+        ORDER BY project_id
+        """
+    ).fetchall()
+    for project_id, updated_at, archived_at in legacy_archived_projects:
+        archive_timestamp = _validate_legacy_archive_timestamp(
+            project_id, archived_at if archived_at is not None else updated_at
+        )
+        connection.execute(
+            """
+            INSERT INTO project_archive_events (
+                project_id, event_type, occurred_at
+            ) VALUES (?, 'archive', ?)
+            """,
+            (project_id, archive_timestamp),
+        )
+        connection.execute(
+            """
+            UPDATE projects
+            SET status = 'active', archived_at = ?
+            WHERE project_id = ? AND status = 'archived'
+            """,
+            (archive_timestamp, project_id),
+        )
+
+    rebuilt_tables = ("projects", "project_stages", "project_languages")
+    for (table_name,) in connection.execute(
+        """
+        SELECT name
+        FROM sqlite_master
+        WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+        ORDER BY name
+        """
+    ).fetchall():
+        if table_name in rebuilt_tables:
+            continue
+        quoted_table = table_name.replace('"', '""')
+        foreign_keys = connection.execute(
+            f'PRAGMA foreign_key_list("{quoted_table}")'
+        ).fetchall()
+        for foreign_key in foreign_keys:
+            if foreign_key[2] in rebuilt_tables:
+                raise DatabaseMigrationError(
+                    f"Cannot rebuild schema v3: table {table_name!r} references "
+                    f"{foreign_key[2]!r} and is not part of the migration."
+                )
+
+    custom_indexes = connection.execute(
+        """
+        SELECT sql
+        FROM sqlite_master
+        WHERE type = 'index'
+          AND sql IS NOT NULL
+          AND tbl_name IN (?, ?, ?)
+        ORDER BY name
+        """,
+        rebuilt_tables,
+    ).fetchall()
+
+    connection.execute(
+        """
+        CREATE TABLE projects_new (
+            project_id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            summary TEXT,
+            topic TEXT,
+            audience TEXT,
+            status TEXT NOT NULL CHECK (
+                status IN ('active', 'on_hold', 'completed')
+            ),
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            target_release_date TEXT,
+            archived_at TEXT
+        )
+        """
+    )
+    connection.execute(
+        """
+        INSERT INTO projects_new (
+            project_id, title, summary, topic, audience, status,
+            created_at, updated_at, target_release_date, archived_at
+        )
+        SELECT
+            project_id, title, summary, topic, audience, status,
+            created_at, updated_at, target_release_date, archived_at
+        FROM projects
+        """
+    )
+    connection.execute(
+        """
+        CREATE TABLE project_stages_new (
+            project_id TEXT NOT NULL,
+            stage_type TEXT NOT NULL CHECK (
+                stage_type IN (
+                    'research', 'writing', 'production', 'review', 'publication'
+                )
+            ),
+            status TEXT NOT NULL CHECK (
+                status IN ('pending', 'in_progress', 'complete')
+            ),
+            notes TEXT,
+            stage_order INTEGER NOT NULL,
+            FOREIGN KEY (project_id)
+                REFERENCES projects_new(project_id) ON DELETE CASCADE,
+            UNIQUE (project_id, stage_type),
+            UNIQUE (project_id, stage_order)
+        )
+        """
+    )
+    connection.execute(
+        """
+        INSERT INTO project_stages_new (
+            project_id, stage_type, status, notes, stage_order
+        )
+        SELECT project_id, stage_type, status, notes, stage_order
+        FROM project_stages
+        """
+    )
+    connection.execute(
+        """
+        CREATE TABLE project_languages_new (
+            project_id TEXT NOT NULL,
+            language_code TEXT NOT NULL CHECK (language_code GLOB '[a-z][a-z]'),
+            FOREIGN KEY (project_id)
+                REFERENCES projects_new(project_id) ON DELETE CASCADE,
+            UNIQUE (project_id, language_code)
+        )
+        """
+    )
+    connection.execute(
+        """
+        INSERT INTO project_languages_new (project_id, language_code)
+        SELECT project_id, language_code FROM project_languages
+        """
+    )
+
+    connection.execute("DROP TABLE project_stages")
+    connection.execute("DROP TABLE project_languages")
+    connection.execute("DROP TABLE projects")
+    connection.execute("ALTER TABLE projects_new RENAME TO projects")
+    connection.execute("ALTER TABLE project_stages_new RENAME TO project_stages")
+    connection.execute("ALTER TABLE project_languages_new RENAME TO project_languages")
+
+    for (statement,) in custom_indexes:
+        connection.execute(statement)
+
+    violations = connection.execute("PRAGMA foreign_key_check").fetchall()
+    if violations:
+        raise DatabaseMigrationError(
+            "Foreign-key integrity check failed during schema v3 migration: "
+            f"{violations!r}"
+        )
 
 
 def _migrate_v1_to_v2(connection: sqlite3.Connection) -> None:

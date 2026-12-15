@@ -74,6 +74,30 @@ def _create_v1_database(database_path: Path) -> None:
         connection.execute("PRAGMA user_version = 1")
 
 
+def _create_v2_database(database_path: Path) -> None:
+    """Create the exact schema-v2 shape used by migration tests."""
+    _create_v1_database(database_path)
+    with sqlite3.connect(database_path) as connection:
+        connection.execute("ALTER TABLE projects ADD COLUMN archived_at TEXT")
+        connection.execute(
+            """
+            CREATE TABLE project_archive_events (
+                event_id INTEGER PRIMARY KEY,
+                project_id TEXT NOT NULL,
+                event_type TEXT NOT NULL CHECK (event_type IN ('archive', 'restore')),
+                occurred_at TEXT NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            """
+            CREATE INDEX idx_project_archive_events_history
+            ON project_archive_events (project_id, occurred_at DESC, event_id DESC)
+            """
+        )
+        connection.execute("PRAGMA user_version = 2")
+
+
 def test_default_database_path_is_under_project_root() -> None:
     project_root = Path(__file__).resolve().parents[1]
 
@@ -397,10 +421,10 @@ def test_v1_migration_rejects_invalid_legacy_archived_timestamp(
     assert status == "archived"
 
 
-def test_v1_migration_rolls_back_schema_and_events_on_sql_failure(
+def test_migration_preflight_rejects_user_trigger_before_any_ddl(
     tmp_path: Path,
 ) -> None:
-    database_path = tmp_path / "migration-rollback.sqlite3"
+    database_path = tmp_path / "migration-trigger-preflight.sqlite3"
     _create_v1_database(database_path)
     timestamp = "2026-03-04T05:06:07+00:00"
     with sqlite3.connect(database_path) as connection:
@@ -423,7 +447,7 @@ def test_v1_migration_rolls_back_schema_and_events_on_sql_failure(
             """
         )
 
-    with pytest.raises(sqlite3.IntegrityError, match="forced migration failure"):
+    with pytest.raises(DatabaseMigrationError, match="reject_legacy_archive_update"):
         initialize_database(database_path)
 
     with sqlite3.connect(database_path) as connection:
@@ -442,6 +466,120 @@ def test_v1_migration_rolls_back_schema_and_events_on_sql_failure(
     assert "archived_at" not in columns
     assert "project_archive_events" not in tables
     assert status == "archived"
+
+
+def test_v2_migration_preserves_project_children_events_and_custom_indexes(
+    tmp_path: Path,
+) -> None:
+    database_path = tmp_path / "v2-to-v3.sqlite3"
+    _create_v2_database(database_path)
+    archived_at = "2026-05-06T07:08:09+00:00"
+    with sqlite3.connect(database_path) as connection:
+        connection.execute(
+            """
+            INSERT INTO projects (
+                project_id, title, summary, status, created_at, updated_at,
+                target_release_date, archived_at
+            ) VALUES (
+                'v2-project', 'Preserve project', 'summary', 'archived',
+                '2026-01-01T00:00:00+00:00', ?, '2027-01-02', NULL
+            )
+            """,
+            (archived_at,),
+        )
+        connection.execute(
+            """
+            INSERT INTO project_stages (
+                project_id, stage_type, status, notes, stage_order
+            ) VALUES ('v2-project', 'research', 'complete', 'keep stage', 0)
+            """
+        )
+        connection.execute(
+            "INSERT INTO project_languages (project_id, language_code) "
+            "VALUES ('v2-project', 'fa')"
+        )
+        connection.execute(
+            """
+            INSERT INTO project_archive_events (project_id, event_type, occurred_at)
+            VALUES ('v2-project', 'restore', '2026-04-05T06:07:08+00:00')
+            """
+        )
+        connection.execute("CREATE INDEX custom_project_title_idx ON projects(title)")
+
+    initialize_database(database_path)
+
+    with database_connection(database_path) as connection:
+        project = connection.execute(
+            "SELECT status, archived_at FROM projects WHERE project_id = 'v2-project'"
+        ).fetchone()
+        stage = connection.execute(
+            "SELECT notes FROM project_stages WHERE project_id = 'v2-project'"
+        ).fetchone()
+        language = connection.execute(
+            """
+            SELECT language_code FROM project_languages
+            WHERE project_id = 'v2-project'
+            """
+        ).fetchone()
+        events = connection.execute(
+            """
+            SELECT event_type, occurred_at FROM project_archive_events
+            WHERE project_id = 'v2-project'
+            ORDER BY event_id
+            """
+        ).fetchall()
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        index_names = {
+            row[1] for row in connection.execute("PRAGMA index_list(projects)")
+        }
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                """
+                INSERT INTO projects (
+                    project_id, title, status, created_at, updated_at
+                ) VALUES ('invalid-archived', 'Invalid', 'archived', 'now', 'now')
+                """
+            )
+        violations = connection.execute("PRAGMA foreign_key_check").fetchall()
+
+    assert project == ("active", archived_at)
+    assert stage == ("keep stage",)
+    assert language == ("fa",)
+    assert events == [
+        ("restore", "2026-04-05T06:07:08+00:00"),
+        ("archive", archived_at),
+    ]
+    assert version == 3
+    assert "custom_project_title_idx" in index_names
+    assert violations == []
+
+
+def test_v2_migration_preflight_rejects_user_trigger_without_schema_changes(
+    tmp_path: Path,
+) -> None:
+    database_path = tmp_path / "v2-trigger-preflight.sqlite3"
+    _create_v2_database(database_path)
+    with sqlite3.connect(database_path) as connection:
+        connection.execute(
+            """
+            CREATE TRIGGER custom_trigger
+            AFTER UPDATE ON projects
+            BEGIN
+                SELECT 1;
+            END
+            """
+        )
+
+    with pytest.raises(DatabaseMigrationError, match="custom_trigger"):
+        initialize_database(database_path)
+
+    with sqlite3.connect(database_path) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        project_sql = connection.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'projects'"
+        ).fetchone()[0]
+    assert version == 2
+    assert "'archived'" in project_sql
 
 
 def test_v1_migration_rolls_back_after_success_before_commit(
@@ -487,7 +625,7 @@ def test_v1_migration_rolls_back_after_success_before_commit(
             assert "archived_at" in columns
             assert project == ("active", "2026-03-04T10:06:07+00:00")
             assert event_count == 1
-            assert version == 2
+            assert version == 3
             raise RuntimeError("forced failure after migration before commit")
 
     monkeypatch.setattr(storage, "database_connection", fail_before_commit)
