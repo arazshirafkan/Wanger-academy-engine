@@ -505,9 +505,7 @@ def test_v2_migration_preserves_project_children_events_and_custom_indexes(
             """,
             (archived_at,),
         )
-        connection.execute(
-            "CREATE INDEX custom_project_title_idx ON projects(title)"
-        )
+        connection.execute("CREATE INDEX custom_project_title_idx ON projects(title)")
 
     initialize_database(database_path)
 
