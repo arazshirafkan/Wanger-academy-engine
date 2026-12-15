@@ -1,7 +1,7 @@
 """Tests for the immutable documentary project domain models."""
 
 from dataclasses import FrozenInstanceError, replace
-from datetime import UTC, date, datetime, timedelta, tzinfo
+from datetime import UTC, date, datetime, timedelta, timezone, tzinfo
 from uuid import UUID
 
 import pytest
@@ -55,6 +55,7 @@ def test_project_defaults_and_standard_stage_order() -> None:
     assert project.status is ProjectStatus.ACTIVE
     assert project.created_at.tzinfo is UTC
     assert project.updated_at.tzinfo is UTC
+    assert project.archived_at is None
     assert project.target_release_date is None
     assert tuple(stage.stage_type for stage in project.stages) == tuple(StageType)
     assert all(stage.status is StageStatus.PENDING for stage in project.stages)
@@ -66,6 +67,34 @@ def test_project_accepts_target_release_date() -> None:
     project = DocumentaryProject(title="Bridges", target_release_date=release_date)
 
     assert project.target_release_date is release_date
+
+
+def test_project_normalizes_archived_at_to_utc() -> None:
+    archive_time = datetime(2027, 6, 15, 12, 30, tzinfo=timezone(timedelta(hours=4)))
+
+    project = DocumentaryProject(title="Bridges", archived_at=archive_time)
+
+    assert project.archived_at == datetime(2027, 6, 15, 8, 30, tzinfo=UTC)
+    assert project.archived_at.tzinfo is UTC
+
+
+def test_project_normalizes_negative_offset_archived_at_to_utc() -> None:
+    archive_time = datetime(2027, 6, 15, 12, 30, tzinfo=timezone(timedelta(hours=-5)))
+
+    project = DocumentaryProject(title="Bridges", archived_at=archive_time)
+
+    assert project.archived_at == datetime(2027, 6, 15, 17, 30, tzinfo=UTC)
+    assert project.archived_at.tzinfo is UTC
+
+
+def test_project_rejects_naive_archived_at() -> None:
+    with pytest.raises(ValueError, match="archived_at must be timezone-aware"):
+        DocumentaryProject(title="Bridges", archived_at=datetime(2026, 1, 1))
+
+
+def test_project_rejects_invalid_archived_at_type() -> None:
+    with pytest.raises(TypeError, match="archived_at must be a datetime"):
+        DocumentaryProject(title="Bridges", archived_at="2026-01-01T00:00:00Z")  # type: ignore[arg-type]
 
 
 def test_project_rejects_datetime_as_target_release_date() -> None:
@@ -143,7 +172,8 @@ def test_project_rejects_naive_datetimes(field_name: str) -> None:
         DocumentaryProject(title="Bridges", **{field_name: datetime(2026, 1, 1)})
 
 
-def test_project_rejects_tzinfo_without_utc_offset() -> None:
+@pytest.mark.parametrize("field_name", ["created_at", "updated_at", "archived_at"])
+def test_project_rejects_tzinfo_without_utc_offset(field_name: str) -> None:
     class NoOffset(tzinfo):
         def utcoffset(self, dt: datetime | None) -> None:
             return None
@@ -156,7 +186,7 @@ def test_project_rejects_tzinfo_without_utc_offset() -> None:
 
     with pytest.raises(ValueError, match="timezone-aware"):
         DocumentaryProject(
-            title="Bridges", created_at=datetime(2026, 1, 1, tzinfo=NoOffset())
+            title="Bridges", **{field_name: datetime(2026, 1, 1, tzinfo=NoOffset())}
         )  # type: ignore[arg-type]
 
 
@@ -187,6 +217,8 @@ def test_models_are_immutable() -> None:
         stage.status = StageStatus.COMPLETE  # type: ignore[misc]
     with pytest.raises((AttributeError, TypeError)):
         project.extra = "value"  # type: ignore[attr-defined]
+    with pytest.raises(FrozenInstanceError):
+        project.archived_at = datetime.now(UTC)  # type: ignore[misc]
 
 
 def test_replace_creates_updated_project_without_mutating_original() -> None:

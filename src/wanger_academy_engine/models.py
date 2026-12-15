@@ -79,6 +79,7 @@ class DocumentaryProject:
     updated_at: datetime = field(default_factory=_utc_now)
     target_release_date: date | None = None
     stages: tuple[PipelineStage, ...] = field(default_factory=_default_stages)
+    archived_at: datetime | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.title, str):
@@ -117,6 +118,13 @@ class DocumentaryProject:
         )
         if self.updated_at < self.created_at:
             raise ValueError("updated_at must not be earlier than created_at")
+
+        if self.archived_at is not None:
+            object.__setattr__(
+                self,
+                "archived_at",
+                self._as_utc("archived_at", self.archived_at),
+            )
 
         if self.target_release_date is not None and (
             not isinstance(self.target_release_date, date)
