@@ -1082,6 +1082,32 @@ def test_repository_lists_projects_in_requested_order_and_handles_empty_list(
     assert repository.list_all() == (newest, same_time_lower_id, first)
 
 
+def test_repository_lists_projects_by_archive_state(tmp_path) -> None:
+    repository = ProjectRepository(tmp_path / "archive-filter.sqlite3")
+    active = DocumentaryProject(title="Active project")
+    archived = DocumentaryProject(title="Archived project")
+    repository.save(active)
+    repository.save(archived)
+    archived_time = datetime(2099, 2, 3, 4, 5, tzinfo=UTC)
+    archived = repository.set_archive_state(
+        archived.project_id,
+        archived=True,
+        occurred_at=archived_time,
+    )
+
+    assert archived is not None
+    all_projects = repository.list_all()
+    active_projects = repository.list_all(archived=False)
+    archived_projects = repository.list_all(archived=True)
+
+    assert {project.project_id for project in all_projects} == {
+        active.project_id,
+        archived.project_id,
+    }
+    assert active_projects == (active,)
+    assert archived_projects == (archived,)
+
+
 def test_repository_lists_many_projects_with_three_select_queries(
     tmp_path,
     monkeypatch: pytest.MonkeyPatch,

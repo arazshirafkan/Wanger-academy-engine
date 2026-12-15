@@ -32,6 +32,7 @@ class FakeProjectRepository:
         self.list_error = None
         self.get_calls = []
         self.list_calls = 0
+        self.list_archive_filters = []
         self.archive_calls = []
         self.archive_error = None
 
@@ -47,8 +48,12 @@ class FakeProjectRepository:
             raise self.get_error
         return self.project_to_return
 
-    def list_all(self) -> tuple[DocumentaryProject, ...]:
+    def list_all(
+        self,
+        archived: bool | None = None,
+    ) -> tuple[DocumentaryProject, ...]:
         self.list_calls += 1
+        self.list_archive_filters.append(archived)
         if self.list_error is not None:
             raise self.list_error
         return self.projects_to_return
@@ -179,6 +184,7 @@ def test_list_projects_returns_empty_tuple_and_calls_repository_once() -> None:
 
     assert result == ()
     assert repository.list_calls == 1
+    assert repository.list_archive_filters == [None]
 
 
 def test_list_projects_preserves_repository_values_and_order() -> None:
@@ -193,6 +199,21 @@ def test_list_projects_preserves_repository_values_and_order() -> None:
     assert result is repository.projects_to_return
     assert result == (second, first)
     assert repository.list_calls == 1
+    assert repository.list_archive_filters == [None]
+
+
+@pytest.mark.parametrize("archived", [None, True, False])
+def test_list_projects_forwards_archive_filter(archived: bool | None) -> None:
+    repository = FakeProjectRepository()
+    projects = (DocumentaryProject(title="Filtered project"),)
+    repository.projects_to_return = projects
+    service = ProjectService(repository)  # type: ignore[arg-type]
+
+    result = service.list_projects(archived=archived)
+
+    assert result is projects
+    assert repository.list_calls == 1
+    assert repository.list_archive_filters == [archived]
 
 
 def test_list_projects_propagates_repository_error_unchanged() -> None:
@@ -573,6 +594,29 @@ def test_integration_list_projects_returns_all_created_projects(tmp_path) -> Non
         second.project_id,
         third.project_id,
     }
+
+
+def test_integration_list_projects_filters_archive_state(tmp_path) -> None:
+    repository = ProjectRepository(tmp_path / "service-list-archive-filter.sqlite3")
+    service = ProjectService(repository)
+    active = service.create_project("Active integration project")
+    archived = service.create_project("Archived integration project")
+    service.archive_project(archived.project_id)
+
+    all_projects = service.list_projects()
+    active_projects = service.list_projects(archived=False)
+    archived_projects = service.list_projects(archived=True)
+
+    assert {project.project_id for project in all_projects} == {
+        active.project_id,
+        archived.project_id,
+    }
+    assert tuple(project.project_id for project in active_projects) == (
+        active.project_id,
+    )
+    assert tuple(project.project_id for project in archived_projects) == (
+        archived.project_id,
+    )
 
 
 def test_integration_update_persists_changes_and_preserves_other_project(

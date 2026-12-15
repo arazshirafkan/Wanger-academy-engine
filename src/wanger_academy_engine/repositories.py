@@ -216,28 +216,64 @@ class ProjectRepository:
 
         return _project_from_rows(project_row, stage_rows, language_rows)
 
-    def list_all(self) -> tuple[DocumentaryProject, ...]:
-        """Return all projects in stable creation-time order using three queries."""
+    def list_all(
+        self,
+        archived: bool | None = None,
+    ) -> tuple[DocumentaryProject, ...]:
+        """List projects by archive state in stable order using three queries.
+
+        ``None`` returns both archived and unarchived projects; ``True`` and
+        ``False`` select only the matching archive state.
+        """
+        if archived is not None and type(archived) is not bool:
+            raise TypeError("archived must be a bool or None")
+
+        project_filter = ""
+        child_filter = ""
+        if archived is not None:
+            archive_predicate = "IS NOT NULL" if archived else "IS NULL"
+            project_filter = f"WHERE archived_at {archive_predicate}"
+            child_filter = f"WHERE p.archived_at {archive_predicate}"
+
         with database_connection(self._database_path) as connection:
             connection.row_factory = sqlite3.Row
             project_rows = connection.execute(
-                """
+                f"""
                 SELECT * FROM projects
+                {project_filter}
                 ORDER BY created_at DESC, project_id ASC
                 """
             ).fetchall()
-            stage_rows = connection.execute(
-                """
-                SELECT * FROM project_stages
-                ORDER BY project_id ASC, stage_order ASC
-                """
-            ).fetchall()
-            language_rows = connection.execute(
-                """
-                SELECT * FROM project_languages
-                ORDER BY project_id ASC, language_code ASC
-                """
-            ).fetchall()
+            if archived is None:
+                stage_rows = connection.execute(
+                    """
+                    SELECT * FROM project_stages
+                    ORDER BY project_id ASC, stage_order ASC
+                    """
+                ).fetchall()
+                language_rows = connection.execute(
+                    """
+                    SELECT * FROM project_languages
+                    ORDER BY project_id ASC, language_code ASC
+                    """
+                ).fetchall()
+            else:
+                stage_rows = connection.execute(
+                    f"""
+                    SELECT s.* FROM project_stages AS s
+                    JOIN projects AS p ON p.project_id = s.project_id
+                    {child_filter}
+                    ORDER BY s.project_id ASC, s.stage_order ASC
+                    """
+                ).fetchall()
+                language_rows = connection.execute(
+                    f"""
+                    SELECT l.* FROM project_languages AS l
+                    JOIN projects AS p ON p.project_id = l.project_id
+                    {child_filter}
+                    ORDER BY l.project_id ASC, l.language_code ASC
+                    """
+                ).fetchall()
 
         projects_by_id = {row["project_id"]: row for row in project_rows}
         stages_by_id: defaultdict[object, list[sqlite3.Row]] = defaultdict(list)

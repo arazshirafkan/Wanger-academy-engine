@@ -71,12 +71,27 @@ def _build_parser() -> argparse.ArgumentParser:
         help="target release date in YYYY-MM-DD format",
     )
 
-    project_commands.add_parser("list", help="list documentary projects")
+    list_parser = project_commands.add_parser("list", help="list documentary projects")
+    list_parser.add_argument(
+        "--archived",
+        action="store_true",
+        help="list archived projects instead of active projects",
+    )
 
     show_parser = project_commands.add_parser(
         "show", help="show one documentary project"
     )
     show_parser.add_argument("project_id", type=UUID, help="project UUID")
+
+    archive_parser = project_commands.add_parser(
+        "archive", help="archive a documentary project"
+    )
+    archive_parser.add_argument("project_id", type=UUID, help="project UUID")
+
+    unarchive_parser = project_commands.add_parser(
+        "unarchive", help="restore an archived documentary project"
+    )
+    unarchive_parser.add_argument("project_id", type=UUID, help="project UUID")
 
     update_parser = project_commands.add_parser(
         "update", help="update a documentary project"
@@ -142,7 +157,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if parsed_arguments.project_command == "list":
             repository = ProjectRepository(parsed_arguments.database)
             service = ProjectService(repository)
-            projects = service.list_projects()
+            projects = service.list_projects(archived=parsed_arguments.archived)
             if not projects:
                 print("No projects found.")
                 return 0
@@ -183,12 +198,43 @@ def main(argv: Sequence[str] | None = None) -> int:
                 else "-"
             )
             print(f"Target Release Date: {target_release_date}")
+            archived_at = (
+                project.archived_at.isoformat()
+                if project.archived_at is not None
+                else "-"
+            )
+            print(f"Archived At: {archived_at}")
             print("Stages:")
             for index, stage in enumerate(project.stages, start=1):
                 print(f"  Stage {index}:")
                 print(f"    Stage Type: {stage.stage_type.value}")
                 print(f"    Status: {stage.status.value}")
                 print(f"    Notes: {stage.notes or '-'}")
+            return 0
+
+        if parsed_arguments.project_command in ("archive", "unarchive"):
+            repository = ProjectRepository(parsed_arguments.database)
+            service = ProjectService(repository)
+            operation = (
+                service.archive_project
+                if parsed_arguments.project_command == "archive"
+                else service.unarchive_project
+            )
+            try:
+                project = operation(parsed_arguments.project_id)
+            except ProjectNotFoundError:
+                print(
+                    f"Project {parsed_arguments.project_id} not found.",
+                    file=sys.stderr,
+                )
+                return 1
+
+            if parsed_arguments.project_command == "archive":
+                print("Project archived successfully.")
+            else:
+                print("Project unarchived successfully.")
+            print(f"Title: {project.title}")
+            print(f"UUID: {project.project_id}")
             return 0
 
         if parsed_arguments.project_command == "update":

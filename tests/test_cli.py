@@ -147,6 +147,14 @@ def test_parser_recognizes_project_list() -> None:
 
     assert arguments.command == "project"
     assert arguments.project_command == "list"
+    assert arguments.archived is False
+
+
+def test_parser_recognizes_archived_project_list() -> None:
+    arguments = _build_parser().parse_args(["project", "list", "--archived"])
+
+    assert arguments.project_command == "list"
+    assert arguments.archived is True
 
 
 def test_parser_recognizes_project_show_with_uuid() -> None:
@@ -156,6 +164,16 @@ def test_parser_recognizes_project_show_with_uuid() -> None:
 
     assert arguments.command == "project"
     assert arguments.project_command == "show"
+    assert arguments.project_id == project_id
+
+
+@pytest.mark.parametrize("command", ["archive", "unarchive"])
+def test_parser_recognizes_archive_commands_with_uuid(command: str) -> None:
+    project_id = UUID("12345678-1234-5678-1234-567812345678")
+
+    arguments = _build_parser().parse_args(["project", command, str(project_id)])
+
+    assert arguments.project_command == command
     assert arguments.project_id == project_id
 
 
@@ -304,7 +322,7 @@ def test_project_list_displays_projects_in_service_order(
         def __init__(self, repository) -> None:
             self.repository = repository
 
-        def list_projects(self):
+        def list_projects(self, *, archived=False):
             return (first, second, third)
 
     monkeypatch.setattr(cli_module, "ProjectRepository", RecordingRepository)
@@ -345,7 +363,7 @@ def test_project_list_default_database_path_uses_repository_default(
         def __init__(self, repository) -> None:
             self.repository = repository
 
-        def list_projects(self):
+        def list_projects(self, *, archived=False):
             return ()
 
     monkeypatch.setattr(cli_module, "ProjectRepository", RecordingRepository)
@@ -370,7 +388,7 @@ def test_project_list_propagates_service_errors(
         def __init__(self, repository) -> None:
             pass
 
-        def list_projects(self):
+        def list_projects(self, *, archived=False):
             raise error
 
     monkeypatch.setattr(cli_module, "ProjectRepository", RecordingRepository)
@@ -380,6 +398,41 @@ def test_project_list_propagates_service_errors(
         main(["project", "list"])
 
     assert result.value is error
+
+
+@pytest.mark.parametrize(
+    ("arguments", "expected_archived"),
+    [
+        (["project", "list"], False),
+        (["project", "list", "--archived"], True),
+    ],
+)
+def test_project_list_selects_archive_state_through_service(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys,
+    arguments: list[str],
+    expected_archived: bool,
+) -> None:
+    calls = []
+
+    class RecordingRepository:
+        def __init__(self, path=None) -> None:
+            pass
+
+    class RecordingService:
+        def __init__(self, repository) -> None:
+            pass
+
+        def list_projects(self, *, archived):
+            calls.append(archived)
+            return ()
+
+    monkeypatch.setattr(cli_module, "ProjectRepository", RecordingRepository)
+    monkeypatch.setattr(cli_module, "ProjectService", RecordingService)
+
+    assert main(arguments) == 0
+    assert calls == [expected_archived]
+    assert capsys.readouterr().out == "No projects found.\n"
 
 
 def test_project_list_integrates_with_repository_and_custom_database(
@@ -495,6 +548,7 @@ def test_project_show_displays_all_project_fields_and_stages(
     assert "Created At: 2025-01-02T03:04:00+00:00" in output
     assert "Updated At: 2025-02-03T04:05:00+00:00" in output
     assert "Target Release Date: 2026-06-07" in output
+    assert "Archived At: -" in output
     for stage_type in StageType:
         assert f"Stage Type: {stage_type.value}" in output
     assert "Status: complete" in output
@@ -647,6 +701,233 @@ def test_project_show_with_custom_database_reads_from_sqlite(
     assert "Project ID: " + str(project.project_id) in output
     assert "Summary: Persisted summary" in output
     assert "Languages: en, fa" in output
+
+
+@pytest.mark.parametrize(
+    ("command", "method_name", "success_message"),
+    [
+        ("archive", "archive_project", "Project archived successfully."),
+        ("unarchive", "unarchive_project", "Project unarchived successfully."),
+    ],
+)
+def test_project_archive_commands_call_service_and_report_success(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys,
+    tmp_path: Path,
+    command: str,
+    method_name: str,
+    success_message: str,
+) -> None:
+    project = DocumentaryProject(title="Archive target")
+    database_path = tmp_path / f"{command}.sqlite3"
+    paths = []
+    calls = []
+
+    class RecordingRepository:
+        def __init__(self, path=None) -> None:
+            paths.append(path)
+
+    class RecordingService:
+        def __init__(self, repository) -> None:
+            pass
+
+        def archive_project(self, project_id):
+            calls.append(("archive_project", project_id))
+            return project
+
+        def unarchive_project(self, project_id):
+            calls.append(("unarchive_project", project_id))
+            return project
+
+    monkeypatch.setattr(cli_module, "ProjectRepository", RecordingRepository)
+    monkeypatch.setattr(cli_module, "ProjectService", RecordingService)
+
+    assert (
+        main(
+            [
+                "--database",
+                str(database_path),
+                "project",
+                command,
+                str(project.project_id),
+            ]
+        )
+        == 0
+    )
+
+    assert paths == [database_path]
+    assert calls == [(method_name, project.project_id)]
+    output = capsys.readouterr().out
+    assert success_message in output
+    assert f"Title: {project.title}" in output
+    assert f"UUID: {project.project_id}" in output
+
+
+@pytest.mark.parametrize("command", ["archive", "unarchive"])
+def test_project_archive_commands_report_missing_project(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys,
+    command: str,
+) -> None:
+    project_id = UUID("12345678-1234-5678-1234-567812345678")
+
+    class RecordingRepository:
+        def __init__(self, path=None) -> None:
+            pass
+
+    class MissingService:
+        def __init__(self, repository) -> None:
+            pass
+
+        def archive_project(self, requested_id):
+            raise ProjectNotFoundError(f"Project {requested_id} was not found.")
+
+        def unarchive_project(self, requested_id):
+            raise ProjectNotFoundError(f"Project {requested_id} was not found.")
+
+    monkeypatch.setattr(cli_module, "ProjectRepository", RecordingRepository)
+    monkeypatch.setattr(cli_module, "ProjectService", MissingService)
+
+    assert main(["project", command, str(project_id)]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == f"Project {project_id} not found.\n"
+
+
+@pytest.mark.parametrize("command", ["archive", "unarchive"])
+def test_project_archive_commands_reject_invalid_uuid_before_database_access(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys,
+    command: str,
+) -> None:
+    def unexpected_access(*args, **kwargs):
+        raise AssertionError("repository or service should not be constructed")
+
+    monkeypatch.setattr(cli_module, "ProjectRepository", unexpected_access)
+    monkeypatch.setattr(cli_module, "ProjectService", unexpected_access)
+
+    with pytest.raises(SystemExit) as result:
+        main(["project", command, "not-a-uuid"])
+
+    assert result.value.code == 2
+    assert "invalid UUID" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("command", ["archive", "unarchive"])
+def test_project_archive_commands_propagate_unexpected_service_errors(
+    monkeypatch: pytest.MonkeyPatch,
+    command: str,
+) -> None:
+    error = RuntimeError("archive operation failed")
+
+    class RecordingRepository:
+        def __init__(self, path=None) -> None:
+            pass
+
+    class FailingService:
+        def __init__(self, repository) -> None:
+            pass
+
+        def archive_project(self, project_id):
+            raise error
+
+        def unarchive_project(self, project_id):
+            raise error
+
+    monkeypatch.setattr(cli_module, "ProjectRepository", RecordingRepository)
+    monkeypatch.setattr(cli_module, "ProjectService", FailingService)
+
+    with pytest.raises(RuntimeError, match="archive operation failed") as result:
+        main(["project", command, "12345678-1234-5678-1234-567812345678"])
+
+    assert result.value is error
+
+
+def test_archive_cli_list_and_show_integrate_with_temporary_sqlite(
+    tmp_path: Path,
+    capsys,
+) -> None:
+    database_path = tmp_path / "archive-cli-integration" / "projects.sqlite3"
+    repository = ProjectRepository(database_path)
+    archived = DocumentaryProject(
+        title="Archived documentary",
+        languages=frozenset({"en", "fa"}),
+    )
+    active = DocumentaryProject(title="Active documentary")
+    repository.save(archived)
+    repository.save(active)
+
+    assert (
+        main(
+            [
+                "--database",
+                str(database_path),
+                "project",
+                "archive",
+                str(archived.project_id),
+            ]
+        )
+        == 0
+    )
+    archive_time = (
+        ProjectRepository(database_path).get_by_id(archived.project_id).archived_at
+    )
+    assert archive_time is not None
+    capsys.readouterr()
+
+    assert main(["--database", str(database_path), "project", "list"]) == 0
+    active_output = capsys.readouterr().out
+    assert "Title: Active documentary" in active_output
+    assert "Title: Archived documentary" not in active_output
+
+    assert (
+        main(
+            [
+                "--database",
+                str(database_path),
+                "project",
+                "list",
+                "--archived",
+            ]
+        )
+        == 0
+    )
+    archived_output = capsys.readouterr().out
+    assert "Title: Archived documentary" in archived_output
+    assert "Title: Active documentary" not in archived_output
+
+    assert (
+        main(
+            [
+                "--database",
+                str(database_path),
+                "project",
+                "show",
+                str(archived.project_id),
+            ]
+        )
+        == 0
+    )
+    show_output = capsys.readouterr().out
+    assert "Title: Archived documentary" in show_output
+    assert f"Archived At: {archive_time.isoformat()}" in show_output
+
+    assert (
+        main(
+            [
+                "--database",
+                str(database_path),
+                "project",
+                "unarchive",
+                str(archived.project_id),
+            ]
+        )
+        == 0
+    )
+    assert "Project unarchived successfully." in capsys.readouterr().out
+    restored = ProjectRepository(database_path).get_by_id(archived.project_id)
+    assert restored is not None
+    assert restored.archived_at is None
 
 
 def test_project_show_propagates_unexpected_service_errors(

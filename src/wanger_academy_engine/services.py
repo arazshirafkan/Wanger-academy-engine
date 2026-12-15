@@ -44,9 +44,12 @@ class ProjectService:
         """Return the repository result for the supplied project UUID."""
         return self._repository.get_by_id(project_id)
 
-    def list_projects(self) -> tuple[DocumentaryProject, ...]:
-        """Return the repository's project list without changing its order."""
-        return self._repository.list_all()
+    def list_projects(
+        self,
+        archived: bool | None = None,
+    ) -> tuple[DocumentaryProject, ...]:
+        """Return projects matching the optional archive-state filter."""
+        return self._repository.list_all(archived=archived)
 
     def update_project(self, project: DocumentaryProject) -> DocumentaryProject:
         """Update an existing project while preserving its creation timestamp."""
