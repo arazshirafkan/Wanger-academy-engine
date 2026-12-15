@@ -1351,7 +1351,10 @@ def test_project_create_persists_and_restores_project_with_sqlite(
 
 @pytest.mark.parametrize(
     ("command", "success_message"),
-    [("archive", "Project archived successfully."), ("restore", "Project restored successfully.")],
+    [
+        ("archive", "Project archived successfully."),
+        ("restore", "Project restored successfully."),
+    ],
 )
 def test_project_archive_and_restore_use_dedicated_service_paths(
     tmp_path: Path,
@@ -1361,7 +1364,10 @@ def test_project_archive_and_restore_use_dedicated_service_paths(
 ) -> None:
     database_path = tmp_path / "archive-restore" / "projects.sqlite3"
     repository = ProjectRepository(database_path)
-    original = DocumentaryProject(title="Archive workflow", status=ProjectStatus.ON_HOLD)
+    original = DocumentaryProject(
+        title="Archive workflow",
+        status=ProjectStatus.ON_HOLD,
+    )
     repository.save(original)
 
     assert (
@@ -1413,7 +1419,7 @@ def test_project_archive_and_restore_missing_project_reports_not_found(
         == 1
     )
 
-    assert capsys.readouterr().err == f"Project {project_id} not found.\\n"
+    assert capsys.readouterr().err == f"Project {project_id} not found.\n"
 
 
 def test_invalid_target_release_date_is_reported_by_argparse(
