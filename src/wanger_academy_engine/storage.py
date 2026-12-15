@@ -213,14 +213,17 @@ def _migrate_v2_to_v3(connection: sqlite3.Connection) -> None:
         CREATE TABLE project_stages_new (
             project_id TEXT NOT NULL,
             stage_type TEXT NOT NULL CHECK (
-                stage_type IN ('research', 'writing', 'production', 'review', 'publication')
+                stage_type IN (
+                    'research', 'writing', 'production', 'review', 'publication'
+                )
             ),
             status TEXT NOT NULL CHECK (
                 status IN ('pending', 'in_progress', 'complete')
             ),
             notes TEXT,
             stage_order INTEGER NOT NULL,
-            FOREIGN KEY (project_id) REFERENCES projects_new(project_id) ON DELETE CASCADE,
+            FOREIGN KEY (project_id)
+                REFERENCES projects_new(project_id) ON DELETE CASCADE,
             UNIQUE (project_id, stage_type),
             UNIQUE (project_id, stage_order)
         )
