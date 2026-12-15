@@ -159,6 +159,19 @@ def test_parser_recognizes_project_show_with_uuid() -> None:
     assert arguments.project_id == project_id
 
 
+@pytest.mark.parametrize("command", ["archive", "restore"])
+def test_parser_recognizes_project_archive_and_restore_commands(
+    command: str,
+) -> None:
+    project_id = UUID("12345678-1234-5678-1234-567812345678")
+
+    arguments = _build_parser().parse_args(["project", command, str(project_id)])
+
+    assert arguments.command == "project"
+    assert arguments.project_command == command
+    assert arguments.project_id == project_id
+
+
 def test_parser_recognizes_project_update_options(tmp_path: Path) -> None:
     project_id = UUID("12345678-1234-5678-1234-567812345678")
     database_path = tmp_path / "update-parser.sqlite3"
@@ -494,6 +507,7 @@ def test_project_show_displays_all_project_fields_and_stages(
     assert "Status: on_hold" in output
     assert "Created At: 2025-01-02T03:04:00+00:00" in output
     assert "Updated At: 2025-02-03T04:05:00+00:00" in output
+    assert "Archived At: -" in output
     assert "Target Release Date: 2026-06-07" in output
     for stage_type in StageType:
         assert f"Stage Type: {stage_type.value}" in output
@@ -538,6 +552,7 @@ def test_project_show_displays_none_optional_values_as_dashes(
     assert "Topic: -" in output
     assert "Languages: -" in output
     assert "Audience: -" in output
+    assert "Archived At: -" in output
     assert "Target Release Date: -" in output
     assert output.count("Notes: -") == 5
 
@@ -1332,6 +1347,73 @@ def test_project_create_persists_and_restores_project_with_sqlite(
     assert stored_project.audience == "General audience"
     assert stored_project.languages == frozenset({"en", "fa"})
     assert stored_project.target_release_date == date(2028, 4, 5)
+
+
+@pytest.mark.parametrize(
+    ("command", "success_message"),
+    [("archive", "Project archived successfully."), ("restore", "Project restored successfully.")],
+)
+def test_project_archive_and_restore_use_dedicated_service_paths(
+    tmp_path: Path,
+    capsys,
+    command: str,
+    success_message: str,
+) -> None:
+    database_path = tmp_path / "archive-restore" / "projects.sqlite3"
+    repository = ProjectRepository(database_path)
+    original = DocumentaryProject(title="Archive workflow", status=ProjectStatus.ON_HOLD)
+    repository.save(original)
+
+    assert (
+        main(
+            [
+                "--database",
+                str(database_path),
+                "project",
+                command,
+                str(original.project_id),
+            ]
+        )
+        == 0
+    )
+
+    output = capsys.readouterr().out
+    stored = ProjectRepository(database_path).get_by_id(original.project_id)
+    assert success_message in output
+    assert stored is not None
+    assert stored.title == original.title
+    assert stored.status is ProjectStatus.ON_HOLD
+    if command == "archive":
+        assert stored.archived_at is not None
+        assert f"Archived At: {stored.archived_at.isoformat()}" in output
+    else:
+        assert stored.archived_at is None
+        assert "Archived At: -" in output
+
+
+@pytest.mark.parametrize("command", ["archive", "restore"])
+def test_project_archive_and_restore_missing_project_reports_not_found(
+    command: str,
+    tmp_path: Path,
+    capsys,
+) -> None:
+    database_path = tmp_path / f"{command}-missing.sqlite3"
+    project_id = UUID("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+
+    assert (
+        main(
+            [
+                "--database",
+                str(database_path),
+                "project",
+                command,
+                str(project_id),
+            ]
+        )
+        == 1
+    )
+
+    assert capsys.readouterr().err == f"Project {project_id} not found.\\n"
 
 
 def test_invalid_target_release_date_is_reported_by_argparse(
