@@ -3,13 +3,18 @@
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 class UnsupportedSchemaVersionError(RuntimeError):
     """Raised when a database schema is newer than this application supports."""
+
+
+class DatabaseMigrationError(RuntimeError):
+    """Raised when an existing database cannot be migrated safely."""
 
 
 _SCHEMA_STATEMENTS = (
@@ -25,7 +30,8 @@ _SCHEMA_STATEMENTS = (
         ),
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
-        target_release_date TEXT
+        target_release_date TEXT,
+        archived_at TEXT
     )
     """,
     """
@@ -50,6 +56,22 @@ _SCHEMA_STATEMENTS = (
         language_code TEXT NOT NULL CHECK (language_code GLOB '[a-z][a-z]'),
         FOREIGN KEY (project_id) REFERENCES projects(project_id) ON DELETE CASCADE,
         UNIQUE (project_id, language_code)
+    )
+    """,
+    """
+    CREATE TABLE project_archive_events (
+        event_id INTEGER PRIMARY KEY,
+        project_id TEXT NOT NULL,
+        event_type TEXT NOT NULL CHECK (event_type IN ('archive', 'restore')),
+        occurred_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE INDEX idx_project_archive_events_history
+    ON project_archive_events (
+        project_id,
+        occurred_at DESC,
+        event_id DESC
     )
     """,
 )
@@ -85,15 +107,16 @@ def database_connection(
 
 
 def initialize_database(database_path: str | Path | None = None) -> None:
-    """Create schema version 1, preserving existing version-1 databases.
+    """Create schema version 2 or atomically upgrade a version-1 database.
 
     Raises:
-        UnsupportedSchemaVersionError: The database has a schema version newer
-            than this application supports, or an unexpected negative version.
+        DatabaseMigrationError: A legacy project cannot be migrated safely.
+        UnsupportedSchemaVersionError: The database has a negative or newer
+            schema version than this application supports.
     """
     with database_connection(database_path) as connection:
         current_version = connection.execute("PRAGMA user_version").fetchone()[0]
-        if current_version > SCHEMA_VERSION or current_version < 0:
+        if current_version < 0 or current_version > SCHEMA_VERSION:
             raise UnsupportedSchemaVersionError(
                 f"Database schema version {current_version} is not supported; "
                 f"this application supports versions up to {SCHEMA_VERSION}."
@@ -101,6 +124,77 @@ def initialize_database(database_path: str | Path | None = None) -> None:
         if current_version == SCHEMA_VERSION:
             return
 
-        for statement in _SCHEMA_STATEMENTS:
-            connection.execute(statement)
+        if current_version == 0:
+            for statement in _SCHEMA_STATEMENTS:
+                connection.execute(statement)
+        elif current_version == 1:
+            _migrate_v1_to_v2(connection)
+
         connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+
+
+def _migrate_v1_to_v2(connection: sqlite3.Connection) -> None:
+    """Add archive persistence and migrate legacy archived status rows."""
+    connection.execute("ALTER TABLE projects ADD COLUMN archived_at TEXT")
+    connection.execute(
+        """
+        CREATE TABLE project_archive_events (
+            event_id INTEGER PRIMARY KEY,
+            project_id TEXT NOT NULL,
+            event_type TEXT NOT NULL CHECK (event_type IN ('archive', 'restore')),
+            occurred_at TEXT NOT NULL
+        )
+        """
+    )
+    connection.execute(
+        """
+        CREATE INDEX idx_project_archive_events_history
+        ON project_archive_events (
+            project_id,
+            occurred_at DESC,
+            event_id DESC
+        )
+        """
+    )
+
+    legacy_archived_projects = connection.execute(
+        "SELECT project_id, updated_at FROM projects WHERE status = 'archived'"
+    ).fetchall()
+    validated_rows = [
+        (project_id, _validate_legacy_archive_timestamp(project_id, updated_at))
+        for project_id, updated_at in legacy_archived_projects
+    ]
+
+    for project_id, occurred_at in validated_rows:
+        connection.execute(
+            """
+            INSERT INTO project_archive_events (
+                project_id, event_type, occurred_at
+            ) VALUES (?, 'archive', ?)
+            """,
+            (project_id, occurred_at),
+        )
+        connection.execute(
+            """
+            UPDATE projects
+            SET archived_at = ?, status = 'active'
+            WHERE project_id = ? AND status = 'archived'
+            """,
+            (occurred_at, project_id),
+        )
+
+
+def _validate_legacy_archive_timestamp(project_id: str, value: object) -> str:
+    """Return a usable legacy timestamp or abort the whole migration."""
+    try:
+        if not isinstance(value, str):
+            raise TypeError("updated_at must be stored as text")
+        parsed = datetime.fromisoformat(value)
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            raise ValueError("updated_at must be timezone-aware")
+        return parsed.astimezone(UTC).isoformat()
+    except (OverflowError, TypeError, ValueError) as exc:
+        raise DatabaseMigrationError(
+            f"Cannot migrate archived project {project_id!r}: "
+            f"invalid updated_at timestamp: {exc}"
+        ) from exc

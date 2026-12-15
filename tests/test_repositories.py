@@ -35,6 +35,7 @@ _PROJECT_COLUMNS = (
     "created_at",
     "updated_at",
     "target_release_date",
+    "archived_at",
 )
 _STAGE_COLUMNS = (
     "project_id",
@@ -66,6 +67,7 @@ def _sample_project(
     status: ProjectStatus = ProjectStatus.ON_HOLD,
     languages: frozenset[str] = frozenset({"en", "fa"}),
     stages: tuple[PipelineStage, ...] | None = None,
+    archived_at: datetime | None = None,
 ) -> DocumentaryProject:
     created_at = datetime(2026, 4, 5, 6, 7, 8, 123456, tzinfo=UTC)
     if stages is None:
@@ -97,6 +99,7 @@ def _sample_project(
         created_at=created_at,
         updated_at=created_at + timedelta(hours=2),
         target_release_date=date(2027, 8, 9),
+        archived_at=archived_at,
         languages=languages,
         stages=stages,
     )
@@ -225,8 +228,31 @@ def test_date_is_serialized_as_iso_text_and_restored() -> None:
     project = _sample_project()
     values = _project_row_values(project)
 
-    assert values[-1] == "2027-08-09"
+    assert values[_PROJECT_COLUMNS.index("target_release_date")] == "2027-08-09"
     assert _restore(project).target_release_date == date(2027, 8, 9)
+
+
+def test_archived_at_is_serialized_as_utc_iso_text_and_restored() -> None:
+    archived_at = datetime(
+        2026, 4, 5, 10, 7, 8, 123456, tzinfo=timezone(timedelta(hours=4))
+    )
+    project = _sample_project(archived_at=archived_at)
+    values = _project_row_values(project)
+
+    assert values[_PROJECT_COLUMNS.index("archived_at")] == (
+        "2026-04-05T06:07:08.123456+00:00"
+    )
+    assert _restore(project).archived_at == datetime(
+        2026, 4, 5, 6, 7, 8, 123456, tzinfo=UTC
+    )
+
+
+def test_archived_at_none_is_serialized_as_sql_null_and_restored() -> None:
+    project = _sample_project()
+    values = _project_row_values(project)
+
+    assert values[_PROJECT_COLUMNS.index("archived_at")] is None
+    assert _restore(project).archived_at is None
 
 
 @pytest.mark.parametrize("status", list(ProjectStatus))
@@ -571,6 +597,28 @@ def test_repository_saves_and_restores_complete_project(tmp_path) -> None:
     repository.save(project)
 
     assert repository.get_by_id(project.project_id) == project
+
+
+def test_repository_round_trips_archived_at_and_unarchived_projects(tmp_path) -> None:
+    repository = ProjectRepository(tmp_path / "archived-at.sqlite3")
+    archived_at = datetime(2026, 4, 5, 10, 7, 8, tzinfo=timezone(timedelta(hours=4)))
+    archived_project = _sample_project(archived_at=archived_at)
+    unarchived_project = DocumentaryProject(
+        title="Not archived",
+        project_id=UUID("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),
+    )
+
+    repository.save(archived_project)
+    repository.save(unarchived_project)
+
+    restored_archived = repository.get_by_id(archived_project.project_id)
+    restored_unarchived = repository.get_by_id(unarchived_project.project_id)
+    assert restored_archived == archived_project
+    assert restored_archived is not None
+    assert restored_archived.archived_at == datetime(2026, 4, 5, 6, 7, 8, tzinfo=UTC)
+    assert restored_unarchived == unarchived_project
+    assert restored_unarchived is not None
+    assert restored_unarchived.archived_at is None
 
 
 def test_repository_saves_and_restores_minimal_project(tmp_path) -> None:

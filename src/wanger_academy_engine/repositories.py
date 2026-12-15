@@ -49,8 +49,8 @@ class ProjectRepository:
                 """
                 INSERT INTO projects (
                     project_id, title, summary, topic, audience, status,
-                    created_at, updated_at, target_release_date
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    created_at, updated_at, target_release_date, archived_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(project_id) DO UPDATE SET
                     title = excluded.title,
                     summary = excluded.summary,
@@ -59,7 +59,8 @@ class ProjectRepository:
                     status = excluded.status,
                     created_at = excluded.created_at,
                     updated_at = excluded.updated_at,
-                    target_release_date = excluded.target_release_date
+                    target_release_date = excluded.target_release_date,
+                    archived_at = excluded.archived_at
                 """,
                 project_values,
             )
@@ -191,6 +192,11 @@ def _project_row_values(project: DocumentaryProject) -> tuple[object, ...]:
             if project.target_release_date is not None
             else None
         ),
+        (
+            _datetime_to_text(project.archived_at)
+            if project.archived_at is not None
+            else None
+        ),
     )
 
 
@@ -256,6 +262,7 @@ def _project_from_rows(
     created_at = _stored_datetime(project_row, "created_at", project_id)
     updated_at = _stored_datetime(project_row, "updated_at", project_id)
     target_release_date = _stored_date(project_row, "target_release_date", project_id)
+    archived_at = _stored_optional_datetime(project_row, "archived_at", project_id)
 
     languages: set[str] = set()
     for index, language_row in enumerate(language_rows):
@@ -337,6 +344,7 @@ def _project_from_rows(
             created_at=created_at,
             updated_at=updated_at,
             target_release_date=target_release_date,
+            archived_at=archived_at,
             languages=frozenset(languages),
             stages=tuple(stages),
         )
@@ -393,6 +401,28 @@ def _stored_datetime(
         value = row[field_name]
         if not isinstance(value, str):
             raise TypeError(f"{field_name} must be stored as text")
+        parsed = datetime.fromisoformat(value)
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            raise ValueError(f"{field_name} must include a timezone offset")
+        return parsed.astimezone(UTC)
+    except (IndexError, KeyError, TypeError, ValueError, OverflowError) as exc:
+        raise InvalidStoredProjectError(
+            f"Invalid stored {field_name} for project {project_id}: {exc}"
+        ) from exc
+
+
+def _stored_optional_datetime(
+    row: sqlite3.Row,
+    field_name: str,
+    project_id: UUID,
+) -> datetime | None:
+    """Read an optional ISO datetime and require an actual timezone offset."""
+    try:
+        value = row[field_name]
+        if value is None:
+            return None
+        if not isinstance(value, str):
+            raise TypeError(f"{field_name} must be stored as text or None")
         parsed = datetime.fromisoformat(value)
         if parsed.tzinfo is None or parsed.utcoffset() is None:
             raise ValueError(f"{field_name} must include a timezone offset")

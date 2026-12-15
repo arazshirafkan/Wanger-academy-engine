@@ -1,6 +1,7 @@
 """Tests for SQLite connection and schema management."""
 
 import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -8,11 +9,69 @@ import pytest
 from wanger_academy_engine import storage
 from wanger_academy_engine.storage import (
     SCHEMA_VERSION,
+    DatabaseMigrationError,
     UnsupportedSchemaVersionError,
     database_connection,
     default_database_path,
     initialize_database,
 )
+
+
+def _create_v1_database(database_path: Path) -> None:
+    """Create the exact pre-migration schema for upgrade tests."""
+    with sqlite3.connect(database_path) as connection:
+        connection.execute(
+            """
+            CREATE TABLE projects (
+                project_id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                summary TEXT,
+                topic TEXT,
+                audience TEXT,
+                status TEXT NOT NULL CHECK (
+                    status IN ('active', 'on_hold', 'completed', 'archived')
+                ),
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                target_release_date TEXT
+            )
+            """
+        )
+        connection.execute(
+            """
+            CREATE TABLE project_stages (
+                project_id TEXT NOT NULL,
+                stage_type TEXT NOT NULL CHECK (
+                    stage_type IN (
+                        'research', 'writing', 'production', 'review', 'publication'
+                    )
+                ),
+                status TEXT NOT NULL CHECK (
+                    status IN ('pending', 'in_progress', 'complete')
+                ),
+                notes TEXT,
+                stage_order INTEGER NOT NULL,
+                FOREIGN KEY (project_id) REFERENCES projects(project_id)
+                    ON DELETE CASCADE,
+                UNIQUE (project_id, stage_type),
+                UNIQUE (project_id, stage_order)
+            )
+            """
+        )
+        connection.execute(
+            """
+            CREATE TABLE project_languages (
+                project_id TEXT NOT NULL,
+                language_code TEXT NOT NULL CHECK (
+                    language_code GLOB '[a-z][a-z]'
+                ),
+                FOREIGN KEY (project_id) REFERENCES projects(project_id)
+                    ON DELETE CASCADE,
+                UNIQUE (project_id, language_code)
+            )
+            """
+        )
+        connection.execute("PRAGMA user_version = 1")
 
 
 def test_default_database_path_is_under_project_root() -> None:
@@ -64,7 +123,12 @@ def test_initialization_creates_expected_tables_and_constraints(
                 "SELECT name FROM sqlite_master WHERE type = 'table'"
             )
         }
-        assert {"projects", "project_stages", "project_languages"} <= tables
+        assert {
+            "projects",
+            "project_stages",
+            "project_languages",
+            "project_archive_events",
+        } <= tables
 
         project_columns = {
             row[1] for row in connection.execute("PRAGMA table_info(projects)")
@@ -79,6 +143,7 @@ def test_initialization_creates_expected_tables_and_constraints(
             "created_at",
             "updated_at",
             "target_release_date",
+            "archived_at",
         }
         stage_columns = {
             row[1] for row in connection.execute("PRAGMA table_info(project_stages)")
@@ -94,6 +159,29 @@ def test_initialization_creates_expected_tables_and_constraints(
             row[1] for row in connection.execute("PRAGMA table_info(project_languages)")
         }
         assert language_columns == {"project_id", "language_code"}
+        event_columns = {
+            row[1]
+            for row in connection.execute("PRAGMA table_info(project_archive_events)")
+        }
+        assert event_columns == {"event_id", "project_id", "event_type", "occurred_at"}
+        assert (
+            connection.execute(
+                "PRAGMA foreign_key_list(project_archive_events)"
+            ).fetchall()
+            == []
+        )
+        indexes = {
+            row[1]
+            for row in connection.execute("PRAGMA index_list(project_archive_events)")
+        }
+        assert "idx_project_archive_events_history" in indexes
+        archived_at_info = next(
+            row
+            for row in connection.execute("PRAGMA table_info(projects)")
+            if row[1] == "archived_at"
+        )
+        assert archived_at_info[2] == "TEXT"
+        assert archived_at_info[3] == 0
 
         with pytest.raises(sqlite3.IntegrityError):
             connection.execute(
@@ -108,11 +196,11 @@ def test_initialization_creates_expected_tables_and_constraints(
             )
 
 
-def test_reinitializing_version_one_database_preserves_existing_data(
+def test_v1_database_migrates_and_preserves_non_archived_project(
     tmp_path: Path,
 ) -> None:
     database_path = tmp_path / "existing.sqlite3"
-    initialize_database(database_path)
+    _create_v1_database(database_path)
     with database_connection(database_path) as connection:
         connection.execute(
             "INSERT INTO projects "
@@ -132,19 +220,318 @@ def test_reinitializing_version_one_database_preserves_existing_data(
     assert version == SCHEMA_VERSION
 
 
+def test_v1_migration_converts_archived_rows_and_preserves_relationships(
+    tmp_path: Path,
+) -> None:
+    database_path = tmp_path / "legacy-archive.sqlite3"
+    _create_v1_database(database_path)
+    archived_time = "2026-01-03T04:05:06+00:00"
+    with sqlite3.connect(database_path) as connection:
+        connection.execute(
+            """
+            INSERT INTO projects (
+                project_id, title, summary, status, created_at, updated_at
+            ) VALUES ('legacy-archived', 'Archive me', 'summary', 'archived', ?, ?)
+            """,
+            ("2026-01-01T00:00:00+00:00", archived_time),
+        )
+        connection.execute(
+            """
+            INSERT INTO projects (
+                project_id, title, status, created_at, updated_at
+            ) VALUES (
+                'legacy-active', 'Keep active', 'active',
+                '2026-01-01T00:00:00+00:00', '2026-01-02T00:00:00+00:00'
+            )
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO project_stages (
+                project_id, stage_type, status, notes, stage_order
+            ) VALUES ('legacy-archived', 'research', 'complete', 'Saved note', 0)
+            """
+        )
+        connection.execute(
+            "INSERT INTO project_languages (project_id, language_code) "
+            "VALUES ('legacy-archived', 'fa')"
+        )
+
+    initialize_database(database_path)
+
+    with database_connection(database_path) as connection:
+        archived_row = connection.execute(
+            """
+            SELECT status, archived_at, updated_at
+            FROM projects WHERE project_id = 'legacy-archived'
+            """
+        ).fetchone()
+        active_row = connection.execute(
+            """
+            SELECT status, archived_at FROM projects
+            WHERE project_id = 'legacy-active'
+            """
+        ).fetchone()
+        events = connection.execute(
+            """
+            SELECT project_id, event_type, occurred_at
+            FROM project_archive_events
+            """
+        ).fetchall()
+        stage = connection.execute(
+            "SELECT notes FROM project_stages WHERE project_id = 'legacy-archived'"
+        ).fetchone()
+        language = connection.execute(
+            """
+            SELECT language_code FROM project_languages
+            WHERE project_id = 'legacy-archived'
+            """
+        ).fetchone()
+
+    assert archived_row == ("active", archived_time, archived_time)
+    assert active_row == ("active", None)
+    assert events == [("legacy-archived", "archive", archived_time)]
+    assert stage == ("Saved note",)
+    assert language == ("fa",)
+
+
+def test_v1_migration_normalizes_legacy_archive_timestamp_to_utc(
+    tmp_path: Path,
+) -> None:
+    database_path = tmp_path / "legacy-non-utc-archive.sqlite3"
+    _create_v1_database(database_path)
+    with sqlite3.connect(database_path) as connection:
+        connection.execute(
+            """
+            INSERT INTO projects (
+                project_id, title, status, created_at, updated_at
+            ) VALUES (
+                'legacy-offset', 'Offset archive', 'archived', ?, ?
+            )
+            """,
+            (
+                "2026-03-04T10:06:07+00:00",
+                "2026-03-04T05:06:07-05:00",
+            ),
+        )
+
+    initialize_database(database_path)
+
+    with database_connection(database_path) as connection:
+        project = connection.execute(
+            """
+            SELECT status, archived_at FROM projects
+            WHERE project_id = 'legacy-offset'
+            """
+        ).fetchone()
+        event = connection.execute(
+            """
+            SELECT occurred_at FROM project_archive_events
+            WHERE project_id = 'legacy-offset' AND event_type = 'archive'
+            """
+        ).fetchone()
+
+    expected_utc = "2026-03-04T10:06:07+00:00"
+    assert project == ("active", expected_utc)
+    assert event == (expected_utc,)
+
+
+def test_reinitializing_v2_does_not_duplicate_legacy_events(tmp_path: Path) -> None:
+    database_path = tmp_path / "reinitialize-v2.sqlite3"
+    _create_v1_database(database_path)
+    timestamp = "2026-02-03T04:05:06+00:00"
+    with sqlite3.connect(database_path) as connection:
+        connection.execute(
+            """
+            INSERT INTO projects (
+                project_id, title, status, created_at, updated_at
+            ) VALUES ('legacy-archived', 'Archived', 'archived', ?, ?)
+            """,
+            (timestamp, timestamp),
+        )
+
+    initialize_database(database_path)
+    initialize_database(database_path)
+
+    with database_connection(database_path) as connection:
+        event_count = connection.execute(
+            "SELECT COUNT(*) FROM project_archive_events"
+        ).fetchone()[0]
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+    assert event_count == 1
+    assert version == SCHEMA_VERSION
+
+
+def test_v1_migration_rejects_invalid_legacy_archived_timestamp(
+    tmp_path: Path,
+) -> None:
+    database_path = tmp_path / "invalid-legacy-timestamp.sqlite3"
+    _create_v1_database(database_path)
+    with sqlite3.connect(database_path) as connection:
+        connection.execute(
+            """
+            INSERT INTO projects (
+                project_id, title, status, created_at, updated_at
+            ) VALUES ('bad-archive', 'Bad timestamp', 'archived', 'now', 'invalid')
+            """
+        )
+
+    with pytest.raises(DatabaseMigrationError, match="bad-archive.*updated_at"):
+        initialize_database(database_path)
+
+    with sqlite3.connect(database_path) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(projects)")}
+        tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            )
+        }
+        status = connection.execute(
+            "SELECT status FROM projects WHERE project_id = 'bad-archive'"
+        ).fetchone()[0]
+    assert version == 1
+    assert "archived_at" not in columns
+    assert "project_archive_events" not in tables
+    assert status == "archived"
+
+
+def test_v1_migration_rolls_back_schema_and_events_on_sql_failure(
+    tmp_path: Path,
+) -> None:
+    database_path = tmp_path / "migration-rollback.sqlite3"
+    _create_v1_database(database_path)
+    timestamp = "2026-03-04T05:06:07+00:00"
+    with sqlite3.connect(database_path) as connection:
+        connection.execute(
+            """
+            INSERT INTO projects (
+                project_id, title, status, created_at, updated_at
+            ) VALUES ('legacy-archived', 'Archived', 'archived', ?, ?)
+            """,
+            (timestamp, timestamp),
+        )
+        connection.execute(
+            """
+            CREATE TRIGGER reject_legacy_archive_update
+            BEFORE UPDATE OF status ON projects
+            WHEN OLD.status = 'archived' AND NEW.status = 'active'
+            BEGIN
+                SELECT RAISE(ABORT, 'forced migration failure');
+            END
+            """
+        )
+
+    with pytest.raises(sqlite3.IntegrityError, match="forced migration failure"):
+        initialize_database(database_path)
+
+    with sqlite3.connect(database_path) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(projects)")}
+        tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            )
+        }
+        status = connection.execute(
+            "SELECT status FROM projects WHERE project_id = 'legacy-archived'"
+        ).fetchone()[0]
+    assert version == 1
+    assert "archived_at" not in columns
+    assert "project_archive_events" not in tables
+    assert status == "archived"
+
+
+def test_v1_migration_rolls_back_after_success_before_commit(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    database_path = tmp_path / "migration-precommit-rollback.sqlite3"
+    _create_v1_database(database_path)
+    timestamp = "2026-03-04T05:06:07-05:00"
+    with sqlite3.connect(database_path) as connection:
+        connection.execute(
+            """
+            INSERT INTO projects (
+                project_id, title, status, created_at, updated_at
+            ) VALUES ('legacy-archived', 'Archived', 'archived', ?, ?)
+            """,
+            ("2026-03-04T10:06:07+00:00", timestamp),
+        )
+
+    original_database_connection = storage.database_connection
+
+    @contextmanager
+    def fail_before_commit(database_path: Path | None = None):
+        with original_database_connection(database_path) as connection:
+            yield connection
+            columns = {
+                row[1] for row in connection.execute("PRAGMA table_info(projects)")
+            }
+            project = connection.execute(
+                """
+                SELECT status, archived_at FROM projects
+                WHERE project_id = 'legacy-archived'
+                """
+            ).fetchone()
+            event_count = connection.execute(
+                """
+                SELECT COUNT(*) FROM project_archive_events
+                WHERE project_id = 'legacy-archived'
+                """
+            ).fetchone()[0]
+            version = connection.execute("PRAGMA user_version").fetchone()[0]
+
+            assert "archived_at" in columns
+            assert project == ("active", "2026-03-04T10:06:07+00:00")
+            assert event_count == 1
+            assert version == 2
+            raise RuntimeError("forced failure after migration before commit")
+
+    monkeypatch.setattr(storage, "database_connection", fail_before_commit)
+
+    with pytest.raises(RuntimeError, match="after migration before commit"):
+        initialize_database(database_path)
+
+    with sqlite3.connect(database_path) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(projects)")}
+        tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            )
+        }
+        project = connection.execute(
+            """
+            SELECT status FROM projects WHERE project_id = 'legacy-archived'
+            """
+        ).fetchone()
+
+    assert version == 1
+    assert "archived_at" not in columns
+    assert "project_archive_events" not in tables
+    assert project == ("archived",)
+
+
 def test_newer_schema_version_is_rejected_without_downgrade(
     tmp_path: Path,
 ) -> None:
     database_path = tmp_path / "newer.sqlite3"
     with sqlite3.connect(database_path) as connection:
-        connection.execute("PRAGMA user_version = 2")
+        future_version = SCHEMA_VERSION + 1
+        connection.execute(f"PRAGMA user_version = {future_version}")
 
-    with pytest.raises(UnsupportedSchemaVersionError, match="version 2"):
+    with pytest.raises(
+        UnsupportedSchemaVersionError, match=f"version {future_version}"
+    ):
         initialize_database(database_path)
 
     with sqlite3.connect(database_path) as connection:
         version = connection.execute("PRAGMA user_version").fetchone()[0]
-    assert version == 2
+    assert version == future_version
 
 
 def test_negative_schema_version_is_rejected(tmp_path: Path) -> None:
