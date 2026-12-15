@@ -167,7 +167,7 @@ def test_parser_recognizes_project_show_with_uuid() -> None:
     assert arguments.project_id == project_id
 
 
-@pytest.mark.parametrize("command", ["archive", "unarchive"])
+@pytest.mark.parametrize("command", ["archive", "unarchive", "restore"])
 def test_parser_recognizes_archive_commands_with_uuid(command: str) -> None:
     project_id = UUID("12345678-1234-5678-1234-567812345678")
 
@@ -708,6 +708,7 @@ def test_project_show_with_custom_database_reads_from_sqlite(
     [
         ("archive", "archive_project", "Project archived successfully."),
         ("unarchive", "unarchive_project", "Project unarchived successfully."),
+        ("restore", "unarchive_project", "Project restored successfully."),
     ],
 )
 def test_project_archive_commands_call_service_and_report_success(
@@ -763,7 +764,7 @@ def test_project_archive_commands_call_service_and_report_success(
     assert f"UUID: {project.project_id}" in output
 
 
-@pytest.mark.parametrize("command", ["archive", "unarchive"])
+@pytest.mark.parametrize("command", ["archive", "unarchive", "restore"])
 def test_project_archive_commands_report_missing_project(
     monkeypatch: pytest.MonkeyPatch,
     capsys,
@@ -794,7 +795,7 @@ def test_project_archive_commands_report_missing_project(
     assert captured.err == f"Project {project_id} not found.\n"
 
 
-@pytest.mark.parametrize("command", ["archive", "unarchive"])
+@pytest.mark.parametrize("command", ["archive", "unarchive", "restore"])
 def test_project_archive_commands_reject_invalid_uuid_before_database_access(
     monkeypatch: pytest.MonkeyPatch,
     capsys,
@@ -813,7 +814,7 @@ def test_project_archive_commands_reject_invalid_uuid_before_database_access(
     assert "invalid UUID" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("command", ["archive", "unarchive"])
+@pytest.mark.parametrize("command", ["archive", "unarchive", "restore"])
 def test_project_archive_commands_propagate_unexpected_service_errors(
     monkeypatch: pytest.MonkeyPatch,
     command: str,

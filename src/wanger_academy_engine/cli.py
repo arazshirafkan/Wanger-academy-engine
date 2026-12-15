@@ -93,6 +93,11 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     unarchive_parser.add_argument("project_id", type=UUID, help="project UUID")
 
+    restore_parser = project_commands.add_parser(
+        "restore", help="restore an archived documentary project"
+    )
+    restore_parser.add_argument("project_id", type=UUID, help="project UUID")
+
     update_parser = project_commands.add_parser(
         "update", help="update a documentary project"
     )
@@ -212,7 +217,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(f"    Notes: {stage.notes or '-'}")
             return 0
 
-        if parsed_arguments.project_command in ("archive", "unarchive"):
+        if parsed_arguments.project_command in ("archive", "unarchive", "restore"):
             repository = ProjectRepository(parsed_arguments.database)
             service = ProjectService(repository)
             operation = (
@@ -231,6 +236,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
             if parsed_arguments.project_command == "archive":
                 print("Project archived successfully.")
+            elif parsed_arguments.project_command == "restore":
+                print("Project restored successfully.")
             else:
                 print("Project unarchived successfully.")
             print(f"Title: {project.title}")
