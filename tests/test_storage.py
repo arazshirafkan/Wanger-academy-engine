@@ -485,7 +485,7 @@ def test_v2_migration_preserves_project_children_events_and_custom_indexes(
                 '2026-01-01T00:00:00+00:00', ?, '2027-01-02', NULL
             )
             """,
-            (archived_at, archived_at),
+            (archived_at,),
         )
         connection.execute(
             """
