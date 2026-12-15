@@ -85,6 +85,24 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = _build_parser()
     parsed_arguments = parser.parse_args(arguments)
     if parsed_arguments.command == "project":
+        if parsed_arguments.project_command == "list":
+            repository = ProjectRepository(parsed_arguments.database)
+            service = ProjectService(repository)
+            projects = service.list_projects()
+            if not projects:
+                print("No projects found.")
+                return 0
+
+            for index, project in enumerate(projects):
+                if index:
+                    print()
+                print(f"Title: {project.title}")
+                print(f"UUID: {project.project_id}")
+                print(f"Status: {project.status.value}")
+                print(f"Topic: {project.topic or '-'}")
+                print(f"Created At: {project.created_at.isoformat()}")
+            return 0
+
         if parsed_arguments.project_command == "create":
             repository = ProjectRepository(parsed_arguments.database)
             service = ProjectService(repository)

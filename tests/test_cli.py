@@ -5,7 +5,7 @@ import inspect
 import subprocess
 import sys
 import tomllib
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 from uuid import UUID
 
@@ -13,7 +13,7 @@ import pytest
 
 from wanger_academy_engine import cli as cli_module
 from wanger_academy_engine.cli import _build_parser, main
-from wanger_academy_engine.models import DocumentaryProject
+from wanger_academy_engine.models import DocumentaryProject, ProjectStatus
 from wanger_academy_engine.repositories import ProjectRepository
 
 
@@ -105,9 +105,152 @@ def test_incomplete_project_create_shows_argparse_error(capsys) -> None:
     assert "title" in error_output
 
 
-def test_project_command_is_explicitly_not_implemented_yet(capsys) -> None:
-    assert main(["project", "list"]) == 2
-    assert "not implemented yet" in capsys.readouterr().err
+def test_project_list_empty_uses_temporary_database(
+    tmp_path: Path,
+    capsys,
+) -> None:
+    database_path = tmp_path / "empty-project-list.sqlite3"
+
+    assert main(["--database", str(database_path), "project", "list"]) == 0
+
+    assert capsys.readouterr().out == "No projects found.\n"
+    assert database_path.is_file()
+
+
+def test_project_list_displays_projects_in_service_order(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys,
+    tmp_path: Path,
+) -> None:
+    database_path = tmp_path / "custom-list.sqlite3"
+    repository_paths = []
+    first = DocumentaryProject(
+        title="First returned",
+        project_id=UUID("11111111-1111-4111-8111-111111111111"),
+        topic="Infrastructure",
+        status=ProjectStatus.ON_HOLD,
+        created_at=datetime(2025, 1, 2, 3, 4, tzinfo=UTC),
+    )
+    second = DocumentaryProject(
+        title="Second returned",
+        project_id=UUID("22222222-2222-4222-8222-222222222222"),
+        topic=None,
+        created_at=datetime(2024, 6, 7, 8, 9, tzinfo=UTC),
+    )
+    third = DocumentaryProject(
+        title="Third returned",
+        project_id=UUID("33333333-3333-4333-8333-333333333333"),
+        topic="   ",
+    )
+
+    class RecordingRepository:
+        def __init__(self, path=None) -> None:
+            repository_paths.append(path)
+
+    class RecordingService:
+        def __init__(self, repository) -> None:
+            self.repository = repository
+
+        def list_projects(self):
+            return (first, second, third)
+
+    monkeypatch.setattr(cli_module, "ProjectRepository", RecordingRepository)
+    monkeypatch.setattr(cli_module, "ProjectService", RecordingService)
+
+    assert main(["--database", str(database_path), "project", "list"]) == 0
+
+    output = capsys.readouterr().out
+    assert repository_paths == [database_path]
+    assert (
+        output.index("Title: First returned")
+        < output.index("Title: Second returned")
+        < output.index("Title: Third returned")
+    )
+    assert "UUID: 11111111-1111-4111-8111-111111111111" in output
+    assert "Status: on_hold" in output
+    assert "Topic: Infrastructure" in output
+    assert "Created At: 2025-01-02T03:04:00+00:00" in output
+    assert "UUID: 22222222-2222-4222-8222-222222222222" in output
+    assert "Topic: -" in output
+    assert "Created At: 2024-06-07T08:09:00+00:00" in output
+    assert "Title: Third returned" in output
+    assert "Created At: " + third.created_at.isoformat() in output
+    assert output.count("Topic: -") == 2
+
+
+def test_project_list_default_database_path_uses_repository_default(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys,
+) -> None:
+    repository_paths = []
+
+    class RecordingRepository:
+        def __init__(self, path=None) -> None:
+            repository_paths.append(path)
+
+    class EmptyService:
+        def __init__(self, repository) -> None:
+            self.repository = repository
+
+        def list_projects(self):
+            return ()
+
+    monkeypatch.setattr(cli_module, "ProjectRepository", RecordingRepository)
+    monkeypatch.setattr(cli_module, "ProjectService", EmptyService)
+
+    assert main(["project", "list"]) == 0
+
+    assert repository_paths == [None]
+    assert capsys.readouterr().out == "No projects found.\n"
+
+
+def test_project_list_propagates_service_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    error = RuntimeError("listing failed")
+
+    class RecordingRepository:
+        def __init__(self, path=None) -> None:
+            pass
+
+    class FailingService:
+        def __init__(self, repository) -> None:
+            pass
+
+        def list_projects(self):
+            raise error
+
+    monkeypatch.setattr(cli_module, "ProjectRepository", RecordingRepository)
+    monkeypatch.setattr(cli_module, "ProjectService", FailingService)
+
+    with pytest.raises(RuntimeError, match="listing failed") as result:
+        main(["project", "list"])
+
+    assert result.value is error
+
+
+def test_project_list_integrates_with_repository_and_custom_database(
+    tmp_path: Path,
+    capsys,
+) -> None:
+    database_path = tmp_path / "list-integration" / "projects.sqlite3"
+    repository = ProjectRepository(database_path)
+    repository.save(
+        DocumentaryProject(
+            title="Persisted documentary",
+            topic="History",
+            created_at=datetime(2025, 2, 3, 4, 5, tzinfo=UTC),
+            updated_at=datetime(2025, 2, 3, 4, 5, tzinfo=UTC),
+        )
+    )
+
+    assert main(["--database", str(database_path), "project", "list"]) == 0
+
+    output = capsys.readouterr().out
+    assert "Title: Persisted documentary" in output
+    assert "Status: active" in output
+    assert "Topic: History" in output
+    assert "Created At: 2025-02-03T04:05:00+00:00" in output
 
 
 def test_project_create_works_with_a_temporary_database(
