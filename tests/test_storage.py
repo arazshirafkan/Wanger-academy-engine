@@ -481,8 +481,8 @@ def test_v2_migration_preserves_project_children_events_and_custom_indexes(
                 project_id, title, summary, status, created_at, updated_at,
                 target_release_date, archived_at
             ) VALUES (
-                'v2-project', 'Preserve project', 'summary', 'active',
-                '2026-01-01T00:00:00+00:00', ?, '2027-01-02', ?
+                'v2-project', 'Preserve project', 'summary', 'archived',
+                '2026-01-01T00:00:00+00:00', ?, '2027-01-02', NULL
             )
             """,
             (archived_at, archived_at),
@@ -501,9 +501,8 @@ def test_v2_migration_preserves_project_children_events_and_custom_indexes(
         connection.execute(
             """
             INSERT INTO project_archive_events (project_id, event_type, occurred_at)
-            VALUES ('v2-project', 'archive', ?)
-            """,
-            (archived_at,),
+            VALUES ('v2-project', 'restore', '2026-04-05T06:07:08+00:00')
+            """
         )
         connection.execute("CREATE INDEX custom_project_title_idx ON projects(title)")
 
@@ -522,12 +521,13 @@ def test_v2_migration_preserves_project_children_events_and_custom_indexes(
             WHERE project_id = 'v2-project'
             """
         ).fetchone()
-        event = connection.execute(
+        events = connection.execute(
             """
             SELECT event_type, occurred_at FROM project_archive_events
             WHERE project_id = 'v2-project'
+            ORDER BY event_id
             """
-        ).fetchone()
+        ).fetchall()
         version = connection.execute("PRAGMA user_version").fetchone()[0]
         index_names = {
             row[1] for row in connection.execute("PRAGMA index_list(projects)")
@@ -545,7 +545,10 @@ def test_v2_migration_preserves_project_children_events_and_custom_indexes(
     assert project == ("active", archived_at)
     assert stage == ("keep stage",)
     assert language == ("fa",)
-    assert event == ("archive", archived_at)
+    assert events == [
+        ("restore", "2026-04-05T06:07:08+00:00"),
+        ("archive", archived_at),
+    ]
     assert version == 3
     assert "custom_project_title_idx" in index_names
     assert violations == []
