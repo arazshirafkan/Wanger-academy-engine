@@ -103,6 +103,40 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(f"Created At: {project.created_at.isoformat()}")
             return 0
 
+        if parsed_arguments.project_command == "show":
+            repository = ProjectRepository(parsed_arguments.database)
+            service = ProjectService(repository)
+            project = service.get_project(parsed_arguments.project_id)
+            if project is None:
+                print(
+                    f"Project {parsed_arguments.project_id} not found.",
+                    file=sys.stderr,
+                )
+                return 1
+
+            print(f"Title: {project.title}")
+            print(f"Project ID: {project.project_id}")
+            print(f"Summary: {project.summary or '-'}")
+            print(f"Topic: {project.topic or '-'}")
+            print(f"Languages: {', '.join(sorted(project.languages)) or '-'}")
+            print(f"Audience: {project.audience or '-'}")
+            print(f"Status: {project.status.value}")
+            print(f"Created At: {project.created_at.isoformat()}")
+            print(f"Updated At: {project.updated_at.isoformat()}")
+            target_release_date = (
+                project.target_release_date.isoformat()
+                if project.target_release_date is not None
+                else "-"
+            )
+            print(f"Target Release Date: {target_release_date}")
+            print("Stages:")
+            for index, stage in enumerate(project.stages, start=1):
+                print(f"  Stage {index}:")
+                print(f"    Stage Type: {stage.stage_type.value}")
+                print(f"    Status: {stage.status.value}")
+                print(f"    Notes: {stage.notes or '-'}")
+            return 0
+
         if parsed_arguments.project_command == "create":
             repository = ProjectRepository(parsed_arguments.database)
             service = ProjectService(repository)
