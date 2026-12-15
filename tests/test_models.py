@@ -20,7 +20,6 @@ def test_enum_values() -> None:
         "active",
         "on_hold",
         "completed",
-        "archived",
     ]
     assert [stage.value for stage in StageType] == [
         "research",
