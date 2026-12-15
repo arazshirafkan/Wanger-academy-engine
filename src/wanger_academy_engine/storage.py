@@ -166,6 +166,27 @@ def _migrate_v2_to_v3(connection: sqlite3.Connection) -> None:
     recreated. User-defined triggers are rejected by the migration preflight.
     """
     rebuilt_tables = ("projects", "project_stages", "project_languages")
+    for (table_name,) in connection.execute(
+        """
+        SELECT name
+        FROM sqlite_master
+        WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+        ORDER BY name
+        """
+    ).fetchall():
+        if table_name in rebuilt_tables:
+            continue
+        quoted_table = table_name.replace('"', '""')
+        foreign_keys = connection.execute(
+            f'PRAGMA foreign_key_list("{quoted_table}")'
+        ).fetchall()
+        for foreign_key in foreign_keys:
+            if foreign_key[2] in rebuilt_tables:
+                raise DatabaseMigrationError(
+                    f"Cannot rebuild schema v3: table {table_name!r} references "
+                    f"{foreign_key[2]!r} and is not part of the migration."
+                )
+
     custom_indexes = connection.execute(
         """
         SELECT sql
@@ -243,7 +264,8 @@ def _migrate_v2_to_v3(connection: sqlite3.Connection) -> None:
         CREATE TABLE project_languages_new (
             project_id TEXT NOT NULL,
             language_code TEXT NOT NULL CHECK (language_code GLOB '[a-z][a-z]'),
-            FOREIGN KEY (project_id) REFERENCES projects_new(project_id) ON DELETE CASCADE,
+            FOREIGN KEY (project_id)
+                REFERENCES projects_new(project_id) ON DELETE CASCADE,
             UNIQUE (project_id, language_code)
         )
         """
