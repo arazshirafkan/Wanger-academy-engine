@@ -1308,6 +1308,98 @@ def _migrate_v12_to_v13(connection: sqlite3.Connection) -> None:
         END
         """
     )
+    connection.execute(
+        """
+        CREATE TRIGGER script_section_update_resets_review
+        AFTER UPDATE OF title, body, position ON document_sections
+        BEGIN
+            INSERT INTO script_draft_events (
+                script_id, event_type, from_status, to_status, note, occurred_at
+            )
+            SELECT script_id, 'content_changed', status, 'draft',
+                   'Script section changed; editorial review reset.',
+                   strftime('%Y-%m-%dT%H:%M:%f+00:00', 'now')
+            FROM script_drafts
+            WHERE document_id = NEW.document_id AND status != 'draft';
+            UPDATE script_drafts
+            SET status = 'draft',
+                updated_at = strftime('%Y-%m-%dT%H:%M:%f+00:00', 'now')
+            WHERE document_id = NEW.document_id AND status != 'draft';
+        END
+        """
+    )
+    connection.execute(
+        """
+        CREATE TRIGGER script_citation_insert_resets_review
+        AFTER INSERT ON citations
+        BEGIN
+            INSERT INTO script_draft_events (
+                script_id, event_type, from_status, to_status, note, occurred_at
+            )
+            SELECT sd.script_id, 'content_changed', sd.status, 'draft',
+                   'Script citation changed; editorial review reset.',
+                   strftime('%Y-%m-%dT%H:%M:%f+00:00', 'now')
+            FROM script_drafts sd
+            JOIN document_sections ds ON ds.document_id = sd.document_id
+            WHERE ds.section_id = NEW.section_id AND sd.status != 'draft';
+            UPDATE script_drafts
+            SET status = 'draft',
+                updated_at = strftime('%Y-%m-%dT%H:%M:%f+00:00', 'now')
+            WHERE document_id IN (
+                SELECT document_id FROM document_sections
+                WHERE section_id = NEW.section_id
+            ) AND status != 'draft';
+        END
+        """
+    )
+    connection.execute(
+        """
+        CREATE TRIGGER script_citation_update_resets_review
+        AFTER UPDATE OF claim_id, locator, note, position ON citations
+        BEGIN
+            INSERT INTO script_draft_events (
+                script_id, event_type, from_status, to_status, note, occurred_at
+            )
+            SELECT sd.script_id, 'content_changed', sd.status, 'draft',
+                   'Script citation changed; editorial review reset.',
+                   strftime('%Y-%m-%dT%H:%M:%f+00:00', 'now')
+            FROM script_drafts sd
+            JOIN document_sections ds ON ds.document_id = sd.document_id
+            WHERE ds.section_id = NEW.section_id AND sd.status != 'draft';
+            UPDATE script_drafts
+            SET status = 'draft',
+                updated_at = strftime('%Y-%m-%dT%H:%M:%f+00:00', 'now')
+            WHERE document_id IN (
+                SELECT document_id FROM document_sections
+                WHERE section_id = NEW.section_id
+            ) AND status != 'draft';
+        END
+        """
+    )
+    connection.execute(
+        """
+        CREATE TRIGGER script_citation_delete_resets_review
+        AFTER DELETE ON citations
+        BEGIN
+            INSERT INTO script_draft_events (
+                script_id, event_type, from_status, to_status, note, occurred_at
+            )
+            SELECT sd.script_id, 'content_changed', sd.status, 'draft',
+                   'Script citation changed; editorial review reset.',
+                   strftime('%Y-%m-%dT%H:%M:%f+00:00', 'now')
+            FROM script_drafts sd
+            JOIN document_sections ds ON ds.document_id = sd.document_id
+            WHERE ds.section_id = OLD.section_id AND sd.status != 'draft';
+            UPDATE script_drafts
+            SET status = 'draft',
+                updated_at = strftime('%Y-%m-%dT%H:%M:%f+00:00', 'now')
+            WHERE document_id IN (
+                SELECT document_id FROM document_sections
+                WHERE section_id = OLD.section_id
+            ) AND status != 'draft';
+        END
+        """
+    )
     violations = connection.execute("PRAGMA foreign_key_check").fetchall()
     if violations:
         raise DatabaseMigrationError(
