@@ -11,6 +11,7 @@ from wanger_academy_engine.claim_services import ClaimService
 from wanger_academy_engine.models import SourceType
 from wanger_academy_engine.planning_models import ContentPlanStatus
 from wanger_academy_engine.planning_repositories import ContentPlanningRepository
+from wanger_academy_engine.planning_services import ContentPlanningService
 from wanger_academy_engine.repositories import (
     ProjectRepository,
     ResearchSourceRepository,
@@ -25,18 +26,36 @@ from wanger_academy_engine.visual_repositories import VisualRepository
 
 def _script(db):
     project = ProjectService(ProjectRepository(db)).create_project("Visual test")
-    claim = ClaimRepository(db).create_claim("Bridge loads travel to supports.")
+    claims = ClaimService(ClaimRepository(db))
+    claim = claims.create_claim("Bridge loads travel to supports.")
     source = ResearchService(
         ResearchSourceRepository(db)
     ).create_source("Bridge source", SourceType.BOOK)
-    ClaimService(ClaimRepository(db)).attach_evidence(claim.claim_id,
-        source.source_id, relationship=EvidenceRelationship.SUPPORTS)
-    plans = ContentPlanningRepository(db)
-    plan = plans.create_plan(project.project_id, "Bridge", audience_profile="Public",
-        prior_knowledge="Basic", scope_in="Loads", scope_out="Design", language="en")
+    claims.attach_evidence(
+        claim.claim_id,
+        source.source_id,
+        relationship=EvidenceRelationship.SUPPORTS,
+    )
+    projects = ProjectRepository(db)
+    plans = ContentPlanningService(ContentPlanningRepository(db), projects)
+    plan = plans.create_plan(
+        project.project_id,
+        "Bridge",
+        audience_profile="Public",
+        prior_knowledge="Basic",
+        scope_in="Loads",
+        scope_out="Design",
+        language="en",
+    )
     plans.add_objective(plan.plan_id, "Explain how bridge loads reach supports.")
-    chapter = plans.add_chapter(plan.plan_id, "opening", "Opening", "Intro",
-        position=0, estimated_minutes=2)
+    chapter = plans.add_chapter(
+        plan.plan_id,
+        "opening",
+        "Opening",
+        "Intro",
+        position=0,
+        estimated_minutes=2,
+    )
     plans.link_claim(chapter.chapter_id, claim.claim_id)
     plans.set_status(plan.plan_id, ContentPlanStatus.APPROVED)
     scripts = ScriptDevelopmentRepository(db)
@@ -132,7 +151,7 @@ def test_scene_claim_must_be_cited_by_linked_section(tmp_path):
     board=repo.create_storyboard(draft.script_id,"Board")
     scene=repo.add_scene(board.storyboard_id,section,scene_key="shot",
         title="Shot",visual_brief="Brief")
-    other=ClaimRepository(db).create_claim("Uncited statement")
+    other = ClaimService(ClaimRepository(db)).create_claim("Uncited statement")
     with pytest.raises(ValueError,match="already cited"):
         repo.link_claim(scene.scene_id,other.claim_id)
 
