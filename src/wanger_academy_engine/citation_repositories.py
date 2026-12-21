@@ -1,15 +1,18 @@
 """SQLite persistence for documents, sections, and claim citations."""
 
 import sqlite3
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from wanger_academy_engine.citation_models import (
     Citation,
     ContentDocument,
+    DocumentRevision,
     DocumentSection,
     DocumentType,
+    RevisionCitation,
+    RevisionSection,
 )
 from wanger_academy_engine.repositories import _datetime_to_text
 from wanger_academy_engine.storage import database_connection, initialize_database
@@ -67,6 +70,32 @@ class CitationRepository:
             ).fetchone()
         return _document(row) if row else None
 
+    def update_document(self, document: ContentDocument) -> ContentDocument:
+        """Update editable document metadata without changing its identity."""
+        with database_connection(self._database_path) as connection:
+            connection.row_factory = sqlite3.Row
+            cursor = connection.execute(
+                """UPDATE content_documents
+                SET title = ?, language = ?, document_type = ?, updated_at = ?
+                WHERE document_id = ?""",
+                (
+                    document.title,
+                    document.language,
+                    document.document_type.value,
+                    _datetime_to_text(document.updated_at),
+                    str(document.document_id),
+                ),
+            )
+            if cursor.rowcount == 0:
+                raise MissingDocumentError(
+                    f"Document {document.document_id} was not found."
+                )
+            row = connection.execute(
+                "SELECT * FROM content_documents WHERE document_id = ?",
+                (str(document.document_id),),
+            ).fetchone()
+        return _document(row)
+
     def list_documents(self, project_id: UUID) -> tuple[ContentDocument, ...]:
         with database_connection(self._database_path) as connection:
             connection.row_factory = sqlite3.Row
@@ -93,14 +122,15 @@ class CitationRepository:
                 )
             connection.execute(
                 """INSERT INTO document_sections
-                (section_id, document_id, section_key, title, position,
+                (section_id, document_id, section_key, title, body, position,
                  created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     str(section.section_id),
                     str(section.document_id),
                     section.section_key,
                     section.title,
+                    section.body,
                     section.position,
                     _datetime_to_text(section.created_at),
                     _datetime_to_text(section.updated_at),
@@ -115,6 +145,76 @@ class CitationRepository:
                 "SELECT * FROM document_sections WHERE section_id=?", (str(section_id),)
             ).fetchone()
         return _section(row) if row else None
+
+    def update_section(
+        self, section: DocumentSection, *, reorder: bool = False
+    ) -> DocumentSection:
+        """Update section content and optionally reorder siblings safely."""
+        with database_connection(self._database_path) as connection:
+            connection.row_factory = sqlite3.Row
+            row = connection.execute(
+                """SELECT document_id, position FROM document_sections
+                WHERE section_id = ?""",
+                (str(section.section_id),),
+            ).fetchone()
+            if row is None:
+                raise MissingSectionError(
+                    f"Section {section.section_id} was not found."
+                )
+            if reorder:
+                document_id = row["document_id"]
+                rows = connection.execute(
+                    """SELECT section_id, position FROM document_sections
+                    WHERE document_id = ? ORDER BY position, section_id""",
+                    (document_id,),
+                ).fetchall()
+                original_positions = {
+                    item["section_id"]: item["position"] for item in rows
+                }
+                ordered_ids = [item["section_id"] for item in rows]
+                ordered_ids.remove(str(section.section_id))
+                if section.position >= len(ordered_ids) + 1:
+                    raise ValueError("position must identify an existing section slot")
+                ordered_ids.insert(section.position, str(section.section_id))
+                offset = len(ordered_ids) + max(original_positions.values()) + 1
+                connection.execute(
+                    "UPDATE document_sections SET position = position + ? "
+                    "WHERE document_id = ?",
+                    (offset, document_id),
+                )
+                for position, section_id in enumerate(ordered_ids):
+                    if original_positions[section_id] != position:
+                        connection.execute(
+                            """UPDATE document_sections
+                            SET position = ?, updated_at = ? WHERE section_id = ?""",
+                            (
+                                position,
+                                _datetime_to_text(section.updated_at),
+                                section_id,
+                            ),
+                        )
+                    else:
+                        connection.execute(
+                            "UPDATE document_sections SET position = ? "
+                            "WHERE section_id = ?",
+                            (position, section_id),
+                        )
+            connection.execute(
+                """UPDATE document_sections
+                SET title = ?, body = ?, updated_at = ?
+                WHERE section_id = ?""",
+                (
+                    section.title,
+                    section.body,
+                    _datetime_to_text(section.updated_at),
+                    str(section.section_id),
+                ),
+            )
+            updated = connection.execute(
+                "SELECT * FROM document_sections WHERE section_id = ?",
+                (str(section.section_id),),
+            ).fetchone()
+        return _section(updated)
 
     def list_sections(self, document_id: UUID) -> tuple[DocumentSection, ...]:
         with database_connection(self._database_path) as connection:
@@ -195,6 +295,179 @@ class CitationRepository:
             )
         return cursor.rowcount > 0
 
+    def create_revision(
+        self, document_id: UUID, *, change_note: str | None = None
+    ) -> DocumentRevision:
+        """Atomically append a complete immutable snapshot of the working document."""
+        if not isinstance(document_id, UUID):
+            raise TypeError("document_id must be a UUID")
+        if change_note is not None:
+            if not isinstance(change_note, str):
+                raise TypeError("change_note must be a string or None")
+            change_note = change_note.strip() or None
+        now = datetime.now(UTC)
+        revision_id = uuid4()
+        with database_connection(self._database_path, immediate=True) as connection:
+            connection.row_factory = sqlite3.Row
+            document = connection.execute(
+                "SELECT * FROM content_documents WHERE document_id = ?",
+                (str(document_id),),
+            ).fetchone()
+            if document is None:
+                raise MissingDocumentError(f"Document {document_id} was not found.")
+            number = connection.execute(
+                """SELECT COALESCE(MAX(revision_number), 0) + 1
+                FROM document_revisions WHERE document_id = ?""",
+                (str(document_id),),
+            ).fetchone()[0]
+            connection.execute(
+                """INSERT INTO document_revisions
+                (revision_id, document_id, revision_number, title, language,
+                 document_type, change_note, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    str(revision_id),
+                    str(document_id),
+                    number,
+                    document["title"],
+                    document["language"],
+                    document["document_type"],
+                    change_note,
+                    _datetime_to_text(now),
+                ),
+            )
+            sections = connection.execute(
+                """SELECT * FROM document_sections WHERE document_id = ?
+                ORDER BY position, section_id""",
+                (str(document_id),),
+            ).fetchall()
+            for section in sections:
+                revision_section_id = uuid4()
+                connection.execute(
+                    """INSERT INTO document_revision_sections
+                    (revision_section_id, revision_id, original_section_id,
+                     section_key, title, body, position)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        str(revision_section_id),
+                        str(revision_id),
+                        section["section_id"],
+                        section["section_key"],
+                        section["title"],
+                        section["body"],
+                        section["position"],
+                    ),
+                )
+                citations = connection.execute(
+                    """SELECT c.*, cl.statement AS claim_statement
+                    FROM citations c JOIN claims cl ON cl.claim_id = c.claim_id
+                    WHERE c.section_id = ?
+                    ORDER BY c.position, c.citation_id""",
+                    (section["section_id"],),
+                ).fetchall()
+                for citation in citations:
+                    connection.execute(
+                        """INSERT INTO document_revision_citations
+                        (revision_citation_id, revision_section_id,
+                         original_citation_id, original_claim_id,
+                         claim_statement_snapshot, locator, note, position)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (
+                            str(uuid4()),
+                            str(revision_section_id),
+                            citation["citation_id"],
+                            citation["claim_id"],
+                            citation["claim_statement"],
+                            citation["locator"],
+                            citation["note"],
+                            citation["position"],
+                        ),
+                    )
+            return self._get_revision(connection, revision_id)
+
+    def get_revision(self, revision_id: UUID) -> DocumentRevision | None:
+        if not isinstance(revision_id, UUID):
+            raise TypeError("revision_id must be a UUID")
+        with database_connection(self._database_path) as connection:
+            connection.row_factory = sqlite3.Row
+            return self._get_revision(connection, revision_id)
+
+    def list_revisions(self, document_id: UUID) -> tuple[DocumentRevision, ...]:
+        if not isinstance(document_id, UUID):
+            raise TypeError("document_id must be a UUID")
+        with database_connection(self._database_path) as connection:
+            connection.row_factory = sqlite3.Row
+            rows = connection.execute(
+                """SELECT revision_id FROM document_revisions
+                WHERE document_id = ? ORDER BY revision_number""",
+                (str(document_id),),
+            ).fetchall()
+            return tuple(
+                self._get_revision(
+                    connection,
+                    UUID(row["revision_id"]),
+                )
+                for row in rows
+            )
+
+    @staticmethod
+    def _get_revision(
+        connection: sqlite3.Connection, revision_id: UUID
+    ) -> DocumentRevision | None:
+        row = connection.execute(
+            "SELECT * FROM document_revisions WHERE revision_id = ?",
+            (str(revision_id),),
+        ).fetchone()
+        if row is None:
+            return None
+        section_rows = connection.execute(
+            """SELECT * FROM document_revision_sections
+            WHERE revision_id = ? ORDER BY position, revision_section_id""",
+            (str(revision_id),),
+        ).fetchall()
+        sections = []
+        for section in section_rows:
+            citation_rows = connection.execute(
+                """SELECT * FROM document_revision_citations
+                WHERE revision_section_id = ?
+                ORDER BY position, revision_citation_id""",
+                (section["revision_section_id"],),
+            ).fetchall()
+            citations = tuple(
+                RevisionCitation(
+                    revision_citation_id=UUID(item["revision_citation_id"]),
+                    original_citation_id=UUID(item["original_citation_id"]),
+                    original_claim_id=UUID(item["original_claim_id"]),
+                    claim_statement=item["claim_statement_snapshot"],
+                    locator=item["locator"],
+                    note=item["note"],
+                    position=item["position"],
+                )
+                for item in citation_rows
+            )
+            sections.append(
+                RevisionSection(
+                    revision_section_id=UUID(section["revision_section_id"]),
+                    original_section_id=UUID(section["original_section_id"]),
+                    section_key=section["section_key"],
+                    title=section["title"],
+                    body=section["body"],
+                    position=section["position"],
+                    citations=citations,
+                )
+            )
+        return DocumentRevision(
+            revision_id=UUID(row["revision_id"]),
+            document_id=UUID(row["document_id"]),
+            revision_number=row["revision_number"],
+            title=row["title"],
+            language=row["language"],
+            document_type=DocumentType(row["document_type"]),
+            change_note=row["change_note"],
+            created_at=_parse_dt(row["created_at"]),
+            sections=tuple(sections),
+        )
+
     def section_count(self, document_id: UUID) -> int:
         with database_connection(self._database_path) as connection:
             return connection.execute(
@@ -230,6 +503,7 @@ def _section(row: sqlite3.Row) -> DocumentSection:
             section_key=row["section_key"],
             title=row["title"],
             position=row["position"],
+            body=row["body"],
             created_at=_parse_dt(row["created_at"]),
             updated_at=_parse_dt(row["updated_at"]),
         )

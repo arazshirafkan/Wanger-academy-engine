@@ -73,6 +73,7 @@ class DocumentSection:
     section_key: str
     title: str
     position: int
+    body: str = ""
     section_id: UUID = field(default_factory=uuid4)
     created_at: datetime = field(default_factory=_now)
     updated_at: datetime = field(default_factory=_now)
@@ -84,6 +85,8 @@ class DocumentSection:
             raise TypeError("document_id and section_id must be UUID values")
         object.__setattr__(self, "section_key", _text("section_key", self.section_key))
         object.__setattr__(self, "title", _text("title", self.title))
+        if not isinstance(self.body, str):
+            raise TypeError("body must be a string")
         if type(self.position) is not int or self.position < 0:
             raise ValueError("position must be a non-negative integer")
         created = _timestamp("created_at", self.created_at)
@@ -131,3 +134,49 @@ class IntegrityFinding:
     message: str
     section_id: UUID | None = None
     citation_id: UUID | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class RevisionCitation:
+    revision_citation_id: UUID
+    original_citation_id: UUID
+    original_claim_id: UUID
+    claim_statement: str
+    locator: str
+    note: str | None
+    position: int
+
+
+@dataclass(frozen=True, slots=True)
+class RevisionSection:
+    revision_section_id: UUID
+    original_section_id: UUID
+    section_key: str
+    title: str
+    body: str
+    position: int
+    citations: tuple[RevisionCitation, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentRevision:
+    revision_id: UUID
+    document_id: UUID
+    revision_number: int
+    title: str
+    language: str
+    document_type: DocumentType
+    change_note: str | None
+    created_at: datetime
+    sections: tuple[RevisionSection, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class RevisionChange:
+    """One deterministic structural change between two document revisions."""
+
+    entity: str
+    action: str
+    section_key: str | None = None
+    item_key: str | None = None
+    fields: tuple[str, ...] = ()

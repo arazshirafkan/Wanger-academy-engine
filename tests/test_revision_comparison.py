@@ -1,0 +1,244 @@
+import sqlite3
+from concurrent.futures import ThreadPoolExecutor
+from uuid import UUID
+
+import pytest
+
+from wanger_academy_engine.citation_repositories import CitationRepository
+from wanger_academy_engine.citation_services import CitationService
+from wanger_academy_engine.claim_models import Claim, EvidenceRelationship
+from wanger_academy_engine.claim_repositories import ClaimRepository
+from wanger_academy_engine.claim_services import ClaimService
+from wanger_academy_engine.cli import main
+from wanger_academy_engine.models import SourceType
+from wanger_academy_engine.repositories import (
+    ProjectRepository,
+    ResearchSourceRepository,
+)
+from wanger_academy_engine.services import ProjectService, ResearchService
+
+
+def _service(database):
+    project = ProjectService(ProjectRepository(database)).create_project("Bridge film")
+    claims = ClaimService(ClaimRepository(database))
+    claim = claims.create_claim("Original claim wording")
+    source = ResearchService(ResearchSourceRepository(database)).create_source(
+        "Bridge handbook", SourceType.BOOK
+    )
+    claims.attach_evidence(
+        claim.claim_id, source.source_id, relationship=EvidenceRelationship.SUPPORTS
+    )
+    service = CitationService(
+        CitationRepository(database),
+        ClaimRepository(database),
+        ResearchSourceRepository(database),
+    )
+    return project, claim, claims, service
+
+
+def test_revision_comparison_reports_metadata_sections_and_citations(tmp_path):
+    database = tmp_path / "revision-diff.sqlite3"
+    project, claim, claims, service = _service(database)
+    document = service.create_document(project.project_id, "Draft", language="en")
+    section = service.add_section(
+        document.document_id,
+        "intro",
+        "Introduction",
+        position=0,
+        body="First body",
+    )
+    citation = service.attach(section.section_id, claim.claim_id, locator="p. 1")
+    first = service.create_revision(document.document_id)
+
+    service.update_document(document.document_id, title="Revised draft", language="fa")
+    service.update_section(section.section_id, title="مقدمه", body="متن بازبینی‌شده")
+    service.add_section(document.document_id, "conclusion", "Conclusion", position=1)
+    claims.save_claim(
+        Claim(
+            claim_id=claim.claim_id,
+            statement="Revised claim wording",
+            context=claim.context,
+            created_at=claim.created_at,
+            updated_at=claim.updated_at,
+        )
+    )
+    second = service.create_revision(document.document_id)
+
+    changes = service.compare_revisions(first.revision_id, second.revision_id)
+    assert [(item.entity, item.action, item.section_key) for item in changes] == [
+        ("document", "changed", None),
+        ("section", "added", "conclusion"),
+        ("section", "changed", "intro"),
+        ("citation", "changed", "intro"),
+    ]
+    assert changes[0].fields == ("title", "language")
+    assert changes[2].fields == ("title", "body")
+    assert changes[3].fields == ("claim_statement",)
+    assert changes[1].item_key is None
+
+    service.detach(citation.citation_id)
+    third = service.create_revision(document.document_id)
+    removed = service.compare_revisions(second.revision_id, third.revision_id)
+    assert [(item.entity, item.action) for item in removed] == [("citation", "removed")]
+    assert removed[0].item_key == str(citation.citation_id)
+
+
+def test_revision_comparison_is_empty_for_identical_snapshots(tmp_path):
+    database = tmp_path / "identical-revisions.sqlite3"
+    project, _, _, service = _service(database)
+    document = service.create_document(project.project_id, "Draft", language="en")
+    first = service.create_revision(document.document_id)
+    second = service.create_revision(document.document_id)
+
+    assert service.compare_revisions(first.revision_id, second.revision_id) == ()
+
+
+def test_revision_comparison_rejects_different_documents(tmp_path):
+    database = tmp_path / "different-documents.sqlite3"
+    project, _, _, service = _service(database)
+    first_document = service.create_document(project.project_id, "One", language="en")
+    second_document = service.create_document(project.project_id, "Two", language="en")
+    first = service.create_revision(first_document.document_id)
+    second = service.create_revision(second_document.document_id)
+
+    with pytest.raises(ValueError, match="same document"):
+        service.compare_revisions(first.revision_id, second.revision_id)
+
+
+def _identifier(output, label):
+    value = next(
+        line.split(": ", 1)[1] for line in output.splitlines() if line.startswith(label)
+    )
+    return UUID(value)
+
+
+def test_revision_cli_create_list_show_compare_and_updates(tmp_path, capsys):
+    database = tmp_path / "revision-cli.sqlite3"
+    project = ProjectService(ProjectRepository(database)).create_project("CLI film")
+    common = ["--database", str(database)]
+
+    document_args = common + [
+        "document",
+        "add",
+        str(project.project_id),
+        "Draft",
+        "--language",
+        "en",
+    ]
+    assert main(document_args) == 0
+    document_id = _identifier(capsys.readouterr().out, "Document ID:")
+
+    section_args = common + [
+        "document",
+        "section",
+        "add",
+        str(document_id),
+        "intro",
+        "Introduction",
+        "--position",
+        "0",
+    ]
+    assert main(section_args) == 0
+    section_id = _identifier(capsys.readouterr().out, "Section ID:")
+
+    update_section_args = common + [
+        "document",
+        "section",
+        "update",
+        str(section_id),
+        "--body",
+        "متن فارسی",
+    ]
+    assert main(update_section_args) == 0
+    assert "Section updated successfully." in capsys.readouterr().out
+
+    update_document_args = common + [
+        "document",
+        "update",
+        str(document_id),
+        "--title",
+        "Revised",
+    ]
+    assert main(update_document_args) == 0
+    assert "Document updated successfully." in capsys.readouterr().out
+
+    first_args = common + [
+        "document",
+        "revision",
+        "create",
+        str(document_id),
+        "--note",
+        "First save",
+    ]
+    assert main(first_args) == 0
+    first_id = _identifier(capsys.readouterr().out, "Revision ID:")
+
+    second_args = common + ["document", "revision", "create", str(document_id)]
+    assert main(second_args) == 0
+    second_id = _identifier(capsys.readouterr().out, "Revision ID:")
+
+    list_args = common + ["document", "revision", "list", str(document_id)]
+    assert main(list_args) == 0
+    assert "Revision 1:" in capsys.readouterr().out
+
+    show_args = common + ["document", "revision", "show", str(first_id)]
+    assert main(show_args) == 0
+    shown = capsys.readouterr().out
+    assert "First save" in shown
+    assert "متن فارسی" in shown
+
+    compare_args = common + [
+        "document",
+        "revision",
+        "compare",
+        str(first_id),
+        str(second_id),
+    ]
+    assert main(compare_args) == 0
+    assert capsys.readouterr().out == "No structural changes.\n"
+
+
+def test_concurrent_revision_creation_allocates_unique_monotonic_numbers(tmp_path):
+    database = tmp_path / "concurrent-revisions.sqlite3"
+    project, _, _, service = _service(database)
+    document = service.create_document(project.project_id, "Draft", language="en")
+
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        revisions = list(
+            executor.map(
+                lambda _: service.create_revision(document.document_id), range(8)
+            )
+        )
+
+    assert sorted(item.revision_number for item in revisions) == list(range(1, 9))
+    assert len({item.revision_id for item in revisions}) == 8
+
+
+def test_failed_revision_snapshot_rolls_back_header_and_number(tmp_path):
+    database = tmp_path / "atomic-revision.sqlite3"
+    project, _, _, service = _service(database)
+    document = service.create_document(project.project_id, "Draft", language="en")
+    service.add_section(document.document_id, "intro", "Introduction", position=0)
+
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            """CREATE TRIGGER reject_revision_section
+            BEFORE INSERT ON document_revision_sections
+            BEGIN
+                SELECT RAISE(ABORT, 'forced snapshot failure');
+            END"""
+        )
+
+    with pytest.raises(sqlite3.IntegrityError, match="forced snapshot failure"):
+        service.create_revision(document.document_id)
+
+    with sqlite3.connect(database) as connection:
+        assert (
+            connection.execute("SELECT count(*) FROM document_revisions").fetchone()[0]
+            == 0
+        )
+        connection.execute("DROP TRIGGER reject_revision_section")
+
+    revision = service.create_revision(document.document_id)
+    assert revision.revision_number == 1
+    assert len(revision.sections) == 1

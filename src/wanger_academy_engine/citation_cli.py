@@ -38,8 +38,42 @@ def add_document_parser(commands: argparse._SubParsersAction) -> None:
     section_add.add_argument("section_key")
     section_add.add_argument("title")
     section_add.add_argument("--position", type=int, required=True)
+    section_update = section_actions.add_parser("update", help="update section content")
+    section_update.add_argument("section_id", type=UUID)
+    section_update.add_argument("--title")
+    section_update.add_argument("--body")
+    section_update.add_argument("--position", type=int)
     section_list = section_actions.add_parser("list", help="list sections")
     section_list.add_argument("document_id", type=UUID)
+
+    document_update = actions.add_parser("update", help="update document metadata")
+    document_update.add_argument("document_id", type=UUID)
+    document_update.add_argument("--title")
+    document_update.add_argument("--language")
+    document_update.add_argument(
+        "--type",
+        dest="document_type",
+        choices=[item.value for item in DocumentType],
+    )
+
+    revision = actions.add_parser(
+        "revision", help="manage immutable document revisions"
+    )
+    revision_actions = revision.add_subparsers(dest="revision_command", required=True)
+    revision_create = revision_actions.add_parser(
+        "create", help="save a revision snapshot"
+    )
+    revision_create.add_argument("document_id", type=UUID)
+    revision_create.add_argument("--note")
+    revision_list = revision_actions.add_parser("list", help="list document revisions")
+    revision_list.add_argument("document_id", type=UUID)
+    revision_show = revision_actions.add_parser("show", help="show a revision snapshot")
+    revision_show.add_argument("revision_id", type=UUID)
+    revision_compare = revision_actions.add_parser(
+        "compare", help="compare two revisions"
+    )
+    revision_compare.add_argument("revision_a_id", type=UUID)
+    revision_compare.add_argument("revision_b_id", type=UUID)
 
     citation = actions.add_parser("citation", help="manage claim citations")
     citation_actions = citation.add_subparsers(dest="citation_command", required=True)
@@ -105,7 +139,115 @@ def handle_document_command(args: argparse.Namespace) -> int:
                 f"Type: {item.document_type.value}"
             )
             return 0
+        if action == "update":
+            if not any(
+                (
+                    args.title is not None,
+                    args.language is not None,
+                    args.document_type is not None,
+                )
+            ):
+                print(
+                    "Error updating document: provide at least one field to change.",
+                    file=sys.stderr,
+                )
+                return 2
+            item = service.update_document(
+                args.document_id,
+                title=args.title,
+                language=args.language,
+                document_type=(
+                    DocumentType(args.document_type) if args.document_type else None
+                ),
+            )
+            print("Document updated successfully.")
+            print(f"Document ID: {item.document_id}")
+            print(f"Title: {item.title}")
+            return 0
+        if action == "revision":
+            if args.revision_command == "create":
+                item = service.create_revision(args.document_id, change_note=args.note)
+                print(
+                    "Revision created successfully.\n"
+                    f"Revision ID: {item.revision_id}\n"
+                    f"Revision: {item.revision_number}"
+                )
+                return 0
+            if args.revision_command == "list":
+                items = service.list_revisions(args.document_id)
+                if not items:
+                    print("No revisions found.")
+                for item in items:
+                    print(
+                        f"Revision {item.revision_number}: {item.revision_id} | "
+                        f"{item.created_at.isoformat()} | {item.title}"
+                    )
+                return 0
+            if args.revision_command == "show":
+                item = service.get_revision(args.revision_id)
+                if item is None:
+                    print("Revision not found.", file=sys.stderr)
+                    return 1
+                print(f"Revision: {item.revision_number}")
+                print(f"Revision ID: {item.revision_id}")
+                print(f"Document ID: {item.document_id}")
+                print(f"Title: {item.title}")
+                print(f"Language: {item.language}")
+                print(f"Type: {item.document_type.value}")
+                print(f"Change note: {item.change_note or '-'}")
+                print(f"Created At: {item.created_at.isoformat()}")
+                for section in item.sections:
+                    print(
+                        f"\n[{section.position}] {section.title} "
+                        f"({section.section_key})"
+                    )
+                    print(section.body)
+                    for citation in section.citations:
+                        print(
+                            f"  Citation {citation.original_citation_id}: "
+                            f"{citation.claim_statement} | "
+                            f"Locator: {citation.locator or '-'} | "
+                            f"Note: {citation.note or '-'}"
+                        )
+                return 0
+            changes = service.compare_revisions(args.revision_a_id, args.revision_b_id)
+            if not changes:
+                print("No structural changes.")
+                return 0
+            for change in changes:
+                section_key = change.section_key
+                location = f" section={section_key}" if section_key else ""
+                item_key = f" item={change.item_key}" if change.item_key else ""
+                fields = f" fields={','.join(change.fields)}" if change.fields else ""
+                print(f"{change.entity} {change.action}{location}{item_key}{fields}")
+            return 0
         if action == "section":
+            if args.section_command == "update":
+                if not any(
+                    (
+                        args.title is not None,
+                        args.body is not None,
+                        args.position is not None,
+                    )
+                ):
+                    print(
+                        "Error updating section: provide at least one field to change.",
+                        file=sys.stderr,
+                    )
+                    return 2
+                item = service.update_section(
+                    args.section_id,
+                    title=args.title,
+                    body=args.body,
+                    position=args.position,
+                )
+                print(
+                    "Section updated successfully.\n"
+                    f"Section ID: {item.section_id}\n"
+                    f"Title: {item.title}\n"
+                    f"Position: {item.position}"
+                )
+                return 0
             if args.section_command == "add":
                 item = service.add_section(
                     args.document_id,
