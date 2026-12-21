@@ -15,6 +15,7 @@ from wanger_academy_engine.narration_models import (
     NarrationTrack,
     PronunciationEntry,
     PronunciationNotation,
+    PronunciationSnapshot,
     PronunciationReviewStatus,
 )
 from wanger_academy_engine.repositories import _datetime_to_text
@@ -453,6 +454,40 @@ class NarrationRepository:
                 (str(entry_id), row["review_status"], note, now),
             )
         return self._get_entry(entry_id)
+
+    def list_track_pronunciations(
+        self, track_id: UUID
+    ) -> tuple[PronunciationSnapshot, ...]:
+        with database_connection(self._database_path) as db:
+            db.row_factory = sqlite3.Row
+            if db.execute(
+                "SELECT 1 FROM narration_tracks WHERE track_id = ?",
+                (str(track_id),),
+            ).fetchone() is None:
+                raise MissingNarrationRecordError(
+                    f"Narration track {track_id} was not found."
+                )
+            rows = db.execute(
+                """
+                SELECT * FROM narration_pronunciation_snapshots
+                WHERE track_id = ?
+                ORDER BY normalized_term, snapshot_id
+                """,
+                (str(track_id),),
+            ).fetchall()
+        return tuple(
+            PronunciationSnapshot(
+                snapshot_id=UUID(row["snapshot_id"]),
+                track_id=UUID(row["track_id"]),
+                source_entry_id=UUID(row["source_entry_id"]),
+                term=row["term"],
+                pronunciation=row["pronunciation"],
+                notation=PronunciationNotation(row["notation"]),
+                notes=row["notes"],
+                review_status=PronunciationReviewStatus(row["review_status"]),
+            )
+            for row in rows
+        )
 
     def review_track_pronunciation(
         self, track_id: UUID, entry_id: UUID, *, note: str
