@@ -88,7 +88,10 @@ def handle_visual_command(args: argparse.Namespace) -> int:
                 return 0
             if args.asset_command == "list":
                 for item in service.list_assets(args.project_id):
-                    print(f"{item.asset_id} | {item.asset_type.value} | {item.rights_status.value} | {item.title}")
+                    print(
+                        f"{item.asset_id} | {item.asset_type.value} | "
+                        f"{item.rights_status.value} | {item.title}"
+                    )
                 return 0
             item = service.set_rights(args.asset_id, RightsStatus(args.status),
                 note=args.note)
@@ -105,16 +108,25 @@ def handle_visual_command(args: argparse.Namespace) -> int:
                 if item is None:
                     print("Storyboard not found.")
                     return 1
-                print(f"Storyboard: {item.title} | {item.language} | {item.status.value}")
+                print(
+                    f"Storyboard: {item.title} | {item.language} | "
+                    f"{item.status.value}"
+                )
                 for scene in service.list_scenes(item.storyboard_id):
-                    print(f"{scene.position}. {scene.scene_key}: {scene.title} [{scene.shot_type}]")
+                    print(
+                        f"{scene.position}. {scene.scene_key}: {scene.title} "
+                        f"[{scene.shot_type}]"
+                    )
                 return 0
             findings = service.readiness(args.storyboard_id)
             if not findings:
                 print("No readiness findings.")
                 return 0
             for finding in findings:
-                print(f"{finding['severity']} | {finding['code']} | {finding['message']}")
+                print(
+                    f"{finding['severity']} | {finding['code']} | "
+                    f"{finding['message']}"
+                )
             return 1 if any(x["severity"] == "blocker" for x in findings) else 0
         if args.visual_command == "scene":
             if args.scene_command == "add":
