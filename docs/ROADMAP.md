@@ -110,7 +110,7 @@ dashboard are not part of this phase.
 
 ## 7. Phase 4: Script Development
 
-**Status: implementation in this phase pull request**
+**Status: complete and merged in PR #40.**
 
 The first implementation connects approved plans to the existing editable
 document system. It creates a script document only from an approved fa or en

@@ -305,8 +305,8 @@ non-empty section text, at least one linked claim per section, and an evidence
 passage for every cited claim. Editing approved script content resets its status
 to draft so it must pass review again.
 This is an evidence-presence gate, not a scientific truth verdict. The initial
-outline-v1 transfer is deterministic and offline; it does not pretend to
-generate finished narration or invent AI provider/model metadata. Write the
+outline-v1 chapter scaffold is deterministic and offline; it does not pretend
+to generate finished narration or invent AI provider/model metadata. Write the
 resulting sections with document section update, then save and export immutable
 revisions with the existing document revision commands. See
 [Script Development architecture](docs/architecture/script-development.md).
