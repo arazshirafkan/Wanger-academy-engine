@@ -1,7 +1,7 @@
 # Wanger Academy Engine: Current Architecture and Capability Baseline
 
 **Baseline date:** 2026-12-22  
-**Default branch baseline:** `main` after Phase 6 Visual Planning and Asset Management  
+**Feature branch candidate:** `phase-7/audio-narration`, based on `main` after Phase 6  
 **Current database schema:** v15  
 **Runtime:** Python 3.11+, SQLite, and the open-source `pypdf` runtime dependency
 
@@ -52,6 +52,7 @@ Milestone 11 is implemented on `main` by PRs #25 and #27. The format is version 
 - `planning_models.py`, `planning_repositories.py`, `planning_services.py`, `planning_cli.py`: educational plan domain, persistence, readiness reporting, and commands.
 - `script_models.py`, `script_repositories.py`, `script_services.py`, `script_cli.py`: plan-backed script identity, document creation, citations, lifecycle, and event history.
 - `quality_models.py`, `quality_services.py`, `quality_cli.py`: deterministic editorial review over immutable revisions, evidence traceability, repetition, editor-supplied term variants, bilingual structure comparison, and pacing estimates.
+- `narration_models.py`, `narration_repositories.py`, `narration_services.py`, `narration_cli.py`, `narration_providers.py`: immutable narration snapshots, pronunciation review, subtitle timing/export, and an optional speech-synthesis adapter contract.
 - `revision_export.py`: deterministic serialization, checksums, staging, and safe package publication.
 - `cli.py` and `__main__.py`: command-line entry point and project/research commands.
 - `tests/`: domain, repository, service, migration, CLI, revision, and export regression coverage.
