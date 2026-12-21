@@ -132,7 +132,6 @@ def test_revision_snapshots_survive_live_source_and_passage_mutations(tmp_path):
     )
 
 
-
 def test_v8_revision_migrates_as_legacy_without_backfilling_live_evidence(tmp_path):
     database = tmp_path / "legacy-revision.sqlite3"
     _, _, _, _, _, documents, document = _fixture(database)
