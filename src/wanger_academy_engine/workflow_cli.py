@@ -26,8 +26,11 @@ def add_workflow_parser(commands: argparse._SubParsersAction) -> None:
     add.add_argument("stage", choices=[item.value for item in StageType])
     add.add_argument("title")
     add.add_argument("--description")
-    add.add_argument("--priority", choices=[item.value for item in TaskPriority],
-                     default=TaskPriority.NORMAL.value)
+    add.add_argument(
+        "--priority",
+        choices=[item.value for item in TaskPriority],
+        default=TaskPriority.NORMAL.value,
+    )
     add.add_argument("--due-date", type=_parse_date)
     listing = task_commands.add_parser("list", help="list project tasks")
     listing.add_argument("project_id", type=UUID)
@@ -80,7 +83,9 @@ def handle_workflow_command(arguments: argparse.Namespace) -> int:
         if action == "task":
             if arguments.task_command == "add":
                 task = service.create_task(
-                    arguments.project_id, StageType(arguments.stage), arguments.title,
+                    arguments.project_id,
+                    StageType(arguments.stage),
+                    arguments.title,
                     description=arguments.description,
                     priority=TaskPriority(arguments.priority),
                     due_date=arguments.due_date,
@@ -123,9 +128,7 @@ def handle_workflow_command(arguments: argparse.Namespace) -> int:
                     arguments.task_id, arguments.depends_on_task_id
                 )
                 print(
-                    "Task dependency removed."
-                    if removed
-                    else "Dependency not found."
+                    "Task dependency removed." if removed else "Dependency not found."
                 )
                 return 0 if removed else 1
             return 0
@@ -133,8 +136,10 @@ def handle_workflow_command(arguments: argparse.Namespace) -> int:
         if action == "blocker":
             if arguments.blocker_command == "add":
                 blocker = service.add_blocker(
-                    arguments.project_id, StageType(arguments.stage),
-                    arguments.description, arguments.task_id,
+                    arguments.project_id,
+                    StageType(arguments.stage),
+                    arguments.description,
+                    arguments.task_id,
                 )
                 print("Workflow blocker recorded.")
                 print(f"Blocker ID: {blocker.blocker_id}")
@@ -161,8 +166,10 @@ def handle_workflow_command(arguments: argparse.Namespace) -> int:
 
         if action == "stage":
             service.transition_stage(
-                arguments.project_id, StageType(arguments.stage),
-                StageStatus(arguments.status), arguments.note,
+                arguments.project_id,
+                StageType(arguments.stage),
+                StageStatus(arguments.status),
+                arguments.note,
             )
             print("Workflow stage updated successfully.")
             return 0
@@ -172,8 +179,7 @@ def handle_workflow_command(arguments: argparse.Namespace) -> int:
             print(f"Project ID: {report['project_id']}")
             print(f"Progress: {report['progress_percent']}%")
             print(
-                f"Tasks: {report['completed_tasks']}/"
-                f"{report['total_tasks']} completed"
+                f"Tasks: {report['completed_tasks']}/{report['total_tasks']} completed"
             )
             print(f"Open blockers: {report['open_blockers']}")
             for stage in report["stages"]:

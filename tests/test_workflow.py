@@ -148,7 +148,9 @@ def test_task_rejects_empty_title_and_invalid_due_date(tmp_path):
         service.create_task(project.project_id, StageType.RESEARCH, " ")
     with pytest.raises(TypeError, match="due_date"):
         service.create_task(
-            project.project_id, StageType.RESEARCH, "Bad date",
+            project.project_id,
+            StageType.RESEARCH,
+            "Bad date",
             due_date=datetime(2027, 1, 1, tzinfo=UTC),
         )
 
@@ -267,8 +269,8 @@ def test_stage_completion_requires_tasks_and_blockers_to_be_resolved(tmp_path):
     )
     with pytest.raises(WorkflowConflictError, match="unresolved blockers"):
         service.transition_stage(
-        project.project_id, StageType.RESEARCH, StageStatus.COMPLETE
-    )
+            project.project_id, StageType.RESEARCH, StageStatus.COMPLETE
+        )
     service.resolve_blocker(blocker.blocker_id, "Review board approved")
     service.transition_stage(
         project.project_id, StageType.RESEARCH, StageStatus.COMPLETE
@@ -302,7 +304,9 @@ def test_stage_order_is_enforced_and_reopening_requires_reason(tmp_path):
             project.project_id, StageType.WRITING, StageStatus.IN_PROGRESS
         )
     service.transition_stage(
-        project.project_id, StageType.WRITING, StageStatus.IN_PROGRESS,
+        project.project_id,
+        StageType.WRITING,
+        StageStatus.IN_PROGRESS,
         "New source requires script revision",
     )
 
@@ -353,7 +357,10 @@ def test_workflow_event_history_records_operations_in_order(tmp_path):
     service.resolve_blocker(blocker.blocker_id, "Access granted")
     events = service.events(project.project_id)
     assert [event.event_type for event in events] == [
-        "resolved", "created", "status_changed", "created"
+        "resolved",
+        "created",
+        "status_changed",
+        "created",
     ]
     assert [event.event_id for event in events] == sorted(
         (event.event_id for event in events), reverse=True
@@ -392,26 +399,64 @@ def test_missing_project_and_task_are_reported(tmp_path):
 def test_cli_add_task_progress_and_stage_commands(tmp_path, capsys):
     path = tmp_path / "cli.sqlite3"
     project = ProjectService(ProjectRepository(path)).create_project("CLI project")
-    args = ["--database", str(path), "workflow", "task", "add",
-            str(project.project_id), "research", "Read standards", "--priority", "high"]
+    args = [
+        "--database",
+        str(path),
+        "workflow",
+        "task",
+        "add",
+        str(project.project_id),
+        "research",
+        "Read standards",
+        "--priority",
+        "high",
+    ]
     assert main(args) == 0
     output = capsys.readouterr().out
     assert "Workflow task created" in output
     progress_args = [
-        "--database", str(path), "workflow", "progress", str(project.project_id)
+        "--database",
+        str(path),
+        "workflow",
+        "progress",
+        str(project.project_id),
     ]
     assert main(progress_args) == 0
     assert "Progress: 0%" in capsys.readouterr().out
-    assert main(["--database", str(path), "workflow", "stage",
-                 str(project.project_id), "research", "in_progress"]) == 0
+    assert (
+        main(
+            [
+                "--database",
+                str(path),
+                "workflow",
+                "stage",
+                str(project.project_id),
+                "research",
+                "in_progress",
+            ]
+        )
+        == 0
+    )
     assert "updated successfully" in capsys.readouterr().out
 
 
 def test_cli_rejects_invalid_date_before_database_access(tmp_path):
     path = tmp_path / "not-created.sqlite3"
     with pytest.raises(SystemExit) as result:
-        main(["--database", str(path), "workflow", "task", "add",
-              str(uuid4()), "research", "Task", "--due-date", "2027-02-30"])
+        main(
+            [
+                "--database",
+                str(path),
+                "workflow",
+                "task",
+                "add",
+                str(uuid4()),
+                "research",
+                "Task",
+                "--due-date",
+                "2027-02-30",
+            ]
+        )
     assert result.value.code == 2
     assert not path.exists()
 

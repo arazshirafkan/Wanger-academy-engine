@@ -198,18 +198,29 @@ class WorkflowRepository:
                     priority, due_date, created_at, updated_at, completed_at
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
-                    str(task.task_id), str(task.project_id), task.stage_type.value,
+                    str(task.task_id),
+                    str(task.project_id),
+                    task.stage_type.value,
                     task.title,
                     task.description,
                     task.status.value,
                     task.priority.value,
                     task.due_date.isoformat() if task.due_date else None,
-                    _dt(task.created_at), _dt(task.updated_at),
+                    _dt(task.created_at),
+                    _dt(task.updated_at),
                     _dt(task.completed_at) if task.completed_at else None,
                 ),
             )
-            _event(connection, task.project_id, "task", task.task_id, "created", None,
-                   task.status.value, None)
+            _event(
+                connection,
+                task.project_id,
+                "task",
+                task.task_id,
+                "created",
+                None,
+                task.status.value,
+                None,
+            )
             return task
 
     def get_task(self, task_id: UUID) -> WorkflowTask | None:
@@ -230,7 +241,8 @@ class WorkflowRepository:
                     ORDER BY CASE stage_type
                         WHEN 'research' THEN 0 WHEN 'writing' THEN 1
                         WHEN 'production' THEN 2 WHEN 'review' THEN 3 ELSE 4 END,
-                    created_at, task_id""", (str(project_id),)
+                    created_at, task_id""",
+                    (str(project_id),),
                 ).fetchall()
             else:
                 rows = connection.execute(
@@ -286,17 +298,22 @@ class WorkflowRepository:
                     raise WorkflowConflictError(
                         "reopen the stage before reopening one of its tasks"
                     )
-            if current in (
-                TaskStatus.COMPLETED,
-                TaskStatus.CANCELLED,
-            ) and not normalized_note:
+            if (
+                current
+                in (
+                    TaskStatus.COMPLETED,
+                    TaskStatus.CANCELLED,
+                )
+                and not normalized_note
+            ):
                 raise WorkflowConflictError(
                     "reopening a terminal task requires a reason"
                 )
             if status is TaskStatus.COMPLETED:
                 unresolved = connection.execute(
                     """SELECT COUNT(*) FROM workflow_blockers
-                    WHERE task_id = ? AND resolved_at IS NULL""", (str(task_id),)
+                    WHERE task_id = ? AND resolved_at IS NULL""",
+                    (str(task_id),),
                 ).fetchone()[0]
                 if unresolved:
                     raise WorkflowConflictError("task has unresolved blockers")
@@ -316,8 +333,16 @@ class WorkflowRepository:
                 WHERE task_id = ?""",
                 (status.value, _dt(now), completed_at, str(task_id)),
             )
-            _event(connection, project_id, "task", task_id, "status_changed",
-                   current.value, status.value, normalized_note)
+            _event(
+                connection,
+                project_id,
+                "task",
+                task_id,
+                "status_changed",
+                current.value,
+                status.value,
+                normalized_note,
+            )
             updated = connection.execute(
                 "SELECT * FROM workflow_tasks WHERE task_id = ?", (str(task_id),)
             ).fetchone()
@@ -343,9 +368,10 @@ class WorkflowRepository:
                     "task dependencies must belong to the same project"
                 )
             order = {stage: index for index, stage in enumerate(StageType)}
-            if order[StageType(dependency["stage_type"])] > order[
-                StageType(task["stage_type"])
-            ]:
+            if (
+                order[StageType(dependency["stage_type"])]
+                > order[StageType(task["stage_type"])]
+            ):
                 raise WorkflowConflictError(
                     "a task cannot depend on a later workflow stage"
                 )
@@ -373,8 +399,16 @@ class WorkflowRepository:
                 if "UNIQUE" in str(exc):
                     raise WorkflowConflictError("dependency already exists") from exc
                 raise
-            _event(connection, project_id, "task", task_id, "dependency_added",
-                   None, str(depends_on_task_id), None)
+            _event(
+                connection,
+                project_id,
+                "task",
+                task_id,
+                "dependency_added",
+                None,
+                str(depends_on_task_id),
+                None,
+            )
 
     def remove_dependency(self, task_id: UUID, depends_on_task_id: UUID) -> bool:
         with database_connection(self._database_path, immediate=True) as connection:
@@ -393,16 +427,29 @@ class WorkflowRepository:
                 (str(task_id), str(depends_on_task_id)),
             )
             if cursor.rowcount:
-                _event(connection, UUID(task["project_id"]), "task", task_id,
-                       "dependency_removed", str(depends_on_task_id), None, None)
+                _event(
+                    connection,
+                    UUID(task["project_id"]),
+                    "task",
+                    task_id,
+                    "dependency_removed",
+                    str(depends_on_task_id),
+                    None,
+                    None,
+                )
             return cursor.rowcount > 0
 
     def add_blocker(
-        self, project_id: UUID, stage_type: StageType, description: str,
+        self,
+        project_id: UUID,
+        stage_type: StageType,
+        description: str,
         task_id: UUID | None = None,
     ) -> WorkflowBlocker:
         blocker = WorkflowBlocker(
-            project_id=project_id, stage_type=stage_type, description=description,
+            project_id=project_id,
+            stage_type=stage_type,
+            description=description,
             task_id=task_id,
         )
         with database_connection(self._database_path, immediate=True) as connection:
@@ -437,12 +484,25 @@ class WorkflowRepository:
                 (blocker_id, project_id, stage_type, task_id, description,
                  created_at, resolved_at, resolution_note)
                 VALUES (?, ?, ?, ?, ?, ?, NULL, NULL)""",
-                (str(blocker.blocker_id), str(project_id), stage_type.value,
-                 str(task_id) if task_id else None, description,
-                 _dt(blocker.created_at)),
+                (
+                    str(blocker.blocker_id),
+                    str(project_id),
+                    stage_type.value,
+                    str(task_id) if task_id else None,
+                    description,
+                    _dt(blocker.created_at),
+                ),
             )
-            _event(connection, project_id, "blocker", blocker.blocker_id,
-                   "created", None, "open", description)
+            _event(
+                connection,
+                project_id,
+                "blocker",
+                blocker.blocker_id,
+                "created",
+                None,
+                "open",
+                description,
+            )
         return blocker
 
     def resolve_blocker(
@@ -455,7 +515,7 @@ class WorkflowRepository:
         with database_connection(self._database_path, immediate=True) as connection:
             row = connection.execute(
                 "SELECT * FROM workflow_blockers WHERE blocker_id = ?",
-                (str(blocker_id),)
+                (str(blocker_id),),
             ).fetchone()
             if row is None:
                 raise WorkflowNotFoundError(f"Blocker {blocker_id} was not found.")
@@ -465,13 +525,22 @@ class WorkflowRepository:
                 raise WorkflowConflictError("blocker is already resolved")
             connection.execute(
                 """UPDATE workflow_blockers SET resolved_at = ?, resolution_note = ?
-                WHERE blocker_id = ?""", (_dt(now), note, str(blocker_id))
+                WHERE blocker_id = ?""",
+                (_dt(now), note, str(blocker_id)),
             )
-            _event(connection, project_id, "blocker", blocker_id, "resolved",
-                   "open", "resolved", note)
+            _event(
+                connection,
+                project_id,
+                "blocker",
+                blocker_id,
+                "resolved",
+                "open",
+                "resolved",
+                note,
+            )
             updated = connection.execute(
                 "SELECT * FROM workflow_blockers WHERE blocker_id = ?",
-                (str(blocker_id),)
+                (str(blocker_id),),
             ).fetchone()
             return _blocker_from_row(updated)
 
@@ -490,7 +559,10 @@ class WorkflowRepository:
             )
 
     def transition_stage(
-        self, project_id: UUID, stage_type: StageType, status: StageStatus,
+        self,
+        project_id: UUID,
+        stage_type: StageType,
+        status: StageStatus,
         note: str | None = None,
     ) -> None:
         if not isinstance(stage_type, StageType) or not isinstance(status, StageStatus):
@@ -525,7 +597,7 @@ class WorkflowRepository:
             if status is StageStatus.IN_PROGRESS:
                 stage_order = tuple(StageType).index(stage_type)
                 if current is StageStatus.COMPLETE:
-                    later_stages = tuple(StageType)[stage_order + 1:]
+                    later_stages = tuple(StageType)[stage_order + 1 :]
                     if later_stages:
                         placeholders = ",".join("?" for _ in later_stages)
                         later_states = connection.execute(
@@ -574,8 +646,16 @@ class WorkflowRepository:
                 WHERE project_id = ? AND stage_type = ?""",
                 (status.value, normalized_note, str(project_id), stage_type.value),
             )
-            _event(connection, project_id, "stage", stage_type.value, "status_changed",
-                   current.value, status.value, normalized_note)
+            _event(
+                connection,
+                project_id,
+                "stage",
+                stage_type.value,
+                "status_changed",
+                current.value,
+                status.value,
+                normalized_note,
+            )
 
     def progress(self, project_id: UUID) -> dict[str, object]:
         with database_connection(self._database_path) as connection:
@@ -583,7 +663,8 @@ class WorkflowRepository:
             result: dict[str, object] = {"project_id": str(project_id), "stages": []}
             stage_rows = connection.execute(
                 """SELECT stage_type, status FROM project_stages
-                WHERE project_id = ? ORDER BY stage_order""", (str(project_id),)
+                WHERE project_id = ? ORDER BY stage_order""",
+                (str(project_id),),
             ).fetchall()
             total = completed = cancelled = blockers_total = 0
             stages = []
@@ -610,25 +691,34 @@ class WorkflowRepository:
                 percent = (
                     round(stage_completed * 100 / denominator) if denominator else 0
                 )
-                stages.append({
-                    "stage_type": stage["stage_type"], "status": stage["status"],
-                    "total_tasks": stage_total, "completed_tasks": stage_completed,
-                    "cancelled_tasks": stage_cancelled, "open_blockers": blockers,
-                    "progress_percent": percent,
-                })
+                stages.append(
+                    {
+                        "stage_type": stage["stage_type"],
+                        "status": stage["status"],
+                        "total_tasks": stage_total,
+                        "completed_tasks": stage_completed,
+                        "cancelled_tasks": stage_cancelled,
+                        "open_blockers": blockers,
+                        "progress_percent": percent,
+                    }
+                )
                 total += stage_total
                 completed += stage_completed
                 cancelled += stage_cancelled
                 blockers_total += blockers
             denominator = total - cancelled
-            result.update({
-                "total_tasks": total, "completed_tasks": completed,
-                "cancelled_tasks": cancelled, "open_blockers": blockers_total,
-                "progress_percent": (
-                    round(completed * 100 / denominator) if denominator else 0
-                ),
-                "stages": stages,
-            })
+            result.update(
+                {
+                    "total_tasks": total,
+                    "completed_tasks": completed,
+                    "cancelled_tasks": cancelled,
+                    "open_blockers": blockers_total,
+                    "progress_percent": (
+                        round(completed * 100 / denominator) if denominator else 0
+                    ),
+                    "stages": stages,
+                }
+            )
             return result
 
     def events(self, project_id: UUID, limit: int = 100) -> tuple[WorkflowEvent, ...]:
@@ -638,15 +728,25 @@ class WorkflowRepository:
             _require_project(connection, project_id)
             rows = connection.execute(
                 """SELECT * FROM workflow_events WHERE project_id = ?
-                ORDER BY event_id DESC LIMIT ?""", (str(project_id), limit)
+                ORDER BY event_id DESC LIMIT ?""",
+                (str(project_id), limit),
             ).fetchall()
-            return tuple(WorkflowEvent(
-                event_id=row["event_id"], project_id=UUID(row["project_id"]),
-                entity_type=row["entity_type"], entity_id=row["entity_id"],
-                event_type=row["event_type"], from_state=row["from_state"],
-                to_state=row["to_state"], note=row["note"],
-                occurred_at=datetime.fromisoformat(row["occurred_at"]).astimezone(UTC),
-            ) for row in rows)
+            return tuple(
+                WorkflowEvent(
+                    event_id=row["event_id"],
+                    project_id=UUID(row["project_id"]),
+                    entity_type=row["entity_type"],
+                    entity_id=row["entity_id"],
+                    event_type=row["event_type"],
+                    from_state=row["from_state"],
+                    to_state=row["to_state"],
+                    note=row["note"],
+                    occurred_at=datetime.fromisoformat(row["occurred_at"]).astimezone(
+                        UTC
+                    ),
+                )
+                for row in rows
+            )
 
 
 class WorkflowService:
@@ -658,9 +758,11 @@ class WorkflowService:
     def create_task(
         self, project_id: UUID, stage_type: StageType, title: str, **kwargs
     ) -> WorkflowTask:
-        return self.repository.create_task(WorkflowTask(
-            project_id=project_id, stage_type=stage_type, title=title, **kwargs
-        ))
+        return self.repository.create_task(
+            WorkflowTask(
+                project_id=project_id, stage_type=stage_type, title=title, **kwargs
+            )
+        )
 
     def list_tasks(self, project_id: UUID, stage_type: StageType | None = None):
         return self.repository.list_tasks(project_id, stage_type)
@@ -676,8 +778,13 @@ class WorkflowService:
     def remove_dependency(self, task_id: UUID, depends_on_task_id: UUID) -> bool:
         return self.repository.remove_dependency(task_id, depends_on_task_id)
 
-    def add_blocker(self, project_id: UUID, stage_type: StageType, description: str,
-                    task_id: UUID | None = None) -> WorkflowBlocker:
+    def add_blocker(
+        self,
+        project_id: UUID,
+        stage_type: StageType,
+        description: str,
+        task_id: UUID | None = None,
+    ) -> WorkflowBlocker:
         return self.repository.add_blocker(project_id, stage_type, description, task_id)
 
     def resolve_blocker(self, blocker_id: UUID, resolution_note: str):
@@ -688,8 +795,13 @@ class WorkflowService:
             project_id, unresolved_only=unresolved_only
         )
 
-    def transition_stage(self, project_id: UUID, stage_type: StageType,
-                         status: StageStatus, note: str | None = None) -> None:
+    def transition_stage(
+        self,
+        project_id: UUID,
+        stage_type: StageType,
+        status: StageStatus,
+        note: str | None = None,
+    ) -> None:
         self.repository.transition_stage(project_id, stage_type, status, note)
 
     def progress(self, project_id: UUID):
@@ -711,7 +823,7 @@ def _require_project(connection: sqlite3.Connection, project_id: UUID):
 def _require_active_project(connection: sqlite3.Connection, project_id: UUID):
     row = connection.execute(
         "SELECT archived_at, status FROM projects WHERE project_id = ?",
-        (str(project_id),)
+        (str(project_id),),
     ).fetchone()
     if row is None:
         raise WorkflowNotFoundError(f"Project {project_id} was not found.")
@@ -732,53 +844,77 @@ def _require_task(connection: sqlite3.Connection, task_id: UUID):
     return row
 
 
-def _event(connection, project_id, entity_type, entity_id, event_type,
-           from_state, to_state, note):
+def _event(
+    connection,
+    project_id,
+    entity_type,
+    entity_id,
+    event_type,
+    from_state,
+    to_state,
+    note,
+):
     connection.execute(
         """INSERT INTO workflow_events
         (project_id, entity_type, entity_id, event_type, from_state, to_state,
          note, occurred_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-        (str(project_id), entity_type, str(entity_id), event_type, from_state,
-         to_state, note, _dt(datetime.now(UTC))),
+        (
+            str(project_id),
+            entity_type,
+            str(entity_id),
+            event_type,
+            from_state,
+            to_state,
+            note,
+            _dt(datetime.now(UTC)),
+        ),
     )
 
 
 def _task_from_row(connection, row) -> WorkflowTask:
     task_id = UUID(row["task_id"])
-    dependencies = tuple(UUID(item[0]) for item in connection.execute(
-        """SELECT depends_on_task_id FROM workflow_task_dependencies
-        WHERE task_id = ? ORDER BY created_at, depends_on_task_id""", (str(task_id),)
-    ))
+    dependencies = tuple(
+        UUID(item[0])
+        for item in connection.execute(
+            """SELECT depends_on_task_id FROM workflow_task_dependencies
+        WHERE task_id = ? ORDER BY created_at, depends_on_task_id""",
+            (str(task_id),),
+        )
+    )
     blockers = connection.execute(
         """SELECT COUNT(*) FROM workflow_blockers
-        WHERE task_id = ? AND resolved_at IS NULL""", (str(task_id),)
+        WHERE task_id = ? AND resolved_at IS NULL""",
+        (str(task_id),),
     ).fetchone()[0]
     return WorkflowTask(
-        project_id=UUID(row["project_id"]), stage_type=StageType(row["stage_type"]),
-        title=row["title"], task_id=task_id, description=row["description"],
-        status=TaskStatus(row["status"]), priority=TaskPriority(row["priority"]),
+        project_id=UUID(row["project_id"]),
+        stage_type=StageType(row["stage_type"]),
+        title=row["title"],
+        task_id=task_id,
+        description=row["description"],
+        status=TaskStatus(row["status"]),
+        priority=TaskPriority(row["priority"]),
         due_date=date.fromisoformat(row["due_date"]) if row["due_date"] else None,
         created_at=datetime.fromisoformat(row["created_at"]),
         updated_at=datetime.fromisoformat(row["updated_at"]),
         completed_at=(
-            datetime.fromisoformat(row["completed_at"])
-            if row["completed_at"]
-            else None
+            datetime.fromisoformat(row["completed_at"]) if row["completed_at"] else None
         ),
-        dependencies=dependencies, unresolved_blockers=blockers,
+        dependencies=dependencies,
+        unresolved_blockers=blockers,
     )
 
 
 def _blocker_from_row(row) -> WorkflowBlocker:
     return WorkflowBlocker(
-        project_id=UUID(row["project_id"]), stage_type=StageType(row["stage_type"]),
-        description=row["description"], blocker_id=UUID(row["blocker_id"]),
+        project_id=UUID(row["project_id"]),
+        stage_type=StageType(row["stage_type"]),
+        description=row["description"],
+        blocker_id=UUID(row["blocker_id"]),
         task_id=UUID(row["task_id"]) if row["task_id"] else None,
         created_at=datetime.fromisoformat(row["created_at"]),
         resolved_at=(
-            datetime.fromisoformat(row["resolved_at"])
-            if row["resolved_at"]
-            else None
+            datetime.fromisoformat(row["resolved_at"]) if row["resolved_at"] else None
         ),
         resolution_note=row["resolution_note"],
     )
