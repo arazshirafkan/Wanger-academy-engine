@@ -104,13 +104,13 @@ def test_schema_v3_migrates_to_v12_without_changing_existing_project(tmp_path):
         connection.execute("DROP TABLE IF EXISTS workflow_task_dependencies")
         connection.execute("DROP TABLE IF EXISTS workflow_tasks")
         for trigger in (
-        "script_section_insert_resets_review",
-        "script_section_delete_resets_review",
-        "script_document_update_resets_review",
-        "script_section_update_resets_review",
-        "script_citation_insert_resets_review",
-        "script_citation_update_resets_review",
-        "script_citation_delete_resets_review",
+            "script_section_insert_resets_review",
+            "script_section_delete_resets_review",
+            "script_document_update_resets_review",
+            "script_section_update_resets_review",
+            "script_citation_insert_resets_review",
+            "script_citation_update_resets_review",
+            "script_citation_delete_resets_review",
         ):
             connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE IF EXISTS script_draft_events")
