@@ -360,6 +360,7 @@ class VisualRepository:
 
     def readiness(self, storyboard_id: UUID) -> tuple[dict[str, str], ...]:
         with database_connection(self._database_path) as db:
+            db.row_factory = sqlite3.Row
             storyboard = db.execute(
                 "SELECT 1 FROM visual_storyboards WHERE storyboard_id=?",
                 (str(storyboard_id),),
