@@ -161,9 +161,7 @@ class ClaimService:
         passages = []
         offset = 0
         while True:
-            batch = self.list_evidence_passages(
-                claim_id, limit=500, offset=offset
-            )
+            batch = self.list_evidence_passages(claim_id, limit=500, offset=offset)
             passages.extend(batch)
             if len(batch) < 500:
                 break
