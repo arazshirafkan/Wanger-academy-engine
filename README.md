@@ -142,6 +142,22 @@ reports structural integrity only; it does not judge factual truth or source
 quality. A cited claim without linked evidence is a warning, not an invented
 bibliography entry.
 
+Create immutable revision snapshots, inspect them, compare revisions, and export
+a revision as an offline package containing Markdown, canonical JSON, and a
+SHA-256 manifest. The export destination must not already exist:
+
+```bash
+wanger-academy document revision create <document-uuid> --note "Editorial checkpoint"
+wanger-academy document revision list <document-uuid>
+wanger-academy document revision show <revision-uuid>
+wanger-academy document revision compare <revision-a-uuid> <revision-b-uuid>
+wanger-academy document revision export <revision-uuid> --output ./exports/bridge-revision-1
+```
+
+Revision export is local and offline. It does not publish or modify the saved
+revision. Windows and Linux use atomic no-replace directory publication;
+unsupported platforms fail safely.
+
 Use a non-default SQLite database by placing `--database` before the command:
 
 ```bash

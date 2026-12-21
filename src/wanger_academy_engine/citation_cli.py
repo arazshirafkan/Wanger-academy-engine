@@ -2,6 +2,7 @@
 
 import argparse
 import sys
+from pathlib import Path
 from uuid import UUID
 
 from wanger_academy_engine.citation_models import DocumentType
@@ -9,6 +10,7 @@ from wanger_academy_engine.citation_repositories import CitationRepository
 from wanger_academy_engine.citation_services import CitationService
 from wanger_academy_engine.claim_repositories import ClaimRepository
 from wanger_academy_engine.repositories import ResearchSourceRepository
+from wanger_academy_engine.revision_export import RevisionExportService
 
 
 def add_document_parser(commands: argparse._SubParsersAction) -> None:
@@ -74,6 +76,11 @@ def add_document_parser(commands: argparse._SubParsersAction) -> None:
     )
     revision_compare.add_argument("revision_a_id", type=UUID)
     revision_compare.add_argument("revision_b_id", type=UUID)
+    revision_export = revision_actions.add_parser(
+        "export", help="export a deterministic revision package"
+    )
+    revision_export.add_argument("revision_id", type=UUID)
+    revision_export.add_argument("--output", type=Path, required=True)
 
     citation = actions.add_parser("citation", help="manage claim citations")
     citation_actions = citation.add_subparsers(dest="citation_command", required=True)
@@ -165,6 +172,18 @@ def handle_document_command(args: argparse.Namespace) -> int:
             print(f"Title: {item.title}")
             return 0
         if action == "revision":
+            if args.revision_command == "export":
+                item = service.get_revision(args.revision_id)
+                if item is None:
+                    print("Revision not found.", file=sys.stderr)
+                    return 1
+                result = RevisionExportService().export(item, args.output)
+                print("Revision export completed successfully.")
+                print(f"Revision ID: {result.revision_id}")
+                print(f"Output directory: {result.output_directory}")
+                for filename, checksum in result.checksums:
+                    print(f"SHA-256 {filename}: {checksum}")
+                return 0
             if args.revision_command == "create":
                 item = service.create_revision(args.document_id, change_note=args.note)
                 print(
@@ -369,7 +388,7 @@ def handle_document_command(args: argparse.Namespace) -> int:
             for finding in findings:
                 print(f"[{finding.severity.upper()}] {finding.code}: {finding.message}")
             return 0
-    except (TypeError, ValueError, LookupError) as exc:
+    except (OSError, TypeError, ValueError, LookupError) as exc:
         print(f"Document operation failed: {exc}", file=sys.stderr)
         return 2
     return 2
