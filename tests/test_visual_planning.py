@@ -1,6 +1,7 @@
-import pytest
 import sqlite3
 from uuid import UUID
+
+import pytest
 from wanger_academy_engine.visual_models import RightsStatus, VisualAssetType
 from wanger_academy_engine.visual_repositories import VisualRepository
 from wanger_academy_engine.storage import database_connection, initialize_database
@@ -24,7 +25,8 @@ def _script(db):
     project = ProjectService(ProjectRepository(db)).create_project("Visual test")
     claim = ClaimRepository(db).create_claim("Bridge loads travel to supports.")
     source = ResearchService(ResearchSourceRepository(db)).create_source("Bridge source", SourceType.BOOK)
-    ClaimService(ClaimRepository(db)).attach_evidence(claim.claim_id, source.source_id, relationship=EvidenceRelationship.SUPPORTS)
+    ClaimService(ClaimRepository(db)).attach_evidence(claim.claim_id,
+        source.source_id, relationship=EvidenceRelationship.SUPPORTS)
     plans = ContentPlanningRepository(db)
     plan = plans.create_plan(project.project_id, "Bridge", audience_profile="Public",
         prior_knowledge="Basic", scope_in="Loads", scope_out="Design", language="en")
@@ -48,11 +50,14 @@ def test_visual_storyboard_asset_and_claim_links(tmp_path):
     project,draft,claim,section=_script(db)
     repo=VisualRepository(db)
     board=repo.create_storyboard(draft.script_id,"Bridge visuals")
-    scene=repo.add_scene(board.storyboard_id,section,scene_key="opening",title="Opening",
+    scene=repo.add_scene(board.storyboard_id,section,scene_key="opening",
+        title="Opening",
         visual_brief="Wide bridge shot",shot_type="wide",position=0)
-    asset=repo.create_asset(project.project_id,title="Bridge diagram",asset_type=VisualAssetType.DIAGRAM,
+    asset=repo.create_asset(project.project_id,title="Bridge diagram",
+        asset_type=VisualAssetType.DIAGRAM,
         source_uri="https://example.org/diagram",license_name="CC BY 4.0",
-        attribution_text="Diagram by Studio, CC BY 4.0",rights_status=RightsStatus.CLEARED,notes="Reviewed")
+        attribution_text="Diagram by Studio, CC BY 4.0",
+            rights_status=RightsStatus.CLEARED,notes="Reviewed")
     repo.attach_asset(scene.scene_id,asset.asset_id)
     repo.link_claim(scene.scene_id,claim.claim_id)
     assert repo.readiness(board.storyboard_id)==()
@@ -75,7 +80,8 @@ def test_scene_cannot_use_another_documents_section(tmp_path):
     other=CitationRepository(db).create_document(ContentDocument(project.project_id,"Other","en"))
     other_section=CitationRepository(db).add_section(DocumentSection(other.document_id,"other","Other",0))
     with pytest.raises(ValueError,match="belong to the storyboard"):
-        repo.add_scene(board.storyboard_id,other_section.section_id,scene_key="bad",title="Bad",visual_brief="Brief")
+        repo.add_scene(board.storyboard_id,other_section.section_id,
+            scene_key="bad",title="Bad",visual_brief="Brief")
 
 
 def test_rights_gate_and_same_project_guard(tmp_path):
@@ -83,14 +89,17 @@ def test_rights_gate_and_same_project_guard(tmp_path):
     project,draft,_,section=_script(db)
     repo=VisualRepository(db)
     board=repo.create_storyboard(draft.script_id,"Board")
-    scene=repo.add_scene(board.storyboard_id,section,scene_key="shot",title="Shot",visual_brief="Brief")
-    asset=repo.create_asset(project.project_id,title="Uncleared",asset_type=VisualAssetType.IMAGE,source_uri="https://example.org/x")
+    scene=repo.add_scene(board.storyboard_id,section,scene_key="shot",
+        title="Shot",visual_brief="Brief")
+    asset=repo.create_asset(project.project_id,title="Uncleared",
+        asset_type=VisualAssetType.IMAGE,source_uri="https://example.org/x")
     repo.attach_asset(scene.scene_id,asset.asset_id)
     assert any(x["code"]=="asset_rights_not_cleared" for x in repo.readiness(board.storyboard_id))
     with pytest.raises(ValueError,match="documented permission"):
         repo.set_rights(asset.asset_id,RightsStatus.CLEARED)
     other=ProjectService(ProjectRepository(db)).create_project("Other")
-    foreign=repo.create_asset(other.project_id,title="Foreign",asset_type=VisualAssetType.IMAGE,source_uri="https://example.org/y")
+    foreign=repo.create_asset(other.project_id,title="Foreign",
+        asset_type=VisualAssetType.IMAGE,source_uri="https://example.org/y")
     with pytest.raises(ValueError,match="same project"):
         repo.attach_asset(scene.scene_id,foreign.asset_id)
 
@@ -100,7 +109,8 @@ def test_scene_claim_must_be_cited_by_linked_section(tmp_path):
     project,draft,_,section=_script(db)
     repo=VisualRepository(db)
     board=repo.create_storyboard(draft.script_id,"Board")
-    scene=repo.add_scene(board.storyboard_id,section,scene_key="shot",title="Shot",visual_brief="Brief")
+    scene=repo.add_scene(board.storyboard_id,section,scene_key="shot",
+        title="Shot",visual_brief="Brief")
     other=ClaimRepository(db).create_claim("Uncited statement")
     with pytest.raises(ValueError,match="already cited"):
         repo.link_claim(scene.scene_id,other.claim_id)
@@ -111,9 +121,11 @@ def test_asset_metadata_validation_and_rights_history(tmp_path):
     project=ProjectService(ProjectRepository(db)).create_project("Assets")
     repo=VisualRepository(db)
     with pytest.raises(ValueError,match="64 lowercase"):
-        repo.create_asset(project.project_id,title="Bad hash",asset_type=VisualAssetType.IMAGE,
+        repo.create_asset(project.project_id,title="Bad hash",
+            asset_type=VisualAssetType.IMAGE,
             local_path="images/a.png",sha256="not-a-hash")
-    asset=repo.create_asset(project.project_id,title="Asset",asset_type=VisualAssetType.IMAGE,
+    asset=repo.create_asset(project.project_id,title="Asset",
+        asset_type=VisualAssetType.IMAGE,
         local_path="images/a.png",rights_holder="Studio")
     repo.set_rights(asset.asset_id,RightsStatus.CLEARED,notes="Permission documented")
     with database_connection(db) as con:
@@ -131,7 +143,8 @@ def test_v13_to_v14_migration_preserves_existing_project(tmp_path):
         con.execute("DROP TRIGGER visual_asset_rights_audit")
         con.execute("DROP TRIGGER visual_asset_rights_events_no_update")
         con.execute("DROP TRIGGER visual_asset_rights_events_no_delete")
-        for table in ("visual_asset_rights_events", "visual_scene_claims", "visual_scene_assets",
+        for table in ("visual_asset_rights_events", "visual_scene_claims",
+            "visual_scene_assets",
                       "visual_scenes", "visual_storyboards", "visual_assets"):
             con.execute(f"DROP TABLE {table}")
         con.execute("PRAGMA user_version=13")
@@ -140,4 +153,6 @@ def test_v13_to_v14_migration_preserves_existing_project(tmp_path):
         assert con.execute("PRAGMA user_version").fetchone()[0]==14
         assert con.execute("SELECT title FROM projects WHERE project_id='keep'").fetchone()[0]=="Keep"
         names={r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    assert {"visual_assets","visual_storyboards","visual_scenes","visual_scene_assets","visual_scene_claims","visual_asset_rights_events"} <= names
+    assert {"visual_assets","visual_storyboards","visual_scenes",
+        "visual_scene_assets","visual_scene_claims",
+            "visual_asset_rights_events"} <= names
