@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
 
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 
 
 class UnsupportedSchemaVersionError(RuntimeError):
@@ -108,7 +108,7 @@ def database_connection(
 
 
 def initialize_database(database_path: str | Path | None = None) -> None:
-    """Create schema version 10 or atomically upgrade a supported older database.
+    """Create schema version 11 or atomically upgrade a supported older database.
 
     Raises:
         DatabaseMigrationError: A legacy database cannot be migrated safely.
@@ -160,6 +160,8 @@ def initialize_database(database_path: str | Path | None = None) -> None:
             connection.execute("PRAGMA user_version = 9")
             _migrate_v9_to_v10(connection)
             connection.execute("PRAGMA user_version = 10")
+            _migrate_v10_to_v11(connection)
+            connection.execute("PRAGMA user_version = 11")
             return
 
         if current_version == 1:
@@ -205,6 +207,11 @@ def initialize_database(database_path: str | Path | None = None) -> None:
         if current_version == 9:
             _migrate_v9_to_v10(connection)
             connection.execute("PRAGMA user_version = 10")
+            current_version = 10
+
+        if current_version == 10:
+            _migrate_v10_to_v11(connection)
+            connection.execute("PRAGMA user_version = 11")
 
 
 def _migrate_v2_to_v3(connection: sqlite3.Connection) -> None:
@@ -1024,5 +1031,85 @@ def _migrate_v9_to_v10(connection: sqlite3.Connection) -> None:
     if violations:
         raise DatabaseMigrationError(
             "Foreign-key integrity check failed during schema v10 migration: "
+            f"{violations!r}"
+        )
+
+
+def _migrate_v10_to_v11(connection: sqlite3.Connection) -> None:
+    """Add task orchestration, dependency, blocker, and workflow audit tables."""
+    connection.execute(
+        """
+        CREATE TABLE workflow_tasks (
+            task_id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL,
+            stage_type TEXT NOT NULL CHECK (stage_type IN ('research', 'writing', 'production', 'review', 'publication')),
+            title TEXT NOT NULL CHECK (length(trim(title)) > 0),
+            description TEXT,
+            status TEXT NOT NULL CHECK (status IN ('pending', 'in_progress', 'completed', 'cancelled')),
+            priority TEXT NOT NULL CHECK (priority IN ('low', 'normal', 'high', 'critical')),
+            due_date TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            completed_at TEXT,
+            FOREIGN KEY (project_id) REFERENCES projects(project_id) ON DELETE CASCADE,
+            CHECK ((status = 'completed' AND completed_at IS NOT NULL) OR (status != 'completed' AND completed_at IS NULL))
+        )
+        """
+    )
+    connection.execute("CREATE INDEX idx_workflow_tasks_project_stage ON workflow_tasks(project_id, stage_type, created_at, task_id)")
+    connection.execute("CREATE INDEX idx_workflow_tasks_status ON workflow_tasks(project_id, status, stage_type)")
+    connection.execute(
+        """
+        CREATE TABLE workflow_task_dependencies (
+            task_id TEXT NOT NULL,
+            depends_on_task_id TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (task_id, depends_on_task_id),
+            CHECK (task_id != depends_on_task_id),
+            FOREIGN KEY (task_id) REFERENCES workflow_tasks(task_id) ON DELETE CASCADE,
+            FOREIGN KEY (depends_on_task_id) REFERENCES workflow_tasks(task_id) ON DELETE CASCADE
+        )
+        """
+    )
+    connection.execute("CREATE INDEX idx_workflow_dependencies_reverse ON workflow_task_dependencies(depends_on_task_id, task_id)")
+    connection.execute(
+        """
+        CREATE TABLE workflow_blockers (
+            blocker_id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL,
+            stage_type TEXT NOT NULL CHECK (stage_type IN ('research', 'writing', 'production', 'review', 'publication')),
+            task_id TEXT,
+            description TEXT NOT NULL CHECK (length(trim(description)) > 0),
+            created_at TEXT NOT NULL,
+            resolved_at TEXT,
+            resolution_note TEXT,
+            FOREIGN KEY (project_id) REFERENCES projects(project_id) ON DELETE CASCADE,
+            FOREIGN KEY (task_id) REFERENCES workflow_tasks(task_id) ON DELETE CASCADE,
+            CHECK ((resolved_at IS NULL AND resolution_note IS NULL) OR (resolved_at IS NOT NULL AND length(trim(resolution_note)) > 0))
+        )
+        """
+    )
+    connection.execute("CREATE INDEX idx_workflow_blockers_open ON workflow_blockers(project_id, stage_type, resolved_at, created_at)")
+    connection.execute(
+        """
+        CREATE TABLE workflow_events (
+            event_id INTEGER PRIMARY KEY,
+            project_id TEXT NOT NULL,
+            entity_type TEXT NOT NULL CHECK (entity_type IN ('stage', 'task', 'blocker')),
+            entity_id TEXT NOT NULL,
+            event_type TEXT NOT NULL,
+            from_state TEXT,
+            to_state TEXT,
+            note TEXT,
+            occurred_at TEXT NOT NULL,
+            FOREIGN KEY (project_id) REFERENCES projects(project_id) ON DELETE CASCADE
+        )
+        """
+    )
+    connection.execute("CREATE INDEX idx_workflow_events_history ON workflow_events(project_id, event_id DESC)")
+    violations = connection.execute("PRAGMA foreign_key_check").fetchall()
+    if violations:
+        raise DatabaseMigrationError(
+            "Foreign-key integrity check failed during schema v11 migration: "
             f"{violations!r}"
         )

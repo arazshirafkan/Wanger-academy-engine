@@ -2,7 +2,7 @@
 
 **Baseline date:** 2026-12-21  
 **Default branch baseline:** `main` after Phase 1 Research Intake  
-**Current database schema:** v10  
+**Current database schema:** v11  
 **Runtime:** Python 3.11+, SQLite, and the open-source `pypdf` runtime dependency
 
 This document is the authoritative snapshot of what exists in the repository. It distinguishes implemented behavior from planned product capabilities. A design document, open pull request, or roadmap item is not an implemented feature.
@@ -18,7 +18,7 @@ The engine should remain modular and provider-independent. AI, research retrieva
 | Area | Implemented behavior | Boundary / not implied |
 |---|---|---|
 | Project management | Create, list, show, update, archive, restore projects; metadata, languages, target date | No multi-user permissions or hosted workspace |
-| Pipeline foundation | Five ordered stages persisted per project; statuses `pending`, `in_progress`, `complete`; stage notes | No dedicated workflow transition service, task board, dependency graph, or stage CLI yet |
+| Workflow engine | Validated stage transitions, task management, same-project dependencies, blocker management, deterministic progress, and workflow audit events | Local single-user workflow; no owners, notifications, hosted dashboard, or automatic production actions |
 | Research catalogue | Reusable source records, bibliographic metadata, DOI normalization, local search, project associations | No broad academic search, arbitrary page fetching, OCR, or source verification |
 | Research intake | User-supplied DOI metadata from public Crossref/DataCite, URL reference registration, local PDF text extraction, provenance, and human metadata review | No arbitrary URL fetching, OCR, automatic claim extraction, or scientific verification |
 | Claim management | Reusable claims, project associations, source-linked evidence relationships | Recorded evidence is not a truth verdict or automatic fact-check |
@@ -36,6 +36,8 @@ Milestone 11 is implemented on `main` by PRs #25 and #27. The format is version 
 ## 3. Architecture and module boundaries
 
 - `models.py`: project, project status, five-stage pipeline records, and core domain validation.
+- `workflow.py`: task and blocker domain records, transition policies, SQLite workflow repository, progress calculations, and audit history.
+- `workflow_cli.py`: task, dependency, blocker, stage, progress, and history commands.
 - `storage.py`: SQLite connections, schema versioning, sequential migrations, and database initialization.
 - `repositories.py`: project and research-source persistence.
 - `services.py`: project and research use cases.
@@ -51,7 +53,7 @@ The current layering is adequate for the next milestones. Do not perform a broad
 ## 4. Persistence and compatibility
 
 - Current schema version: **10**.
-- Migration v9 → v10 adds `research_intakes` provenance and review records; it does not rewrite existing project, source, claim, evidence, document, or revision data.
+- Migration v9 → v10 adds `research_intakes` provenance and review records; migration v10 → v11 adds workflow tasks, dependencies, blockers, and events without rewriting existing project, source, claim, evidence, document, revision, or intake records.
 - PDF files and extracted text are stored as SHA-256 content-addressed local artifacts under `research-intake/` beside the selected database; the database stores relative artifact paths.
 - Migrations are sequential and transactional.
 - Project archive state is represented by `archived_at`; archive history is recorded separately.
@@ -76,7 +78,7 @@ Each matrix job installs the project and development tools, runs `ruff check .`,
 
 - Broad automated web/academic source discovery, arbitrary URL fetching/scraping, PDF downloading, OCR, and source authenticity checks. User-supplied DOI metadata lookup and local PDF text extraction are implemented.
 - AI-assisted research, claim generation, script writing, translation, or fact-checking.
-- Full workflow orchestration: stage transition policies, tasks, owners, dependencies, blockers, progress dashboards, and audit events.
+- Multi-user workflow ownership, assignments, notifications, hosted progress dashboards, and distributed workflow execution. Local stage/task orchestration, dependencies, blockers, progress, and audit events are implemented.
 - Documentary outline, chapter/scene/shot planning, runtime and narration budgeting, and synchronized Persian/English scripts.
 - Editorial/scientific QA beyond current structural validation and evidence summaries.
 - Media asset library, rights/licensing records, storyboard, shot list, and asset versioning.

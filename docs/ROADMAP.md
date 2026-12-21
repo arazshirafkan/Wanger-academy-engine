@@ -1,7 +1,7 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phase 0 and Phase 1 completed  
-**Current schema:** v10  
+**Roadmap status:** Phase 0 and Phase 1 completed; Phase 2 in progress  
+**Current schema:** v11 on the Phase 2 branch (main remains v10 until merge)  
 **Current implementation baseline:** main branch after Phase 1 Research Intake  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
@@ -67,13 +67,30 @@ automated workflows or trigger production actions.
 
 The URL no-fetch boundary is intentional. General web-page fetching requires a separate SSRF, DNS, redirect, content-type, licensing, and resource-limit design.
 
-## 5. Proposed next phases
+## 5. Phase 2: Workflow Engine
 
-These are proposed product phases, not yet implemented milestones. Each phase
-must receive its own design review, acceptance criteria, implementation PR,
-and successful GitHub Actions run before it is considered complete.
+**Status: implementation in progress on branch phase-2/workflow-engine**
 
-### Phase 2: Content Planning
+Turn the five persisted project stages into an auditable task workflow:
+- Explicit, validated stage transitions and reopening with a reason.
+- Tasks scoped to one project stage, with priority, due date, and status.
+- Task dependencies restricted to the same project and same/earlier stages;
+  reject cycles and dependencies on later stages.
+- Stage-level and task-level blockers with resolution notes.
+- Completion guards: dependencies and blockers must be resolved before task
+  completion; all non-cancelled tasks and blockers must be resolved before a
+  stage can complete.
+- Deterministic stage/project progress derived from persisted tasks.
+- Append-only workflow event history for task, dependency, blocker, and stage
+  changes.
+- CLI commands for task, dependency, blocker, stage, progress, and history.
+- Transactional schema v10 to v11 migration; preserve all existing records.
+
+The first implementation is intentionally single-user and local. Ownership,
+assignments, notifications, recurring tasks, distributed workers, and a hosted
+dashboard are not part of this phase.
+
+## 6. Phase 3: Content Planning
 
 Create a structured educational plan before script drafting:
 - Audience knowledge assumptions and learning objectives.
@@ -82,7 +99,17 @@ Create a structured educational plan before script drafting:
 - Estimated duration and coverage requirements.
 - Explicit identification of unresolved or disputed claims.
 
-### Phase 3: Script Development
+## 7. Phase 4: Research Discovery
+
+Add broader research discovery only after the workflow foundation:
+- Search public scholarly indexes and metadata providers.
+- Discover DOI from title/author metadata.
+- Controlled retrieval of selected web pages and PDFs.
+- OCR and structured table/figure extraction where licensing and tooling allow.
+- Preserve source provenance and human review; do not auto-promote extracted
+  text into verified claims.
+
+## 8. Phase 5: Script Development
 
 Add a script workflow that:
 - Produces drafts from approved outlines and traceable claims.
@@ -95,7 +122,7 @@ Add a script workflow that:
 Any AI provider must be optional and replaceable. Free-tier limits, regional
 availability, data handling, and terms must be checked before adoption.
 
-### Phase 4: Editorial and Technical Quality Control
+## 9. Phase 6: Editorial and Technical Quality Control
 
 Build deterministic checks and human-review reports for:
 - Unsupported statements and missing evidence.
@@ -106,31 +133,31 @@ Build deterministic checks and human-review reports for:
 
 Automated checks should identify review needs, not claim to prove truth.
 
-### Phase 5: Visual Planning and Asset Management
+## 10. Phase 7: Visual Planning and Asset Management
 
 Introduce storyboards, scenes, diagrams, animation briefs, and an asset
 registry. Track provenance, ownership, licenses, attribution requirements,
 source files, and the relationship between visual assets and script claims.
 
-### Phase 6: Audio and Narration
+## 11. Phase 8: Audio and Narration
 
 Plan narration text, pronunciation dictionaries, timing, subtitles, and
 optional text-to-speech adapters. Preserve human review of pronunciation and
 technical terminology. Keep SRT/VTT generation deterministic where possible.
 
-### Phase 7: Video Rendering
+## 12. Phase 9: Video Rendering
 
 Build a reproducible rendering pipeline for images, diagrams, animation,
 narration, subtitles, and sound. Use replaceable local/open-source tooling
 where practical, with explicit resource requirements and render manifests.
 
-### Phase 8: YouTube Packaging and Publishing
+## 13. Phase 10: YouTube Packaging and Publishing
 
 Prepare titles, descriptions, chapters, thumbnails, language metadata, and
 upload artifacts. Add upload/scheduling only after authentication, quotas,
 retry behavior, idempotency, and explicit human approval are designed.
 
-### Phase 9: Analytics and Improvement
+## 14. Phase 11: Analytics and Improvement
 
 Collect permitted channel/video metrics such as impressions, click-through
 rate, retention, and audience response. Use them to improve future planning
@@ -150,14 +177,13 @@ without allowing engagement metrics to override factual quality.
    failure cases.
 10. Keep each milestone small enough to review independently.
 
-## 7. Next priorities
+## 16. Next priorities
 
-1. Define Content Planning domain objects and traceability to claims/evidence.
-2. Specify Script Development interfaces only after the planning model is
-   stable.
-3. Design editorial quality-control requirements before automating reviews.
+1. Complete and merge Phase 2 Workflow Engine.
+2. Define Content Planning domain objects and traceability to claims/evidence.
+3. Design Research Discovery boundaries before implementing external retrieval.
 
-## 8. Definition of done for future phases
+## 17. Definition of done for future phases
 
 A future phase is complete only when its scope and non-goals are documented,
 acceptance criteria are testable, implementation is merged through a reviewed

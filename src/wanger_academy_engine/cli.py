@@ -29,6 +29,10 @@ from wanger_academy_engine.services import (
     ProjectService,
     ResearchService,
 )
+from wanger_academy_engine.workflow_cli import (
+    add_workflow_parser,
+    handle_workflow_command,
+)
 
 
 def _parse_iso_date(value: str) -> date:
@@ -163,6 +167,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     add_claim_parser(top_level_commands)
     add_document_parser(top_level_commands)
+    add_workflow_parser(top_level_commands)
 
     research_parser = top_level_commands.add_parser(
         "research", help="manage research sources and project references"
@@ -261,6 +266,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return handle_claim_command(parsed_arguments)
     if parsed_arguments.command == "document":
         return handle_document_command(parsed_arguments)
+    if parsed_arguments.command == "workflow":
+        return handle_workflow_command(parsed_arguments)
 
     if parsed_arguments.command == "project":
         if parsed_arguments.project_command == "list":
