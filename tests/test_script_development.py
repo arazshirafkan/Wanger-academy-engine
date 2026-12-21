@@ -10,7 +10,10 @@ from wanger_academy_engine.citation_models import (
     DocumentSection,
     DocumentType,
 )
-from wanger_academy_engine.citation_repositories import CitationRepository
+from wanger_academy_engine.citation_repositories import (
+    CitationRepository,
+    MissingCitationClaimError,
+)
 from wanger_academy_engine.claim_models import Claim
 from wanger_academy_engine.claim_repositories import ClaimRepository
 from wanger_academy_engine.models import DocumentaryProject
@@ -177,7 +180,7 @@ def test_document_bundle_rolls_back_when_a_citation_is_invalid(tmp_path):
         note="Invalid claim should abort the bundle.",
         position=0,
     )
-    with pytest.raises(Exception):
+    with pytest.raises(MissingCitationClaimError):
         repository.create_document_bundle(
             document, (section,), (invalid_citation,)
         )
