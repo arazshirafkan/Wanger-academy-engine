@@ -1,8 +1,8 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phase 0, Phase 1, and Phase 2 completed; Phase 3 in progress  
-**Current schema:** v12 on the Phase 3 branch (main remains v11 until merge)  
-**Current implementation baseline:** Phase 3 workflow-engine branch, based on main after Phase 2 Content Planning  
+**Roadmap status:** Phase 0, Phase 1, Phase 2, and Phase 3 completed  
+**Current schema:** v12  
+**Current implementation baseline:** `main` after Phase 3 Workflow Engine  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
 
@@ -28,6 +28,7 @@ The following capabilities are in the current main branch:
 | Research catalogue | Local source records, metadata, DOI normalization, search, project associations |
 | Research intake | Public Crossref/DataCite DOI metadata, URL reference registration, local PDF text extraction, SHA-256 provenance, human review |
 | Content planning | Audience assumptions, scope boundaries, learning objectives, ordered chapters, claim links, duration and evidence-coverage report |
+| Workflow engine | Validated stage transitions, stage-scoped tasks, priorities, due dates, same-project dependencies, blockers, derived progress, append-only audit events, CLI | Local single-user workflow; no task owners, notifications, hosted dashboard, or automatic production actions |
 | Claims | Reusable factual/technical claims and evidence relationships |
 | Evidence passages | Multiple individually identified passages per claim/source relationship |
 | Documents | Documents, ordered sections, plain-text body, citations, bibliography, structural validation |
@@ -36,7 +37,7 @@ The following capabilities are in the current main branch:
 | Revision export | Offline `document.md`, `revision.json`, and SHA-256 `manifest.json` package |
 | Quality gates | pytest, Ruff lint/format, GitHub Actions on Python 3.11 and 3.14; M11 also covers Ubuntu and Windows |
 
-The five project stages on main remain status records. Phase 3 adds a local task workflow, validated stage transitions, dependencies, blockers, derived progress, and audit history on its feature branch.
+The five project stages now have validated transitions and a local, auditable task workflow. Tasks, dependencies, blockers, progress, and history are persisted in SQLite and managed through the CLI.
 
 ## 3. Phase 0: Stabilization and architecture documentation
 
@@ -85,7 +86,7 @@ The URL no-fetch boundary is intentional. General web-page fetching requires a s
 
 ## 6. Phase 3: Workflow Engine
 
-**Status: implementation in progress on branch phase-3/workflow-engine; PR pending review**
+**Status: completed and merged in PR #35**
 
 Turn the five persisted project stages into an auditable task workflow:
 - Explicit, validated stage transitions and reopening with a reason.
@@ -103,9 +104,10 @@ Turn the five persisted project stages into an auditable task workflow:
 - Transactional schema v11 to v12 migration; preserve all existing records,
   including Phase 2 content plans and chapter-to-claim links.
 
-The first implementation is intentionally single-user and local. Ownership,
+The implementation is intentionally single-user and local. Ownership,
 assignments, notifications, recurring tasks, distributed workers, and a hosted
-dashboard are not part of this phase.
+dashboard remain out of scope. Schema v11 → v12 is merged, and the post-merge
+Ubuntu/Windows × Python 3.11/3.14 CI matrix passes with 384 tests per job.
 
 ## 7. Phase 4: Script Development
 
@@ -177,9 +179,9 @@ without allowing engagement metrics to override factual quality.
 
 ## 15. Next priorities
 
-1. Complete and merge Phase 3 Workflow Engine.
-2. Specify Script Development interfaces only after the planning model is stable.
-3. Design editorial quality-control requirements before automating reviews.
+1. Specify Script Development interfaces only after the planning model is stable.
+2. Design editorial quality-control requirements before automating reviews.
+3. Preserve claim/evidence traceability from approved plans into every script draft.
 
 ## 16. Definition of done for future phases
 
