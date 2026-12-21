@@ -171,9 +171,21 @@ source files, and the relationship between visual assets and script claims.
 
 ## 10. Phase 7: Audio and Narration
 
-Plan narration text, pronunciation dictionaries, timing, subtitles, and
-optional text-to-speech adapters. Preserve human review of pronunciation and
-technical terminology. Keep SRT/VTT generation deterministic where possible.
+**Status: completed and implemented on the Phase 7 feature branch.**
+
+- Create narration tracks only from currently approved immutable script revisions.
+- Snapshot paragraph-level narration text and project/language pronunciation entries.
+- Preserve revision, section, and paragraph ordering; edits to live scripts or dictionaries do not rewrite existing tracks.
+- Maintain pronunciation dictionaries for English and Persian with IPA, respelling, or other notation.
+- Require explicit human review for pronunciation entries that appear in a narration track; edits reset dictionary review.
+- Estimate cue timing from configurable speaking rates, allow manual millisecond timing, and detect invalid or overlapping cues.
+- Provide deterministic SRT and WebVTT export only after narration approval and readiness checks.
+- Define a replaceable optional speech-synthesis adapter contract without bundling or invoking a provider.
+- Add schema v15 migration, CLI commands, audit events, regression tests, and architecture documentation.
+
+The initial timing is an estimate, not audio synchronization. Term matching is literal and does not infer pronunciation. No audio is generated or stored, and no paid service, API key, external provider, or new runtime dependency is required.
+
+See [Audio and Narration](architecture/audio-and-narration.md).
 
 ## 11. Phase 8: Video Rendering
 
@@ -209,9 +221,9 @@ without allowing engagement metrics to override factual quality.
 
 ## 15. Next priorities
 
-1. Design narration timing, pronunciation dictionaries, and subtitle contracts for Phase 7.
-2. Keep audio providers optional and replaceable.
-3. Preserve human review for pronunciation and technical terms.
+1. Design a reproducible video-rendering manifest and local/open-source rendering adapter for Phase 8.
+2. Define media synchronization, resource limits, and failure recovery before rendering.
+3. Keep rendering optional and provider-independent.
 
 ## 16. Definition of done for future phases
 
