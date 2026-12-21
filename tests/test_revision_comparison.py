@@ -252,7 +252,9 @@ def test_revision_preserves_evidence_and_bibliography_after_live_edits(tmp_path)
     source = sources.search_sources("Bridge handbook")[0]
     passage = claims.list_evidence_passages(claim.claim_id)[0]
 
-    document = service.create_document(project.project_id, "Evidence draft", language="en")
+    document = service.create_document(
+        project.project_id, "Evidence draft", language="en"
+    )
     section = service.add_section(
         document.document_id, "intro", "Introduction", position=0
     )
