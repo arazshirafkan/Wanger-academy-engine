@@ -71,10 +71,14 @@ class ResearchIntake:
             object.__setattr__(self, name, value.strip())
         if re.fullmatch(r"[0-9a-f]{64}", self.input_key) is None:
             raise ValueError("input_key must be a lowercase SHA-256 digest")
-        object.__setattr__(self, "retrieved_at", _utc(self.retrieved_at, "retrieved_at"))
+        object.__setattr__(
+            self, "retrieved_at", _utc(self.retrieved_at, "retrieved_at")
+        )
         object.__setattr__(self, "created_at", _utc(self.created_at, "created_at"))
         if self.reviewed_at is not None:
-            object.__setattr__(self, "reviewed_at", _utc(self.reviewed_at, "reviewed_at"))
+            object.__setattr__(
+                self, "reviewed_at", _utc(self.reviewed_at, "reviewed_at")
+            )
         for name in ("original_filename", "file_path", "extracted_text_path"):
             value = getattr(self, name)
             if value is not None:
@@ -92,17 +96,23 @@ class ResearchIntake:
             raise ValueError("page_count must be a positive integer or None")
         if self.kind is ResearchIntakeKind.PDF:
             if self.sha256 is None or self.file_path is None or self.page_count is None:
-                raise ValueError("PDF intake requires a stored file, SHA-256, and page count")
+                raise ValueError(
+                    "PDF intake requires a stored file, SHA-256, and page count"
+                )
             if (
                 self.extraction_status is ExtractionStatus.COMPLETE
                 and self.extracted_text_path is None
             ):
-                raise ValueError("completed PDF extraction requires an extracted-text path")
+                raise ValueError(
+                    "completed PDF extraction requires an extracted-text path"
+                )
             if (
                 self.extraction_status is ExtractionStatus.EMPTY
                 and self.extracted_text_path is not None
             ):
-                raise ValueError("empty PDF extraction cannot have an extracted-text path")
+                raise ValueError(
+                    "empty PDF extraction cannot have an extracted-text path"
+                )
         elif any(
             value is not None
             for value in (
@@ -119,5 +129,8 @@ class ResearchIntake:
                 raise ValueError("text extraction status is only valid for PDF intake")
         if self.review_status is ResearchReviewStatus.PENDING and self.reviewed_at:
             raise ValueError("pending intake cannot have reviewed_at")
-        if self.review_status is not ResearchReviewStatus.PENDING and not self.reviewed_at:
+        if (
+            self.review_status is not ResearchReviewStatus.PENDING
+            and not self.reviewed_at
+        ):
             raise ValueError("reviewed intake requires reviewed_at")
