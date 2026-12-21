@@ -520,12 +520,12 @@ def execute_render_manifest(
         raise RenderExecutionError("timeout must be between 1 and 86400 seconds")
     if type(threads) is not int or not 1 <= threads <= 16:
         raise RenderExecutionError("threads must be between 1 and 16")
+    manifest = _load_verified_manifest(manifest_path)
     executable = shutil.which(ffmpeg_executable)
     if executable is None:
         raise RenderExecutionError(
             f"FFmpeg executable {ffmpeg_executable!r} was not found on PATH"
         )
-    manifest = _load_verified_manifest(manifest_path)
     output = Path(manifest["output_path"]).expanduser()
     if output.exists():
         raise RenderExecutionError(f"render output already exists: {output}")
