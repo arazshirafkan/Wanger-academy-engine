@@ -85,7 +85,7 @@ def default_database_path() -> Path:
 
 @contextmanager
 def database_connection(
-    database_path: str | Path | None = None, *, immediate: bool = False,
+    database_path: str | Path | None = None, *, immediate: bool = False
 ) -> Iterator[sqlite3.Connection]:
     """Open a foreign-key-enabled connection and one transaction, then close it.
 
