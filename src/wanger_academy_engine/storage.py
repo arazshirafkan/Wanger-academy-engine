@@ -1310,6 +1310,66 @@ def _migrate_v12_to_v13(connection: sqlite3.Connection) -> None:
     )
     connection.execute(
         """
+        CREATE TRIGGER script_section_insert_resets_review
+        AFTER INSERT ON document_sections
+        BEGIN
+            INSERT INTO script_draft_events (
+                script_id, event_type, from_status, to_status, note, occurred_at
+            )
+            SELECT script_id, 'content_changed', status, 'draft',
+                   'Script section added; editorial review reset.',
+                   strftime('%Y-%m-%dT%H:%M:%f+00:00', 'now')
+            FROM script_drafts
+            WHERE document_id = NEW.document_id AND status != 'draft';
+            UPDATE script_drafts
+            SET status = 'draft',
+                updated_at = strftime('%Y-%m-%dT%H:%M:%f+00:00', 'now')
+            WHERE document_id = NEW.document_id AND status != 'draft';
+        END
+        """
+    )
+    connection.execute(
+        """
+        CREATE TRIGGER script_section_delete_resets_review
+        AFTER DELETE ON document_sections
+        BEGIN
+            INSERT INTO script_draft_events (
+                script_id, event_type, from_status, to_status, note, occurred_at
+            )
+            SELECT script_id, 'content_changed', status, 'draft',
+                   'Script section removed; editorial review reset.',
+                   strftime('%Y-%m-%dT%H:%M:%f+00:00', 'now')
+            FROM script_drafts
+            WHERE document_id = OLD.document_id AND status != 'draft';
+            UPDATE script_drafts
+            SET status = 'draft',
+                updated_at = strftime('%Y-%m-%dT%H:%M:%f+00:00', 'now')
+            WHERE document_id = OLD.document_id AND status != 'draft';
+        END
+        """
+    )
+    connection.execute(
+        """
+        CREATE TRIGGER script_document_update_resets_review
+        AFTER UPDATE OF title, language, document_type ON content_documents
+        BEGIN
+            INSERT INTO script_draft_events (
+                script_id, event_type, from_status, to_status, note, occurred_at
+            )
+            SELECT script_id, 'content_changed', status, 'draft',
+                   'Script document metadata changed; editorial review reset.',
+                   strftime('%Y-%m-%dT%H:%M:%f+00:00', 'now')
+            FROM script_drafts
+            WHERE document_id = NEW.document_id AND status != 'draft';
+            UPDATE script_drafts
+            SET status = 'draft',
+                updated_at = strftime('%Y-%m-%dT%H:%M:%f+00:00', 'now')
+            WHERE document_id = NEW.document_id AND status != 'draft';
+        END
+        """
+    )
+    connection.execute(
+        """
         CREATE TRIGGER script_section_update_resets_review
         AFTER UPDATE OF title, body, position ON document_sections
         BEGIN
