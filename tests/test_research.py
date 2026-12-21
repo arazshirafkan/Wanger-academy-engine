@@ -79,7 +79,7 @@ def test_schema_v3_migrates_to_v10_without_changing_existing_project(tmp_path):
     project = DocumentaryProject(title="Existing project")
     ProjectRepository(path).save(project)
     with sqlite3.connect(path) as connection:
-        connection.execute("DROP TABLE research_intakes")
+        connection.execute("DROP TABLE IF EXISTS research_intakes")
         connection.execute("DROP TABLE revision_citation_evidence")
         connection.execute("DROP TABLE revision_bibliography_sources")
         connection.execute("DROP INDEX idx_revision_sections_revision_identity")
