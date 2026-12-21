@@ -86,6 +86,9 @@ class NarrationService:
     def list_pronunciations(self, project_id: UUID, *, language: str | None = None):
         return self._repository.list_pronunciations(project_id, language=language)
 
+    def pronunciation_hints(self, track_id: UUID):
+        return self._repository.pronunciation_hints(track_id)
+
     def export_subtitles(self, track_id: UUID, *, subtitle_format: str) -> str:
         return self._repository.export_subtitles(
             track_id, subtitle_format=subtitle_format
