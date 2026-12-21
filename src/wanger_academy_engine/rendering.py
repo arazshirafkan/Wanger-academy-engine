@@ -150,7 +150,9 @@ def build_render_manifest(
             (str(narration_track_id),),
         ).fetchone()
         if track is None:
-            raise RenderPlanningError(f"narration track {narration_track_id} was not found")
+            raise RenderPlanningError(
+                f"narration track {narration_track_id} was not found"
+            )
         if track["status"] != NarrationStatus.APPROVED.value:
             raise RenderPlanningError("rendering requires an approved narration track")
         if (
@@ -187,11 +189,13 @@ def build_render_manifest(
         for segment in segments:
             if segment["timing_source"] != "manual":
                 raise RenderPlanningError(
-                    "all narration cues need manually reviewed audio timing before rendering"
+                    "all narration cues need manually reviewed audio timing "
+                    "before rendering"
                 )
             if segment["start_ms"] != previous_end:
                 raise RenderPlanningError(
-                    "narration cues must be contiguous and start at 0 ms for video rendering"
+                    "narration cues must be contiguous and start at 0 ms "
+                    "for video rendering"
                 )
             if segment["end_ms"] <= segment["start_ms"]:
                 raise RenderPlanningError("narration contains an invalid cue range")
@@ -376,7 +380,9 @@ def _load_verified_manifest(path: str | Path) -> dict[str, Any]:
     if not isinstance(manifest, dict) or manifest.get("manifest_version") != 1:
         raise RenderExecutionError("unsupported render manifest version")
     supplied_digest = manifest.get("manifest_sha256")
-    unsigned = {key: value for key, value in manifest.items() if key != "manifest_sha256"}
+    unsigned = {
+        key: value for key, value in manifest.items() if key != "manifest_sha256"
+    }
     expected_digest = hashlib.sha256(
         _canonical_json(unsigned).encode("utf-8")
     ).hexdigest()
@@ -444,7 +450,9 @@ def _validate_manifest(manifest: dict[str, Any]) -> None:
         total_bytes += asset["size_bytes"]
         cursor = end
     if cursor != duration:
-        raise RenderExecutionError("manifest scene durations do not match total duration")
+        raise RenderExecutionError(
+            "manifest scene durations do not match total duration"
+        )
     audio = manifest.get("narration_audio")
     if not isinstance(audio, dict) or audio.get("asset_type") != "audio":
         raise RenderExecutionError("manifest narration audio is invalid")
@@ -546,7 +554,9 @@ def execute_render_manifest(
     audio_path = Path(audio["path"])
     digest, size = _sha256_file(audio_path, limit=MAX_MEDIA_FILE_BYTES)
     if digest != audio["sha256"] or size != audio["size_bytes"]:
-        raise RenderExecutionError(f"narration audio changed since planning: {audio_path}")
+        raise RenderExecutionError(
+            f"narration audio changed since planning: {audio_path}"
+        )
     audio_index = len(scenes)
     input_args.extend(["-i", str(audio_path)])
 
@@ -631,7 +641,9 @@ def execute_render_manifest(
                 f"FFmpeg failed with exit code {result.returncode}: {detail[-4000:]}"
             )
         if not output.is_file() or output.stat().st_size == 0:
-            raise RenderExecutionError("FFmpeg reported success but produced no video file")
+            raise RenderExecutionError(
+                "FFmpeg reported success but produced no video file"
+            )
         return output
     except Exception:
         if output.exists():
