@@ -14,6 +14,7 @@ from wanger_academy_engine.repositories import (
     ResearchSourceRepository,
 )
 from wanger_academy_engine.services import ProjectService, ResearchService
+from wanger_academy_engine.storage import initialize_database
 
 
 def _fixture(database: Path):
@@ -129,3 +130,35 @@ def test_revision_snapshots_survive_live_source_and_passage_mutations(tmp_path):
         ).excerpt_text
         == "متن شاهد اول"
     )
+
+
+
+def test_v8_revision_migrates_as_legacy_without_backfilling_live_evidence(tmp_path):
+    database = tmp_path / "legacy-revision.sqlite3"
+    _, _, _, _, _, documents, document = _fixture(database)
+    revision = documents.create_revision(document.document_id)
+
+    with sqlite3.connect(database) as connection:
+        connection.execute("DROP TABLE revision_citation_evidence")
+        connection.execute("DROP TABLE revision_bibliography_sources")
+        connection.execute("DROP INDEX idx_revision_sections_composite_owner")
+        connection.execute(
+            "ALTER TABLE document_revisions DROP COLUMN evidence_snapshot_version"
+        )
+        connection.execute("PRAGMA user_version = 8")
+
+    initialize_database(database)
+    legacy = documents.get_revision(revision.revision_id)
+
+    assert legacy is not None
+    assert legacy.evidence_snapshot_version == 0
+    assert legacy.bibliography_sources == ()
+    assert all(
+        citation.evidence == ()
+        for section in legacy.sections
+        for citation in section.citations
+    )
+
+    current = documents.create_revision(document.document_id)
+    assert current.evidence_snapshot_version == 1
+    assert len(current.bibliography_sources) == 1
