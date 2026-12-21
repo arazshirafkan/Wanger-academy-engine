@@ -60,7 +60,7 @@ Schema v11 -> v12 adds workflow_tasks, workflow_task_dependencies, workflow_bloc
 
 ## Acceptance criteria
 
-- Existing schema-v11 databases migrate atomically to v11 without data loss.
+- Existing schema-v11 databases migrate atomically to v12 without data loss.
 - Task and blocker records validate domain types and persist round-trip.
 - Dependencies reject cross-project, later-stage, duplicate, self, and cyclic relationships.
 - Task completion enforces dependency and task-blocker rules.

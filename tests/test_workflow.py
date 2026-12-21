@@ -84,7 +84,7 @@ def test_v11_migration_preserves_project_and_adds_workflow_tables(tmp_path):
     with sqlite3.connect(path) as connection:
         version = connection.execute("PRAGMA user_version").fetchone()[0]
         violations = connection.execute("PRAGMA foreign_key_check").fetchall()
-    assert version == 11
+    assert version == 12
     assert stored == project
     assert stored_plan == plan
     assert violations == []
