@@ -184,19 +184,16 @@ separate layers. SQLite schema changes are versioned and migrated
 transactionally.
 
 Architecture and product planning:
-- `docs/architecture/project-management.md`: project metadata, lifecycle,
-  archive semantics, and the five-stage workflow.
-- `docs/architecture/research-management.md`: research-source catalogue.
-- `docs/architecture/claim-management.md`: claims and evidence relationships.
-- `docs/architecture/evidence-passage-management.md`: independently
-  identifiable evidence passages.
-- `docs/architecture/citation-management.md`: documents, sections, citations,
-  and bibliography semantics.
-- `docs/architecture/document-revision-versioning.md`: immutable revisions.
-- `docs/architecture/revision-evidence-snapshots.md`: schema v9 historical
-  evidence and bibliography snapshots.
-- `docs/architecture/revision-export-package.md`: Milestone 11 offline export.
-- `docs/ROADMAP.md`: current implementation baseline and proposed next phases.
+- [Current architecture and capability baseline](docs/architecture/current-state.md)
+- [Project management](docs/architecture/project-management.md)
+- [Research management](docs/architecture/research-management.md)
+- [Claim management](docs/architecture/claim-management.md)
+- [Evidence passage management](docs/architecture/evidence-passage-management.md)
+- [Citation management](docs/architecture/citation-management.md)
+- [Document revision and versioning](docs/architecture/document-revision-versioning.md)
+- [Revision evidence snapshots](docs/architecture/revision-evidence-snapshots.md)
+- [Revision export package](docs/architecture/revision-export-package.md)
+- [Development roadmap](docs/ROADMAP.md)
 
 ## Current limitations
 
