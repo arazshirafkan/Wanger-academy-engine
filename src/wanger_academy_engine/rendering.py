@@ -318,7 +318,18 @@ def build_render_manifest(
                 scene_start += scene_duration
             timeline_start = bounds["end_ms"]
 
-    subtitles = NarrationRepository(database_path).export_subtitles(
+    narration_repository = NarrationRepository(database_path)
+    blockers = [
+        finding
+        for finding in narration_repository.readiness(narration_track_id)
+        if finding.severity == "blocker"
+    ]
+    if blockers:
+        raise RenderPlanningError(
+            "narration readiness has unresolved blockers: "
+            + "; ".join(finding.code for finding in blockers)
+        )
+    subtitles = narration_repository.export_subtitles(
         narration_track_id, subtitle_format="srt"
     )
     manifest: dict[str, Any] = {
@@ -374,6 +385,8 @@ def save_render_manifest(manifest: dict[str, Any], path: str | Path) -> Path:
 def _load_verified_manifest(path: str | Path) -> dict[str, Any]:
     manifest_path = Path(path).expanduser().resolve(strict=True)
     try:
+        if manifest_path.stat().st_size > MAX_SUBTITLE_BYTES + 5_000_000:
+            raise RenderExecutionError("render manifest exceeds the size limit")
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         raise RenderExecutionError(f"cannot read render manifest: {exc}") from exc
