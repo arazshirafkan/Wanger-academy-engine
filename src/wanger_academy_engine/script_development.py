@@ -103,6 +103,13 @@ class ScriptDevelopmentService:
         section = self._documents.get_section(section_id)
         if section is None:
             raise ScriptDevelopmentError(f"Script section {section_id} was not found.")
+        document = self._documents.get_document(section.document_id)
+        if document is None:
+            raise ScriptDevelopmentError(
+                f"Document {section.document_id} was not found."
+            )
+        if document.document_type is not DocumentType.SCRIPT:
+            raise ScriptDevelopmentError("document is not a script")
         updated_at = max(datetime.now(UTC), section.updated_at)
         updated = replace(section, body=body, updated_at=updated_at)
         return self._documents.update_section(updated)

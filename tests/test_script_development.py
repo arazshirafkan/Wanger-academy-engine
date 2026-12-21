@@ -124,3 +124,30 @@ def test_non_script_document_cannot_be_validated(tmp_path):
     )
     with pytest.raises(ScriptDevelopmentError, match="not a script"):
         service.validate(document.document_id)
+
+
+def test_non_script_document_section_cannot_be_edited(tmp_path):
+    service, plan, _, _ = setup(tmp_path / "notes-edit.db")
+    document = service._documents.create_document(
+        ContentDocument(
+            project_id=plan.project_id,
+            title="Notes",
+            language="en",
+            document_type=DocumentType.NOTES,
+        )
+    )
+    section = service._documents.add_section(
+        __import__(
+            "wanger_academy_engine.citation_models",
+            fromlist=["DocumentSection"],
+        ).DocumentSection(
+            document_id=document.document_id,
+            section_key="notes",
+            title="Notes",
+            position=0,
+            body="Original notes.",
+        )
+    )
+    with pytest.raises(ScriptDevelopmentError, match="not a script"):
+        service.update_section(section.section_id, "Changed notes.")
+    assert service._documents.get_section(section.section_id).body == "Original notes."
