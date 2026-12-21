@@ -77,6 +77,7 @@ wanger-academy narration track readiness <track-uuid>
 # Create and review a project pronunciation entry before or after track creation.
 wanger-academy narration pronunciation add <project-uuid> en "reinforced concrete" "/ˌriːɪnˈfɔːrst ˈkɑːnkriːt/" --notation ipa
 wanger-academy narration pronunciation list <project-uuid> --language en
+wanger-academy narration pronunciation track-list <track-uuid>
 wanger-academy narration pronunciation review <entry-uuid> --note "Checked against the approved pronunciation guide."
 wanger-academy narration pronunciation track-review <track-uuid> <entry-uuid> --note "Reviewed the captured pronunciation."
 
