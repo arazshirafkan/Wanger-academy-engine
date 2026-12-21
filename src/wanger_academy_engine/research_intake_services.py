@@ -9,9 +9,9 @@ import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
 from datetime import UTC, date, datetime
 from pathlib import Path
-from collections.abc import Callable
 
 from pypdf import PdfReader
 
@@ -243,10 +243,7 @@ def _datacite_source(data: dict[str, object], doi: str) -> ResearchSource:
         "Dissertation": SourceType.THESIS,
         "Report": SourceType.TECHNICAL_REPORT,
     }
-    year = attributes.get("publicationYear")
     publication_date = None
-    if isinstance(year, int) and 1000 <= year <= 9999:
-        publication_date = date(year, 1, 1)
     language = attributes.get("language")
     language = language[:2].lower() if isinstance(language, str) and len(language) >= 2 else None
     if language and re.fullmatch(r"[a-z]{2}", language) is None:
