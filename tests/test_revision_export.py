@@ -48,18 +48,22 @@ def _revision(*, snapshot_version=1, with_evidence=True):
         source_updated_at=now,
     )
     evidence = (
-        RevisionEvidence(
-            revision_citation_evidence_id=uuid4(),
-            original_evidence_id=uuid4(),
-            source_id=source_id,
-            relationship="supports",
-            location="صفحه ۱۲",
-            excerpt_text="عبارت نقل‌شده",
-            notes=None,
-            added_at=now,
-            updated_at=now,
-        ),
-    ) if with_evidence and snapshot_version == 1 else ()
+        (
+            RevisionEvidence(
+                revision_citation_evidence_id=uuid4(),
+                original_evidence_id=uuid4(),
+                source_id=source_id,
+                relationship="supports",
+                location="صفحه ۱۲",
+                excerpt_text="عبارت نقل‌شده",
+                notes=None,
+                added_at=now,
+                updated_at=now,
+            ),
+        )
+        if with_evidence and snapshot_version == 1
+        else ()
+    )
     citation = RevisionCitation(
         revision_citation_id=uuid4(),
         original_citation_id=uuid4(),
@@ -113,42 +117,85 @@ def test_export_writes_exact_package_schema_and_verified_checksums(tmp_path):
     assert payload["format_version"] == 1
     snapshot = payload["revision"]
     assert set(snapshot) == {
-        "revision_id", "document_id", "revision_number", "title", "language",
-        "document_type", "change_note", "created_at", "evidence_snapshot_version",
-        "sections", "bibliography",
+        "revision_id",
+        "document_id",
+        "revision_number",
+        "title",
+        "language",
+        "document_type",
+        "change_note",
+        "created_at",
+        "evidence_snapshot_version",
+        "sections",
+        "bibliography",
     }
     assert snapshot["title"] == "گزارش پل"
     assert snapshot["created_at"] == "2026-12-21T12:30:15.123456Z"
     section = snapshot["sections"][0]
     assert section["body"] == "خط اول\r\nخط دوم"
     assert set(section) == {
-        "revision_section_id", "original_section_id", "section_key", "title",
-        "body", "position", "citations",
+        "revision_section_id",
+        "original_section_id",
+        "section_key",
+        "title",
+        "body",
+        "position",
+        "citations",
     }
     citation = section["citations"][0]
     assert set(citation) == {
-        "revision_citation_id", "original_citation_id", "original_claim_id",
-        "claim_statement", "locator", "note", "position", "evidence",
+        "revision_citation_id",
+        "original_citation_id",
+        "original_claim_id",
+        "claim_statement",
+        "locator",
+        "note",
+        "position",
+        "evidence",
     }
     evidence = citation["evidence"][0]
     assert set(evidence) == {
-        "revision_citation_evidence_id", "original_evidence_id", "source_id",
-        "relationship", "location", "excerpt_text", "notes", "added_at", "updated_at",
+        "revision_citation_evidence_id",
+        "original_evidence_id",
+        "source_id",
+        "relationship",
+        "location",
+        "excerpt_text",
+        "notes",
+        "added_at",
+        "updated_at",
     }
     assert citation["claim_statement"] == "The bridge uses a steel truss."
     assert evidence["excerpt_text"] == "عبارت نقل‌شده"
     source = snapshot["bibliography"][0]
     assert set(source) == {
-        "source_id", "title", "source_type", "authors", "publisher",
-        "publication_date", "doi", "url", "language", "abstract", "accessed_at",
-        "source_created_at", "source_updated_at",
+        "source_id",
+        "title",
+        "source_type",
+        "authors",
+        "publisher",
+        "publication_date",
+        "doi",
+        "url",
+        "language",
+        "abstract",
+        "accessed_at",
+        "source_created_at",
+        "source_updated_at",
     }
     assert source["authors"] == ["نویسنده اول", "Second Author"]
 
     manifest = json.loads((destination / "manifest.json").read_bytes())
     assert set(manifest) == {
-        "format", "format_version", "revision_id", "revision_number", "language",
-        "document_type", "evidence_snapshot_version", "checksum_algorithm", "files",
+        "format",
+        "format_version",
+        "revision_id",
+        "revision_number",
+        "language",
+        "document_type",
+        "evidence_snapshot_version",
+        "checksum_algorithm",
+        "files",
     }
     assert manifest["checksum_algorithm"] == "sha256"
     for filename in ("document.md", "revision.json"):
@@ -290,10 +337,18 @@ def test_revision_export_cli_command(tmp_path, capsys):
     revision = citations.create_revision(document.document_id)
     destination = tmp_path / "cli-export"
 
-    result = main([
-        "--database", str(database), "document", "revision", "export",
-        str(revision.revision_id), "--output", str(destination),
-    ])
+    result = main(
+        [
+            "--database",
+            str(database),
+            "document",
+            "revision",
+            "export",
+            str(revision.revision_id),
+            "--output",
+            str(destination),
+        ]
+    )
 
     assert result == 0
     output = capsys.readouterr().out
@@ -306,10 +361,18 @@ def test_revision_export_cli_reports_missing_revision(tmp_path, capsys):
     database = tmp_path / "missing.sqlite3"
     destination = tmp_path / "missing-export"
 
-    result = main([
-        "--database", str(database), "document", "revision", "export",
-        str(uuid4()), "--output", str(destination),
-    ])
+    result = main(
+        [
+            "--database",
+            str(database),
+            "document",
+            "revision",
+            "export",
+            str(uuid4()),
+            "--output",
+            str(destination),
+        ]
+    )
 
     assert result == 1
     assert capsys.readouterr().err.strip() == "Revision not found."
