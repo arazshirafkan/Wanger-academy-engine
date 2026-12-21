@@ -150,20 +150,29 @@ def test_manifest_is_deterministic_and_contains_verified_inputs(tmp_path):
     )
 
     assert first == second
-    assert first["manifest_sha256"] == hashlib.sha256(
-        json.dumps(
-            {key: value for key, value in first.items() if key != "manifest_sha256"},
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-        ).encode("utf-8")
-    ).hexdigest()
-    assert first["scenes"][0]["asset"]["sha256"] == hashlib.sha256(
-        image.read_bytes()
-    ).hexdigest()
-    assert first["narration_audio"]["sha256"] == hashlib.sha256(
-        audio.read_bytes()
-    ).hexdigest()
+    assert (
+        first["manifest_sha256"]
+        == hashlib.sha256(
+            json.dumps(
+                {
+                    key: value
+                    for key, value in first.items()
+                    if key != "manifest_sha256"
+                },
+                ensure_ascii=False,
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode("utf-8")
+        ).hexdigest()
+    )
+    assert (
+        first["scenes"][0]["asset"]["sha256"]
+        == hashlib.sha256(image.read_bytes()).hexdigest()
+    )
+    assert (
+        first["narration_audio"]["sha256"]
+        == hashlib.sha256(audio.read_bytes()).hexdigest()
+    )
     assert first["duration_ms"] == 4000
     assert first["subtitles"]["format"] == "srt"
     assert first["profile"]["width"] == 1920
@@ -181,8 +190,11 @@ def test_manifest_requires_manual_contiguous_timing(tmp_path):
         )
     with pytest.raises(RenderPlanningError, match="manually reviewed"):
         build_render_manifest(
-            database, board.storyboard_id, track.track_id, audio_asset.asset_id,
-            tmp_path / "blocked.mp4"
+            database,
+            board.storyboard_id,
+            track.track_id,
+            audio_asset.asset_id,
+            tmp_path / "blocked.mp4",
         )
 
 
@@ -191,8 +203,11 @@ def test_manifest_rejects_changed_asset_hash(tmp_path):
     image.write_bytes(b"changed after rights review")
     with pytest.raises(RenderPlanningError, match="SHA-256"):
         build_render_manifest(
-            database, board.storyboard_id, track.track_id, audio_asset.asset_id,
-            tmp_path / "changed.mp4"
+            database,
+            board.storyboard_id,
+            track.track_id,
+            audio_asset.asset_id,
+            tmp_path / "changed.mp4",
         )
 
 
@@ -202,8 +217,11 @@ def test_manifest_rejects_missing_scene_primary_asset(tmp_path):
         connection.execute("DELETE FROM visual_scene_assets")
     with pytest.raises(RenderPlanningError, match="exactly one primary asset"):
         build_render_manifest(
-            database, board.storyboard_id, track.track_id, audio_asset.asset_id,
-            tmp_path / "no-asset.mp4"
+            database,
+            board.storyboard_id,
+            track.track_id,
+            audio_asset.asset_id,
+            tmp_path / "no-asset.mp4",
         )
 
 
@@ -216,8 +234,11 @@ def test_manifest_rejects_script_or_narration_that_is_not_approved(tmp_path):
         )
     with pytest.raises(RenderPlanningError, match="approved narration"):
         build_render_manifest(
-            database, board.storyboard_id, track.track_id, audio_asset.asset_id,
-            tmp_path / "unapproved.mp4"
+            database,
+            board.storyboard_id,
+            track.track_id,
+            audio_asset.asset_id,
+            tmp_path / "unapproved.mp4",
         )
 
 
