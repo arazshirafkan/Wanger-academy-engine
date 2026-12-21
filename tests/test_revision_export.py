@@ -17,7 +17,10 @@ from wanger_academy_engine.citation_repositories import CitationRepository
 from wanger_academy_engine.citation_services import CitationService
 from wanger_academy_engine.claim_repositories import ClaimRepository
 from wanger_academy_engine.cli import main
-from wanger_academy_engine.repositories import ProjectRepository, ResearchSourceRepository
+from wanger_academy_engine.repositories import (
+    ProjectRepository,
+    ResearchSourceRepository,
+)
 from wanger_academy_engine.revision_export import (
     RevisionExportError,
     RevisionExportService,
