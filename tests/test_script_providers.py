@@ -26,6 +26,8 @@ class FakeResponse:
         return False
 
     def read(self, size=-1):
+        if size is None or size < 0:
+            return self.payload
         return self.payload[:size]
 
 
