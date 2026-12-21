@@ -30,6 +30,7 @@ def _setup(database, language="en"):
         prior_knowledge="Basic physics", scope_in="Load paths",
         scope_out="Detailed design calculations", language=language,
     )
+    plans.add_objective(plan.plan_id, "Explain the load path.")
     chapter = plans.add_chapter(
         plan.plan_id, "opening", "Opening", "Introduce the load path.",
         position=0, estimated_minutes=3,
