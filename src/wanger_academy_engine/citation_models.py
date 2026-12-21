@@ -165,6 +165,7 @@ class RevisionBibliographySource:
     source_created_at: datetime
     source_updated_at: datetime
 
+
 @dataclass(frozen=True, slots=True)
 class RevisionCitation:
     revision_citation_id: UUID
