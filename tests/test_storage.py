@@ -733,7 +733,9 @@ def test_schema_v6_to_v7_failure_rolls_back_all_ddl(tmp_path, monkeypatch):
         connection.execute("DROP TABLE revision_citation_evidence")
         connection.execute("DROP TABLE revision_bibliography_sources")
         connection.execute("DROP INDEX idx_revision_sections_revision_identity")
-        connection.execute("ALTER TABLE document_revisions DROP COLUMN evidence_snapshot_version")
+        connection.execute(
+            "ALTER TABLE document_revisions DROP COLUMN evidence_snapshot_version"
+        )
         connection.execute("DROP TABLE document_revision_citations")
         connection.execute("DROP TABLE document_revision_sections")
         connection.execute("DROP TABLE document_revisions")
@@ -1060,7 +1062,9 @@ def test_schema_v6_migrates_to_v7_and_preserves_document_data(
         connection.execute("DROP TABLE revision_citation_evidence")
         connection.execute("DROP TABLE revision_bibliography_sources")
         connection.execute("DROP INDEX idx_revision_sections_revision_identity")
-        connection.execute("ALTER TABLE document_revisions DROP COLUMN evidence_snapshot_version")
+        connection.execute(
+            "ALTER TABLE document_revisions DROP COLUMN evidence_snapshot_version"
+        )
         connection.execute("DROP TABLE document_revision_citations")
         connection.execute("DROP TABLE document_revision_sections")
         connection.execute("DROP TABLE document_revisions")
@@ -1209,7 +1213,9 @@ def test_schema_v8_to_v9_failure_rolls_back_table_and_version(
         connection.execute("DROP TABLE revision_citation_evidence")
         connection.execute("DROP TABLE revision_bibliography_sources")
         connection.execute("DROP INDEX idx_revision_sections_revision_identity")
-        connection.execute("ALTER TABLE document_revisions DROP COLUMN evidence_snapshot_version")
+        connection.execute(
+            "ALTER TABLE document_revisions DROP COLUMN evidence_snapshot_version"
+        )
         connection.execute("DROP TABLE claim_evidence_passages")
         connection.execute(
             """CREATE TABLE claim_evidence (
