@@ -655,8 +655,8 @@ def test_v1_migration_rolls_back_after_success_before_commit(
     assert project == ("archived",)
 
 
-def test_schema_v5_migrates_to_v7_and_preserves_existing_data(tmp_path: Path) -> None:
-    database_path = tmp_path / "v5-to-v7.sqlite3"
+def test_schema_v5_migrates_to_v9_and_preserves_existing_data(tmp_path: Path) -> None:
+    database_path = tmp_path / "v5-to-v9.sqlite3"
     initialize_database(database_path)
     with database_connection(database_path) as connection:
         connection.execute(
@@ -667,17 +667,15 @@ def test_schema_v5_migrates_to_v7_and_preserves_existing_data(tmp_path: Path) ->
         connection.execute("DROP TABLE revision_citation_evidence")
         connection.execute("DROP TABLE revision_bibliography_sources")
         connection.execute("DROP INDEX idx_revision_sections_revision_identity")
-        connection.execute("ALTER TABLE document_revisions DROP COLUMN evidence_snapshot_version")
+        connection.execute(
+            "ALTER TABLE document_revisions DROP COLUMN evidence_snapshot_version"
+        )
         connection.execute("DROP TABLE document_revision_citations")
         connection.execute("DROP TABLE document_revision_sections")
         connection.execute("DROP TABLE document_revisions")
         connection.execute("DROP TABLE citations")
         connection.execute("DROP TABLE document_sections")
         connection.execute("DROP TABLE content_documents")
-        connection.execute("DROP TABLE revision_citation_evidence")
-        connection.execute("DROP TABLE revision_bibliography_sources")
-        connection.execute("DROP INDEX idx_revision_sections_revision_identity")
-        connection.execute("ALTER TABLE document_revisions DROP COLUMN evidence_snapshot_version")
         connection.execute("DROP TABLE claim_evidence_passages")
         connection.execute(
             """
@@ -1116,12 +1114,18 @@ def test_schema_v6_migrates_to_v7_and_preserves_document_data(
     assert violations == []
 
 
-def test_schema_v7_migrates_evidence_rows_to_deterministic_passages(
+def test_schema_v8_migrates_evidence_rows_to_deterministic_passages(
     tmp_path: Path,
 ) -> None:
-    database_path = tmp_path / "v7-to-v8.sqlite3"
+    database_path = tmp_path / "v8-to-v9.sqlite3"
     initialize_database(database_path)
     with database_connection(database_path) as connection:
+        connection.execute("DROP TABLE revision_citation_evidence")
+        connection.execute("DROP TABLE revision_bibliography_sources")
+        connection.execute("DROP INDEX idx_revision_sections_revision_identity")
+        connection.execute(
+            "ALTER TABLE document_revisions DROP COLUMN evidence_snapshot_version"
+        )
         connection.execute("DROP TABLE claim_evidence_passages")
         connection.execute(
             """
@@ -1196,10 +1200,10 @@ def test_schema_v7_migrates_evidence_rows_to_deterministic_passages(
     assert violations == []
 
 
-def test_schema_v7_to_v9_failure_rolls_back_table_and_version(
+def test_schema_v8_to_v9_failure_rolls_back_table_and_version(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    database_path = tmp_path / "v8-rollback.sqlite3"
+    database_path = tmp_path / "v9-rollback.sqlite3"
     initialize_database(database_path)
     with database_connection(database_path) as connection:
         connection.execute("DROP TABLE revision_citation_evidence")
