@@ -1,6 +1,6 @@
 # Milestone 6: Claim Management
 
-**Status:** Design proposal  
+**Status:** Implemented in the milestone branch; validation in CI  
 **Target schema:** v5  
 **Runtime policy:** Python standard library and SQLite only
 
@@ -80,7 +80,7 @@ EvidenceRelationship has exactly three values:
 - contradicts: the cited source passage provides evidence against the proposition.
 - contextualizes: the source helps define, qualify, or interpret the proposition without clearly supporting or contradicting it.
 
-The derived evidence summary is deliberately descriptive, not a truth verdict:
+The implementation computes the derived evidence summary on demand. It is deliberately descriptive, not a truth verdict:
 
 | Summary | Deterministic rule |
 |---|---|
@@ -184,3 +184,16 @@ CI must pass the complete suite and Ruff checks on the repository's supported Py
 - Domain, repository, service, and CLI responsibilities remain separated.
 - Tests cover migration, invariants, evidence semantics, and user-facing commands.
 - No network calls, AI claims, new runtime dependencies, or automatic credibility judgments are introduced.
+
+
+## 10. Implementation notes
+
+The v1 implementation is split into `claim_models.py`, `claim_repositories.py`,
+`claim_services.py`, and `claim_cli.py`. The top-level CLI registers the
+`claim` command family. SQLite schema v5 is created through the normal
+transactional migration path.
+
+The evidence summary is computed from persisted relationships at read time.
+No manually editable claim status or credibility score is stored. The CLI
+supports claim creation, update, show, search, evidence attach/list/detach,
+and project attach/list/detach.
