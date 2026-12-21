@@ -685,8 +685,12 @@ def _migrate_v6_to_v7(connection: sqlite3.Connection) -> None:
             UNIQUE (revision_section_id, original_claim_id, locator)
         )
     """)
-    connection.execute("""CREATE INDEX idx_document_revision_citations_order
-        ON document_revision_citations(revision_section_id, position, revision_citation_id)""")
+    connection.execute(
+        """CREATE INDEX idx_document_revision_citations_order
+        ON document_revision_citations(
+            revision_section_id, position, revision_citation_id
+        )"""
+    )
     violations = connection.execute("PRAGMA foreign_key_check").fetchall()
     if violations:
         raise DatabaseMigrationError(
