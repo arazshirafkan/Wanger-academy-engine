@@ -6,14 +6,13 @@ from wanger_academy_engine.citation_models import ContentDocument, DocumentType
 from wanger_academy_engine.citation_repositories import CitationRepository
 from wanger_academy_engine.claim_models import Claim, EvidenceRelationship
 from wanger_academy_engine.claim_repositories import ClaimRepository
-from wanger_academy_engine.models import DocumentaryProject
+from wanger_academy_engine.models import DocumentaryProject, ResearchSource, SourceType
 from wanger_academy_engine.planning_repositories import ContentPlanningRepository
 from wanger_academy_engine.planning_services import ContentPlanningService
 from wanger_academy_engine.repositories import (
     ProjectRepository,
     ResearchSourceRepository,
 )
-from wanger_academy_engine.models import ResearchSource, SourceType
 from wanger_academy_engine.script_development import ScriptDevelopmentService
 from wanger_academy_engine.script_generation import (
     ScriptGenerationError,
@@ -158,8 +157,6 @@ def test_generation_requires_a_still_approved_plan(tmp_path):
     path = tmp_path / "approval.db"
     development, plan, _, _ = setup(path)
     document = development.create_draft(plan.plan_id)
-    from wanger_academy_engine.storage import database_connection
-
     with database_connection(path) as connection:
         connection.execute(
             "UPDATE content_plans SET status='draft' WHERE plan_id=?",
