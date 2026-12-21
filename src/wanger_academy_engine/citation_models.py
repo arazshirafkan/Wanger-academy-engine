@@ -73,6 +73,7 @@ class DocumentSection:
     section_key: str
     title: str
     position: int
+    body: str = ""
     section_id: UUID = field(default_factory=uuid4)
     created_at: datetime = field(default_factory=_now)
     updated_at: datetime = field(default_factory=_now)
@@ -84,6 +85,8 @@ class DocumentSection:
             raise TypeError("document_id and section_id must be UUID values")
         object.__setattr__(self, "section_key", _text("section_key", self.section_key))
         object.__setattr__(self, "title", _text("title", self.title))
+        if not isinstance(self.body, str):
+            raise TypeError("body must be a string")
         if type(self.position) is not int or self.position < 0:
             raise ValueError("position must be a non-negative integer")
         created = _timestamp("created_at", self.created_at)
