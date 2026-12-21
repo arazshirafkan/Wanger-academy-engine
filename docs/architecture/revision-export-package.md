@@ -39,18 +39,26 @@ The exporter creates a new directory containing exactly these files:
 ```
 
 - `document.md`: UTF-8 Markdown containing the revision title, language,
-  document type, ordered section headings, and exact section bodies. Include
-  citation/evidence notes in a clearly separated appendix, grouped by section
-  and citation occurrence. Do not inject inline citation markers because the
+  document type, ordered section headings, and section bodies as editorial
+  text. Include citation/evidence notes in a clearly separated appendix,
+  grouped by section and citation occurrence. Label these as research notes,
+  not inline citations. Do not invent inline citation positions because the
   current model has no character offsets or explicit inline anchors.
-- `revision.json`: deterministic machine-readable representation of the
-  revision, including section/citation order, claim statement snapshots,
-  evidence passages, bibliography metadata, and the snapshot completeness
+- `revision.json`: the canonical, lossless machine-readable representation
+  of the revision. Include every persisted revision field, section and
+  citation occurrence in stored order, claim statement snapshots, every
+  evidence-passage snapshot field and original identifier, every bibliography
+  source field and original source identifier, and the snapshot completeness
   marker. Use stable key ordering, stable array ordering, UTF-8, and no
   insignificant whitespace.
-- `manifest.json`: format identifier/version, revision ID/number, language,
-  document type, snapshot completeness marker, and SHA-256 checksums for
-  `document.md` and `revision.json`. The manifest does not checksum itself.
+- `manifest.json`: format identifier, format version, revision ID/number,
+  language, document type, snapshot completeness marker, checksum algorithm
+  (`sha256`), and lowercase hexadecimal SHA-256 checksums for the exact bytes
+  of `document.md` and `revision.json`. The manifest does not checksum itself.
+
+The JSON representation is authoritative for exact stored text and complete
+snapshot data. The Markdown file is a human-readable editorial rendering; it
+must not be treated as a lossless interchange format.
 
 The package contains no generated images, audio, video, PDFs, network-fetched
 metadata, secrets, database files, or unrelated project records.
@@ -73,24 +81,36 @@ revision genuinely had no evidence for its cited claims.
 
 - The same revision and exporter format version must produce identical bytes
   for all three files, independent of current live catalogue state.
-- Do not include wall-clock export timestamps, random IDs, absolute paths,
-  machine-specific paths, or platform-dependent line endings.
-- Use UTF-8 and normalized LF line endings; preserve Persian and English text
-  exactly as stored.
-- Sort JSON object keys and use deterministic domain ordering already defined
-  by the revision snapshot reader.
+- Do not include wall-clock export timestamps, generated random IDs, absolute
+  paths, machine-specific paths, or platform-dependent line endings.
+- Encode all files as UTF-8 without a byte-order mark. Use LF line endings in
+  generated Markdown and JSON files. Preserve stored strings exactly in
+  `revision.json`; Markdown rendering may normalize body line endings to LF
+  and is not the lossless representation.
+- Serialize JSON with sorted object keys, deterministic array ordering, no
+  insignificant whitespace, non-ASCII characters emitted as UTF-8, and one
+  final LF. Define the exact serialization settings in tests.
+- Use deterministic domain ordering already defined by the revision snapshot
+  reader; never sort ordered sections or citation occurrences alphabetically.
 - Compute checksums over the exact bytes written for the two payload files.
-- Validate generated checksums before reporting success.
+- Re-read or otherwise verify the written payload bytes against the manifest
+  checksums before reporting success.
 
 ### 2.5 Filesystem safety
 
-- The output directory must not already exist; never overwrite user data.
-- Build files in a temporary sibling directory and atomically rename it to the
-  requested destination after all writes and checksum validation succeed.
-- On failure, remove only the temporary directory created by this operation.
+- The output directory must not already exist; never overwrite user data,
+  including an existing empty directory or a dangling symlink at that path.
+- Resolve and validate the destination parent, reject a destination that is
+  the filesystem root or otherwise invalid, and create the temporary directory
+  as a uniquely named sibling on the same filesystem.
+- Publish with an atomic no-replace directory operation. Do not rely on a
+  check-then-`Path.rename()` sequence where the platform may replace an
+  empty destination directory. If the platform cannot provide the required
+  atomic no-replace behavior, fail safely rather than weaken the guarantee.
+- On failure, remove only the temporary directory created by this operation;
+  never recursively clean up the requested destination.
 - Use fixed internal filenames. User input controls only the destination
   directory, never a package member path.
-- Refuse destinations that resolve to an existing file or directory.
 - Do not modify the database or revision snapshot during export.
 
 ## 3. CLI and API
@@ -147,12 +167,16 @@ milestone.
   claim, evidence, or source rows.
 - Section order, citation occurrence order, evidence order, and bibliography
   order are deterministic.
-- Persian and English content round-trip exactly as UTF-8.
-- `document.md` preserves section bodies without rewriting their content.
+- Persian and English content round-trip exactly as UTF-8 in `revision.json`.
+- `revision.json` preserves every stored body string exactly, including its
+  original line-ending characters.
+- `document.md` is a readable rendering with LF line endings; it is not
+  claimed to preserve the exact stored body byte representation.
 - Citation notes are clearly identified as section-level research notes, not
   inline citations.
-- `revision.json` contains all revision snapshot fields needed by a
-  downstream consumer, including legacy completeness semantics.
+- `revision.json` contains every persisted revision, section, citation,
+  evidence, and bibliography snapshot field needed by a downstream consumer,
+  including original historical identifiers and legacy completeness semantics.
 - Version-0 and version-1 revisions are distinguishable even when both have
   empty evidence arrays.
 - Manifest checksums match the exact generated payload bytes.
