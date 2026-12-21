@@ -172,9 +172,7 @@ def test_approval_rejects_citation_without_evidence(tmp_path):
     claim = ClaimService(ClaimRepository(database)).create_claim(
         "Unsupported statement."
     )
-    plans = ContentPlanningService(
-        ContentPlanningRepository(database), projects
-    )
+    plans = ContentPlanningService(ContentPlanningRepository(database), projects)
     plan = plans.create_plan(
         project.project_id,
         "Plan",
