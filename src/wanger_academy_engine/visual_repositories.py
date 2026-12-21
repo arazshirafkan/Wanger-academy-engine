@@ -64,9 +64,7 @@ class VisualRepository:
                 (str(project_id),),
             ).fetchone()
             if project is None:
-                raise MissingVisualRecordError(
-                    f"Project {project_id} was not found."
-                )
+                raise MissingVisualRecordError(f"Project {project_id} was not found.")
 
             db.execute(
                 """
@@ -174,9 +172,7 @@ class VisualRepository:
                 (str(script_id),),
             ).fetchone()
             if script is None:
-                raise MissingVisualRecordError(
-                    f"Script {script_id} was not found."
-                )
+                raise MissingVisualRecordError(f"Script {script_id} was not found.")
             if script["status"] != "approved":
                 raise ValueError(
                     "a storyboard can only be created from an approved script"
@@ -248,8 +244,7 @@ class VisualRepository:
                     f"Storyboard {storyboard_id} was not found."
                 )
             section = db.execute(
-                "SELECT 1 FROM document_sections "
-                "WHERE section_id=? AND document_id=?",
+                "SELECT 1 FROM document_sections WHERE section_id=? AND document_id=?",
                 (str(section_id), board[0]),
             ).fetchone()
             if section is None:
@@ -324,9 +319,7 @@ class VisualRepository:
                 (str(asset_id),),
             ).fetchone()
             if scene is None or asset is None:
-                raise MissingVisualRecordError(
-                    "Scene or visual asset was not found."
-                )
+                raise MissingVisualRecordError("Scene or visual asset was not found.")
             if scene[0] != asset[0]:
                 raise ValueError(
                     "scene and visual asset must belong to the same project"
@@ -351,9 +344,7 @@ class VisualRepository:
                 (str(scene_id),),
             ).fetchone()
             if scene is None:
-                raise MissingVisualRecordError(
-                    f"Scene {scene_id} was not found."
-                )
+                raise MissingVisualRecordError(f"Scene {scene_id} was not found.")
             citation = db.execute(
                 "SELECT 1 FROM citations WHERE section_id=? AND claim_id=?",
                 (scene[0], str(claim_id)),
@@ -367,9 +358,7 @@ class VisualRepository:
                 (str(scene_id), str(claim_id)),
             )
 
-    def readiness(
-        self, storyboard_id: UUID
-    ) -> tuple[dict[str, str], ...]:
+    def readiness(self, storyboard_id: UUID) -> tuple[dict[str, str], ...]:
         with database_connection(self._database_path) as db:
             storyboard = db.execute(
                 "SELECT 1 FROM visual_storyboards WHERE storyboard_id=?",
@@ -425,9 +414,7 @@ class VisualRepository:
                     {
                         "severity": "warning",
                         "code": "scene_asset_missing",
-                        "message": (
-                            f"Scene {row['scene_key']} has no linked asset."
-                        ),
+                        "message": (f"Scene {row['scene_key']} has no linked asset."),
                     }
                 )
             if row["uncleared"]:
