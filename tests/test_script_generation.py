@@ -7,6 +7,7 @@ import pytest
 from wanger_academy_engine.citation_repositories import CitationRepository
 from wanger_academy_engine.claim_models import EvidenceRelationship
 from wanger_academy_engine.claim_repositories import ClaimRepository
+from wanger_academy_engine.claim_services import ClaimService
 from wanger_academy_engine.planning_models import ContentPlanStatus
 from wanger_academy_engine.planning_repositories import ContentPlanningRepository
 from wanger_academy_engine.script_generation import (
@@ -37,7 +38,7 @@ def _setup(database):
     source = ResearchService(ResearchSourceRepository(database)).create_source(
         "Bridge engineering reference", SourceType.BOOK
     )
-    claims = ClaimRepository(database)
+    claims = ClaimService(ClaimRepository(database))
     claim = claims.create_claim("A bridge transfers loads to its supports.")
     claims.attach_evidence(
         claim.claim_id,
