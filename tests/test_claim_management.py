@@ -30,6 +30,15 @@ from wanger_academy_engine.services import ProjectService, ResearchService
 from wanger_academy_engine.storage import SCHEMA_VERSION, initialize_database
 
 
+def _remove_v9_snapshot_schema(connection):
+    connection.execute("DROP TABLE revision_citation_evidence")
+    connection.execute("DROP TABLE revision_bibliography_sources")
+    connection.execute("DROP INDEX idx_revision_sections_composite_owner")
+    connection.execute(
+        "ALTER TABLE document_revisions DROP COLUMN evidence_snapshot_version"
+    )
+
+
 def make_source():
     return ResearchSource(title="Evidence source", source_type=SourceType.BOOK)
 
@@ -96,7 +105,7 @@ def test_evidence_summary_truth_table(relationships, expected):
     assert summarize_evidence(items) is expected
 
 
-def test_schema_v4_migrates_to_v8_and_preserves_existing_records(tmp_path):
+def test_schema_v4_migrates_to_v9_and_preserves_existing_records(tmp_path):
     path = tmp_path / "legacy-v4.sqlite3"
     project_repository = ProjectRepository(path)
     project = ProjectService(project_repository).create_project("Existing project")
@@ -104,6 +113,7 @@ def test_schema_v4_migrates_to_v8_and_preserves_existing_records(tmp_path):
     source = make_source()
     source_repository.save_source(source)
     with sqlite3.connect(path) as connection:
+        _remove_v9_snapshot_schema(connection)
         connection.execute("DROP TABLE document_revision_citations")
         connection.execute("DROP TABLE document_revision_sections")
         connection.execute("DROP TABLE document_revisions")
@@ -132,7 +142,7 @@ def test_schema_v4_migrates_to_v8_and_preserves_existing_records(tmp_path):
             == "Evidence source"
         )
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
-    assert SCHEMA_VERSION == 8
+    assert SCHEMA_VERSION == 9
 
 
 def test_claim_repository_round_trip_search_and_timestamp_preservation(tmp_path):
