@@ -321,9 +321,7 @@ class NarrationRepository:
         notes: str | None = None,
     ) -> PronunciationEntry:
         language = _language(language)
-        normalized_display_term = unicodedata.normalize(
-            "NFKC", _required(term, "term")
-        )
+        normalized_display_term = unicodedata.normalize("NFKC", _required(term, "term"))
         term = " ".join(normalized_display_term.split())
         pronunciation = _required(pronunciation, "pronunciation")
         if not isinstance(notation, PronunciationNotation):
@@ -460,10 +458,13 @@ class NarrationRepository:
     ) -> tuple[PronunciationSnapshot, ...]:
         with database_connection(self._database_path) as db:
             db.row_factory = sqlite3.Row
-            if db.execute(
-                "SELECT 1 FROM narration_tracks WHERE track_id = ?",
-                (str(track_id),),
-            ).fetchone() is None:
+            if (
+                db.execute(
+                    "SELECT 1 FROM narration_tracks WHERE track_id = ?",
+                    (str(track_id),),
+                ).fetchone()
+                is None
+            ):
                 raise MissingNarrationRecordError(
                     f"Narration track {track_id} was not found."
                 )
