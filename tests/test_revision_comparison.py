@@ -430,6 +430,21 @@ def test_legacy_revision_remains_marked_unavailable_after_v10_migration(tmp_path
             connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE IF EXISTS script_draft_events")
         connection.execute("DROP TABLE IF EXISTS script_drafts")
+        for trigger in (
+            "visual_asset_rights_audit",
+            "visual_asset_rights_events_no_update",
+            "visual_asset_rights_events_no_delete",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        for table in (
+            "visual_asset_rights_events",
+            "visual_scene_claims",
+            "visual_scene_assets",
+            "visual_scenes",
+            "visual_storyboards",
+            "visual_assets",
+        ):
+            connection.execute(f"DROP TABLE IF EXISTS {table}")
         connection.execute("PRAGMA user_version = 8")
 
     from wanger_academy_engine.storage import initialize_database
