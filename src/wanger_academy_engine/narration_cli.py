@@ -73,6 +73,10 @@ def add_narration_parser(commands: argparse._SubParsersAction) -> None:
     pron_list = pronunciation_actions.add_parser("list", help="list dictionary entries")
     pron_list.add_argument("project_id", type=UUID)
     pron_list.add_argument("--language", choices=("en", "fa"))
+    track_list = pronunciation_actions.add_parser(
+        "track-list", help="list pronunciation snapshots captured by a narration track"
+    )
+    track_list.add_argument("track_id", type=UUID)
     pron_update = pronunciation_actions.add_parser(
         "update", help="update pronunciation and reset its review status"
     )
@@ -199,6 +203,18 @@ def handle_narration_command(args: argparse.Namespace) -> int:
                 for item in items:
                     print(
                         f"{item.entry_id} | {item.language} | {item.term} | "
+                        f"{item.pronunciation} | {item.notation.value} | "
+                        f"{item.review_status.value}"
+                    )
+                return 0
+            if args.pronunciation_command == "track-list":
+                items = service.list_track_pronunciations(args.track_id)
+                if not items:
+                    print("No pronunciation snapshots found.")
+                    return 0
+                for item in items:
+                    print(
+                        f"{item.source_entry_id} | {item.term} | "
                         f"{item.pronunciation} | {item.notation.value} | "
                         f"{item.review_status.value}"
                     )
