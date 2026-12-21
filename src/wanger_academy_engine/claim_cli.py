@@ -53,10 +53,14 @@ def add_claim_parser(commands: argparse._SubParsersAction) -> None:
     add_evidence.add_argument("--excerpt")
     add_evidence.add_argument("--notes")
 
-    show_evidence = evidence_actions.add_parser("show", help="show one evidence passage")
+    show_evidence = evidence_actions.add_parser(
+        "show", help="show one evidence passage"
+    )
     show_evidence.add_argument("evidence_id", type=UUID)
 
-    update_evidence = evidence_actions.add_parser("update", help="update one evidence passage")
+    update_evidence = evidence_actions.add_parser(
+        "update", help="update one evidence passage"
+    )
     update_evidence.add_argument("evidence_id", type=UUID)
     update_evidence.add_argument(
         "--relationship", choices=[item.value for item in EvidenceRelationship]
@@ -71,9 +75,13 @@ def add_claim_parser(commands: argparse._SubParsersAction) -> None:
     detach = evidence_actions.add_parser("detach", help="remove one evidence passage")
     detach.add_argument("evidence_id", type=UUID)
 
-    listing = evidence_actions.add_parser("list", help="list a claim's evidence passages")
+    listing = evidence_actions.add_parser(
+        "list", help="list a claim's evidence passages"
+    )
     listing.add_argument("claim_id", type=UUID)
-    listing.add_argument("--relationship", choices=[item.value for item in EvidenceRelationship])
+    listing.add_argument(
+        "--relationship", choices=[item.value for item in EvidenceRelationship]
+    )
     listing.add_argument("--limit", type=int, default=50)
     listing.add_argument("--offset", type=int, default=0)
 
@@ -210,7 +218,10 @@ def handle_claim_command(arguments: argparse.Namespace) -> int:
         if command == "show":
             item = service.get_evidence_passage(arguments.evidence_id)
             if item is None:
-                print(f"Evidence passage {arguments.evidence_id} not found.", file=sys.stderr)
+                print(
+                    f"Evidence passage {arguments.evidence_id} not found.",
+                    file=sys.stderr,
+                )
                 return 1
             print(f"Evidence ID: {item.evidence_id}")
             print(f"Claim ID: {item.claim_id}")
@@ -230,7 +241,11 @@ def handle_claim_command(arguments: argparse.Namespace) -> int:
                 (arguments.notes, arguments.clear_notes, "notes"),
             ):
                 if value is not None and clear:
-                    print(f"Error updating evidence: --{name} and --clear-{name} cannot be combined.", file=sys.stderr)
+                    print(
+                        f"Error updating evidence: --{name} and --clear-{name} "
+                        "cannot be combined.",
+                        file=sys.stderr,
+                    )
                     return 2
             changes = {}
             if arguments.relationship is not None:
@@ -248,7 +263,10 @@ def handle_claim_command(arguments: argparse.Namespace) -> int:
             elif arguments.clear_notes:
                 changes["notes"] = None
             if not changes:
-                print("Error updating evidence: provide at least one change.", file=sys.stderr)
+                print(
+                    "Error updating evidence: provide at least one change.",
+                    file=sys.stderr,
+                )
                 return 2
             try:
                 item = service.update_evidence_passage(arguments.evidence_id, **changes)
@@ -294,7 +312,10 @@ def handle_claim_command(arguments: argparse.Namespace) -> int:
             print(f"Evidence Summary: {summary_value.value}")
             print(f"Passage Count: {len(items)}")
             print(f"Source Count: {len({item.source_id for item in items})}")
-            print("Counts describe recorded passages and sources, not truth or independent corroboration.")
+            print(
+                "Counts describe recorded passages and sources, not truth or "
+                "independent corroboration."
+            )
             return 0
         else:
             try:
