@@ -202,7 +202,7 @@ def test_dependencies_enforce_order_project_and_cycle_rules(tmp_path):
         project.project_id, StageType.RESEARCH, "Review sources"
     )
     third = service.create_task(project.project_id, StageType.WRITING, "Draft outline")
-    other_repository = ProjectRepository(tmp_path / "other.sqlite3")
+    other_repository = ProjectRepository(tmp_path / "dependencies.sqlite3")
     other_project = ProjectService(other_repository).create_project("Other project")
     foreign = service.create_task(
         other_project.project_id, StageType.RESEARCH, "Foreign task"
