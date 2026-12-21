@@ -35,12 +35,25 @@ def make_service(path: Path, *, http_get=None):
     )
 
 
-def test_schema_v9_migrates_to_v12_without_losing_catalogue_data(tmp_path):
+def test_schema_v9_migrates_to_v15_without_losing_catalogue_data(tmp_path):
     path = tmp_path / "legacy-v9.sqlite3"
     sources = ResearchSourceRepository(path)
     source = ResearchSource(title="Existing source", source_type=SourceType.BOOK)
     sources.save_source(source)
     with sqlite3.connect(path) as connection:
+        for trigger in (
+            "script_generation_review_reset_on_section_edit",
+            "script_generation_review_reset_on_citation_insert",
+            "script_generation_review_reset_on_citation_update",
+            "script_generation_review_reset_on_citation_delete",
+            "script_generation_review_reset_on_evidence_insert",
+            "script_generation_review_reset_on_evidence_update",
+            "script_generation_review_reset_on_evidence_delete",
+            "script_generation_review_reset_on_claim_update",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
+        connection.execute("DROP TABLE IF EXISTS script_generations")
         connection.execute("DROP TABLE research_intakes")
         connection.execute("DROP TABLE IF EXISTS plan_chapter_claims")
         connection.execute("DROP TABLE IF EXISTS plan_chapters")
@@ -92,7 +105,7 @@ def test_schema_v9_migrates_to_v12_without_losing_catalogue_data(tmp_path):
             (str(source.source_id),),
         ).fetchone()
         violations = connection.execute("PRAGMA foreign_key_check").fetchall()
-    assert version == SCHEMA_VERSION == 14
+    assert version == SCHEMA_VERSION == 15
     assert intake_table == ("research_intakes",)
     assert stored_source == ("Existing source",)
     assert violations == []
@@ -104,6 +117,19 @@ def test_schema_v9_to_v10_migration_rolls_back_on_failure(tmp_path, monkeypatch)
     path = tmp_path / "rollback-v10.sqlite3"
     initialize_database(path)
     with sqlite3.connect(path) as connection:
+        for trigger in (
+            "script_generation_review_reset_on_section_edit",
+            "script_generation_review_reset_on_citation_insert",
+            "script_generation_review_reset_on_citation_update",
+            "script_generation_review_reset_on_citation_delete",
+            "script_generation_review_reset_on_evidence_insert",
+            "script_generation_review_reset_on_evidence_update",
+            "script_generation_review_reset_on_evidence_delete",
+            "script_generation_review_reset_on_claim_update",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
+        connection.execute("DROP TABLE IF EXISTS script_generations")
         connection.execute("DROP TABLE research_intakes")
         connection.execute("DROP TABLE IF EXISTS plan_chapter_claims")
         connection.execute("DROP TABLE IF EXISTS plan_chapters")
