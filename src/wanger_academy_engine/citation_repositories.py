@@ -1,5 +1,6 @@
 """SQLite persistence for documents, sections, and claim citations."""
 
+import json
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
@@ -11,7 +12,9 @@ from wanger_academy_engine.citation_models import (
     DocumentRevision,
     DocumentSection,
     DocumentType,
+    RevisionBibliographySource,
     RevisionCitation,
+    RevisionEvidence,
     RevisionSection,
 )
 from wanger_academy_engine.repositories import _datetime_to_text
@@ -323,8 +326,8 @@ class CitationRepository:
             connection.execute(
                 """INSERT INTO document_revisions
                 (revision_id, document_id, revision_number, title, language,
-                 document_type, change_note, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                 document_type, change_note, created_at, evidence_snapshot_version)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)""",
                 (
                     str(revision_id),
                     str(document_id),
@@ -383,6 +386,65 @@ class CitationRepository:
                             citation["position"],
                         ),
                     )
+                    evidence_rows = connection.execute(
+                        """SELECT e.*, s.title, s.source_type, s.authors_json,
+                        s.publisher, s.publication_date, s.doi, s.url, s.language,
+                        s.abstract, s.accessed_at, s.created_at AS source_created_at,
+                        s.updated_at AS source_updated_at
+                        FROM claim_evidence_passages e
+                        LEFT JOIN research_sources s ON s.source_id = e.source_id
+                        WHERE e.claim_id = ?
+                        ORDER BY e.added_at, s.title COLLATE NOCASE, e.evidence_id""",
+                        (citation["claim_id"],),
+                    ).fetchall()
+                    for evidence in evidence_rows:
+                        if evidence["title"] is None:
+                            raise sqlite3.IntegrityError(
+                                "Evidence passage references a missing research source: "
+                                f"{evidence['source_id']}"
+                            )
+                        source_key = (str(revision_id), evidence["source_id"])
+                        already_snapshotted = connection.execute(
+                            "SELECT 1 FROM revision_bibliography_sources "
+                            "WHERE revision_id = ? AND source_id = ?",
+                            source_key,
+                        ).fetchone()
+                        if already_snapshotted is None:
+                            connection.execute(
+                                """INSERT INTO revision_bibliography_sources (
+                                revision_id, source_id, title, source_type, authors_json,
+                                publisher, publication_date, doi, url, language, abstract,
+                                accessed_at, source_created_at, source_updated_at
+                                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                (
+                                    str(revision_id), evidence["source_id"],
+                                    evidence["title"], evidence["source_type"],
+                                    evidence["authors_json"], evidence["publisher"],
+                                    evidence["publication_date"], evidence["doi"],
+                                    evidence["url"], evidence["language"],
+                                    evidence["abstract"], evidence["accessed_at"],
+                                    evidence["source_created_at"],
+                                    evidence["source_updated_at"],
+                                ),
+                            )
+                        connection.execute(
+                            """INSERT INTO revision_citation_evidence (
+                            revision_citation_evidence_id, revision_id,
+                            revision_section_id, original_citation_id,
+                            original_claim_id, original_evidence_id, source_id,
+                            relationship, location, excerpt_text, notes,
+                            evidence_added_at, evidence_updated_at
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                            (
+                                str(uuid4()), str(revision_id),
+                                str(revision_section_id), citation["citation_id"],
+                                citation["claim_id"], evidence["evidence_id"],
+                                evidence["source_id"], evidence["relationship"],
+                                evidence["location"], evidence["excerpt_text"],
+                                evidence["notes"], evidence["added_at"],
+                                evidence["updated_at"],
+                            ),
+                        )
             return self._get_revision(connection, revision_id)
 
     def get_revision(self, revision_id: UUID) -> DocumentRevision | None:
@@ -433,18 +495,36 @@ class CitationRepository:
                 ORDER BY position, revision_citation_id""",
                 (section["revision_section_id"],),
             ).fetchall()
-            citations = tuple(
-                RevisionCitation(
+            citations_list = []
+            for item in citation_rows:
+                evidence_rows = connection.execute(
+                    """SELECT * FROM revision_citation_evidence
+                    WHERE revision_id = ? AND revision_section_id = ?
+                      AND original_citation_id = ? AND original_claim_id = ?
+                    ORDER BY evidence_added_at, original_evidence_id""",
+                    (revision_id, section["revision_section_id"],
+                     item["original_citation_id"], item["original_claim_id"]),
+                ).fetchall()
+                evidence = tuple(
+                    RevisionEvidence(
+                        revision_citation_evidence_id=UUID(e["revision_citation_evidence_id"]),
+                        original_evidence_id=UUID(e["original_evidence_id"]),
+                        source_id=UUID(e["source_id"]),
+                        relationship=e["relationship"], location=e["location"],
+                        excerpt_text=e["excerpt_text"], notes=e["notes"],
+                        added_at=_parse_dt(e["evidence_added_at"]),
+                        updated_at=_parse_dt(e["evidence_updated_at"]),
+                    ) for e in evidence_rows
+                )
+                citations_list.append(RevisionCitation(
                     revision_citation_id=UUID(item["revision_citation_id"]),
                     original_citation_id=UUID(item["original_citation_id"]),
                     original_claim_id=UUID(item["original_claim_id"]),
                     claim_statement=item["claim_statement_snapshot"],
-                    locator=item["locator"],
-                    note=item["note"],
-                    position=item["position"],
-                )
-                for item in citation_rows
-            )
+                    locator=item["locator"], note=item["note"],
+                    position=item["position"], evidence=evidence,
+                ))
+            citations = tuple(citations_list)
             sections.append(
                 RevisionSection(
                     revision_section_id=UUID(section["revision_section_id"]),
@@ -456,16 +536,34 @@ class CitationRepository:
                     citations=citations,
                 )
             )
+        bibliography_rows = connection.execute(
+            """SELECT * FROM revision_bibliography_sources WHERE revision_id = ?
+            ORDER BY title COLLATE NOCASE, source_id""", (str(revision_id),)
+        ).fetchall()
+        bibliography = tuple(
+            RevisionBibliographySource(
+                source_id=UUID(source["source_id"]), title=source["title"],
+                source_type=source["source_type"],
+                authors=tuple(json.loads(source["authors_json"])),
+                publisher=source["publisher"],
+                publication_date=source["publication_date"], doi=source["doi"],
+                url=source["url"], language=source["language"],
+                abstract=source["abstract"],
+                accessed_at=_parse_dt(source["accessed_at"]) if source["accessed_at"] else None,
+                source_created_at=_parse_dt(source["source_created_at"]),
+                source_updated_at=_parse_dt(source["source_updated_at"]),
+            ) for source in bibliography_rows
+        )
         return DocumentRevision(
             revision_id=UUID(row["revision_id"]),
             document_id=UUID(row["document_id"]),
             revision_number=row["revision_number"],
-            title=row["title"],
-            language=row["language"],
+            title=row["title"], language=row["language"],
             document_type=DocumentType(row["document_type"]),
             change_note=row["change_note"],
-            created_at=_parse_dt(row["created_at"]),
-            sections=tuple(sections),
+            created_at=_parse_dt(row["created_at"]), sections=tuple(sections),
+            evidence_snapshot_version=row["evidence_snapshot_version"],
+            bibliography_sources=bibliography,
         )
 
     def section_count(self, document_id: UUID) -> int:
