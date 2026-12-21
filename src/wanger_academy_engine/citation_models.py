@@ -169,3 +169,14 @@ class DocumentRevision:
     change_note: str | None
     created_at: datetime
     sections: tuple[RevisionSection, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class RevisionChange:
+    """One deterministic structural change between two document revisions."""
+
+    entity: str
+    action: str
+    section_key: str | None = None
+    item_key: str | None = None
+    fields: tuple[str, ...] = ()
