@@ -248,3 +248,72 @@ CI:
 ## 14. Definition of done
 
 Milestone 9 is complete when schema v8 safely migrates existing evidence, multiple independently identified passages can be recorded and managed, summaries and document integration remain deterministic and explicitly non-authoritative, the CLI is scriptable, all regression tests pass on the supported Python matrix, and the complete pull request has been reviewed. The milestone is not complete merely because the new table exists.
+
+
+## 15. Review decisions and implementation-level contracts
+
+The following decisions close ambiguities found during the design review. They are normative parts of this proposal, not optional implementation suggestions.
+
+### 15.1 Foreign-key lifecycle
+
+The new table must preserve the existing schema-v5 ownership behavior:
+
+- `claim_id` references `claims(claim_id) ON DELETE CASCADE`.
+- `source_id` references `research_sources(source_id) ON DELETE CASCADE`.
+
+This keeps the new relationship lifecycle consistent with the current `claim_evidence` table. Deleting a claim or source removes its dependent evidence passages; detaching one passage remains an explicit `evidence_id` operation. No new claim/source deletion CLI is introduced by this milestone.
+
+### 15.2 Deterministic legacy identifiers and migration verification
+
+Use UUIDv5 for migrated rows with a fixed, documented namespace constant owned by this application. Derive the name from a versioned prefix and the canonical legacy key, for example:
+
+`wanger-academy:evidence-passage:v1:{claim_id}:{source_id}`
+
+The legacy table guarantees one row per claim/source pair, so this produces one repeatable passage ID for each legacy row. Do not use Python's process-randomized hash, row order, or a newly generated UUID4 for migration identity.
+
+Before dropping `claim_evidence`, verify:
+
+1. New row count equals old row count.
+2. Every legacy key maps to exactly one new row.
+3. For each row, claim_id, source_id, relationship, location, notes, and added_at match exactly; updated_at equals added_at.
+4. `PRAGMA foreign_key_check` returns no rows.
+5. The legacy table has not been modified during the copy.
+
+Any mismatch raises the migration error and rolls back the complete transaction, including DDL and `user_version`. The current migration runner already performs sequential version upgrades inside one transaction; v8 must follow that same pattern for fresh and legacy databases.
+
+### 15.3 Excerpt size and meaning
+
+`excerpt_text` is a user-entered research note, not a source archive. Its maximum length is 500 Unicode code points after trimming. Enforce the same limit in the domain model and persistence boundary so non-CLI callers cannot bypass it. It may contain a short quotation or a user-authored paraphrase; it must never be auto-extracted. The limit is a storage guardrail, not permission to reproduce material that should not be copied.
+
+### 15.4 Update and clearing semantics
+
+CLI update options must distinguish an omitted option (leave the stored value unchanged) from an explicit clear operation. Use explicit flags such as:
+
+- `--clear-location`
+- `--clear-excerpt`
+- `--clear-notes`
+
+A clear flag cannot be combined with the corresponding value option. For optional text fields, clearing stores NULL for excerpt_text/notes and the normalized empty string for location. If both a value option and clear flag are omitted, the field is unchanged. The service API must use an explicit sentinel or equivalent patch object so Python `None` is not ambiguously interpreted as both “not supplied” and “clear”.
+
+### 15.5 Timestamp advancement
+
+An update must preserve evidence_id and added_at and set updated_at strictly later than the previously stored updated_at, even when two updates occur within the same clock tick. The service/repository must compute a monotonic UTC value (at minimum one microsecond beyond the stored timestamp when the wall clock is not later). Reject any supplied update timestamp that is naive or earlier than added_at. Tests must cover equal-clock and clock-regression cases.
+
+### 15.6 Compatibility and CLI behavior
+
+Keep the existing `ClaimEvidence` import name as a deprecated alias only if it can be mapped without ambiguity to the new immutable passage model; otherwise provide a documented compatibility adapter for one release. Do not keep the old pair-keyed persistence methods as the implementation path.
+
+The legacy `claim evidence attach` command may remain as a deprecated alias for `evidence add`, but each invocation creates a distinct passage and prints its new evidence_id. It must not be described as idempotent. Pair-based detach is removed because it cannot identify one passage safely. The new `evidence detach` accepts evidence_id only.
+
+### 15.7 Summary and counts
+
+The summary polarity is calculated from passage relationships exactly as specified in section 8. In addition, list/show/summary output must report both:
+
+- passage_count: number of recorded evidence passages;
+- source_count: number of distinct source IDs represented by those passages.
+
+Where useful, report distinct supporting_source_count and contradicting_source_count as separate descriptive counts. Never label passages from one source as independent corroboration. Contextualizing passages remain excluded from polarity but included in total passage_count and source_count.
+
+### 15.8 Revision and bibliography boundary
+
+Bibliography remains deduplicated by source UUID and continues to resolve current source metadata. A document revision does not freeze evidence passages or bibliographic metadata in this milestone. CLI and architecture documentation must state that historical revisions are not, by themselves, a reproducible snapshot of the complete research trail. Any archival export or publication workflow must first define and implement that separate snapshot contract.
