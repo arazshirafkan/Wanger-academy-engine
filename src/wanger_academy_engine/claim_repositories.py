@@ -221,9 +221,7 @@ class ClaimRepository:
                 (str(project_id),),
             ).fetchone()
             if project_exists is None:
-                raise MissingClaimProjectError(
-                    f"Project {project_id} was not found."
-                )
+                raise MissingClaimProjectError(f"Project {project_id} was not found.")
             claim_exists = connection.execute(
                 "SELECT 1 FROM claims WHERE claim_id = ?",
                 (str(claim_id),),
@@ -313,9 +311,7 @@ def _evidence_from_row(row: sqlite3.Row) -> ClaimEvidence:
             added_at=datetime.fromisoformat(row["added_at"]),
         )
     except (KeyError, TypeError, ValueError, OverflowError) as exc:
-        raise InvalidStoredClaimError(
-            f"Invalid stored claim evidence: {exc}"
-        ) from exc
+        raise InvalidStoredClaimError(f"Invalid stored claim evidence: {exc}") from exc
 
 
 def _project_claim_from_row(row: sqlite3.Row) -> ProjectClaim:
