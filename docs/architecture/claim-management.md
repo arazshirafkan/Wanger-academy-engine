@@ -1,6 +1,6 @@
 # Milestone 6: Claim Management
 
-**Status:** Implemented in the milestone branch; validation in CI  
+**Status:** Implemented on main; merged in PR #6; schema v5  
 **Target schema:** v5  
 **Runtime policy:** Python standard library and SQLite only
 
