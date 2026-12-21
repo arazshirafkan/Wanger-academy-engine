@@ -85,6 +85,17 @@ def revision_snapshot_data(revision: DocumentRevision) -> dict:
         raise TypeError("revision must be a DocumentRevision")
     if revision.evidence_snapshot_version not in (0, 1):
         raise ValueError("unsupported evidence snapshot version")
+    if revision.evidence_snapshot_version == 0 and (
+        revision.bibliography
+        or any(
+            citation.evidence
+            for section in revision.sections
+            for citation in section.citations
+        )
+    ):
+        raise ValueError(
+            "legacy revisions cannot contain evidence or bibliography snapshots"
+        )
 
     return {
         "revision_id": str(revision.revision_id),
@@ -152,37 +163,45 @@ def _render_markdown(revision: DocumentRevision) -> bytes:
             (
                 f"## {_markdown_text(section.title)}",
                 "",
-                f"Section key: `{section.section_key}`",
+                f"Section key: `{_markdown_text(section.section_key)}`",
                 "",
             )
         )
         body = _markdown_body(section.body)
         if body:
             lines.append(body)
-            if not body.endswith("\n"):
+            if not body.endswith("\\n"):
                 lines.append("")
-        for citation in section.citations:
-            lines.extend(
-                (
-                    f"### Research note: {_markdown_text(citation.claim_statement)}",
-                    "",
-                    f"- Citation ID: {citation.original_citation_id}",
-                    f"- Locator: {_markdown_text(citation.locator) or '-'}",
-                    f"- Note: {_markdown_text(citation.note or '') or '-'}",
-                )
-            )
-            for evidence in citation.evidence:
+
+    cited_sections = tuple(section for section in revision.sections if section.citations)
+    if cited_sections:
+        lines.extend(("## Research notes by section", ""))
+        for section in cited_sections:
+            lines.extend((f"### {_markdown_text(section.title)}", ""))
+            for citation in section.citations:
                 lines.extend(
                     (
-                        f"- Evidence ID: {evidence.original_evidence_id}",
-                        f"  - Source ID: {evidence.source_id}",
-                        f"  - Relationship: {evidence.relationship}",
-                        f"  - Location: {_markdown_text(evidence.location) or '-'}",
-                        f"  - Excerpt: {_markdown_text(evidence.excerpt_text or '') or '-'}",
-                        f"  - Notes: {_markdown_text(evidence.notes or '') or '-'}",
+                        f"#### Citation occurrence {citation.position + 1}",
+                        "",
+                        f"- Claim: {_markdown_text(citation.claim_statement)}",
+                        f"- Citation ID: {citation.original_citation_id}",
+                        f"- Locator: {_markdown_text(citation.locator) or '-'}",
+                        f"- Note: {_markdown_text(citation.note or '') or '-'}",
                     )
                 )
-            lines.append("")
+                for evidence in citation.evidence:
+                    lines.extend(
+                        (
+                            f"- Evidence ID: {evidence.original_evidence_id}",
+                            f"  - Source ID: {evidence.source_id}",
+                            f"  - Relationship: {evidence.relationship}",
+                            f"  - Location: {_markdown_text(evidence.location) or '-'}",
+                            f"  - Excerpt: {_markdown_text(evidence.excerpt_text or '') or '-'}",
+                            f"  - Notes: {_markdown_text(evidence.notes or '') or '-'}",
+                        )
+                    )
+                lines.append("")
+
     if revision.evidence_snapshot_version == 0:
         lines.extend(
             (
@@ -215,8 +234,7 @@ def _render_markdown(revision: DocumentRevision) -> bytes:
                     "",
                 )
             )
-    return ("\n".join(lines).rstrip("\n") + "\n").encode("utf-8")
-
+    return ("\\n".join(lines).rstrip("\\n") + "\\n").encode("utf-8")
 
 def _publish_directory_no_replace(source: Path, destination: Path) -> None:
     """Atomically rename a directory without replacing an existing path."""
