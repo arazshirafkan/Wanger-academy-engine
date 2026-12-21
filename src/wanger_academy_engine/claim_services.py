@@ -7,6 +7,7 @@ from uuid import UUID
 from wanger_academy_engine.claim_models import (
     Claim,
     ClaimEvidence,
+    EvidenceRelationship,
     EvidenceSummary,
     ProjectClaim,
     summarize_evidence,
@@ -46,7 +47,9 @@ class ClaimService:
         existing = self._repository.get(claim.claim_id)
         if existing is not None:
             claim = replace(
-                claim, created_at=existing.created_at, updated_at=datetime.now(UTC)
+                claim,
+                created_at=existing.created_at,
+                updated_at=datetime.now(UTC),
             )
         self._repository.save(claim)
         return claim
@@ -54,18 +57,27 @@ class ClaimService:
     def get_claim(self, claim_id: UUID) -> Claim | None:
         return self._repository.get(claim_id)
 
-    def search_claims(self, query: str = "", *, limit: int = 50, offset: int = 0) -> tuple[Claim, ...]:
+    def search_claims(
+        self, query: str = "", *, limit: int = 50, offset: int = 0
+    ) -> tuple[Claim, ...]:
         return self._repository.search(query, limit=limit, offset=offset)
 
     def attach_evidence(
-        self, claim_id: UUID, source_id: UUID, *,
-        relationship: EvidenceRelationship, location: str | None = None,
+        self,
+        claim_id: UUID,
+        source_id: UUID,
+        *,
+        relationship: EvidenceRelationship,
+        location: str | None = None,
         notes: str | None = None,
     ) -> ClaimEvidence:
         try:
             return self._repository.attach_evidence(
-                claim_id, source_id, relationship=relationship,
-                location=location, notes=notes,
+                claim_id,
+                source_id,
+                relationship=relationship,
+                location=location,
+                notes=notes,
             )
         except MissingClaimError as exc:
             raise ClaimNotFoundError(str(exc)) from exc
@@ -85,9 +97,13 @@ class ClaimService:
             raise ClaimNotFoundError(f"Claim {claim_id} was not found.")
         return summarize_evidence(self._repository.list_evidence(claim_id))
 
-    def attach_to_project(self, project_id: UUID, claim_id: UUID, *, notes: str | None = None) -> ProjectClaim:
+    def attach_to_project(
+        self, project_id: UUID, claim_id: UUID, *, notes: str | None = None
+    ) -> ProjectClaim:
         try:
-            return self._repository.attach_to_project(project_id, claim_id, notes=notes)
+            return self._repository.attach_to_project(
+                project_id, claim_id, notes=notes
+            )
         except MissingClaimError as exc:
             raise ClaimNotFoundError(str(exc)) from exc
         except MissingClaimProjectError as exc:
