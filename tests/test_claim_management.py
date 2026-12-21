@@ -108,14 +108,20 @@ def test_schema_v4_migrates_to_v5_and_preserves_existing_records(tmp_path):
     initialize_database(path)
     with sqlite3.connect(path) as connection:
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 5
-        assert connection.execute(
-            "SELECT title FROM projects WHERE project_id = ?",
-            (str(project.project_id),),
-        ).fetchone()[0] == "Existing project"
-        assert connection.execute(
-            "SELECT title FROM research_sources WHERE source_id = ?",
-            (str(source.source_id),),
-        ).fetchone()[0] == "Evidence source"
+        assert (
+            connection.execute(
+                "SELECT title FROM projects WHERE project_id = ?",
+                (str(project.project_id),),
+            ).fetchone()[0]
+            == "Existing project"
+        )
+        assert (
+            connection.execute(
+                "SELECT title FROM research_sources WHERE source_id = ?",
+                (str(source.source_id),),
+            ).fetchone()[0]
+            == "Evidence source"
+        )
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
     assert SCHEMA_VERSION == 5
 
@@ -186,17 +192,20 @@ def test_missing_claim_source_and_project_are_reported(tmp_path):
 
 def test_cli_creates_claim_and_displays_derived_summary(tmp_path, capsys):
     database = tmp_path / "cli.sqlite3"
-    assert main(
-        [
-            "--database",
-            str(database),
-            "claim",
-            "add",
-            "A testable claim",
-            "--context",
-            "Bounded context",
-        ]
-    ) == 0
+    assert (
+        main(
+            [
+                "--database",
+                str(database),
+                "claim",
+                "add",
+                "A testable claim",
+                "--context",
+                "Bounded context",
+            ]
+        )
+        == 0
+    )
     output = capsys.readouterr().out
     claim_id = output.split("Claim ID: ", 1)[1].splitlines()[0]
     assert main(["--database", str(database), "claim", "show", claim_id]) == 0
@@ -210,8 +219,15 @@ def test_cli_rejects_invalid_relationship_before_database_access(tmp_path):
     with pytest.raises(SystemExit) as result:
         main(
             [
-                "--database", str(database), "claim", "evidence", "attach",
-                str(uuid4()), str(uuid4()), "--relationship", "proves",
+                "--database",
+                str(database),
+                "claim",
+                "evidence",
+                "attach",
+                str(uuid4()),
+                str(uuid4()),
+                "--relationship",
+                "proves",
             ]
         )
     assert result.value.code == 2
