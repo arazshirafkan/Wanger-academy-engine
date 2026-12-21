@@ -369,53 +369,51 @@ def test_intake_review_state_and_cli_commands(tmp_path, capsys):
 
     assert (
         main(
-                [
-                    "--database",
-                    str(database),
-                    "research",
-                    "intake",
-                    "review",
-                    str(intake.intake_id),
-                    "--decision",
-                    "accept",
-                ]
-            )
+            [
+                "--database",
+                str(database),
+                "research",
+                "intake",
+                "review",
+                str(intake.intake_id),
+                "--decision",
+                "accept",
+            ]
+        )
         == 0
     )
     assert "marked accepted" in capsys.readouterr().out
 
     assert (
         main(
-                [
-                    "--database",
-                    str(database),
-                    "research",
-                    "intake",
-                    "list",
-                    "--review-status",
-                    "accepted",
-                ]
-            )
+            [
+                "--database",
+                str(database),
+                "research",
+                "intake",
+                "list",
+                "--review-status",
+                "accepted",
+            ]
+        )
         == 0
     )
     assert str(intake.intake_id) in capsys.readouterr().out
 
     assert (
         main(
-                [
-                    "--database",
-                    str(database),
-                    "research",
-                    "intake",
-                    "show",
-                    str(intake.intake_id),
-                ]
-            )
+            [
+                "--database",
+                str(database),
+                "research",
+                "intake",
+                "show",
+                str(intake.intake_id),
+            ]
+        )
         == 0
     )
     assert "Review status: accepted" in capsys.readouterr().out
-
-
 def test_intake_review_requires_an_explicit_decision(tmp_path):
     path = tmp_path / "review.sqlite3"
     intake = make_service(path).import_url(
