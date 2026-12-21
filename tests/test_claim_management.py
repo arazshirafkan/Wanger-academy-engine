@@ -107,7 +107,9 @@ def test_schema_v4_migrates_to_v9_and_preserves_existing_records(tmp_path):
         connection.execute("DROP TABLE revision_citation_evidence")
         connection.execute("DROP TABLE revision_bibliography_sources")
         connection.execute("DROP INDEX idx_revision_sections_revision_identity")
-        connection.execute("ALTER TABLE document_revisions DROP COLUMN evidence_snapshot_version")
+        connection.execute(
+            "ALTER TABLE document_revisions DROP COLUMN evidence_snapshot_version"
+        )
         connection.execute("DROP TABLE document_revision_citations")
         connection.execute("DROP TABLE document_revision_sections")
         connection.execute("DROP TABLE document_revisions")
