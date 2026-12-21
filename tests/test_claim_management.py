@@ -104,6 +104,9 @@ def test_schema_v4_migrates_to_v5_and_preserves_existing_records(tmp_path):
     source = make_source()
     source_repository.save_source(source)
     with sqlite3.connect(path) as connection:
+        connection.execute("DROP TABLE claim_evidence")
+        connection.execute("DROP TABLE project_claims")
+        connection.execute("DROP TABLE claims")
         connection.execute("PRAGMA user_version = 4")
     initialize_database(path)
     with sqlite3.connect(path) as connection:
@@ -182,8 +185,13 @@ def test_missing_claim_source_and_project_are_reported(tmp_path):
         claims.attach_evidence(
             claim.claim_id, uuid4(), relationship=EvidenceRelationship.SUPPORTS
         )
-    with pytest.raises(ClaimNotFoundError):
+    with pytest.raises(ClaimProjectNotFoundError):
         claims.attach_to_project(uuid4(), uuid4())
+    project = ProjectService(ProjectRepository(tmp_path / "missing.sqlite3")).create_project(
+        "Existing project"
+    )
+    with pytest.raises(ClaimNotFoundError):
+        claims.attach_to_project(project.project_id, uuid4())
     with pytest.raises(ClaimProjectNotFoundError):
         claims.attach_to_project(uuid4(), claim.claim_id)
     with pytest.raises(ClaimNotFoundError):
