@@ -468,7 +468,7 @@ def test_migration_preflight_rejects_user_trigger_before_any_ddl(
     assert status == "archived"
 
 
-def test_v2_migration_preserves_data_through_v6(
+def test_v2_migration_preserves_data_through_v7(
     tmp_path: Path,
 ) -> None:
     database_path = tmp_path / "v2-to-v3.sqlite3"
@@ -549,7 +549,7 @@ def test_v2_migration_preserves_data_through_v6(
         ("restore", "2026-04-05T06:07:08+00:00"),
         ("archive", archived_at),
     ]
-    assert version == 6
+    assert version == 7
     assert "custom_project_title_idx" in index_names
     assert violations == []
 
@@ -654,8 +654,8 @@ def test_v1_migration_rolls_back_after_success_before_commit(
     assert project == ("archived",)
 
 
-def test_schema_v5_migrates_to_v6_and_preserves_existing_data(tmp_path: Path) -> None:
-    database_path = tmp_path / "v5-to-v6.sqlite3"
+def test_schema_v5_migrates_to_v7_and_preserves_existing_data(tmp_path: Path) -> None:
+    database_path = tmp_path / "v5-to-v7.sqlite3"
     initialize_database(database_path)
     with database_connection(database_path) as connection:
         connection.execute(
@@ -663,6 +663,9 @@ def test_schema_v5_migrates_to_v6_and_preserves_existing_data(tmp_path: Path) ->
             "(project_id, title, status, created_at, updated_at) "
             "VALUES ('legacy-v5', 'Existing v5 project', 'active', 'now', 'now')"
         )
+        connection.execute("DROP TABLE document_revision_citations")
+        connection.execute("DROP TABLE document_revision_sections")
+        connection.execute("DROP TABLE document_revisions")
         connection.execute("DROP TABLE citations")
         connection.execute("DROP TABLE document_sections")
         connection.execute("DROP TABLE content_documents")
@@ -686,7 +689,14 @@ def test_schema_v5_migrates_to_v6_and_preserves_existing_data(tmp_path: Path) ->
 
     assert version == 6
     assert project == ("Existing v5 project",)
-    assert {"content_documents", "document_sections", "citations"} <= tables
+    assert {
+        "content_documents",
+        "document_sections",
+        "citations",
+        "document_revisions",
+        "document_revision_sections",
+        "document_revision_citations",
+    } <= tables
     assert violations == []
 
 
@@ -935,3 +945,58 @@ def test_connection_closes_after_successful_context_exit(tmp_path: Path) -> None
     assert opened_connection is not None
     with pytest.raises(sqlite3.ProgrammingError, match="closed database"):
         opened_connection.execute("SELECT 1")
+
+
+
+def test_schema_v6_migrates_to_v7_and_preserves_document_data(
+    tmp_path: Path,
+) -> None:
+    database_path = tmp_path / "v6-to-v7.sqlite3"
+    initialize_database(database_path)
+    with database_connection(database_path) as connection:
+        connection.execute(
+            "INSERT INTO projects "
+            "(project_id, title, status, created_at, updated_at) "
+            "VALUES ('project-v6', 'Project', 'active', 'now', 'now')"
+        )
+        connection.execute(
+            """INSERT INTO content_documents
+            (document_id, project_id, title, language, document_type,
+             created_at, updated_at)
+            VALUES ('doc-v6', 'project-v6', 'Script', 'fa', 'script', 'now', 'now')"""
+        )
+        connection.execute(
+            """INSERT INTO document_sections
+            (section_id, document_id, section_key, title, position,
+             created_at, updated_at)
+            VALUES ('section-v6', 'doc-v6', 'intro', 'Introduction', 0, 'now', 'now')"""
+        )
+        connection.execute("ALTER TABLE document_sections DROP COLUMN body")
+        connection.execute("PRAGMA user_version = 6")
+
+    initialize_database(database_path)
+    initialize_database(database_path)
+
+    with database_connection(database_path) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        section = connection.execute(
+            "SELECT section_key, title, body FROM document_sections "
+            "WHERE section_id = 'section-v6'"
+        ).fetchone()
+        revision_tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table' "
+                "AND (name LIKE 'document_revision_%' OR name = 'document_revisions')"
+            )
+        }
+        violations = connection.execute("PRAGMA foreign_key_check").fetchall()
+
+    assert version == 7
+    assert section == ("intro", "Introduction", "")
+    assert {
+        "document_revisions",
+        "document_revision_sections",
+        "document_revision_citations",
+    } <= revision_tables
+    assert violations == []
