@@ -120,6 +120,10 @@ def test_schema_v4_migrates_to_v11_and_preserves_existing_records(tmp_path):
         connection.execute("DROP TABLE claim_evidence_passages")
         connection.execute("DROP TABLE project_claims")
         connection.execute("DROP TABLE claims")
+        connection.execute("DROP TABLE IF EXISTS plan_chapter_claims")
+        connection.execute("DROP TABLE IF EXISTS plan_chapters")
+        connection.execute("DROP TABLE IF EXISTS plan_learning_objectives")
+        connection.execute("DROP TABLE IF EXISTS content_plans")
         connection.execute("PRAGMA user_version = 4")
     initialize_database(path)
     with sqlite3.connect(path) as connection:

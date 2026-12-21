@@ -138,6 +138,10 @@ def test_v10_to_v11_migration_creates_planning_tables_without_data_loss(tmp_path
         connection.execute("DROP TABLE plan_chapters")
         connection.execute("DROP TABLE plan_learning_objectives")
         connection.execute("DROP TABLE content_plans")
+        connection.execute("DROP TABLE IF EXISTS plan_chapter_claims")
+        connection.execute("DROP TABLE IF EXISTS plan_chapters")
+        connection.execute("DROP TABLE IF EXISTS plan_learning_objectives")
+        connection.execute("DROP TABLE IF EXISTS content_plans")
         connection.execute("PRAGMA user_version = 10")
         connection.execute(
             "INSERT INTO projects (project_id, title, status, created_at, updated_at) "

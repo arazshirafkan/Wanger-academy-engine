@@ -42,6 +42,10 @@ def test_schema_v9_migrates_to_v11_without_losing_catalogue_data(tmp_path):
     sources.save_source(source)
     with sqlite3.connect(path) as connection:
         connection.execute("DROP TABLE research_intakes")
+        connection.execute("DROP TABLE IF EXISTS plan_chapter_claims")
+        connection.execute("DROP TABLE IF EXISTS plan_chapters")
+        connection.execute("DROP TABLE IF EXISTS plan_learning_objectives")
+        connection.execute("DROP TABLE IF EXISTS content_plans")
         connection.execute("PRAGMA user_version = 9")
 
     initialize_database(path)
@@ -70,6 +74,10 @@ def test_schema_v9_to_v10_migration_rolls_back_on_failure(tmp_path, monkeypatch)
     initialize_database(path)
     with sqlite3.connect(path) as connection:
         connection.execute("DROP TABLE research_intakes")
+        connection.execute("DROP TABLE IF EXISTS plan_chapter_claims")
+        connection.execute("DROP TABLE IF EXISTS plan_chapters")
+        connection.execute("DROP TABLE IF EXISTS plan_learning_objectives")
+        connection.execute("DROP TABLE IF EXISTS content_plans")
         connection.execute("PRAGMA user_version = 9")
 
     original = storage._migrate_v9_to_v10

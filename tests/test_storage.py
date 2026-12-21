@@ -72,6 +72,10 @@ def _create_v1_database(database_path: Path) -> None:
             )
             """
         )
+        connection.execute("DROP TABLE IF EXISTS plan_chapter_claims")
+        connection.execute("DROP TABLE IF EXISTS plan_chapters")
+        connection.execute("DROP TABLE IF EXISTS plan_learning_objectives")
+        connection.execute("DROP TABLE IF EXISTS content_plans")
         connection.execute("PRAGMA user_version = 1")
 
 
@@ -96,6 +100,10 @@ def _create_v2_database(database_path: Path) -> None:
             ON project_archive_events (project_id, occurred_at DESC, event_id DESC)
             """
         )
+        connection.execute("DROP TABLE IF EXISTS plan_chapter_claims")
+        connection.execute("DROP TABLE IF EXISTS plan_chapters")
+        connection.execute("DROP TABLE IF EXISTS plan_learning_objectives")
+        connection.execute("DROP TABLE IF EXISTS content_plans")
         connection.execute("PRAGMA user_version = 2")
 
 
@@ -696,6 +704,10 @@ def test_schema_v5_migrates_to_v11_and_preserves_existing_data(tmp_path: Path) -
             """
         )
         connection.execute("DROP TABLE IF EXISTS research_intakes")
+        connection.execute("DROP TABLE IF EXISTS plan_chapter_claims")
+        connection.execute("DROP TABLE IF EXISTS plan_chapters")
+        connection.execute("DROP TABLE IF EXISTS plan_learning_objectives")
+        connection.execute("DROP TABLE IF EXISTS content_plans")
         connection.execute("PRAGMA user_version = 5")
 
     initialize_database(database_path)
@@ -761,6 +773,10 @@ def test_schema_v6_to_v7_failure_rolls_back_all_ddl(tmp_path, monkeypatch):
             """
         )
         connection.execute("DROP TABLE IF EXISTS research_intakes")
+        connection.execute("DROP TABLE IF EXISTS plan_chapter_claims")
+        connection.execute("DROP TABLE IF EXISTS plan_chapters")
+        connection.execute("DROP TABLE IF EXISTS plan_learning_objectives")
+        connection.execute("DROP TABLE IF EXISTS content_plans")
         connection.execute("PRAGMA user_version = 6")
 
     original_migration = storage._migrate_v6_to_v7
@@ -812,6 +828,10 @@ def test_newer_schema_version_is_rejected_without_downgrade(
 def test_negative_schema_version_is_rejected(tmp_path: Path) -> None:
     database_path = tmp_path / "negative-version.sqlite3"
     with sqlite3.connect(database_path) as connection:
+        connection.execute("DROP TABLE IF EXISTS plan_chapter_claims")
+        connection.execute("DROP TABLE IF EXISTS plan_chapters")
+        connection.execute("DROP TABLE IF EXISTS plan_learning_objectives")
+        connection.execute("DROP TABLE IF EXISTS content_plans")
         connection.execute("PRAGMA user_version = -1")
 
     with pytest.raises(UnsupportedSchemaVersionError, match="version -1"):
@@ -1091,6 +1111,10 @@ def test_schema_v6_migrates_to_v7_and_preserves_document_data(
             """
         )
         connection.execute("DROP TABLE IF EXISTS research_intakes")
+        connection.execute("DROP TABLE IF EXISTS plan_chapter_claims")
+        connection.execute("DROP TABLE IF EXISTS plan_chapters")
+        connection.execute("DROP TABLE IF EXISTS plan_learning_objectives")
+        connection.execute("DROP TABLE IF EXISTS content_plans")
         connection.execute("PRAGMA user_version = 6")
 
     initialize_database(database_path)
@@ -1171,6 +1195,10 @@ def test_schema_v7_migrates_evidence_rows_to_deterministic_passages(
                     '2026-01-02T03:04:05+00:00')"""
         )
         connection.execute("DROP TABLE IF EXISTS research_intakes")
+        connection.execute("DROP TABLE IF EXISTS plan_chapter_claims")
+        connection.execute("DROP TABLE IF EXISTS plan_chapters")
+        connection.execute("DROP TABLE IF EXISTS plan_learning_objectives")
+        connection.execute("DROP TABLE IF EXISTS content_plans")
         connection.execute("PRAGMA user_version = 7")
 
     initialize_database(database_path)
@@ -1249,6 +1277,10 @@ def test_schema_v7_to_v8_failure_rolls_back_table_and_version(
                     'must survive rollback', '2026-01-01T00:00:00+00:00')"""
         )
         connection.execute("DROP TABLE IF EXISTS research_intakes")
+        connection.execute("DROP TABLE IF EXISTS plan_chapter_claims")
+        connection.execute("DROP TABLE IF EXISTS plan_chapters")
+        connection.execute("DROP TABLE IF EXISTS plan_learning_objectives")
+        connection.execute("DROP TABLE IF EXISTS content_plans")
         connection.execute("PRAGMA user_version = 7")
 
     original = storage._migrate_v7_to_v8
@@ -1293,6 +1325,10 @@ def test_schema_v8_to_v9_failure_rolls_back_snapshot_ddl(
             "ALTER TABLE document_revisions DROP COLUMN evidence_snapshot_version"
         )
         connection.execute("DROP TABLE IF EXISTS research_intakes")
+        connection.execute("DROP TABLE IF EXISTS plan_chapter_claims")
+        connection.execute("DROP TABLE IF EXISTS plan_chapters")
+        connection.execute("DROP TABLE IF EXISTS plan_learning_objectives")
+        connection.execute("DROP TABLE IF EXISTS content_plans")
         connection.execute("PRAGMA user_version = 8")
 
     original = storage._migrate_v8_to_v9
