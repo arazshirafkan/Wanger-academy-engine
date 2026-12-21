@@ -1,7 +1,6 @@
 # Milestone 7: Citation Management
 
 **Status:** Implemented on main; merged in PR #7; schema v6  
-
 **Target schema:** v6  
 **Runtime policy:** Python standard library and SQLite only
 
