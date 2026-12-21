@@ -38,7 +38,9 @@ def add_workflow_parser(commands: argparse._SubParsersAction) -> None:
     status.add_argument("--note")
 
     dependency = groups.add_parser("dependency", help="manage task dependencies")
-    dependency_commands = dependency.add_subparsers(dest="dependency_command", required=True)
+    dependency_commands = dependency.add_subparsers(
+        dest="dependency_command", required=True
+    )
     for action in ("add", "remove"):
         command = dependency_commands.add_parser(action)
         command.add_argument("task_id", type=UUID)
@@ -80,7 +82,8 @@ def handle_workflow_command(arguments: argparse.Namespace) -> int:
                 task = service.create_task(
                     arguments.project_id, StageType(arguments.stage), arguments.title,
                     description=arguments.description,
-                    priority=TaskPriority(arguments.priority), due_date=arguments.due_date,
+                    priority=TaskPriority(arguments.priority),
+                    due_date=arguments.due_date,
                 )
                 print("Workflow task created successfully.")
                 print(f"Task ID: {task.task_id}")
@@ -104,7 +107,10 @@ def handle_workflow_command(arguments: argparse.Namespace) -> int:
                 print(f"{task.title} [{task.stage_type.value}]")
                 print(f"  ID: {task.task_id}")
                 print(f"  Status: {task.status.value}; priority: {task.priority.value}")
-                print(f"  Dependencies: {len(task.dependencies)}; open blockers: {task.unresolved_blockers}")
+                print(
+                    f"  Dependencies: {len(task.dependencies)}; "
+                    f"open blockers: {task.unresolved_blockers}"
+                )
                 print(f"  Due: {task.due_date.isoformat() if task.due_date else '-'}")
             return 0
 
@@ -116,7 +122,11 @@ def handle_workflow_command(arguments: argparse.Namespace) -> int:
                 removed = service.remove_dependency(
                     arguments.task_id, arguments.depends_on_task_id
                 )
-                print("Task dependency removed." if removed else "Dependency not found.")
+                print(
+                    "Task dependency removed."
+                    if removed
+                    else "Dependency not found."
+                )
                 return 0 if removed else 1
             return 0
 
@@ -161,7 +171,10 @@ def handle_workflow_command(arguments: argparse.Namespace) -> int:
             report = service.progress(arguments.project_id)
             print(f"Project ID: {report['project_id']}")
             print(f"Progress: {report['progress_percent']}%")
-            print(f"Tasks: {report['completed_tasks']}/{report['total_tasks']} completed")
+            print(
+                f"Tasks: {report['completed_tasks']}/"
+                f"{report['total_tasks']} completed"
+            )
             print(f"Open blockers: {report['open_blockers']}")
             for stage in report["stages"]:
                 print(

@@ -1,7 +1,7 @@
 # Wanger Academy Engine: Current Architecture and Capability Baseline
 
 **Baseline date:** 2026-12-21  
-**Default branch baseline:** `main` after Phase 1 Research Intake  
+**Default branch baseline:** `main`; this branch adds the Phase 2 workflow engine pending PR review  
 **Current database schema:** v11  
 **Runtime:** Python 3.11+, SQLite, and the open-source `pypdf` runtime dependency
 
@@ -52,7 +52,7 @@ The current layering is adequate for the next milestones. Do not perform a broad
 
 ## 4. Persistence and compatibility
 
-- Current schema version: **10**.
+- Current schema version: **11**.
 - Migration v9 → v10 adds `research_intakes` provenance and review records; migration v10 → v11 adds workflow tasks, dependencies, blockers, and events without rewriting existing project, source, claim, evidence, document, revision, or intake records.
 - PDF files and extracted text are stored as SHA-256 content-addressed local artifacts under `research-intake/` beside the selected database; the database stores relative artifact paths.
 - Migrations are sequential and transactional.

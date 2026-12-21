@@ -42,6 +42,13 @@ def test_schema_v9_migrates_to_v11_without_losing_catalogue_data(tmp_path):
     sources.save_source(source)
     with sqlite3.connect(path) as connection:
         connection.execute("DROP TABLE research_intakes")
+        for table in (
+            "workflow_events",
+            "workflow_blockers",
+            "workflow_task_dependencies",
+            "workflow_tasks",
+        ):
+            connection.execute(f"DROP TABLE {table}")
         connection.execute("PRAGMA user_version = 9")
 
     initialize_database(path)
@@ -63,22 +70,29 @@ def test_schema_v9_migrates_to_v11_without_losing_catalogue_data(tmp_path):
     assert violations == []
 
 
-def test_schema_v9_to_v11_migration_rolls_back_on_failure(tmp_path, monkeypatch):
+def test_schema_v9_to_v10_migration_rolls_back_on_failure(tmp_path, monkeypatch):
     import wanger_academy_engine.storage as storage
 
     path = tmp_path / "rollback-v10.sqlite3"
     initialize_database(path)
     with sqlite3.connect(path) as connection:
         connection.execute("DROP TABLE research_intakes")
+        for table in (
+            "workflow_events",
+            "workflow_blockers",
+            "workflow_task_dependencies",
+            "workflow_tasks",
+        ):
+            connection.execute(f"DROP TABLE {table}")
         connection.execute("PRAGMA user_version = 9")
 
-    original = storage._migrate_v9_to_v11
+    original = storage._migrate_v9_to_v10
 
     def fail_after_ddl(connection):
         original(connection)
         raise RuntimeError("forced v10 migration failure")
 
-    monkeypatch.setattr(storage, "_migrate_v9_to_v11", fail_after_ddl)
+    monkeypatch.setattr(storage, "_migrate_v9_to_v10", fail_after_ddl)
     with pytest.raises(RuntimeError, match="v10 migration failure"):
         initialize_database(path)
 

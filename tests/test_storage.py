@@ -72,6 +72,7 @@ def _create_v1_database(database_path: Path) -> None:
             )
             """
         )
+        _drop_workflow_schema(connection)
         connection.execute("PRAGMA user_version = 1")
 
 
@@ -96,7 +97,19 @@ def _create_v2_database(database_path: Path) -> None:
             ON project_archive_events (project_id, occurred_at DESC, event_id DESC)
             """
         )
+        _drop_workflow_schema(connection)
         connection.execute("PRAGMA user_version = 2")
+
+
+
+def _drop_workflow_schema(connection: sqlite3.Connection) -> None:
+    for table in (
+        "workflow_events",
+        "workflow_blockers",
+        "workflow_task_dependencies",
+        "workflow_tasks",
+    ):
+        connection.execute(f"DROP TABLE IF EXISTS {table}")
 
 
 def test_default_database_path_is_under_project_root() -> None:
@@ -696,6 +709,7 @@ def test_schema_v5_migrates_to_v11_and_preserves_existing_data(tmp_path: Path) -
             """
         )
         connection.execute("DROP TABLE IF EXISTS research_intakes")
+        _drop_workflow_schema(connection)
         connection.execute("PRAGMA user_version = 5")
 
     initialize_database(database_path)
@@ -761,6 +775,7 @@ def test_schema_v6_to_v7_failure_rolls_back_all_ddl(tmp_path, monkeypatch):
             """
         )
         connection.execute("DROP TABLE IF EXISTS research_intakes")
+        _drop_workflow_schema(connection)
         connection.execute("PRAGMA user_version = 6")
 
     original_migration = storage._migrate_v6_to_v7
@@ -1091,6 +1106,7 @@ def test_schema_v6_migrates_to_v7_and_preserves_document_data(
             """
         )
         connection.execute("DROP TABLE IF EXISTS research_intakes")
+        _drop_workflow_schema(connection)
         connection.execute("PRAGMA user_version = 6")
 
     initialize_database(database_path)
@@ -1171,6 +1187,7 @@ def test_schema_v7_migrates_evidence_rows_to_deterministic_passages(
                     '2026-01-02T03:04:05+00:00')"""
         )
         connection.execute("DROP TABLE IF EXISTS research_intakes")
+        _drop_workflow_schema(connection)
         connection.execute("PRAGMA user_version = 7")
 
     initialize_database(database_path)
@@ -1249,6 +1266,7 @@ def test_schema_v7_to_v8_failure_rolls_back_table_and_version(
                     'must survive rollback', '2026-01-01T00:00:00+00:00')"""
         )
         connection.execute("DROP TABLE IF EXISTS research_intakes")
+        _drop_workflow_schema(connection)
         connection.execute("PRAGMA user_version = 7")
 
     original = storage._migrate_v7_to_v8
@@ -1293,6 +1311,7 @@ def test_schema_v8_to_v9_failure_rolls_back_snapshot_ddl(
             "ALTER TABLE document_revisions DROP COLUMN evidence_snapshot_version"
         )
         connection.execute("DROP TABLE IF EXISTS research_intakes")
+        _drop_workflow_schema(connection)
         connection.execute("PRAGMA user_version = 8")
 
     original = storage._migrate_v8_to_v9

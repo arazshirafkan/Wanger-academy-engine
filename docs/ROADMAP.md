@@ -2,7 +2,7 @@
 
 **Roadmap status:** Phase 0 and Phase 1 completed; Phase 2 in progress  
 **Current schema:** v11 on the Phase 2 branch (main remains v10 until merge)  
-**Current implementation baseline:** main branch after Phase 1 Research Intake  
+**Current implementation baseline:** Phase 2 workflow-engine branch, based on main after Phase 1 Research Intake  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
 

@@ -1042,22 +1042,39 @@ def _migrate_v10_to_v11(connection: sqlite3.Connection) -> None:
         CREATE TABLE workflow_tasks (
             task_id TEXT PRIMARY KEY,
             project_id TEXT NOT NULL,
-            stage_type TEXT NOT NULL CHECK (stage_type IN ('research', 'writing', 'production', 'review', 'publication')),
+            stage_type TEXT NOT NULL CHECK (
+                stage_type IN (
+                    'research', 'writing', 'production', 'review', 'publication'
+                )
+            ),
             title TEXT NOT NULL CHECK (length(trim(title)) > 0),
             description TEXT,
-            status TEXT NOT NULL CHECK (status IN ('pending', 'in_progress', 'completed', 'cancelled')),
-            priority TEXT NOT NULL CHECK (priority IN ('low', 'normal', 'high', 'critical')),
+            status TEXT NOT NULL CHECK (
+                status IN ('pending', 'in_progress', 'completed', 'cancelled')
+            ),
+            priority TEXT NOT NULL CHECK (
+                priority IN ('low', 'normal', 'high', 'critical')
+            ),
             due_date TEXT,
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL,
             completed_at TEXT,
             FOREIGN KEY (project_id) REFERENCES projects(project_id) ON DELETE CASCADE,
-            CHECK ((status = 'completed' AND completed_at IS NOT NULL) OR (status != 'completed' AND completed_at IS NULL))
+            CHECK (
+                (status = 'completed' AND completed_at IS NOT NULL)
+                OR (status != 'completed' AND completed_at IS NULL)
+            )
         )
         """
     )
-    connection.execute("CREATE INDEX idx_workflow_tasks_project_stage ON workflow_tasks(project_id, stage_type, created_at, task_id)")
-    connection.execute("CREATE INDEX idx_workflow_tasks_status ON workflow_tasks(project_id, status, stage_type)")
+    connection.execute(
+        """CREATE INDEX idx_workflow_tasks_project_stage
+        ON workflow_tasks(project_id, stage_type, created_at, task_id)"""
+    )
+    connection.execute(
+        """CREATE INDEX idx_workflow_tasks_status
+        ON workflow_tasks(project_id, status, stage_type)"""
+    )
     connection.execute(
         """
         CREATE TABLE workflow_task_dependencies (
@@ -1067,17 +1084,25 @@ def _migrate_v10_to_v11(connection: sqlite3.Connection) -> None:
             PRIMARY KEY (task_id, depends_on_task_id),
             CHECK (task_id != depends_on_task_id),
             FOREIGN KEY (task_id) REFERENCES workflow_tasks(task_id) ON DELETE CASCADE,
-            FOREIGN KEY (depends_on_task_id) REFERENCES workflow_tasks(task_id) ON DELETE CASCADE
+            FOREIGN KEY (depends_on_task_id)
+                REFERENCES workflow_tasks(task_id) ON DELETE CASCADE
         )
         """
     )
-    connection.execute("CREATE INDEX idx_workflow_dependencies_reverse ON workflow_task_dependencies(depends_on_task_id, task_id)")
+    connection.execute(
+        """CREATE INDEX idx_workflow_dependencies_reverse
+        ON workflow_task_dependencies(depends_on_task_id, task_id)"""
+    )
     connection.execute(
         """
         CREATE TABLE workflow_blockers (
             blocker_id TEXT PRIMARY KEY,
             project_id TEXT NOT NULL,
-            stage_type TEXT NOT NULL CHECK (stage_type IN ('research', 'writing', 'production', 'review', 'publication')),
+            stage_type TEXT NOT NULL CHECK (
+                stage_type IN (
+                    'research', 'writing', 'production', 'review', 'publication'
+                )
+            ),
             task_id TEXT,
             description TEXT NOT NULL CHECK (length(trim(description)) > 0),
             created_at TEXT NOT NULL,
@@ -1085,17 +1110,28 @@ def _migrate_v10_to_v11(connection: sqlite3.Connection) -> None:
             resolution_note TEXT,
             FOREIGN KEY (project_id) REFERENCES projects(project_id) ON DELETE CASCADE,
             FOREIGN KEY (task_id) REFERENCES workflow_tasks(task_id) ON DELETE CASCADE,
-            CHECK ((resolved_at IS NULL AND resolution_note IS NULL) OR (resolved_at IS NOT NULL AND length(trim(resolution_note)) > 0))
+            CHECK (
+                (resolved_at IS NULL AND resolution_note IS NULL)
+                OR (
+                    resolved_at IS NOT NULL
+                    AND length(trim(resolution_note)) > 0
+                )
+            )
         )
         """
     )
-    connection.execute("CREATE INDEX idx_workflow_blockers_open ON workflow_blockers(project_id, stage_type, resolved_at, created_at)")
+    connection.execute(
+        """CREATE INDEX idx_workflow_blockers_open
+        ON workflow_blockers(project_id, stage_type, resolved_at, created_at)"""
+    )
     connection.execute(
         """
         CREATE TABLE workflow_events (
             event_id INTEGER PRIMARY KEY,
             project_id TEXT NOT NULL,
-            entity_type TEXT NOT NULL CHECK (entity_type IN ('stage', 'task', 'blocker')),
+            entity_type TEXT NOT NULL CHECK (
+                entity_type IN ('stage', 'task', 'blocker')
+            ),
             entity_id TEXT NOT NULL,
             event_type TEXT NOT NULL,
             from_state TEXT,
@@ -1106,7 +1142,10 @@ def _migrate_v10_to_v11(connection: sqlite3.Connection) -> None:
         )
         """
     )
-    connection.execute("CREATE INDEX idx_workflow_events_history ON workflow_events(project_id, event_id DESC)")
+    connection.execute(
+        """CREATE INDEX idx_workflow_events_history
+        ON workflow_events(project_id, event_id DESC)"""
+    )
     violations = connection.execute("PRAGMA foreign_key_check").fetchall()
     if violations:
         raise DatabaseMigrationError(

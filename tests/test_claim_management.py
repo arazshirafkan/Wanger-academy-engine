@@ -120,6 +120,13 @@ def test_schema_v4_migrates_to_v11_and_preserves_existing_records(tmp_path):
         connection.execute("DROP TABLE claim_evidence_passages")
         connection.execute("DROP TABLE project_claims")
         connection.execute("DROP TABLE claims")
+        for table in (
+            "workflow_events",
+            "workflow_blockers",
+            "workflow_task_dependencies",
+            "workflow_tasks",
+        ):
+            connection.execute(f"DROP TABLE {table}")
         connection.execute("PRAGMA user_version = 4")
     initialize_database(path)
     with sqlite3.connect(path) as connection:

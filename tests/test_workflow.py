@@ -2,7 +2,7 @@
 
 import sqlite3
 from dataclasses import replace
-from datetime import date
+from datetime import UTC, date, datetime
 from uuid import uuid4
 
 import pytest
@@ -162,7 +162,9 @@ def test_terminal_task_reopen_requires_reason(tmp_path):
 
 def test_task_cannot_complete_with_unresolved_blocker(tmp_path):
     project, _, service = setup_workflow(tmp_path / "task-blocker.sqlite3")
-    task = service.create_task(project.project_id, StageType.RESEARCH, "Validate source")
+    task = service.create_task(
+        project.project_id, StageType.RESEARCH, "Validate source"
+    )
     blocker = service.add_blocker(
         project.project_id, StageType.RESEARCH, "Missing primary document", task.task_id
     )
@@ -177,12 +179,15 @@ def test_task_cannot_complete_with_unresolved_blocker(tmp_path):
 def test_dependencies_enforce_order_project_and_cycle_rules(tmp_path):
     project, _, service = setup_workflow(tmp_path / "dependencies.sqlite3")
     first = service.create_task(project.project_id, StageType.RESEARCH, "Find sources")
-    second = service.create_task(project.project_id, StageType.RESEARCH, "Review sources")
-    third = service.create_task(project.project_id, StageType.WRITING, "Draft outline")
-    other_project = ProjectService(ProjectRepository(tmp_path / "other.sqlite3")).create_project(
-        "Other project"
+    second = service.create_task(
+        project.project_id, StageType.RESEARCH, "Review sources"
     )
-    foreign = service.create_task(other_project.project_id, StageType.RESEARCH, "Foreign task")
+    third = service.create_task(project.project_id, StageType.WRITING, "Draft outline")
+    other_repository = ProjectRepository(tmp_path / "other.sqlite3")
+    other_project = ProjectService(other_repository).create_project("Other project")
+    foreign = service.create_task(
+        other_project.project_id, StageType.RESEARCH, "Foreign task"
+    )
 
     service.add_dependency(second.task_id, first.task_id)
     service.add_dependency(third.task_id, second.task_id)
@@ -210,32 +215,47 @@ def test_duplicate_dependency_is_rejected_and_can_be_removed(tmp_path):
 
 def test_task_completion_requires_all_dependencies_completed(tmp_path):
     project, _, service = setup_workflow(tmp_path / "dependency-guard.sqlite3")
-    prerequisite = service.create_task(project.project_id, StageType.RESEARCH, "Primary source")
-    task = service.create_task(project.project_id, StageType.RESEARCH, "Summarize source")
+    prerequisite = service.create_task(
+        project.project_id, StageType.RESEARCH, "Primary source"
+    )
+    task = service.create_task(
+        project.project_id, StageType.RESEARCH, "Summarize source"
+    )
     service.add_dependency(task.task_id, prerequisite.task_id)
     service.set_task_status(task.task_id, TaskStatus.IN_PROGRESS)
     with pytest.raises(WorkflowConflictError, match="incomplete dependencies"):
         service.set_task_status(task.task_id, TaskStatus.COMPLETED)
     service.set_task_status(prerequisite.task_id, TaskStatus.IN_PROGRESS)
     service.set_task_status(prerequisite.task_id, TaskStatus.COMPLETED)
-    assert service.set_task_status(task.task_id, TaskStatus.COMPLETED).status is TaskStatus.COMPLETED
+    completed = service.set_task_status(task.task_id, TaskStatus.COMPLETED)
+    assert completed.status is TaskStatus.COMPLETED
 
 
 def test_stage_completion_requires_tasks_and_blockers_to_be_resolved(tmp_path):
     project, repository, service = setup_workflow(tmp_path / "stage-guard.sqlite3")
-    task = service.create_task(project.project_id, StageType.RESEARCH, "Finish research")
-    service.transition_stage(project.project_id, StageType.RESEARCH, StageStatus.IN_PROGRESS)
+    task = service.create_task(
+        project.project_id, StageType.RESEARCH, "Finish research"
+    )
+    service.transition_stage(
+        project.project_id, StageType.RESEARCH, StageStatus.IN_PROGRESS
+    )
     with pytest.raises(WorkflowConflictError, match="incomplete tasks"):
-        service.transition_stage(project.project_id, StageType.RESEARCH, StageStatus.COMPLETE)
+        service.transition_stage(
+            project.project_id, StageType.RESEARCH, StageStatus.COMPLETE
+        )
     service.set_task_status(task.task_id, TaskStatus.IN_PROGRESS)
     service.set_task_status(task.task_id, TaskStatus.COMPLETED)
     blocker = service.add_blocker(
         project.project_id, StageType.RESEARCH, "Awaiting review board"
     )
     with pytest.raises(WorkflowConflictError, match="unresolved blockers"):
-        service.transition_stage(project.project_id, StageType.RESEARCH, StageStatus.COMPLETE)
+        service.transition_stage(
+        project.project_id, StageType.RESEARCH, StageStatus.COMPLETE
+    )
     service.resolve_blocker(blocker.blocker_id, "Review board approved")
-    service.transition_stage(project.project_id, StageType.RESEARCH, StageStatus.COMPLETE)
+    service.transition_stage(
+        project.project_id, StageType.RESEARCH, StageStatus.COMPLETE
+    )
     project_after = ProjectRepository(tmp_path / "stage-guard.sqlite3").get_by_id(
         project.project_id
     )
@@ -245,13 +265,25 @@ def test_stage_completion_requires_tasks_and_blockers_to_be_resolved(tmp_path):
 def test_stage_order_is_enforced_and_reopening_requires_reason(tmp_path):
     project, _, service = setup_workflow(tmp_path / "stage-order.sqlite3")
     with pytest.raises(WorkflowConflictError, match="previous stage"):
-        service.transition_stage(project.project_id, StageType.WRITING, StageStatus.IN_PROGRESS)
-    service.transition_stage(project.project_id, StageType.RESEARCH, StageStatus.IN_PROGRESS)
-    service.transition_stage(project.project_id, StageType.RESEARCH, StageStatus.COMPLETE)
-    service.transition_stage(project.project_id, StageType.WRITING, StageStatus.IN_PROGRESS)
-    service.transition_stage(project.project_id, StageType.WRITING, StageStatus.COMPLETE)
+        service.transition_stage(
+            project.project_id, StageType.WRITING, StageStatus.IN_PROGRESS
+        )
+    service.transition_stage(
+        project.project_id, StageType.RESEARCH, StageStatus.IN_PROGRESS
+    )
+    service.transition_stage(
+        project.project_id, StageType.RESEARCH, StageStatus.COMPLETE
+    )
+    service.transition_stage(
+        project.project_id, StageType.WRITING, StageStatus.IN_PROGRESS
+    )
+    service.transition_stage(
+        project.project_id, StageType.WRITING, StageStatus.COMPLETE
+    )
     with pytest.raises(WorkflowConflictError, match="requires a reason"):
-        service.transition_stage(project.project_id, StageType.WRITING, StageStatus.IN_PROGRESS)
+        service.transition_stage(
+            project.project_id, StageType.WRITING, StageStatus.IN_PROGRESS
+        )
     service.transition_stage(
         project.project_id, StageType.WRITING, StageStatus.IN_PROGRESS,
         "New source requires script revision",
@@ -260,7 +292,9 @@ def test_stage_order_is_enforced_and_reopening_requires_reason(tmp_path):
 
 def test_blocker_resolution_requires_nonempty_note_and_is_one_time(tmp_path):
     project, _, service = setup_workflow(tmp_path / "blocker.sqlite3")
-    blocker = service.add_blocker(project.project_id, StageType.RESEARCH, "Access issue")
+    blocker = service.add_blocker(
+        project.project_id, StageType.RESEARCH, "Access issue"
+    )
     with pytest.raises(ValueError, match="resolution note"):
         service.resolve_blocker(blocker.blocker_id, " ")
     resolved = service.resolve_blocker(blocker.blocker_id, "Access restored")
@@ -274,7 +308,7 @@ def test_progress_is_derived_and_cancelled_tasks_are_excluded(tmp_path):
     project, _, service = setup_workflow(tmp_path / "progress.sqlite3")
     first = service.create_task(project.project_id, StageType.RESEARCH, "Task one")
     second = service.create_task(project.project_id, StageType.RESEARCH, "Task two")
-    third = service.create_task(project.project_id, StageType.WRITING, "Task three")
+    service.create_task(project.project_id, StageType.WRITING, "Task three")
     service.set_task_status(first.task_id, TaskStatus.IN_PROGRESS)
     service.set_task_status(first.task_id, TaskStatus.COMPLETED)
     service.set_task_status(second.task_id, TaskStatus.CANCELLED)
@@ -346,7 +380,10 @@ def test_cli_add_task_progress_and_stage_commands(tmp_path, capsys):
     assert main(args) == 0
     output = capsys.readouterr().out
     assert "Workflow task created" in output
-    assert main(["--database", str(path), "workflow", "progress", str(project.project_id)]) == 0
+    progress_args = [
+        "--database", str(path), "workflow", "progress", str(project.project_id)
+    ]
+    assert main(progress_args) == 0
     assert "Progress: 0%" in capsys.readouterr().out
     assert main(["--database", str(path), "workflow", "stage",
                  str(project.project_id), "research", "in_progress"]) == 0
