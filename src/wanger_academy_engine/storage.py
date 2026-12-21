@@ -840,9 +840,15 @@ def _migrate_v7_to_v8(connection: sqlite3.Connection) -> None:
 
 def _migrate_v8_to_v9(connection: sqlite3.Connection) -> None:
     """Freeze cited evidence passages and bibliographic metadata per revision."""
-    revision_count = connection.execute("SELECT COUNT(*) FROM document_revisions").fetchone()[0]
-    section_count = connection.execute("SELECT COUNT(*) FROM document_revision_sections").fetchone()[0]
-    citation_count = connection.execute("SELECT COUNT(*) FROM document_revision_citations").fetchone()[0]
+    revision_count = connection.execute(
+        "SELECT COUNT(*) FROM document_revisions"
+    ).fetchone()[0]
+    section_count = connection.execute(
+        "SELECT COUNT(*) FROM document_revision_sections"
+    ).fetchone()[0]
+    citation_count = connection.execute(
+        "SELECT COUNT(*) FROM document_revision_citations"
+    ).fetchone()[0]
     connection.execute("""ALTER TABLE document_revisions
         ADD COLUMN evidence_snapshot_version INTEGER NOT NULL DEFAULT 0
         CHECK (evidence_snapshot_version IN (0, 1))""")
@@ -881,11 +887,17 @@ def _migrate_v8_to_v9(connection: sqlite3.Connection) -> None:
         ON revision_citation_evidence(original_evidence_id)""")
     counts = (
         connection.execute("SELECT COUNT(*) FROM document_revisions").fetchone()[0],
-        connection.execute("SELECT COUNT(*) FROM document_revision_sections").fetchone()[0],
-        connection.execute("SELECT COUNT(*) FROM document_revision_citations").fetchone()[0],
+        connection.execute(
+            "SELECT COUNT(*) FROM document_revision_sections"
+        ).fetchone()[0],
+        connection.execute(
+            "SELECT COUNT(*) FROM document_revision_citations"
+        ).fetchone()[0],
     )
     if counts != (revision_count, section_count, citation_count):
-        raise DatabaseMigrationError("Schema v9 migration changed existing revision snapshot row counts.")
+        raise DatabaseMigrationError(
+            "Schema v9 migration changed existing revision snapshot row counts."
+        )
     violations = connection.execute("PRAGMA foreign_key_check").fetchall()
     if violations:
         raise DatabaseMigrationError(
