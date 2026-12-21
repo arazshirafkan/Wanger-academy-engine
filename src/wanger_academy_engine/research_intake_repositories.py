@@ -79,7 +79,8 @@ class ResearchIntakeRepository:
             )
             connection.row_factory = sqlite3.Row
             row = connection.execute(
-                "SELECT * FROM research_intakes WHERE intake_kind = ? AND input_key = ?",
+                "SELECT * FROM research_intakes WHERE intake_kind = ? "
+                "AND input_key = ?",
                 (intake.kind.value, intake.input_key),
             ).fetchone()
         if row is None:
