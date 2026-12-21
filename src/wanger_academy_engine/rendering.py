@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 import sqlite3
 import subprocess
 import tempfile
 from pathlib import Path
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from wanger_academy_engine.narration_models import NarrationStatus
 from wanger_academy_engine.narration_repositories import NarrationRepository
@@ -531,6 +532,15 @@ def execute_render_manifest(
         raise RenderExecutionError(f"render output already exists: {output}")
     if not output.parent.is_dir():
         raise RenderExecutionError("render output directory does not exist")
+    temporary_output = output.with_name(
+        f".{output.stem}.{uuid4().hex}.partial.mp4"
+    )
+    try:
+        temporary_output.touch(exist_ok=False)
+    except OSError as exc:
+        raise RenderExecutionError(
+            f"could not reserve a temporary output file: {exc}"
+        ) from exc
 
     profile = manifest["profile"]
     width, height, fps = profile["width"], profile["height"], profile["fps"]
@@ -607,7 +617,7 @@ def execute_render_manifest(
             "-hide_banner",
             "-loglevel",
             "error",
-            "-n",
+            "-y",
             *input_args,
             "-filter_complex",
             ";".join(filters),
@@ -638,7 +648,7 @@ def execute_render_manifest(
         ]
         if subtitle_index is not None:
             command.extend(["-map", f"{subtitle_index}:s:0", "-c:s", "mov_text"])
-        command.append(str(output))
+        command.append(str(temporary_output))
         try:
             result = subprocess.run(
                 command,
@@ -659,15 +669,22 @@ def execute_render_manifest(
             raise RenderExecutionError(
                 f"FFmpeg failed with exit code {result.returncode}: {detail[-4000:]}"
             )
-        if not output.is_file() or output.stat().st_size == 0:
+        if not temporary_output.is_file() or temporary_output.stat().st_size == 0:
             raise RenderExecutionError(
                 "FFmpeg reported success but produced no video file"
             )
+        try:
+            os.link(temporary_output, output)
+        except FileExistsError as exc:
+            raise RenderExecutionError(
+                f"render output appeared before publication; refusing overwrite: {output}"
+            ) from exc
+        except OSError as exc:
+            raise RenderExecutionError(
+                f"could not publish output atomically without replacement: {exc}"
+            ) from exc
         return output
-    except Exception:
-        if output.exists():
-            output.unlink()
-        raise
     finally:
         if subtitle_file:
             Path(subtitle_file).unlink(missing_ok=True)
+        temporary_output.unlink(missing_ok=True)
