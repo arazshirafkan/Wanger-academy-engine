@@ -100,10 +100,10 @@ def _default_http_get(url: str) -> bytes | None:
     try:
         with urllib.request.urlopen(request, timeout=10) as response:
             content_type = response.headers.get_content_type()
-            if (
-                content_type not in ("application/json", "application/vnd.api+json")
-                and not content_type.endswith("+json")
-            ):
+            if content_type not in (
+                "application/json",
+                "application/vnd.api+json",
+            ) and not content_type.endswith("+json"):
                 raise MetadataProviderError(
                     "Metadata provider returned unexpected content type "
                     f"{content_type!r}"
@@ -322,9 +322,7 @@ class ResearchIntakeService:
                 try:
                     response = json.loads(crossref_payload)
                     message = (
-                        response.get("message")
-                        if isinstance(response, dict)
-                        else None
+                        response.get("message") if isinstance(response, dict) else None
                     )
                     if not isinstance(message, dict):
                         raise MetadataProviderError(
@@ -353,9 +351,7 @@ class ResearchIntakeService:
                 try:
                     response = json.loads(datacite_payload)
                     data = (
-                        response.get("data")
-                        if isinstance(response, dict)
-                        else None
+                        response.get("data") if isinstance(response, dict) else None
                     )
                     if not isinstance(data, dict):
                         raise MetadataProviderError(
