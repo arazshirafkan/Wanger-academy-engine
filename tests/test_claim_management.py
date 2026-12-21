@@ -6,7 +6,6 @@ from uuid import uuid4
 
 import pytest
 
-from wanger_academy_engine.claim_cli import handle_claim_command
 from wanger_academy_engine.claim_models import (
     Claim,
     ClaimEvidence,
