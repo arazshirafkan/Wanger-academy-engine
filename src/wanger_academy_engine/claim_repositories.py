@@ -320,7 +320,15 @@ class ClaimRepository:
         )
 
     def list_evidence(self, claim_id: UUID) -> tuple[EvidencePassage, ...]:
-        return self.list_evidence_passages(claim_id, limit=500)
+        passages = []
+        offset = 0
+        while True:
+            batch = self.list_evidence_passages(claim_id, limit=500, offset=offset)
+            passages.extend(batch)
+            if len(batch) < 500:
+                break
+            offset += len(batch)
+        return tuple(passages)
 
     def attach_to_project(
         self,
