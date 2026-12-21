@@ -146,56 +146,56 @@ class CitationRepository:
             ).fetchone()
         return _section(row) if row else None
 
-    def update_section(self, section: DocumentSection) -> DocumentSection:
-        """Update section content and reorder siblings without unique-key collisions."""
+    def update_section(
+        self, section: DocumentSection, *, reorder: bool = False
+    ) -> DocumentSection:
+        """Update section content and optionally reorder siblings safely."""
         with database_connection(self._database_path) as connection:
             connection.row_factory = sqlite3.Row
             row = connection.execute(
-                "SELECT document_id FROM document_sections WHERE section_id = ?",
+                """SELECT document_id, position FROM document_sections
+                WHERE section_id = ?""",
                 (str(section.section_id),),
             ).fetchone()
             if row is None:
                 raise MissingSectionError(
                     f"Section {section.section_id} was not found."
                 )
-            document_id = row[0]
-            rows = connection.execute(
-                """SELECT section_id FROM document_sections
-                WHERE document_id = ? ORDER BY position, section_id""",
-                (document_id,),
-            ).fetchall()
-            ordered_ids = [item[0] for item in rows]
-            ordered_ids.remove(str(section.section_id))
-            if section.position >= len(ordered_ids) + 1:
-                raise ValueError("position must identify an existing section slot")
-            ordered_ids.insert(section.position, str(section.section_id))
-            offset = (
-                len(ordered_ids)
-                + max(
-                    (
-                        item[0]
-                        for item in connection.execute(
-                            "SELECT position FROM document_sections "
-                            "WHERE document_id = ?",
-                            (document_id,),
-                        ).fetchall()
-                    ),
-                    default=0,
+            if reorder:
+                document_id = row["document_id"]
+                rows = connection.execute(
+                    """SELECT section_id, position FROM document_sections
+                    WHERE document_id = ? ORDER BY position, section_id""",
+                    (document_id,),
+                ).fetchall()
+                original_positions = {item["section_id"]: item["position"] for item in rows}
+                ordered_ids = [item["section_id"] for item in rows]
+                ordered_ids.remove(str(section.section_id))
+                if section.position >= len(ordered_ids) + 1:
+                    raise ValueError("position must identify an existing section slot")
+                ordered_ids.insert(section.position, str(section.section_id))
+                offset = len(ordered_ids) + max(original_positions.values()) + 1
+                connection.execute(
+                    "UPDATE document_sections SET position = position + ? "
+                    "WHERE document_id = ?",
+                    (offset, document_id),
                 )
-                + 1
-            )
-            connection.execute(
-                "UPDATE document_sections SET position = position + ? "
-                "WHERE document_id = ?",
-                (offset, document_id),
-            )
-            connection.executemany(
-                "UPDATE document_sections SET position = ? WHERE section_id = ?",
-                [
-                    (position, section_id)
-                    for position, section_id in enumerate(ordered_ids)
-                ],
-            )
+                for position, section_id in enumerate(ordered_ids):
+                    if original_positions[section_id] != position:
+                        connection.execute(
+                            """UPDATE document_sections
+                            SET position = ?, updated_at = ? WHERE section_id = ?""",
+                            (
+                                position,
+                                _datetime_to_text(section.updated_at),
+                                section_id,
+                            ),
+                        )
+                    else:
+                        connection.execute(
+                            "UPDATE document_sections SET position = ? WHERE section_id = ?",
+                            (position, section_id),
+                        )
             connection.execute(
                 """UPDATE document_sections
                 SET title = ?, body = ?, updated_at = ?
