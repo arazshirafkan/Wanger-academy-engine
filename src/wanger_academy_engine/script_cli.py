@@ -72,7 +72,7 @@ def handle_script_command(args: argparse.Namespace) -> int:
         if report["findings"]:
             print("Script validation: needs work")
             return 1
-        print("Script validation: structurally complete; factual truth is not certified.")
+        print("Script validation: structurally complete;", "factual truth is not certified.")
         return 0
     except (LookupError, TypeError, ValueError) as exc:
         print(f"Script development error: {exc}", file=sys.stderr)
