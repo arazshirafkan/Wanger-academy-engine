@@ -172,4 +172,4 @@ def test_revision_cli_create_list_show_compare_and_updates(tmp_path, capsys):
         "document", "revision", "compare", str(first_id), str(second_id)
     ]
     assert main(compare_args) == 0
-    assert capsys.readouterr().out == "No structural changes.\\n"
+    assert capsys.readouterr().out == "No structural changes.\n"
