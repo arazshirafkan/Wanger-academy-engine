@@ -532,16 +532,6 @@ def execute_render_manifest(
         raise RenderExecutionError(f"render output already exists: {output}")
     if not output.parent.is_dir():
         raise RenderExecutionError("render output directory does not exist")
-    temporary_output = output.with_name(
-        f".{output.stem}.{uuid4().hex}.partial.mp4"
-    )
-    try:
-        temporary_output.touch(exist_ok=False)
-    except OSError as exc:
-        raise RenderExecutionError(
-            f"could not reserve a temporary output file: {exc}"
-        ) from exc
-
     profile = manifest["profile"]
     width, height, fps = profile["width"], profile["height"], profile["fps"]
     scenes = manifest["scenes"]
@@ -590,6 +580,16 @@ def execute_render_manifest(
         )
     audio_index = len(scenes)
     input_args.extend(["-i", str(audio_path)])
+
+    temporary_output = output.with_name(
+        f".{output.stem}.{uuid4().hex}.partial.mp4"
+    )
+    try:
+        temporary_output.touch(exist_ok=False)
+    except OSError as exc:
+        raise RenderExecutionError(
+            f"could not reserve a temporary output file: {exc}"
+        ) from exc
 
     subtitle_file: str | None = None
     subtitle_index: int | None = None
