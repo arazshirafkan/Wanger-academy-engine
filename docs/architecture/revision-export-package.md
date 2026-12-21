@@ -1,6 +1,6 @@
 # Milestone 11: Deterministic Revision Export Package
 
-**Status:** Implemented in Milestone 11 PR; contract for the revision export package.  
+**Status:** Implementation under review in Milestone 11 PR #26.  
 **Base schema:** v9 (no schema migration planned)  
 **Runtime policy:** Python standard library only
 
