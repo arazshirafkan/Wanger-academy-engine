@@ -25,7 +25,8 @@ The following capabilities are in the current main branch:
 |---|---|
 | Project management | Project metadata, languages, audience, target date, lifecycle status, five persisted stages |
 | Archive history | Separate archive/restore state using `archived_at` and event history |
-| Research catalogue | Local source records, metadata, DOI normalization, search, project associations |\n| Research intake | Public Crossref/DataCite DOI metadata, URL reference registration, local PDF text extraction, SHA-256 provenance, human review |
+| Research catalogue | Local source records, metadata, DOI normalization, search, project associations |
+| Research intake | Public Crossref/DataCite DOI metadata, URL reference registration, local PDF text extraction, SHA-256 provenance, human review |
 | Claims | Reusable factual/technical claims and evidence relationships |
 | Evidence passages | Multiple individually identified passages per claim/source relationship |
 | Documents | Documents, ordered sections, plain-text body, citations, bibliography, structural validation |
@@ -51,7 +52,22 @@ automated workflows or trigger production actions.
 - Identified and closed obsolete or superseded pull requests after confirming
   their changes were already present in main.
 
-## 4. Phase 1: Research Intake\n\n**Status: completed**\n\n- Added schema v10 provenance records with unique intake identity, provider, retrieval timestamp, source link, review state, and PDF artifact metadata.\n- Added public DOI metadata lookup through Crossref with DataCite fallback, local catalogue caching, bounded responses, timeout handling, and explicit provider errors.\n- Added URL reference registration without fetching arbitrary pages or scraping.\n- Added local PDF storage using SHA-256 content addressing and selectable-text extraction with pypdf.\n- Added file-size, page-count, extracted-text, encrypted-file, and PDF-header safeguards.\n- Added pending/accepted/rejected human metadata review and CLI commands to inspect intake provenance and read extracted text.\n- Kept abstracts, OCR, claim extraction, scientific verification, and arbitrary URL fetching out of scope.\n- Added architecture documentation, README examples, migration tests, provider tests, PDF tests, and CLI tests.\n\nThe URL no-fetch boundary is intentional. General web-page fetching requires a separate SSRF, DNS, redirect, content-type, licensing, and resource-limit design.\n\n## 5. Proposed next phases
+## 4. Phase 1: Research Intake
+
+**Status: completed**
+
+- Added schema v10 provenance records with unique intake identity, provider, retrieval timestamp, source link, review state, and PDF artifact metadata.
+- Added public DOI metadata lookup through Crossref with DataCite fallback, local catalogue caching, bounded responses, timeout handling, and explicit provider errors.
+- Added URL reference registration without fetching arbitrary pages or scraping.
+- Added local PDF storage using SHA-256 content addressing and selectable-text extraction with pypdf.
+- Added file-size, page-count, extracted-text, encrypted-file, and PDF-header safeguards.
+- Added pending/accepted/rejected human metadata review and CLI commands to inspect intake provenance and read extracted text.
+- Kept abstracts, OCR, claim extraction, scientific verification, and arbitrary URL fetching out of scope.
+- Added architecture documentation, README examples, migration tests, provider tests, PDF tests, and CLI tests.
+
+The URL no-fetch boundary is intentional. General web-page fetching requires a separate SSRF, DNS, redirect, content-type, licensing, and resource-limit design.
+
+## 5. Proposed next phases
 
 These are proposed product phases, not yet implemented milestones. Each phase
 must receive its own design review, acceptance criteria, implementation PR,
