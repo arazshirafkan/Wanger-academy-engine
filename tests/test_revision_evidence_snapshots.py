@@ -17,7 +17,9 @@ from wanger_academy_engine.services import ProjectService, ResearchService
 
 
 def _fixture(database: Path):
-    project = ProjectService(ProjectRepository(database)).create_project("Snapshot test")
+    project = ProjectService(ProjectRepository(database)).create_project(
+        "Snapshot test"
+    )
     sources = ResearchService(ResearchSourceRepository(database))
     source = sources.create_source(
         "منبع مهندسی پل",
@@ -49,9 +51,15 @@ def _fixture(database: Path):
         CitationRepository(database), ClaimRepository(database),
         ResearchSourceRepository(database),
     )
-    document = documents.create_document(project.project_id, "Draft", language="en")
-    section_a = documents.add_section(document.document_id, "intro", "Introduction", position=0)
-    section_b = documents.add_section(document.document_id, "body", "Main body", position=1)
+    document = documents.create_document(
+        project.project_id, "Draft", language="en"
+    )
+    section_a = documents.add_section(
+        document.document_id, "intro", "Introduction", position=0
+    )
+    section_b = documents.add_section(
+        document.document_id, "body", "Main body", position=1
+    )
     documents.attach(section_a.section_id, claim.claim_id, locator="paragraph 1")
     documents.attach(section_b.section_id, claim.claim_id, locator="paragraph 4")
     return sources, claims, source, first, second, documents, document
@@ -59,7 +67,7 @@ def _fixture(database: Path):
 
 def test_revision_freezes_repeated_citation_evidence_and_deduplicates_sources(tmp_path):
     database = tmp_path / "revision-evidence.sqlite3"
-    _sources, _claims, source, first, _second, documents, document = _fixture(database)
+    _sources, _claims, source, first, second, documents, document = _fixture(database)
 
     revision = documents.create_revision(document.document_id)
 
@@ -70,7 +78,11 @@ def test_revision_freezes_repeated_citation_evidence_and_deduplicates_sources(tm
     assert bibliography.authors == ("نویسنده اول", "Second Author")
     assert bibliography.abstract == "چکیده فارسی"
     assert bibliography.doi == "10.1234/snapshot"
-    citations = [citation for section in revision.sections for citation in section.citations]
+    citations = [
+        citation
+        for section in revision.sections
+        for citation in section.citations
+    ]
     assert len(citations) == 2
     assert [len(citation.evidence) for citation in citations] == [2, 2]
     assert {
