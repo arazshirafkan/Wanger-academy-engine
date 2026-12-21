@@ -1,6 +1,7 @@
 # Milestone 8: Document Revision & Versioning
 
-**Status:** Implemented incrementally in PR #8  
+**Status:** Implemented; immutable revision storage and comparison are part
+of the current main branch.  
 **Target schema:** v7  
 **Runtime policy:** Python standard library and SQLite only
 
@@ -105,7 +106,9 @@ Exact option names and output formatting may follow existing CLI conventions. Th
 - Autosave, undo/redo, branching/forking revision histories, or revision restore.
 - Approval, review assignments, signatures, publication/release states, or scheduled publishing.
 - AI-generated change summaries or semantic diffs.
-- Frozen formatted bibliographies, DOCX/PDF/HTML export, PDF/OCR import.
+- Frozen formatted citation-style bibliographies, DOCX/PDF/HTML export,
+  PDF/OCR import. A deterministic Markdown/JSON revision package is provided
+  separately by Milestone 11.
 - Network access, external storage, cloud sync, or new runtime dependencies.
 - Full audit log of every working-copy field edit.
 
@@ -143,9 +146,23 @@ Exact option names and output formatting may follow existing CLI conventions. Th
 5. Add deterministic revision comparison.
 6. Add CLI commands, documentation, and full regression tests.
 
-The implementation should remain a focused milestone. Do not add publication, export, rich editing, or AI behavior to make the revision feature appear more complete.
+The implementation should remain a focused milestone. Publication, rich
+editing, and AI behavior remain out of scope. Deterministic offline revision
+export is implemented separately in Milestone 11 and is specified in
+`revision-export-package.md`.
 
 
 ## 10. Comparison and CLI implementation
 
-The application service compares two revisions belonging to the same document. The comparison is a deterministic structural diff over snapshot values: document metadata, sections keyed by section_key, and citations keyed by their original citation identifiers. It reports added, removed, and changed records with changed field names; it does not infer semantic meaning. The CLI exposes document and section working-copy updates plus revision create/list/show/compare commands. Revision show and compare use historical snapshots only.
+The application service compares two revisions belonging to the same document.
+The comparison is a deterministic structural diff over snapshot values:
+document metadata, sections keyed by section_key, and citations keyed by their
+original citation identifiers. It reports added, removed, and changed records
+with changed field names; it does not infer semantic meaning. The CLI exposes
+document and section working-copy updates plus revision create/list/show/compare
+commands. Revision show and compare use historical snapshots only.
+
+Milestone 11 adds `document revision export <revision-id> --output <directory>`.
+The exporter reads one persisted immutable revision and creates
+`document.md`, `revision.json`, and `manifest.json`. It is offline,
+deterministic, schema-versioned, and does not mutate the revision or database.
