@@ -350,9 +350,7 @@ class ResearchIntakeService:
                     )
                 try:
                     response = json.loads(datacite_payload)
-                    data = (
-                        response.get("data") if isinstance(response, dict) else None
-                    )
+                    data = response.get("data") if isinstance(response, dict) else None
                     if not isinstance(data, dict):
                         raise MetadataProviderError(
                             "DataCite response has no data object"
