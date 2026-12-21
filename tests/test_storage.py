@@ -1702,9 +1702,7 @@ def test_schema_v14_migrates_to_v15_without_losing_project_data(tmp_path: Path):
                 "SELECT name FROM sqlite_master WHERE type='table'"
             )
         }
-        stored_project = ProjectRepository(database_path).get_by_id(
-            project.project_id
-        )
+        stored_project = ProjectRepository(database_path).get_by_id(project.project_id)
         violations = connection.execute("PRAGMA foreign_key_check").fetchall()
 
     assert version == 15
