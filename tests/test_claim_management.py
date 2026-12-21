@@ -259,8 +259,7 @@ def test_deleting_project_preserves_claim_and_source_records(tmp_path):
     claim_repository.save(claim)
     claim_repository.attach_to_project(project.project_id, claim.claim_id)
     claim_repository.attach_evidence(
-        claim.claim_id,
-        source.source_id, relationship=EvidenceRelationship.SUPPORTS
+        claim.claim_id, source.source_id, relationship=EvidenceRelationship.SUPPORTS
     )
     with sqlite3.connect(path) as connection:
         connection.execute("PRAGMA foreign_keys = ON")
@@ -385,8 +384,7 @@ def test_cli_add_show_update_and_detach_evidence_passage(tmp_path, capsys):
     evidence_id = output.split("Evidence ID: ", 1)[1].splitlines()[0]
 
     assert (
-        main(["--database", str(path), "claim", "evidence", "show", evidence_id])
-        == 0
+        main(["--database", str(path), "claim", "evidence", "show", evidence_id]) == 0
     )
     assert "Location: p. 4" in capsys.readouterr().out
 
@@ -409,7 +407,6 @@ def test_cli_add_show_update_and_detach_evidence_passage(tmp_path, capsys):
     assert "updated successfully" in capsys.readouterr().out
 
     assert (
-        main(["--database", str(path), "claim", "evidence", "detach", evidence_id])
-        == 0
+        main(["--database", str(path), "claim", "evidence", "detach", evidence_id]) == 0
     )
     assert "detached successfully" in capsys.readouterr().out
