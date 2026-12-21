@@ -1294,9 +1294,7 @@ def test_schema_v8_to_v9_failure_rolls_back_snapshot_ddl(
         original(connection)
         raise RuntimeError("forced failure after v9 snapshot creation")
 
-    monkeypatch.setattr(
-        storage, "_migrate_v8_to_v9", fail_after_snapshot_creation
-    )
+    monkeypatch.setattr(storage, "_migrate_v8_to_v9", fail_after_snapshot_creation)
     with pytest.raises(RuntimeError, match="after v9 snapshot creation"):
         initialize_database(database_path)
 
