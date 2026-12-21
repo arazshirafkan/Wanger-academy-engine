@@ -10,14 +10,14 @@ citations, and bibliographies; immutable document revisions with historical
 evidence snapshots; deterministic offline revision export; controlled research
 intake; structured educational content planning; offline outline-derived script
 scaffolds; deterministic editorial quality review over immutable revisions;
-offline storyboards with visual-asset provenance and rights tracking; and
+offline storyboards with visual-asset provenance and rights tracking;
 revision-bound narration planning, pronunciation review, subtitle timing, and
-deterministic SRT/WebVTT export.
+deterministic SRT/WebVTT export; and manifest-driven local MP4 rendering from
+rights-cleared existing images, diagrams, video clips, pre-rendered animations,
+and a recorded narration track.
 
-The Phase 8 feature branch adds manifest-driven local MP4 rendering from
-rights-cleared existing visual assets and a recorded narration track. Audio
-generation, media generation, motion graphics, and YouTube publishing remain
-future capabilities.
+Audio generation, media generation, motion graphics, and YouTube publishing
+remain future capabilities.
 
 ## Requirements
 
@@ -263,10 +263,10 @@ The engine retrieves bibliographic metadata for user-supplied DOIs from the
 public Crossref and DataCite APIs. It does not fetch arbitrary web pages,
 verify scientific claims, perform OCR, generate finished narration, call AI
 services, generate imagery or animation, synthesize audio, create motion
-graphics or transitions, download remote media, or publish to YouTube. The
-Phase 8 feature branch adds optional local FFmpeg rendering of existing local
-still images, diagrams, video clips, a recorded narration asset, and generated
-SRT subtitles to MP4. FFmpeg is not a hidden runtime dependency.
+graphics or transitions, download remote media, or publish to YouTube. It can
+render existing local still images, diagrams, video clips, pre-rendered
+animations, one recorded narration asset, and generated SRT subtitles to MP4
+through optional local FFmpeg. FFmpeg is not a hidden runtime dependency.
 
 
 ## Educational content planning
