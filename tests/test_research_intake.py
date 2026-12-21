@@ -180,7 +180,9 @@ def test_doi_intake_uses_catalogue_cache_without_network(tmp_path):
     def unexpected_request(url):
         raise AssertionError(f"unexpected network request: {url}")
 
-    intake = make_service(path, http_get=unexpected_request).import_doi("10.8888/cached")
+    intake = make_service(path, http_get=unexpected_request).import_doi(
+        "10.8888/cached"
+    )
     assert intake.provider == "existing_catalogue"
     assert intake.source_id == source.source_id
 
@@ -267,7 +269,9 @@ class FakeReader:
         self.metadata = SimpleNamespace(title="PDF metadata title", author="PDF Author")
 
 
-def test_pdf_intake_stores_content_extracts_text_and_is_idempotent(tmp_path, monkeypatch):
+def test_pdf_intake_stores_content_extracts_text_and_is_idempotent(
+    tmp_path, monkeypatch
+):
     import wanger_academy_engine.research_intake_services as intake_module
 
     monkeypatch.setattr(intake_module, "PdfReader", FakeReader)
@@ -392,7 +396,14 @@ def test_intake_review_state_and_cli_commands(tmp_path, capsys):
     assert str(intake.intake_id) in capsys.readouterr().out
 
     assert main(
-        ["--database", str(database), "research", "intake", "show", str(intake.intake_id)]
+        [
+            "--database",
+            str(database),
+            "research",
+            "intake",
+            "show",
+            str(intake.intake_id),
+        ]
     ) == 0
     assert "Review status: accepted" in capsys.readouterr().out
 
