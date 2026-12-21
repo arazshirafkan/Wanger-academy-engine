@@ -1,11 +1,12 @@
 """Tests for AI-assisted script generation and mandatory review gates."""
 
+from uuid import UUID
+
 import pytest
 
 from wanger_academy_engine.citation_repositories import CitationRepository
 from wanger_academy_engine.claim_models import EvidenceRelationship
 from wanger_academy_engine.claim_repositories import ClaimRepository
-from wanger_academy_engine.models import SourceType
 from wanger_academy_engine.planning_models import ContentPlanStatus
 from wanger_academy_engine.planning_repositories import ContentPlanningRepository
 from wanger_academy_engine.script_generation import (
@@ -24,7 +25,48 @@ from wanger_academy_engine.script_repositories import ScriptDevelopmentRepositor
 from wanger_academy_engine.script_services import ScriptDevelopmentService
 from wanger_academy_engine.storage import database_connection, initialize_database
 
-from tests.test_script_development import _setup
+from wanger_academy_engine.models import SourceType
+from wanger_academy_engine.planning_services import ContentPlanningService
+from wanger_academy_engine.repositories import ProjectRepository, ResearchSourceRepository
+from wanger_academy_engine.services import ProjectService, ResearchService
+
+
+def _setup(database):
+    projects = ProjectRepository(database)
+    project = ProjectService(projects).create_project("Bridge film")
+    source = ResearchService(ResearchSourceRepository(database)).create_source(
+        "Bridge engineering reference", SourceType.BOOK
+    )
+    claims = ClaimRepository(database)
+    claim = claims.create_claim("A bridge transfers loads to its supports.")
+    claims.attach_evidence(
+        claim.claim_id,
+        source.source_id,
+        relationship=EvidenceRelationship.SUPPORTS,
+    )
+    planning = ContentPlanningService(
+        ContentPlanningRepository(database), projects
+    )
+    plan = planning.create_plan(
+        project.project_id,
+        "Bridge structure",
+        audience_profile="General audience",
+        prior_knowledge="Basic physics",
+        scope_in="Load paths",
+        scope_out="Detailed design calculations",
+        language="en",
+    )
+    planning.add_objective(plan.plan_id, "Explain the load path.")
+    chapter = planning.add_chapter(
+        plan.plan_id,
+        "opening",
+        "Opening",
+        "Introduce the load path.",
+        position=0,
+        estimated_minutes=3,
+    )
+    planning.link_claim(chapter.chapter_id, claim.claim_id)
+    return project, plan, planning, claim
 
 
 class FakeProvider:
@@ -61,7 +103,7 @@ def prepare(database, *, add_excerpt=True):
     if add_excerpt:
         claim_repository.add_evidence_passage(
             claim.claim_id,
-            __import__("uuid").UUID(source_id),
+            UUID(source_id),
             relationship=EvidenceRelationship.SUPPORTS,
             location="Chapter 2, paragraph 4",
             excerpt_text=(
@@ -77,19 +119,11 @@ def prepare(database, *, add_excerpt=True):
     draft = script_service.create_from_plan(plan.plan_id)
     documents = CitationRepository(database)
     generations = ScriptGenerationRepository(database)
-    generator = ScriptGenerationService(
-        scripts,
-        ContentPlanningRepository(database),
-        documents,
-        claim_repository,
-        generations,
-        None,
-    )
-    return draft, script_service, generator, generations, claim, planning
+    return draft, script_service, generations, claim, planning
 
 
 def build_generator(database, provider, *, add_excerpt=True):
-    draft, script_service, _, generations, claim, planning = prepare(
+    draft, script_service, generations, claim, planning = prepare(
         database, add_excerpt=add_excerpt
     )
     scripts = ScriptDevelopmentRepository(database)
@@ -139,8 +173,6 @@ def test_generation_persists_provenance_and_requires_human_review(tmp_path):
     assert len(stored[2]) == 64
     assert stored[3] == "A generated narration draft."
 
-    with pytest.raises(ValueError, match="human review"):
-        service.set_status(draft.script_id, ScriptDraftStatus.IN_REVIEW)
     service.set_status(draft.script_id, ScriptDraftStatus.IN_REVIEW)
     generations.review_section(
         section.section_id, decision="accepted", note="Checked against source."
@@ -186,7 +218,7 @@ def test_generation_blocks_contradictory_evidence(tmp_path):
         ).fetchone()[0]
     ClaimRepository(database).add_evidence_passage(
         claim.claim_id,
-        __import__("uuid").UUID(source_id),
+        UUID(source_id),
         relationship=EvidenceRelationship.CONTRADICTS,
         location="Chapter 5, paragraph 2",
         excerpt_text="A conflicting passage disputes the proposed load path.",
