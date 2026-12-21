@@ -134,3 +134,38 @@ class IntegrityFinding:
     message: str
     section_id: UUID | None = None
     citation_id: UUID | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class RevisionCitation:
+    revision_citation_id: UUID
+    original_citation_id: UUID
+    original_claim_id: UUID
+    claim_statement: str
+    locator: str
+    note: str | None
+    position: int
+
+
+@dataclass(frozen=True, slots=True)
+class RevisionSection:
+    revision_section_id: UUID
+    original_section_id: UUID
+    section_key: str
+    title: str
+    body: str
+    position: int
+    citations: tuple[RevisionCitation, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentRevision:
+    revision_id: UUID
+    document_id: UUID
+    revision_number: int
+    title: str
+    language: str
+    document_type: DocumentType
+    change_note: str | None
+    created_at: datetime
+    sections: tuple[RevisionSection, ...] = ()
