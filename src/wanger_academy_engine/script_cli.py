@@ -52,6 +52,11 @@ def add_script_parser(commands: argparse._SubParsersAction) -> None:
     generate.add_argument("--provider-id")
     generate.add_argument("--timeout", type=float, default=120)
     generate.add_argument("--max-output-tokens", type=int, default=1200)
+    generate.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="replace existing section narration with newly generated drafts",
+    )
 
     review = actions.add_parser(
         "review", help="accept or reject an AI-generated section after human review"
@@ -142,7 +147,9 @@ def handle_script_command(args: argparse.Namespace) -> int:
                 provider,
             )
             result = generator.generate_document(
-                args.document_id, max_output_tokens=args.max_output_tokens
+                args.document_id,
+                max_output_tokens=args.max_output_tokens,
+                overwrite=args.overwrite,
             )
             print(f"Generation saved: {result.generation_id}")
             print(f"Provider: {result.provider_id}; model: {result.model_id}")

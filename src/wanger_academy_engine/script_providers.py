@@ -89,9 +89,14 @@ class OpenAICompatibleProvider:
         if not isinstance(base_url, str) or not base_url.strip():
             raise ProviderConfigurationError("base_url must not be empty")
         if api_key is not None and (
-            not isinstance(api_key, str) or not api_key.strip()
+            not isinstance(api_key, str)
+            or not api_key.strip()
+            or "\\r" in api_key
+            or "\\n" in api_key
         ):
-            raise ProviderConfigurationError("api_key must be non-empty when supplied")
+            raise ProviderConfigurationError(
+                "api_key must be non-empty and contain no line breaks"
+            )
         if (
             isinstance(timeout_seconds, bool)
             or not isinstance(timeout_seconds, (int, float))

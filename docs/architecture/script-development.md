@@ -37,6 +37,9 @@ included standard-library adapter uses the OpenAI chat-completions wire format.
 It can target a hosted HTTPS endpoint or a local OpenAI-compatible endpoint
 such as Ollama on localhost. No SDK or new runtime dependency is required.
 
+Generation refuses to replace existing non-empty section text unless the CLI
+is invoked with the explicit `--overwrite` flag.
+
 The engine has no default provider, model, API key, or network endpoint.
 Configuration is explicit through `WANGER_AI_BASE_URL`,
 `WANGER_AI_MODEL`, optional `WANGER_AI_PROVIDER_ID`, and

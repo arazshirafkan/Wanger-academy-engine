@@ -178,3 +178,54 @@ def test_generation_requires_plan_origin_and_citations(tmp_path):
     with pytest.raises(ScriptGenerationError, match="provenance"):
         generator.generate_document(document.document_id)
     assert provider.requests == []
+
+
+
+def test_generation_refuses_to_overwrite_existing_narration_by_default(tmp_path):
+    path = tmp_path / "overwrite.db"
+    development, plan, _, _ = setup(path)
+    document = development.create_draft(plan.plan_id)
+    section = development._documents.list_sections(document.document_id)[0]
+    development.update_section(section.section_id, "Human-authored narration.")
+    provider = FakeProvider()
+    generator, generations = build_generator(path, provider)
+
+    with pytest.raises(ScriptGenerationError, match="overwrite=True"):
+        generator.generate_document(document.document_id)
+
+    assert provider.requests == []
+    assert development._documents.get_section(section.section_id).body == (
+        "Human-authored narration."
+    )
+    assert generations.list_for_document(document.document_id) == ()
+
+
+def test_later_section_provider_failure_never_applies_partial_output(tmp_path):
+    path = tmp_path / "partial.db"
+    development, plan, _, _ = setup(path)
+    plans = ContentPlanningRepository(path)
+    planning = ContentPlanningService(plans, ProjectRepository(path))
+    second = planning.add_chapter(
+        plan.plan_id,
+        "construction",
+        "Construction sequence",
+        "Describe the sequence at a high level.",
+        position=1,
+        estimated_minutes=4,
+    )
+    second_claim = Claim("Construction proceeds through planned work stages.")
+    ClaimRepository(path).save(second_claim)
+    planning.link_claim(second.chapter_id, second_claim.claim_id)
+    document = development.create_draft(plan.plan_id)
+    provider = FakeProvider(fail_on_call=2)
+    generator, generations = build_generator(path, provider)
+
+    with pytest.raises(ScriptGenerationError, match="no generated text was saved"):
+        generator.generate_document(document.document_id)
+
+    assert len(provider.requests) == 2
+    assert all(
+        not section.body
+        for section in development._documents.list_sections(document.document_id)
+    )
+    assert generations.list_for_document(document.document_id) == ()

@@ -215,6 +215,8 @@ export WANGER_AI_BASE_URL="http://localhost:11434/v1"
 export WANGER_AI_MODEL="your-local-model"
 # For hosted HTTPS providers, store the key in WANGER_AI_API_KEY.
 wanger-academy script generate <document-uuid>
+# Use --overwrite only when you intend to replace existing narration.
+wanger-academy script generate <document-uuid> --overwrite
 wanger-academy script generations <document-uuid>
 wanger-academy script review <section-uuid> --decision accept --note "Checked against sources"
 wanger-academy script validate <document-uuid>
@@ -226,8 +228,9 @@ the environment and is never written to the database or prompt history. HTTPS
 is required for remote endpoints; plain HTTP is accepted only for localhost.
 The adapter uses the Python standard library and adds no runtime dependency.
 
-Each generation stores the provider/model/endpoint, prompt version and exact
-prompts, prompt/output SHA-256 hashes, request IDs, token usage when supplied,
+Generation refuses to overwrite non-empty narration unless `--overwrite` is
+explicitly supplied. Each generation stores the provider/model/endpoint, prompt
+version and exact prompts, prompt/output SHA-256 hashes, request IDs, token usage when supplied,
 and the plan context snapshot. Generated text is saved as a draft and always
 requires explicit section-by-section human review. Validation remains blocked
 until every generated section is accepted. Editing a reviewed section changes

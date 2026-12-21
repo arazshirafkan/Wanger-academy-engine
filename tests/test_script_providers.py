@@ -154,3 +154,14 @@ def test_provider_rejects_mismatched_model_and_invalid_limits():
         provider.generate(TextGenerationRequest("System", "User", "other"))
     with pytest.raises(ValueError, match="max_output_tokens"):
         TextGenerationRequest("System", "User", "model", max_output_tokens=0)
+
+
+
+def test_api_key_with_header_injection_characters_is_rejected():
+    with pytest.raises(ProviderConfigurationError, match="line breaks"):
+        OpenAICompatibleProvider(
+            provider_id="provider",
+            base_url="https://api.example.test/v1",
+            model_id="model",
+            api_key="token\\nInjected: value",
+        )
