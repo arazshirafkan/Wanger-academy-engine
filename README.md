@@ -212,6 +212,7 @@ transactionally.
 Architecture and product planning:
 - [Current architecture and capability baseline](docs/architecture/current-state.md)
 - [Project management](docs/architecture/project-management.md)
+- [Workflow engine](docs/architecture/workflow-engine.md)
 - [Research management](docs/architecture/research-management.md)
 - [Research intake](docs/architecture/research-intake.md)
 - [Claim management](docs/architecture/claim-management.md)
@@ -254,3 +255,30 @@ recorded evidence, claims with contradicting evidence, and target-runtime
 mismatches. These are review signals, not scientific truth scores. A plan
 cannot be approved while readiness findings remain. See
 [Content Planning architecture](docs/architecture/content-planning.md).
+
+
+## Workflow Engine
+
+Turn the five project stages into an auditable task workflow with dependencies,
+blockers, progress reports, and event history:
+
+~~~bash
+wanger-academy workflow task add <project-uuid> research "Collect primary sources" --priority high --due-date 2027-02-01
+wanger-academy workflow task list <project-uuid>
+wanger-academy workflow task status <task-uuid> in_progress
+wanger-academy workflow dependency add <task-uuid> <prerequisite-task-uuid>
+wanger-academy workflow blocker add <project-uuid> research "Waiting for an official document"
+wanger-academy workflow blocker list <project-uuid> --open-only
+wanger-academy workflow blocker resolve <blocker-uuid> --note "Official document received"
+wanger-academy workflow stage <project-uuid> research in_progress
+wanger-academy workflow progress <project-uuid>
+wanger-academy workflow history <project-uuid>
+~~~
+
+Tasks cannot be completed before their dependencies and task-level blockers
+are resolved. Stages advance in order and cannot complete while non-cancelled
+tasks or blockers remain. Reopening completed work requires a reason. Progress
+is derived from persisted task states. The first version is local and
+single-user; assignments, notifications, hosted dashboards, and automatic
+production actions are not included. See
+[Workflow Engine architecture](docs/architecture/workflow-engine.md).

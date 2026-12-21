@@ -37,11 +37,11 @@ def _setup(database):
     return project, source, claim, service
 
 
-def test_fresh_database_uses_schema_v11(tmp_path):
+def test_fresh_database_uses_schema_v12(tmp_path):
     database = tmp_path / "fresh.sqlite3"
     initialize_database(database)
     with sqlite3.connect(database) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 11
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 12
         tables = {
             row[0]
             for row in connection.execute(

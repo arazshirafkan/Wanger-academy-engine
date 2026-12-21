@@ -130,7 +130,7 @@ def test_duplicate_chapter_positions_are_rejected(tmp_path):
         )
 
 
-def test_v10_to_v11_migration_creates_planning_tables_without_data_loss(tmp_path):
+def test_v10_to_v12_migration_preserves_planning_data_and_adds_workflow(tmp_path):
     path = tmp_path / "migration.sqlite3"
     initialize_database(path)
     with database_connection(path) as connection:
@@ -142,6 +142,10 @@ def test_v10_to_v11_migration_creates_planning_tables_without_data_loss(tmp_path
         connection.execute("DROP TABLE IF EXISTS plan_chapters")
         connection.execute("DROP TABLE IF EXISTS plan_learning_objectives")
         connection.execute("DROP TABLE IF EXISTS content_plans")
+        connection.execute("DROP TABLE IF EXISTS workflow_events")
+        connection.execute("DROP TABLE IF EXISTS workflow_blockers")
+        connection.execute("DROP TABLE IF EXISTS workflow_task_dependencies")
+        connection.execute("DROP TABLE IF EXISTS workflow_tasks")
         connection.execute("PRAGMA user_version = 10")
         connection.execute(
             "INSERT INTO projects (project_id, title, status, created_at, updated_at) "
@@ -149,7 +153,7 @@ def test_v10_to_v11_migration_creates_planning_tables_without_data_loss(tmp_path
         )
     initialize_database(path)
     with database_connection(path) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 11
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 12
         assert (
             connection.execute(
                 "SELECT title FROM projects WHERE project_id = 'legacy-project'"
