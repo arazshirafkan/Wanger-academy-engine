@@ -15,9 +15,7 @@ from wanger_academy_engine.storage import database_connection, initialize_databa
 
 
 @contextmanager
-def _workflow_connection(
-    database_path: str | Path | None, *, immediate: bool = False
-) -> Iterator[sqlite3.Connection]:
+def _workflow_connection(database_path: str | Path | None, *, immediate: bool = False):
     """Open a workflow transaction with named SQLite row access."""
     with database_connection(database_path, immediate=immediate) as connection:
         connection.row_factory = sqlite3.Row
