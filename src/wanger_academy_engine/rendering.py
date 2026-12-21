@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import shutil
+import sqlite3
 import subprocess
 import tempfile
 from pathlib import Path
@@ -123,7 +124,7 @@ def build_render_manifest(
         raise RenderPlanningError(f"render output already exists: {destination}")
 
     with database_connection(database_path) as db:
-        db.row_factory = __import__("sqlite3").Row
+        db.row_factory = sqlite3.Row
         board = db.execute(
             """
             SELECT board.storyboard_id, board.project_id, board.script_id,
@@ -381,7 +382,109 @@ def _load_verified_manifest(path: str | Path) -> dict[str, Any]:
     ).hexdigest()
     if supplied_digest != expected_digest:
         raise RenderExecutionError("render manifest SHA-256 verification failed")
+    _validate_manifest(manifest)
     return manifest
+
+
+def _validate_manifest(manifest: dict[str, Any]) -> None:
+    profile = manifest.get("profile")
+    if not isinstance(profile, dict):
+        raise RenderExecutionError("manifest profile is invalid")
+    width, height, fps = profile.get("width"), profile.get("height"), profile.get("fps")
+    if (
+        type(width) is not int
+        or type(height) is not int
+        or width < 640
+        or height < 360
+        or width > MAX_DIMENSION
+        or height > MAX_DIMENSION
+        or width % 2
+        or height % 2
+        or type(fps) is not int
+        or not 1 <= fps <= MAX_FPS
+        or profile.get("pixel_format") != "yuv420p"
+        or profile.get("video_codec") != "libx264"
+        or profile.get("audio_codec") != "aac"
+    ):
+        raise RenderExecutionError("manifest render profile is outside safe limits")
+    duration = manifest.get("duration_ms")
+    scenes = manifest.get("scenes")
+    if (
+        type(duration) is not int
+        or not 1 <= duration <= MAX_RENDER_DURATION_MS
+        or not isinstance(scenes, list)
+        or not 1 <= len(scenes) <= 500
+    ):
+        raise RenderExecutionError("manifest duration or scene count is invalid")
+    cursor = 0
+    total_bytes = 0
+    input_paths: set[Path] = set()
+    for scene in scenes:
+        if not isinstance(scene, dict):
+            raise RenderExecutionError("manifest contains an invalid scene")
+        start, end = scene.get("start_ms"), scene.get("end_ms")
+        scene_duration = scene.get("duration_ms")
+        if (
+            type(start) is not int
+            or type(end) is not int
+            or type(scene_duration) is not int
+            or start != cursor
+            or end - start != scene_duration
+            or scene_duration <= 0
+        ):
+            raise RenderExecutionError("manifest scene timing is invalid")
+        asset = scene.get("asset")
+        if not isinstance(asset, dict) or asset.get("asset_type") not in (
+            "image",
+            "diagram",
+            "video",
+        ):
+            raise RenderExecutionError("manifest scene asset type is invalid")
+        _validate_manifest_asset(asset, input_paths)
+        total_bytes += asset["size_bytes"]
+        cursor = end
+    if cursor != duration:
+        raise RenderExecutionError("manifest scene durations do not match total duration")
+    audio = manifest.get("narration_audio")
+    if not isinstance(audio, dict) or audio.get("asset_type") != "audio":
+        raise RenderExecutionError("manifest narration audio is invalid")
+    _validate_manifest_asset(audio, input_paths)
+    total_bytes += audio["size_bytes"]
+    if total_bytes > MAX_TOTAL_MEDIA_BYTES:
+        raise RenderExecutionError("manifest media inputs exceed the eight-GiB limit")
+    output = manifest.get("output_path")
+    if not isinstance(output, str):
+        raise RenderExecutionError("manifest output path is invalid")
+    output_path = Path(output)
+    if not output_path.is_absolute() or output_path.suffix.lower() != ".mp4":
+        raise RenderExecutionError("manifest output must be an absolute .mp4 path")
+    if output_path.resolve(strict=False) in input_paths:
+        raise RenderExecutionError("render output cannot replace a source media file")
+    subtitles = manifest.get("subtitles")
+    if (
+        not isinstance(subtitles, dict)
+        or subtitles.get("format") != "srt"
+        or not isinstance(subtitles.get("content"), str)
+        or len(subtitles["content"].encode("utf-8")) > MAX_SUBTITLE_BYTES
+    ):
+        raise RenderExecutionError("manifest subtitle payload is invalid")
+
+
+def _validate_manifest_asset(asset: dict[str, Any], paths: set[Path]) -> None:
+    path_value = asset.get("path")
+    digest = asset.get("sha256")
+    size = asset.get("size_bytes")
+    if (
+        not isinstance(path_value, str)
+        or not Path(path_value).is_absolute()
+        or not isinstance(digest, str)
+        or len(digest) != 64
+        or any(character not in "0123456789abcdef" for character in digest)
+        or type(size) is not int
+        or not 1 <= size <= MAX_MEDIA_FILE_BYTES
+    ):
+        raise RenderExecutionError("manifest media asset metadata is invalid")
+    paths.add(Path(path_value).resolve(strict=False))
 
 
 def execute_render_manifest(
@@ -493,6 +596,8 @@ def execute_render_manifest(
             "aac",
             "-b:a",
             "192k",
+            "-af",
+            "apad",
             "-t",
             f"{manifest['duration_ms'] / 1000:.3f}",
             "-threads",
