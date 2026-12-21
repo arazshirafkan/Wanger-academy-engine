@@ -2,7 +2,7 @@
 
 **Roadmap status:** Phases 0–6 completed  
 **Current schema:** v14  
-**Current implementation baseline:** main after Phase 6 Visual Planning and Asset Management  
+**Feature branch baseline:** phase-7/audio-narration, based on main after Phase 6  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
 
