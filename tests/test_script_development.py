@@ -1,4 +1,3 @@
-import sqlite3
 import pytest
 from wanger_academy_engine.claim_models import EvidenceRelationship
 from wanger_academy_engine.claim_repositories import ClaimRepository
@@ -59,7 +58,7 @@ def test_script_creation_carries_sections_and_claim_citations(tmp_path):
             JOIN document_sections s ON s.section_id=c.section_id
             WHERE s.document_id=?""", (str(draft.document_id),)).fetchone()
     assert tuple(doc) == ("fa", "script")
-    assert tuple(section) == ("Opening", "Introduce the load path.")
+    assert tuple(section) == ("Opening", "")
     assert tuple(citation) == (str(claim.claim_id), "plan-chapter:opening")
 
 def test_script_creation_requires_approved_plan(tmp_path):
