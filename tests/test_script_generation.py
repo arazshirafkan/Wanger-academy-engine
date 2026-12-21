@@ -11,6 +11,11 @@ from wanger_academy_engine.claim_services import ClaimService
 from wanger_academy_engine.models import SourceType
 from wanger_academy_engine.planning_models import ContentPlanStatus
 from wanger_academy_engine.planning_repositories import ContentPlanningRepository
+from wanger_academy_engine.planning_services import ContentPlanningService
+from wanger_academy_engine.repositories import (
+    ProjectRepository,
+    ResearchSourceRepository,
+)
 from wanger_academy_engine.script_generation import (
     ScriptGenerationError,
     ScriptGenerationService,
@@ -24,11 +29,6 @@ from wanger_academy_engine.script_providers import (
     TextGenerationResult,
 )
 from wanger_academy_engine.script_repositories import ScriptDevelopmentRepository
-from wanger_academy_engine.planning_services import ContentPlanningService
-from wanger_academy_engine.repositories import (
-    ProjectRepository,
-    ResearchSourceRepository,
-)
 from wanger_academy_engine.script_services import ScriptDevelopmentService
 from wanger_academy_engine.services import ProjectService, ResearchService
 from wanger_academy_engine.storage import database_connection, initialize_database
@@ -250,9 +250,21 @@ def test_generation_refuses_to_overwrite_human_text_by_default(tmp_path):
 
 def test_failed_second_section_provider_call_never_applies_partial_output(tmp_path):
     database = tmp_path / "partial.sqlite3"
-    draft, service, _, generations, claim, planning = prepare(database)
+    _, plan, planning, claim = _setup(database)
+    claim_repository = ClaimRepository(database)
+    with database_connection(database) as connection:
+        source_id = connection.execute(
+            "SELECT source_id FROM research_sources ORDER BY source_id LIMIT 1"
+        ).fetchone()[0]
+    claim_repository.add_evidence_passage(
+        claim.claim_id,
+        UUID(source_id),
+        relationship=EvidenceRelationship.SUPPORTS,
+        location="Chapter 2, paragraph 4",
+        excerpt_text="Bridge supports transfer structural loads into the ground.",
+    )
     second = planning.add_chapter(
-        draft.plan_id,
+        plan.plan_id,
         "construction",
         "Construction sequence",
         "Describe the sequence at a high level.",
@@ -260,13 +272,19 @@ def test_failed_second_section_provider_call_never_applies_partial_output(tmp_pa
         estimated_minutes=4,
     )
     planning.link_claim(second.chapter_id, claim.claim_id)
-    draft = service.create_from_plan(draft.plan_id)
+    planning.set_status(plan.plan_id, ContentPlanStatus.APPROVED)
+    scripts = ScriptDevelopmentRepository(database)
+    service = ScriptDevelopmentService(
+        scripts, ContentPlanningRepository(database)
+    )
+    draft = service.create_from_plan(plan.plan_id)
+    generations = ScriptGenerationRepository(database)
     provider = FakeProvider(fail_on_call=2)
     generator = ScriptGenerationService(
-        ScriptDevelopmentRepository(database),
+        scripts,
         ContentPlanningRepository(database),
         CitationRepository(database),
-        ClaimRepository(database),
+        claim_repository,
         generations,
         provider,
     )
@@ -278,7 +296,6 @@ def test_failed_second_section_provider_call_never_applies_partial_output(tmp_pa
         for section in CitationRepository(database).list_sections(draft.document_id)
     )
     assert generations.list_for_script(draft.script_id) == ()
-
 
 def test_concurrent_human_edit_is_not_overwritten(tmp_path):
     database = tmp_path / "concurrent.sqlite3"
@@ -347,6 +364,14 @@ def test_v13_to_v14_migration_preserves_existing_script_draft(tmp_path):
     database = tmp_path / "v13-to-v14.sqlite3"
     draft, _, _, generations, _, _ = prepare(database)
     with database_connection(database) as connection:
+        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_section_edit")
+        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_citation_insert")
+        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_citation_update")
+        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_citation_delete")
+        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_evidence_insert")
+        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_evidence_update")
+        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_evidence_delete")
+        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_claim_update")
         connection.execute("DROP TABLE script_generation_sections")
         connection.execute("DROP TABLE script_generations")
         connection.execute("PRAGMA user_version = 13")
