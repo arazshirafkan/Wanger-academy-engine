@@ -140,8 +140,7 @@ def handle_visual_command(args: argparse.Namespace) -> int:
                     print("Storyboard not found.")
                     return 1
                 print(
-                    f"Storyboard: {item.title} | {item.language} | "
-                    f"{item.status.value}"
+                    f"Storyboard: {item.title} | {item.language} | {item.status.value}"
                 )
                 for scene in service.list_scenes(item.storyboard_id):
                     print(
@@ -155,14 +154,9 @@ def handle_visual_command(args: argparse.Namespace) -> int:
                 return 0
             for finding in findings:
                 print(
-                    f"{finding['severity']} | {finding['code']} | "
-                    f"{finding['message']}"
+                    f"{finding['severity']} | {finding['code']} | {finding['message']}"
                 )
-            return (
-                1
-                if any(item["severity"] == "blocker" for item in findings)
-                else 0
-            )
+            return 1 if any(item["severity"] == "blocker" for item in findings) else 0
 
         if args.visual_command == "scene":
             if args.scene_command == "add":
