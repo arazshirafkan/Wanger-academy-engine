@@ -13,7 +13,8 @@ class VisualPlanningService:
     def list_assets(self, project_id: UUID):
         return self._repository.list_assets(project_id)
 
-    def set_rights(self, asset_id: UUID, status: RightsStatus, *, note: str | None = None):
+    def set_rights(self, asset_id: UUID, status: RightsStatus, *,
+        note: str | None = None):
         return self._repository.set_rights(asset_id, status, notes=note)
 
     def create_storyboard(self, script_id: UUID, title: str):
@@ -28,7 +29,8 @@ class VisualPlanningService:
     def list_scenes(self, storyboard_id: UUID):
         return self._repository.list_scenes(storyboard_id)
 
-    def attach_asset(self, scene_id: UUID, asset_id: UUID, *, role: str = "primary", notes: str | None = None):
+    def attach_asset(self, scene_id: UUID, asset_id: UUID, *,
+        role: str = "primary", notes: str | None = None):
         return self._repository.attach_asset(scene_id, asset_id, role=role, notes=notes)
 
     def link_claim(self, scene_id: UUID, claim_id: UUID):
