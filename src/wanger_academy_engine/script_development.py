@@ -97,7 +97,10 @@ class ScriptDevelopmentService:
                     )
                 )
         self._documents.create_document_bundle(
-            document, tuple(sections), tuple(citations)
+            document,
+            tuple(sections),
+            tuple(citations),
+            origin_plan_id=plan_id,
         )
         return document
 

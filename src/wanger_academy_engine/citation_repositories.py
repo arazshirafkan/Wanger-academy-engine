@@ -39,6 +39,8 @@ class CitationRepository:
         initialize_database(database_path)
 
     def create_document(self, document: ContentDocument) -> ContentDocument:
+        if origin_plan_id is not None and document.document_type is not DocumentType.SCRIPT:
+            raise ValueError("only script documents can have a content-plan origin")
         with database_connection(self._database_path) as connection:
             exists = connection.execute(
                 "SELECT 1 FROM projects WHERE project_id=?", (str(document.project_id),)
@@ -69,6 +71,8 @@ class CitationRepository:
         document: ContentDocument,
         sections: tuple[DocumentSection, ...],
         citations: tuple[Citation, ...],
+        *,
+        origin_plan_id: UUID | None = None,
     ) -> ContentDocument:
         """Create a document, its sections, and citations in one transaction."""
         section_ids = {section.section_id for section in sections}
@@ -101,6 +105,22 @@ class CitationRepository:
                     _datetime_to_text(document.updated_at),
                 ),
             )
+            if origin_plan_id is not None:
+                plan_exists = connection.execute(
+                    "SELECT 1 FROM content_plans WHERE plan_id = ?",
+                    (str(origin_plan_id),),
+                ).fetchone()
+                if plan_exists is None:
+                    raise LookupError(f"Content plan {origin_plan_id} was not found.")
+                connection.execute(
+                    """INSERT INTO script_document_origins
+                    (document_id, plan_id, created_at) VALUES (?, ?, ?)""",
+                    (
+                        str(document.document_id),
+                        str(origin_plan_id),
+                        _datetime_to_text(document.created_at),
+                    ),
+                )
             for section in sections:
                 connection.execute(
                     """INSERT INTO document_sections

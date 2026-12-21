@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
 
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 13
 
 
 class UnsupportedSchemaVersionError(RuntimeError):
@@ -108,7 +108,7 @@ def database_connection(
 
 
 def initialize_database(database_path: str | Path | None = None) -> None:
-    """Create schema version 12 or atomically upgrade a supported older database.
+    """Create schema version 13 or atomically upgrade a supported older database.
 
     Raises:
         DatabaseMigrationError: A legacy database cannot be migrated safely.
@@ -164,6 +164,8 @@ def initialize_database(database_path: str | Path | None = None) -> None:
             connection.execute("PRAGMA user_version = 11")
             _migrate_v11_to_v12(connection)
             connection.execute("PRAGMA user_version = 12")
+            _migrate_v12_to_v13(connection)
+            connection.execute("PRAGMA user_version = 13")
             return
 
         if current_version == 1:
@@ -219,6 +221,11 @@ def initialize_database(database_path: str | Path | None = None) -> None:
         if current_version == 11:
             _migrate_v11_to_v12(connection)
             connection.execute("PRAGMA user_version = 12")
+            current_version = 12
+
+        if current_version == 12:
+            _migrate_v12_to_v13(connection)
+            connection.execute("PRAGMA user_version = 13")
 
 
 def _migrate_v2_to_v3(connection: sqlite3.Connection) -> None:
@@ -1229,5 +1236,115 @@ def _migrate_v11_to_v12(connection: sqlite3.Connection) -> None:
     if violations:
         raise DatabaseMigrationError(
             "Foreign-key integrity check failed during schema v12 migration: "
+            f"{violations!r}"
+        )
+
+
+
+def _migrate_v12_to_v13(connection: sqlite3.Connection) -> None:
+    """Add script-plan provenance and auditable AI generation records."""
+    connection.execute(
+        """
+        CREATE TABLE script_document_origins (
+            document_id TEXT PRIMARY KEY,
+            plan_id TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY (document_id)
+                REFERENCES content_documents(document_id) ON DELETE CASCADE,
+            FOREIGN KEY (plan_id)
+                REFERENCES content_plans(plan_id) ON DELETE RESTRICT
+        )
+        """
+    )
+    connection.execute(
+        """
+        CREATE INDEX idx_script_document_origins_plan
+        ON script_document_origins(plan_id, document_id)
+        """
+    )
+    connection.execute(
+        """
+        CREATE TABLE script_generations (
+            generation_id TEXT PRIMARY KEY,
+            document_id TEXT NOT NULL,
+            plan_id TEXT NOT NULL,
+            provider_id TEXT NOT NULL CHECK (length(trim(provider_id)) > 0),
+            model_id TEXT NOT NULL CHECK (length(trim(model_id)) > 0),
+            endpoint_url TEXT NOT NULL CHECK (length(trim(endpoint_url)) > 0),
+            prompt_version TEXT NOT NULL CHECK (length(trim(prompt_version)) > 0),
+            plan_snapshot_json TEXT NOT NULL,
+            input_tokens INTEGER CHECK (input_tokens IS NULL OR input_tokens >= 0),
+            output_tokens INTEGER CHECK (output_tokens IS NULL OR output_tokens >= 0),
+            created_at TEXT NOT NULL,
+            completed_at TEXT NOT NULL,
+            FOREIGN KEY (document_id)
+                REFERENCES content_documents(document_id) ON DELETE CASCADE,
+            FOREIGN KEY (plan_id)
+                REFERENCES content_plans(plan_id) ON DELETE RESTRICT
+        )
+        """
+    )
+    connection.execute(
+        """
+        CREATE INDEX idx_script_generations_document
+        ON script_generations(document_id, created_at DESC, generation_id DESC)
+        """
+    )
+    connection.execute(
+        """
+        CREATE TABLE script_generation_sections (
+            generation_id TEXT NOT NULL,
+            section_id TEXT NOT NULL,
+            system_prompt TEXT NOT NULL,
+            user_prompt TEXT NOT NULL,
+            prompt_sha256 TEXT NOT NULL CHECK (
+                length(prompt_sha256) = 64
+                AND prompt_sha256 NOT GLOB '*[^0-9a-f]*'
+            ),
+            generated_text TEXT NOT NULL CHECK (length(trim(generated_text)) > 0),
+            output_sha256 TEXT NOT NULL CHECK (
+                length(output_sha256) = 64
+                AND output_sha256 NOT GLOB '*[^0-9a-f]*'
+            ),
+            provider_request_id TEXT,
+            input_tokens INTEGER CHECK (input_tokens IS NULL OR input_tokens >= 0),
+            output_tokens INTEGER CHECK (output_tokens IS NULL OR output_tokens >= 0),
+            review_status TEXT NOT NULL CHECK (
+                review_status IN ('pending', 'accepted', 'rejected')
+            ),
+            reviewed_at TEXT,
+            review_note TEXT,
+            reviewed_content_sha256 TEXT CHECK (
+                reviewed_content_sha256 IS NULL OR (
+                    length(reviewed_content_sha256) = 64
+                    AND reviewed_content_sha256 NOT GLOB '*[^0-9a-f]*'
+                )
+            ),
+            PRIMARY KEY (generation_id, section_id),
+            FOREIGN KEY (generation_id)
+                REFERENCES script_generations(generation_id) ON DELETE CASCADE,
+            FOREIGN KEY (section_id)
+                REFERENCES document_sections(section_id) ON DELETE CASCADE,
+            CHECK (
+                (review_status = 'pending' AND reviewed_at IS NULL
+                    AND reviewed_content_sha256 IS NULL)
+                OR
+                (review_status IN ('accepted', 'rejected')
+                    AND reviewed_at IS NOT NULL
+                    AND reviewed_content_sha256 IS NOT NULL)
+            )
+        )
+        """
+    )
+    connection.execute(
+        """
+        CREATE INDEX idx_script_generation_sections_latest
+        ON script_generation_sections(section_id, generation_id)
+        """
+    )
+    violations = connection.execute("PRAGMA foreign_key_check").fetchall()
+    if violations:
+        raise DatabaseMigrationError(
+            "Foreign-key integrity check failed during schema v13 migration: "
             f"{violations!r}"
         )
