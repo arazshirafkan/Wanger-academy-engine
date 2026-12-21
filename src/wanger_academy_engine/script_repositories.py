@@ -177,9 +177,7 @@ class ScriptDevelopmentRepository:
         note: str | None = None,
     ) -> ScriptDraft:
         timestamp = _datetime_to_text(datetime.now(UTC))
-        with database_connection(
-            self._database_path, immediate=True
-        ) as connection:
+        with database_connection(self._database_path, immediate=True) as connection:
             connection.row_factory = sqlite3.Row
             row = connection.execute(
                 "SELECT * FROM script_drafts WHERE script_id = ?",
