@@ -21,18 +21,18 @@ This roadmap is intentionally capability-based. A phase is complete only when it
 
 ## Phase 0: Repository baseline and governance
 
-**Status:** Documentation/governance work in progress on the phase-0 branch.
+**Status:** Prepared for final GitHub Actions validation and review on the phase-0 pull request.
 
 - [x] Confirm the current main branch and schema baseline.
 - [x] Confirm milestone merge history and the actual implemented capabilities.
 - [x] Select Milestone 11 implementation PR #27; PR #25 is its merged design contract.
-- [ ] Close the superseded parallel implementation PR #26 with a clear duplicate/superseded explanation.
-- [ ] Close obsolete PR #1 and PR #4 after confirming their changes are already present or superseded on main.
-- [ ] Correct stale milestone status text and historical statements in architecture documents.
-- [ ] Publish the current architecture/capability baseline.
-- [ ] Publish the phased development roadmap.
-- [ ] Align contributor instructions with the required CI matrix and review/merge policy.
-- [ ] Update README links and feature-status wording.
+- [x] Close the superseded parallel implementation PR #26 with a clear duplicate/superseded explanation.
+- [x] Close obsolete PR #1 and PR #4 after confirming their changes are already present or superseded on main.
+- [x] Correct stale milestone status text and historical statements in architecture documents.
+- [x] Publish the current architecture/capability baseline.
+- [x] Publish the phased development roadmap.
+- [x] Align contributor instructions with the required CI matrix and review/merge policy.
+- [x] Update README links and feature-status wording.
 - [ ] Pass the complete GitHub Actions matrix for the phase-0 documentation PR.
 
 ## Phase 1: Workflow Engine
