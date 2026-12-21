@@ -5,24 +5,28 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
 
+
 class VisualAssetType(StrEnum):
-    IMAGE="image"
-    DIAGRAM="diagram"
-    VIDEO="video"
-    ANIMATION="animation"
-    AUDIO="audio"
-    OTHER="other"
+    IMAGE = "image"
+    DIAGRAM = "diagram"
+    VIDEO = "video"
+    ANIMATION = "animation"
+    AUDIO = "audio"
+    OTHER = "other"
+
 
 class RightsStatus(StrEnum):
-    PENDING="pending"
-    CLEARED="cleared"
-    RESTRICTED="restricted"
-    UNKNOWN="unknown"
+    PENDING = "pending"
+    CLEARED = "cleared"
+    RESTRICTED = "restricted"
+    UNKNOWN = "unknown"
+
 
 class StoryboardStatus(StrEnum):
-    DRAFT="draft"
-    IN_REVIEW="in_review"
-    APPROVED="approved"
+    DRAFT = "draft"
+    IN_REVIEW = "in_review"
+    APPROVED = "approved"
+
 
 @dataclass(frozen=True, slots=True)
 class VisualAsset:
@@ -43,6 +47,7 @@ class VisualAsset:
     created_at: datetime
     updated_at: datetime
 
+
 @dataclass(frozen=True, slots=True)
 class Storyboard:
     storyboard_id: UUID
@@ -54,6 +59,7 @@ class Storyboard:
     status: StoryboardStatus
     created_at: datetime
     updated_at: datetime
+
 
 @dataclass(frozen=True, slots=True)
 class VisualScene:
