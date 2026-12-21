@@ -826,9 +826,7 @@ class WorkflowService:
 
 
 @contextmanager
-def _workflow_connection(
-    database_path: str | Path | None, *, immediate: bool = False
-):
+def _workflow_connection(database_path: str | Path | None, *, immediate: bool = False):
     with database_connection(database_path, immediate=immediate) as connection:
         connection.row_factory = sqlite3.Row
         yield connection
