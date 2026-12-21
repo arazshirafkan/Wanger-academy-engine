@@ -2,8 +2,6 @@ from uuid import UUID
 
 import pytest
 
-from wanger_academy_engine.citation_cli import handle_document_command
-from wanger_academy_engine.citation_models import DocumentType
 from wanger_academy_engine.citation_repositories import CitationRepository
 from wanger_academy_engine.citation_services import CitationService
 from wanger_academy_engine.claim_models import Claim, EvidenceRelationship
