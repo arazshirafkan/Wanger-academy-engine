@@ -317,9 +317,7 @@ def export_revision(
     }
     manifest_bytes = _json_bytes(manifest)
 
-    temporary = Path(
-        tempfile.mkdtemp(prefix=f".{destination.name}.", dir=parent)
-    )
+    temporary = Path(tempfile.mkdtemp(prefix=f".{destination.name}.", dir=parent))
     try:
         payloads = {
             "document.md": document_bytes,
