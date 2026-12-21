@@ -468,7 +468,7 @@ def test_migration_preflight_rejects_user_trigger_before_any_ddl(
     assert status == "archived"
 
 
-def test_v2_migration_preserves_data_through_v5(
+def test_v2_migration_preserves_data_through_v6(
     tmp_path: Path,
 ) -> None:
     database_path = tmp_path / "v2-to-v3.sqlite3"
@@ -549,7 +549,7 @@ def test_v2_migration_preserves_data_through_v5(
         ("restore", "2026-04-05T06:07:08+00:00"),
         ("archive", archived_at),
     ]
-    assert version == 5
+    assert version == 6
     assert "custom_project_title_idx" in index_names
     assert violations == []
 
@@ -625,7 +625,7 @@ def test_v1_migration_rolls_back_after_success_before_commit(
             assert "archived_at" in columns
             assert project == ("active", "2026-03-04T10:06:07+00:00")
             assert event_count == 1
-            assert version == 5
+            assert version == 6
             raise RuntimeError("forced failure after migration before commit")
 
     monkeypatch.setattr(storage, "database_connection", fail_before_commit)
@@ -652,6 +652,42 @@ def test_v1_migration_rolls_back_after_success_before_commit(
     assert "archived_at" not in columns
     assert "project_archive_events" not in tables
     assert project == ("archived",)
+
+
+def test_schema_v5_migrates_to_v6_and_preserves_existing_data(tmp_path: Path) -> None:
+    database_path = tmp_path / "v5-to-v6.sqlite3"
+    initialize_database(database_path)
+    with database_connection(database_path) as connection:
+        connection.execute(
+            "INSERT INTO projects "
+            "(project_id, title, status, created_at, updated_at) "
+            "VALUES ('legacy-v5', 'Existing v5 project', 'active', 'now', 'now')"
+        )
+        connection.execute("DROP TABLE citations")
+        connection.execute("DROP TABLE document_sections")
+        connection.execute("DROP TABLE content_documents")
+        connection.execute("PRAGMA user_version = 5")
+
+    initialize_database(database_path)
+    initialize_database(database_path)
+
+    with database_connection(database_path) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        project = connection.execute(
+            "SELECT title FROM projects WHERE project_id = 'legacy-v5'"
+        ).fetchone()
+        tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            )
+        }
+        violations = connection.execute("PRAGMA foreign_key_check").fetchall()
+
+    assert version == 6
+    assert project == ("Existing v5 project",)
+    assert {"content_documents", "document_sections", "citations"} <= tables
+    assert violations == []
 
 
 def test_newer_schema_version_is_rejected_without_downgrade(

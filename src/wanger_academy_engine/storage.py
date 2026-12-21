@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 
 class UnsupportedSchemaVersionError(RuntimeError):
@@ -107,7 +107,7 @@ def database_connection(
 
 
 def initialize_database(database_path: str | Path | None = None) -> None:
-    """Create schema version 5 or atomically upgrade a supported older database.
+    """Create schema version 6 or atomically upgrade a supported older database.
 
     Raises:
         DatabaseMigrationError: A legacy database cannot be migrated safely.
@@ -149,6 +149,8 @@ def initialize_database(database_path: str | Path | None = None) -> None:
             connection.execute("PRAGMA user_version = 4")
             _migrate_v4_to_v5(connection)
             connection.execute("PRAGMA user_version = 5")
+            _migrate_v5_to_v6(connection)
+            connection.execute("PRAGMA user_version = 6")
             return
 
         if current_version == 1:
@@ -169,6 +171,11 @@ def initialize_database(database_path: str | Path | None = None) -> None:
         if current_version == 4:
             _migrate_v4_to_v5(connection)
             connection.execute("PRAGMA user_version = 5")
+            current_version = 5
+
+        if current_version == 5:
+            _migrate_v5_to_v6(connection)
+            connection.execute("PRAGMA user_version = 6")
 
 
 def _migrate_v2_to_v3(connection: sqlite3.Connection) -> None:
@@ -535,5 +542,80 @@ def _migrate_v4_to_v5(connection: sqlite3.Connection) -> None:
     if violations:
         raise DatabaseMigrationError(
             "Foreign-key integrity check failed during schema v5 migration: "
+            f"{violations!r}"
+        )
+
+
+def _migrate_v5_to_v6(connection: sqlite3.Connection) -> None:
+    """Add document sections and claim citations without duplicating source data."""
+    connection.execute(
+        """
+        CREATE TABLE content_documents (
+            document_id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL,
+            title TEXT NOT NULL CHECK (length(trim(title)) > 0),
+            language TEXT NOT NULL CHECK (language GLOB '[a-z][a-z]'),
+            document_type TEXT NOT NULL CHECK (
+                document_type IN ('script', 'notes')
+            ),
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            FOREIGN KEY (project_id) REFERENCES projects(project_id)
+                ON DELETE CASCADE
+        )
+        """
+    )
+    connection.execute(
+        """CREATE INDEX idx_content_documents_project
+        ON content_documents(project_id, title COLLATE NOCASE, document_id)"""
+    )
+    connection.execute(
+        """
+        CREATE TABLE document_sections (
+            section_id TEXT PRIMARY KEY,
+            document_id TEXT NOT NULL,
+            section_key TEXT NOT NULL CHECK (length(trim(section_key)) > 0),
+            title TEXT NOT NULL CHECK (length(trim(title)) > 0),
+            position INTEGER NOT NULL CHECK (position >= 0),
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            FOREIGN KEY (document_id) REFERENCES content_documents(document_id)
+                ON DELETE CASCADE,
+            UNIQUE (document_id, section_key),
+            UNIQUE (document_id, position)
+        )
+        """
+    )
+    connection.execute(
+        """CREATE INDEX idx_document_sections_order
+        ON document_sections(document_id, position, section_id)"""
+    )
+    connection.execute(
+        """
+        CREATE TABLE citations (
+            citation_id TEXT PRIMARY KEY,
+            section_id TEXT NOT NULL,
+            claim_id TEXT NOT NULL,
+            locator TEXT NOT NULL DEFAULT '',
+            note TEXT,
+            position INTEGER NOT NULL CHECK (position >= 0),
+            created_at TEXT NOT NULL,
+            FOREIGN KEY (section_id) REFERENCES document_sections(section_id)
+                ON DELETE CASCADE,
+            FOREIGN KEY (claim_id) REFERENCES claims(claim_id)
+                ON DELETE RESTRICT,
+            UNIQUE (section_id, claim_id, locator),
+            UNIQUE (section_id, position)
+        )
+        """
+    )
+    connection.execute(
+        """CREATE INDEX idx_citations_claim
+        ON citations(claim_id, section_id, position)"""
+    )
+    violations = connection.execute("PRAGMA foreign_key_check").fetchall()
+    if violations:
+        raise DatabaseMigrationError(
+            "Foreign-key integrity check failed during schema v6 migration: "
             f"{violations!r}"
         )

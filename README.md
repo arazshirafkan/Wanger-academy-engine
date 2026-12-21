@@ -105,6 +105,29 @@ Derived summaries: `supported`, `contradicted`, `mixed`, and
 `insufficient`. These summaries describe recorded evidence polarity only;
 they do not authenticate sources or establish objective truth.
 
+
+Create documents for a project, organize them into stable sections, and cite
+reusable claims at precise locations:
+
+```bash
+wanger-academy document add <project-uuid> "Bridge construction script" --language en --type script
+wanger-academy document list <project-uuid>
+wanger-academy document show <document-uuid>
+wanger-academy document section add <document-uuid> introduction "Introduction" --position 0
+wanger-academy document section list <document-uuid>
+wanger-academy document citation attach <section-uuid> <claim-uuid> --locator "paragraph 3"
+wanger-academy document citation list <section-uuid>
+wanger-academy document citation detach <citation-uuid>
+wanger-academy document bibliography <document-uuid>
+wanger-academy document validate <document-uuid>
+```
+
+A bibliography is derived from the sources attached as evidence to claims cited
+in the document. Sources are deduplicated by their stable source IDs. Validation
+reports structural integrity only; it does not judge factual truth or source
+quality. A cited claim without linked evidence is a warning, not an invented
+bibliography entry.
+
 Use a non-default SQLite database by placing `--database` before the command:
 
 ```bash
@@ -129,7 +152,9 @@ separate layers. SQLite schema changes are versioned and migrated
 transactionally.
 
 See `docs/architecture/research-management.md` for the Research Management
-domain and persistence contract.
+domain and persistence contract, `docs/architecture/claim-management.md` for
+Claim Management, and `docs/architecture/citation-management.md` for document
+and citation contracts.
 
 ## Current limitations
 

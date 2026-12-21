@@ -1,5 +1,7 @@
 name: CI
 
+# Validate lint, formatting, and tests on supported Python versions.
+
 on:
   push:
   pull_request:

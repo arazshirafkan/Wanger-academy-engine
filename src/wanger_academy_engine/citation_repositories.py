@@ -1,0 +1,252 @@
+"""SQLite persistence for documents, sections, and claim citations."""
+
+import sqlite3
+from datetime import datetime
+from pathlib import Path
+from uuid import UUID
+
+from wanger_academy_engine.citation_models import (
+    Citation,
+    ContentDocument,
+    DocumentSection,
+    DocumentType,
+)
+from wanger_academy_engine.repositories import _datetime_to_text
+from wanger_academy_engine.storage import database_connection, initialize_database
+
+
+class MissingDocumentError(LookupError):
+    """A requested content document does not exist."""
+
+
+class MissingSectionError(LookupError):
+    """A requested document section does not exist."""
+
+
+class MissingCitationClaimError(LookupError):
+    """A requested claim does not exist."""
+
+
+class CitationRepository:
+    def __init__(self, database_path: str | Path | None = None) -> None:
+        self._database_path = database_path
+        initialize_database(database_path)
+
+    def create_document(self, document: ContentDocument) -> ContentDocument:
+        with database_connection(self._database_path) as connection:
+            exists = connection.execute(
+                "SELECT 1 FROM projects WHERE project_id=?", (str(document.project_id),)
+            ).fetchone()
+            if exists is None:
+                raise MissingDocumentError(
+                    f"Project {document.project_id} was not found."
+                )
+            connection.execute(
+                """INSERT INTO content_documents
+                (document_id, project_id, title, language, document_type,
+                 created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    str(document.document_id),
+                    str(document.project_id),
+                    document.title,
+                    document.language,
+                    document.document_type.value,
+                    _datetime_to_text(document.created_at),
+                    _datetime_to_text(document.updated_at),
+                ),
+            )
+        return document
+
+    def get_document(self, document_id: UUID) -> ContentDocument | None:
+        with database_connection(self._database_path) as connection:
+            connection.row_factory = sqlite3.Row
+            row = connection.execute(
+                "SELECT * FROM content_documents WHERE document_id=?",
+                (str(document_id),),
+            ).fetchone()
+        return _document(row) if row else None
+
+    def list_documents(self, project_id: UUID) -> tuple[ContentDocument, ...]:
+        with database_connection(self._database_path) as connection:
+            connection.row_factory = sqlite3.Row
+            rows = connection.execute(
+                (
+                    "SELECT * FROM content_documents WHERE project_id=? "
+                    "ORDER BY title COLLATE NOCASE, document_id"
+                ),
+                (str(project_id),),
+            ).fetchall()
+        return tuple(_document(row) for row in rows)
+
+    def add_section(self, section: DocumentSection) -> DocumentSection:
+        with database_connection(self._database_path) as connection:
+            if (
+                connection.execute(
+                    "SELECT 1 FROM content_documents WHERE document_id=?",
+                    (str(section.document_id),),
+                ).fetchone()
+                is None
+            ):
+                raise MissingDocumentError(
+                    f"Document {section.document_id} was not found."
+                )
+            connection.execute(
+                """INSERT INTO document_sections
+                (section_id, document_id, section_key, title, position,
+                 created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    str(section.section_id),
+                    str(section.document_id),
+                    section.section_key,
+                    section.title,
+                    section.position,
+                    _datetime_to_text(section.created_at),
+                    _datetime_to_text(section.updated_at),
+                ),
+            )
+        return section
+
+    def get_section(self, section_id: UUID) -> DocumentSection | None:
+        with database_connection(self._database_path) as connection:
+            connection.row_factory = sqlite3.Row
+            row = connection.execute(
+                "SELECT * FROM document_sections WHERE section_id=?", (str(section_id),)
+            ).fetchone()
+        return _section(row) if row else None
+
+    def list_sections(self, document_id: UUID) -> tuple[DocumentSection, ...]:
+        with database_connection(self._database_path) as connection:
+            connection.row_factory = sqlite3.Row
+            rows = connection.execute(
+                (
+                    "SELECT * FROM document_sections WHERE document_id=? "
+                    "ORDER BY position, section_id"
+                ),
+                (str(document_id),),
+            ).fetchall()
+        return tuple(_section(row) for row in rows)
+
+    def attach_citation(self, citation: Citation) -> Citation:
+        with database_connection(self._database_path) as connection:
+            if (
+                connection.execute(
+                    "SELECT 1 FROM document_sections WHERE section_id=?",
+                    (str(citation.section_id),),
+                ).fetchone()
+                is None
+            ):
+                raise MissingSectionError(
+                    f"Section {citation.section_id} was not found."
+                )
+            if (
+                connection.execute(
+                    "SELECT 1 FROM claims WHERE claim_id=?", (str(citation.claim_id),)
+                ).fetchone()
+                is None
+            ):
+                raise MissingCitationClaimError(
+                    f"Claim {citation.claim_id} was not found."
+                )
+            connection.execute(
+                """INSERT INTO citations
+                (citation_id, section_id, claim_id, locator, note, position, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    str(citation.citation_id),
+                    str(citation.section_id),
+                    str(citation.claim_id),
+                    citation.locator,
+                    citation.note,
+                    citation.position,
+                    _datetime_to_text(citation.created_at),
+                ),
+            )
+        return citation
+
+    def list_citations(self, section_id: UUID) -> tuple[Citation, ...]:
+        with database_connection(self._database_path) as connection:
+            connection.row_factory = sqlite3.Row
+            rows = connection.execute(
+                (
+                    "SELECT * FROM citations WHERE section_id=? "
+                    "ORDER BY position, citation_id"
+                ),
+                (str(section_id),),
+            ).fetchall()
+        return tuple(_citation(row) for row in rows)
+
+    def list_document_citations(self, document_id: UUID) -> tuple[Citation, ...]:
+        with database_connection(self._database_path) as connection:
+            connection.row_factory = sqlite3.Row
+            rows = connection.execute(
+                """SELECT c.* FROM citations c
+                JOIN document_sections s ON s.section_id=c.section_id
+                WHERE s.document_id=? ORDER BY s.position, c.position, c.citation_id""",
+                (str(document_id),),
+            ).fetchall()
+        return tuple(_citation(row) for row in rows)
+
+    def detach_citation(self, citation_id: UUID) -> bool:
+        with database_connection(self._database_path) as connection:
+            cursor = connection.execute(
+                "DELETE FROM citations WHERE citation_id=?", (str(citation_id),)
+            )
+        return cursor.rowcount > 0
+
+    def section_count(self, document_id: UUID) -> int:
+        with database_connection(self._database_path) as connection:
+            return connection.execute(
+                "SELECT count(*) FROM document_sections WHERE document_id=?",
+                (str(document_id),),
+            ).fetchone()[0]
+
+
+def _parse_dt(value: str) -> datetime:
+    return datetime.fromisoformat(value)
+
+
+def _document(row: sqlite3.Row) -> ContentDocument:
+    try:
+        return ContentDocument(
+            document_id=UUID(row["document_id"]),
+            project_id=UUID(row["project_id"]),
+            title=row["title"],
+            language=row["language"],
+            document_type=DocumentType(row["document_type"]),
+            created_at=_parse_dt(row["created_at"]),
+            updated_at=_parse_dt(row["updated_at"]),
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError("Stored content document is invalid.") from exc
+
+
+def _section(row: sqlite3.Row) -> DocumentSection:
+    try:
+        return DocumentSection(
+            section_id=UUID(row["section_id"]),
+            document_id=UUID(row["document_id"]),
+            section_key=row["section_key"],
+            title=row["title"],
+            position=row["position"],
+            created_at=_parse_dt(row["created_at"]),
+            updated_at=_parse_dt(row["updated_at"]),
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError("Stored document section is invalid.") from exc
+
+
+def _citation(row: sqlite3.Row) -> Citation:
+    try:
+        return Citation(
+            citation_id=UUID(row["citation_id"]),
+            section_id=UUID(row["section_id"]),
+            claim_id=UUID(row["claim_id"]),
+            locator=row["locator"],
+            note=row["note"],
+            position=row["position"],
+            created_at=_parse_dt(row["created_at"]),
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError("Stored citation is invalid.") from exc
