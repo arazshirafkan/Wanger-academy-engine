@@ -1,0 +1,86 @@
+# Wanger Academy Engine: Current Architecture and Capability Baseline
+
+**Baseline date:** 2026-12-21  
+**Default branch baseline:** `main` after Phase 1 Research Intake  
+**Current database schema:** v10  
+**Runtime:** Python 3.11+, SQLite, and the open-source `pypdf` runtime dependency
+
+This document is the authoritative snapshot of what exists in the repository. It distinguishes implemented behavior from planned product capabilities. A design document, open pull request, or roadmap item is not an implemented feature.
+
+## 1. Product boundary
+
+Wanger Academy Engine is the backend foundation for organizing bilingual architecture and civil-engineering documentary projects. The current repository is a local Python application with a command-line interface and SQLite persistence. It is not yet an automated video-production platform or a hosted multi-user service.
+
+The engine should remain modular and provider-independent. AI, research retrieval, media processing, storage, and publishing must be optional adapters rather than hidden requirements of the domain core.
+
+## 2. Implemented capabilities on main
+
+| Area | Implemented behavior | Boundary / not implied |
+|---|---|---|
+| Project management | Create, list, show, update, archive, restore projects; metadata, languages, target date | No multi-user permissions or hosted workspace |
+| Pipeline foundation | Five ordered stages persisted per project; statuses `pending`, `in_progress`, `complete`; stage notes | No dedicated workflow transition service, task board, dependency graph, or stage CLI yet |
+| Research catalogue | Reusable source records, bibliographic metadata, DOI normalization, local search, project associations | No broad academic search, arbitrary page fetching, OCR, or source verification |\n| Research intake | User-supplied DOI metadata from public Crossref/DataCite, URL reference registration, local PDF text extraction, provenance, and human metadata review | No arbitrary URL fetching, OCR, automatic claim extraction, or scientific verification |
+| Claim management | Reusable claims, project associations, source-linked evidence relationships | Recorded evidence is not a truth verdict or automatic fact-check |
+| Evidence passages | Independently identified passages; supports/contradicts/contextualizes; multiple passages per source; summary counts | No automated evidence extraction or credibility scoring |
+| Documents and citations | Documents, ordered sections, citations to claims, bibliography derivation, structural validation | No rich editor, inline character anchors, citation-style rendering, or automatic writing |
+| Revisions | Immutable saved document revisions, stable revision IDs, comparison, historical section/citation/claim wording | No restore/branching workflow or editorial approval system |
+| Revision snapshots | Immutable evidence-passage and bibliography snapshots; legacy-vs-complete marker | Only revision-scoped research evidence is snapshotted |
+| Revision export | Deterministic offline package with Markdown, canonical JSON, SHA-256 manifest, atomic no-replace publication on supported Windows/Linux paths | Export is not media production or YouTube publishing |
+| Quality automation | Ruff lint/format and pytest in GitHub Actions | No full documentary editorial/scientific QA engine |
+
+### Revision export package
+
+Milestone 11 is implemented on `main` by PRs #25 and #27. The format is version 1 and was introduced without a schema migration at v9. It exports a persisted immutable revision and its snapshots; it does not read mutable live catalogue data to reconstruct history. The design contract is in [revision-export-package.md](revision-export-package.md).
+
+## 3. Architecture and module boundaries
+
+- `models.py`: project, project status, five-stage pipeline records, and core domain validation.
+- `storage.py`: SQLite connections, schema versioning, sequential migrations, and database initialization.
+- `repositories.py`: project and research-source persistence.
+- `services.py`: project and research use cases.\n- `research_intake_models.py`, `research_intake_repositories.py`, `research_intake_services.py`, `research_intake_cli.py`: DOI/URL/PDF intake, provenance, review, and local artifact handling.
+- `claim_models.py`, `claim_repositories.py`, `claim_services.py`, `claim_cli.py`: claim and evidence-passage domain, persistence, use cases, and commands.
+- `citation_models.py`, `citation_repositories.py`, `citation_services.py`, `citation_cli.py`: documents, sections, citations, revisions, and immutable snapshot reads.
+- `revision_export.py`: deterministic serialization, checksums, staging, and safe package publication.
+- `cli.py` and `__main__.py`: command-line entry point and project/research commands.
+- `tests/`: domain, repository, service, migration, CLI, revision, and export regression coverage.
+
+The current layering is adequate for the next milestones. Do not perform a broad rewrite without a concrete defect or a demonstrated boundary problem.
+
+## 4. Persistence and compatibility
+
+- Current schema version: **10**.\n- Migration v9 → v10 adds `research_intakes` provenance and review records; it does not rewrite existing project, source, claim, evidence, document, or revision data.\n- PDF files and extracted text are stored as SHA-256 content-addressed local artifacts under `research-intake/` beside the selected database; the database stores relative artifact paths.
+- Migrations are sequential and transactional.
+- Project archive state is represented by `archived_at`; archive history is recorded separately.
+- Evidence and bibliography snapshots are revision-owned historical records, not foreign-key views into mutable source or evidence tables.
+- Revision export introduces no schema migration and no mandatory runtime dependency.
+- Existing revision snapshot version 0 means historical evidence/bibliography was unavailable; version 1 means a complete snapshot, even when its arrays are empty.
+
+## 5. Validation contract
+
+GitHub Actions is the required merge gate:
+
+| Operating system | Python |
+|---|---|
+| Ubuntu | 3.11 |
+| Ubuntu | 3.14 |
+| Windows | 3.11 |
+| Windows | 3.14 |
+
+Each matrix job installs the project and development tools, runs `ruff check .`, `ruff format --check .`, and the full `pytest` suite. A passing result in one environment is not a substitute for the full matrix.
+
+## 6. Explicitly not implemented
+
+- Broad automated web/academic source discovery, arbitrary URL fetching/scraping, PDF downloading, OCR, and source authenticity checks. User-supplied DOI metadata lookup and local PDF text extraction are implemented.
+- AI-assisted research, claim generation, script writing, translation, or fact-checking.
+- Full workflow orchestration: stage transition policies, tasks, owners, dependencies, blockers, progress dashboards, and audit events.
+- Documentary outline, chapter/scene/shot planning, runtime and narration budgeting, and synchronized Persian/English scripts.
+- Editorial/scientific QA beyond current structural validation and evidence summaries.
+- Media asset library, rights/licensing records, storyboard, shot list, and asset versioning.
+- Voice recording/synthesis, subtitles, image/animation generation, editing, rendering, and transcoding.
+- YouTube authentication, upload, scheduling, channel analytics, and publication retry management.
+- Hosted API, web dashboard, user authentication, multi-user permissions, and Telegram integration.
+- Production job queues, distributed processing, observability, and operational backup/restore tooling.
+
+## 7. Change policy
+
+When a capability is added, update this baseline and the relevant milestone contract in the same pull request. Mark it implemented only after the code is on `main` and the required CI matrix has passed.
