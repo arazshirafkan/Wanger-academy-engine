@@ -550,8 +550,16 @@ def execute_render_manifest(
             input_args.extend(["-stream_loop", "-1", "-i", str(source)])
         else:
             input_args.extend(
-                ["-loop", "1", "-framerate", str(fps), "-t", f"{duration_seconds:.3f}",
-                 "-i", str(source)]
+                [
+                    "-loop",
+                    "1",
+                    "-framerate",
+                    str(fps),
+                    "-t",
+                    f"{duration_seconds:.3f}",
+                    "-i",
+                    str(source),
+                ]
             )
         filters.append(
             f"[{index}:v:0]scale={width}:{height}:"
@@ -629,9 +637,7 @@ def execute_render_manifest(
             "+faststart",
         ]
         if subtitle_index is not None:
-            command.extend(
-                ["-map", f"{subtitle_index}:s:0", "-c:s", "mov_text"]
-            )
+            command.extend(["-map", f"{subtitle_index}:s:0", "-c:s", "mov_text"])
         command.append(str(output))
         try:
             result = subprocess.run(
