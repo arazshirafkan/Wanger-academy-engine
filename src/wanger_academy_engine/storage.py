@@ -1842,9 +1842,11 @@ def _migrate_v14_to_v15(connection: sqlite3.Connection) -> None:
     """)
     connection.execute("""
         CREATE TRIGGER narration_pronunciation_snapshot_immutable
-        BEFORE UPDATE ON narration_pronunciation_snapshots
+        BEFORE UPDATE OF track_id, source_entry_id, term, normalized_term,
+                         pronunciation, notation, notes
+        ON narration_pronunciation_snapshots
         BEGIN
-            SELECT RAISE(ABORT, 'narration pronunciation snapshots are immutable');
+            SELECT RAISE(ABORT, 'narration pronunciation snapshot content is immutable');
         END
     """)
     violations = connection.execute("PRAGMA foreign_key_check").fetchall()
