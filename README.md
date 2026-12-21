@@ -11,8 +11,10 @@ evidence snapshots; deterministic offline revision export; controlled research
 intake; structured educational content planning; offline outline-derived script
 scaffolds; deterministic editorial quality review over immutable revisions; offline storyboards with visual-asset provenance and rights tracking; and
 revision-bound narration planning, pronunciation review, subtitle timing, and
-deterministic SRT/WebVTT export. Audio generation, automated claim verification,
-media rendering, and YouTube publishing remain future capabilities.
+deterministic SRT/WebVTT export; and manifest-driven local MP4 rendering from
+rights-cleared existing visual assets and a recorded narration track. Audio
+generation, media generation, motion graphics, and YouTube publishing remain
+future capabilities.
 
 ## Requirements
 
@@ -256,9 +258,12 @@ Architecture and product planning:
 The engine retrieves bibliographic metadata for user-supplied DOIs from the
 public Crossref and DataCite APIs. It does not fetch arbitrary web pages,
 verify scientific claims, perform OCR, generate finished narration, call AI services,
-copy or ingest media files, render images or video, synthesize audio, or publish to YouTube. These
-capabilities require separate design decisions and will not be introduced as
-hidden runtime dependencies.
+generate finished narration, call AI services, generate imagery or animation,
+synthesize audio, create motion graphics or transitions, download remote media,
+or publish to YouTube. It can render existing local still images, diagrams,
+video clips, a recorded narration asset, and generated SRT subtitles to MP4
+through optional local FFmpeg. These capabilities are not hidden runtime
+dependencies.
 
 
 ## Educational content planning
