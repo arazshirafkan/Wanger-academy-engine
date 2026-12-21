@@ -101,7 +101,7 @@ def _default_http_get(url: str) -> bytes | None:
     try:
         with urllib.request.urlopen(request, timeout=10) as response:
             content_type = response.headers.get_content_type()
-            if content_type not in ("application/json", "application/vnd.api+json"):
+            if content_type not in ("application/json", "application/vnd.api+json") and not content_type.endswith("+json"):
                 raise MetadataProviderError(
                     f"Metadata provider returned unexpected content type {content_type!r}"
                 )
@@ -458,7 +458,21 @@ class ResearchIntakeService:
                 created_text = self._write_content_addressed(
                     text_path, extracted_text.encode("utf-8")
                 )
-            self._sources.save_source(source)
+            existing_source = (
+                self._sources.find_by_doi(doi) if doi is not None else None
+            )
+            if existing_source is not None:
+                source = existing_source
+            else:
+                try:
+                    self._sources.save_source(source)
+                except DuplicateDOIError:
+                    if doi is None:
+                        raise
+                    existing_source = self._sources.find_by_doi(doi)
+                    if existing_source is None:
+                        raise
+                    source = existing_source
             intake = ResearchIntake(
                 source_id=source.source_id,
                 kind=ResearchIntakeKind.PDF,
