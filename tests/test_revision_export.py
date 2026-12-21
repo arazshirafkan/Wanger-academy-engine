@@ -356,4 +356,4 @@ def test_revision_export_cli_reports_unknown_revision(
 
     captured = capsys.readouterr()
     assert captured.out == ""
-    assert captured.err == "Revision not found.\\n"
+    assert captured.err == "Revision not found.\n"
