@@ -304,7 +304,7 @@ A script can only be created from an approved plan. Editorial approval requires
 non-empty section text and at least one evidence passage for every cited claim.
 This is an evidence-presence gate, not a scientific truth verdict. The initial
 outline-v1 transfer is deterministic and offline; it does not pretend to
-generate finished narration or invent AI provider/model metadata. Edit the
+generate finished narration or invent AI provider/model metadata. Write the
 resulting sections with document section update, then save and export immutable
 revisions with the existing document revision commands. See
 [Script Development architecture](docs/architecture/script-development.md).
