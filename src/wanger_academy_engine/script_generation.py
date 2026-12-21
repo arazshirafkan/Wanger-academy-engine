@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
+from typing import Any
 from uuid import UUID
 
 from wanger_academy_engine.citation_models import DocumentType
@@ -19,7 +20,6 @@ from wanger_academy_engine.script_providers import (
     TextGenerationRequest,
 )
 from wanger_academy_engine.script_repositories import ScriptDevelopmentRepository
-
 
 SCRIPT_PROMPT_VERSION = "script-narration-v1"
 
@@ -48,7 +48,7 @@ class ScriptGenerationService:
         plans: ContentPlanningRepository,
         documents: CitationRepository,
         claims: ClaimRepository,
-        generations: ScriptGenerationRepository,
+        generations: Any,
         provider: TextGenerationProvider,
     ) -> None:
         self._scripts = scripts
