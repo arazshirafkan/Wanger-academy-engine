@@ -43,7 +43,8 @@ def _fixture(database: Path):
         notes="یادداشت اول",
     )
     second = claims.add_evidence_passage(
-        claim.claim_id, source.source_id,
+        claim.claim_id,
+        source.source_id,
         relationship=EvidenceRelationship.CONTRADICTS,
         location="Table 4",
         excerpt_text="Second evidence excerpt",
