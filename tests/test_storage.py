@@ -625,7 +625,7 @@ def test_v1_migration_rolls_back_after_success_before_commit(
             assert "archived_at" in columns
             assert project == ("active", "2026-03-04T10:06:07+00:00")
             assert event_count == 1
-            assert version == 6
+            assert version == 7
             raise RuntimeError("forced failure after migration before commit")
 
     monkeypatch.setattr(storage, "database_connection", fail_before_commit)
@@ -687,7 +687,7 @@ def test_schema_v5_migrates_to_v7_and_preserves_existing_data(tmp_path: Path) ->
         }
         violations = connection.execute("PRAGMA foreign_key_check").fetchall()
 
-    assert version == 6
+    assert version == 7
     assert project == ("Existing v5 project",)
     assert {
         "content_documents",
