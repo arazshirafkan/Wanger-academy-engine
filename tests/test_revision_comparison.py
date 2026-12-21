@@ -336,9 +336,7 @@ def test_version_one_revision_distinguishes_genuinely_empty_evidence(tmp_path):
     document = service.create_document(
         project.project_id, "Unreferenced draft", language="en"
     )
-    section = service.add_section(
-        document.document_id, "body", "Body", position=0
-    )
+    section = service.add_section(document.document_id, "body", "Body", position=0)
     service.attach(section.section_id, unsupported.claim_id)
     revision = service.create_revision(document.document_id)
 
