@@ -91,8 +91,18 @@ class ResearchIntake:
         ):
             raise ValueError("page_count must be a positive integer or None")
         if self.kind is ResearchIntakeKind.PDF:
-            if self.sha256 is None or self.file_path is None:
-                raise ValueError("PDF intake requires a stored file and SHA-256")
+            if self.sha256 is None or self.file_path is None or self.page_count is None:
+                raise ValueError("PDF intake requires a stored file, SHA-256, and page count")
+            if (
+                self.extraction_status is ExtractionStatus.COMPLETE
+                and self.extracted_text_path is None
+            ):
+                raise ValueError("completed PDF extraction requires an extracted-text path")
+            if (
+                self.extraction_status is ExtractionStatus.EMPTY
+                and self.extracted_text_path is not None
+            ):
+                raise ValueError("empty PDF extraction cannot have an extracted-text path")
         elif any(
             value is not None
             for value in (
