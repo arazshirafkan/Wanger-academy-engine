@@ -218,11 +218,12 @@ def handle_document_command(args: argparse.Namespace) -> int:
                         print(f"    URL: {source.url or '-'}")
                         print(f"    Language: {source.language or '-'}")
                         print(f"    Abstract: {source.abstract or '-'}")
-                        print(
-                            "    Accessed at: "
-                            f"{source.accessed_at.isoformat() if source.accessed_at else '-'}"
-                            .replace("    Accessed at: ", "    Accessed at: ")
+                        accessed_at = (
+                            source.accessed_at.isoformat()
+                            if source.accessed_at
+                            else "-"
                         )
+                        print(f"    Accessed at: {accessed_at}")
                 for section in item.sections:
                     print(
                         f"\n[{section.position}] {section.title} "
