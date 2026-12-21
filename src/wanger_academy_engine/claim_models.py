@@ -66,7 +66,9 @@ class Claim:
 
     def __post_init__(self) -> None:
         object.__setattr__(
-            self, "statement", _normalize_text("statement", self.statement, required=True)
+            self,
+            "statement",
+            _normalize_text("statement", self.statement, required=True)
         )
         object.__setattr__(self, "context", _normalize_text("context", self.context))
         if not isinstance(self.claim_id, UUID):
