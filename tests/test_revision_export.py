@@ -48,7 +48,7 @@ def _revision(*, snapshot_version: int = 1) -> DocumentRevision:
         locator="Chapter 2",
         note="Compare the original report.",
         position=0,
-        evidence=(evidence,),
+        evidence=(evidence,) if snapshot_version == 1 else (),
     )
     section = RevisionSection(
         revision_section_id=UUID("70000000-0000-4000-8000-000000000001"),
@@ -133,7 +133,8 @@ def test_export_creates_exact_package_and_valid_checksums(tmp_path: Path) -> Non
     markdown = document_bytes.decode("utf-8")
     assert "پل تاریخی" in markdown
     assert "متن اصلی\nخط دوم\n" in markdown
-    assert "Research note:" in markdown
+    assert "Research notes by section" in markdown
+    assert "Citation occurrence 1" in markdown
     assert "Bibliography snapshot" in markdown
 
 
