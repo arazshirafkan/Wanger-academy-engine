@@ -1047,14 +1047,19 @@ def _migrate_v10_to_v11(connection: sqlite3.Connection) -> None:
             scope_in TEXT NOT NULL CHECK (length(trim(scope_in)) > 0),
             scope_out TEXT NOT NULL CHECK (length(trim(scope_out)) > 0),
             language TEXT NOT NULL CHECK (language GLOB '[a-z][a-z]'),
-            target_duration_minutes INTEGER CHECK (target_duration_minutes IS NULL OR target_duration_minutes > 0),
+            target_duration_minutes INTEGER CHECK (
+                target_duration_minutes IS NULL OR target_duration_minutes > 0
+            ),
             status TEXT NOT NULL CHECK (status IN ('draft', 'in_review', 'approved')),
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL,
             FOREIGN KEY (project_id) REFERENCES projects(project_id) ON DELETE CASCADE
         )
     """)
-    connection.execute("CREATE INDEX idx_content_plans_project ON content_plans(project_id, created_at, plan_id)")
+    connection.execute(
+        """CREATE INDEX idx_content_plans_project
+        ON content_plans(project_id, created_at, plan_id)"""
+    )
     connection.execute("""
         CREATE TABLE plan_learning_objectives (
             objective_id TEXT PRIMARY KEY,
@@ -1084,11 +1089,16 @@ def _migrate_v10_to_v11(connection: sqlite3.Connection) -> None:
             chapter_id TEXT NOT NULL,
             claim_id TEXT NOT NULL,
             PRIMARY KEY (chapter_id, claim_id),
-            FOREIGN KEY (chapter_id) REFERENCES plan_chapters(chapter_id) ON DELETE CASCADE,
-            FOREIGN KEY (claim_id) REFERENCES claims(claim_id) ON DELETE RESTRICT
+            FOREIGN KEY (chapter_id) REFERENCES plan_chapters(chapter_id)
+                ON DELETE CASCADE,
+            FOREIGN KEY (claim_id) REFERENCES claims(claim_id)
+                ON DELETE RESTRICT
         )
     """)
-    connection.execute("CREATE INDEX idx_plan_chapter_claims_claim ON plan_chapter_claims(claim_id, chapter_id)")
+    connection.execute(
+        """CREATE INDEX idx_plan_chapter_claims_claim
+        ON plan_chapter_claims(claim_id, chapter_id)"""
+    )
     violations = connection.execute("PRAGMA foreign_key_check").fetchall()
     if violations:
         raise DatabaseMigrationError(

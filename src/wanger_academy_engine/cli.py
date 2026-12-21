@@ -15,7 +15,10 @@ from wanger_academy_engine.citation_cli import (
 )
 from wanger_academy_engine.claim_cli import add_claim_parser, handle_claim_command
 from wanger_academy_engine.models import ProjectStatus, SourceRelevance, SourceType
-from wanger_academy_engine.planning_cli import add_planning_parser, handle_planning_command
+from wanger_academy_engine.planning_cli import (
+    add_planning_parser,
+    handle_planning_command,
+)
 from wanger_academy_engine.repositories import (
     InvalidStoredProjectError,
     ProjectRepository,

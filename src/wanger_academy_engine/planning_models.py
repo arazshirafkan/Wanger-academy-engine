@@ -100,7 +100,9 @@ class LearningObjective:
     position: int = 0
 
     def __post_init__(self) -> None:
-        if not isinstance(self.plan_id, UUID) or not isinstance(self.objective_id, UUID):
+        if not isinstance(self.plan_id, UUID) or not isinstance(
+            self.objective_id, UUID
+        ):
             raise TypeError("plan_id and objective_id must be UUID values")
         object.__setattr__(self, "statement", _text("statement", self.statement))
         if type(self.position) is not int or self.position < 0:

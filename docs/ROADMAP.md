@@ -28,6 +28,7 @@ The following capabilities are in the current main branch:
 | Research catalogue | Local source records, metadata, DOI normalization, search, project associations |
 | Research intake | Public Crossref/DataCite DOI metadata, URL reference registration, local PDF text extraction, SHA-256 provenance, human review |
 | Content planning | Audience assumptions, scope boundaries, learning objectives, ordered chapters, claim links, duration and evidence-coverage report |
+| Content planning | Audience assumptions, scope boundaries, learning objectives, ordered chapters, claim links, duration and evidence-coverage report |
 | Claims | Reusable factual/technical claims and evidence relationships |
 | Evidence passages | Multiple individually identified passages per claim/source relationship |
 | Documents | Documents, ordered sections, plain-text body, citations, bibliography, structural validation |
@@ -68,20 +69,27 @@ automated workflows or trigger production actions.
 
 The URL no-fetch boundary is intentional. General web-page fetching requires a separate SSRF, DNS, redirect, content-type, licensing, and resource-limit design.
 
-## 5. Proposed next phases
+## 5. Phase 2: Content Planning
+
+**Status: completed**
+
+- Added schema v11 educational content plans, learning objectives, ordered
+  chapters, and chapter-to-claim relationships.
+- Added audience profile, prior knowledge, included/excluded scope, language,
+  and target runtime.
+- Added deterministic duration and evidence-coverage reporting, including
+  claims with contradicting evidence.
+- Blocked approval while readiness findings remain.
+- Preserved existing claim, evidence, and source records as the source of truth.
+- Added migration, domain, repository, service, CLI, and documentation coverage.
+- Kept script generation, automated fact-checking, and AI integrations out of
+  scope.
+
+## 6. Proposed next phases
 
 These are proposed product phases, not yet implemented milestones. Each phase
 must receive its own design review, acceptance criteria, implementation PR,
 and successful GitHub Actions run before it is considered complete.
-
-### Phase 2: Content Planning
-
-Create a structured educational plan before script drafting:
-- Audience knowledge assumptions and learning objectives.
-- Topic scope, outline, chapters, and narrative sequence.
-- Mapping of claims, evidence, and source snapshots to planned sections.
-- Estimated duration and coverage requirements.
-- Explicit identification of unresolved or disputed claims.
 
 ### Phase 3: Script Development
 
@@ -153,10 +161,9 @@ without allowing engagement metrics to override factual quality.
 
 ## 8. Next priorities
 
-1. Define Content Planning domain objects and traceability to claims/evidence.
-2. Specify Script Development interfaces only after the planning model is
-   stable.
-3. Design editorial quality-control requirements before automating reviews.
+1. Specify Script Development interfaces only after the planning model is stable.
+2. Design editorial quality-control requirements before automating reviews.
+3. Preserve traceability from planned chapters through claims and source evidence.
 
 ## 9. Definition of done for future phases
 
