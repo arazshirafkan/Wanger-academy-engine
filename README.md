@@ -65,6 +65,7 @@ wanger-academy research source add "Bridge Dynamics" --type journal_article --au
 wanger-academy research source list
 wanger-academy research source search "bridge"
 wanger-academy research source show <source-uuid>
+wanger-academy research source update <source-uuid> --title "Revised source title"
 ```
 
 Attach a reusable source to a project, classify its relevance, and add
