@@ -1118,10 +1118,10 @@ def test_schema_v6_migrates_to_v7_and_preserves_document_data(
     assert violations == []
 
 
-def test_schema_v8_migrates_evidence_rows_to_deterministic_passages(
+def test_schema_v7_migrates_evidence_rows_to_deterministic_passages(
     tmp_path: Path,
 ) -> None:
-    database_path = tmp_path / "v8-to-v9.sqlite3"
+    database_path = tmp_path / "v7-to-v9.sqlite3"
     initialize_database(database_path)
     with database_connection(database_path) as connection:
         connection.execute("DROP TABLE revision_citation_evidence")
@@ -1204,10 +1204,10 @@ def test_schema_v8_migrates_evidence_rows_to_deterministic_passages(
     assert violations == []
 
 
-def test_schema_v8_to_v9_failure_rolls_back_table_and_version(
+def test_schema_v7_to_v8_failure_rolls_back_table_and_version(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    database_path = tmp_path / "v9-rollback.sqlite3"
+    database_path = tmp_path / "v7-rollback.sqlite3"
     initialize_database(database_path)
     with database_connection(database_path) as connection:
         connection.execute("DROP TABLE revision_citation_evidence")
@@ -1246,13 +1246,13 @@ def test_schema_v8_to_v9_failure_rolls_back_table_and_version(
         )
         connection.execute("PRAGMA user_version = 7")
 
-    original = storage._migrate_v7_to_v9
+    original = storage._migrate_v7_to_v8
 
     def fail_after_copy(connection):
         original(connection)
         raise RuntimeError("forced failure after v8 migration")
 
-    monkeypatch.setattr(storage, "_migrate_v7_to_v9", fail_after_copy)
+    monkeypatch.setattr(storage, "_migrate_v7_to_v8", fail_after_copy)
     with pytest.raises(RuntimeError, match="after v8 migration"):
         initialize_database(database_path)
 
@@ -1273,3 +1273,56 @@ def test_schema_v8_to_v9_failure_rolls_back_table_and_version(
     assert old_exists is not None
     assert preserved == ("must survive rollback",)
     assert new_exists is None
+
+def test_schema_v8_to_v9_failure_rolls_back_snapshot_ddl(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database_path = tmp_path / "v8-rollback.sqlite3"
+    initialize_database(database_path)
+    with database_connection(database_path) as connection:
+        connection.execute("DROP TABLE revision_citation_evidence")
+        connection.execute("DROP TABLE revision_bibliography_sources")
+        connection.execute("DROP INDEX idx_revision_sections_revision_identity")
+        connection.execute(
+            "ALTER TABLE document_revisions DROP COLUMN evidence_snapshot_version"
+        )
+        connection.execute("PRAGMA user_version = 8")
+
+    original = storage._migrate_v8_to_v9
+
+    def fail_after_snapshot_creation(connection):
+        original(connection)
+        raise RuntimeError("forced failure after v9 snapshot creation")
+
+    monkeypatch.setattr(
+        storage, "_migrate_v8_to_v9", fail_after_snapshot_creation
+    )
+    with pytest.raises(RuntimeError, match="after v9 snapshot creation"):
+        initialize_database(database_path)
+
+    with database_connection(database_path) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        columns = {
+            row[1]
+            for row in connection.execute("PRAGMA table_info(document_revisions)")
+        }
+        snapshot_tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table' "
+                "AND name IN ('revision_bibliography_sources', "
+                "'revision_citation_evidence')"
+            )
+        }
+        indexes = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'index' "
+                "AND name = 'idx_revision_sections_revision_identity'"
+            )
+        }
+
+    assert version == 8
+    assert "evidence_snapshot_version" not in columns
+    assert snapshot_tables == set()
+    assert indexes == set()
