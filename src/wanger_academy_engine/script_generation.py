@@ -17,7 +17,7 @@ from wanger_academy_engine.script_providers import (
     ProviderRequestError,
     TextGenerationProvider,
     TextGenerationRequest,
-)
+)  # noqa: I001
 
 
 SCRIPT_PROMPT_VERSION = "script-narration-v1"

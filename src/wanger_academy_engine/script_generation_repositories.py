@@ -149,7 +149,9 @@ class ScriptGenerationRepository:
                         provider_request_id, input_tokens, output_tokens,
                         review_status, reviewed_at, review_note,
                         reviewed_content_sha256
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', NULL, NULL, NULL)""",
+                    ) VALUES (
+                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', NULL, NULL, NULL
+                    )""",
                     (
                         str(generation_id),
                         str(item.section_id),
