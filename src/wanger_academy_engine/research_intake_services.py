@@ -12,6 +12,7 @@ import urllib.request
 from collections.abc import Callable
 from datetime import UTC, date, datetime
 from pathlib import Path
+from uuid import UUID
 
 from pypdf import PdfReader
 
@@ -100,7 +101,10 @@ def _default_http_get(url: str) -> bytes | None:
     try:
         with urllib.request.urlopen(request, timeout=10) as response:
             content_type = response.headers.get_content_type()
-            if content_type not in ("application/json", "application/vnd.api+json") and not content_type.endswith("+json"):
+            if (
+                content_type not in ("application/json", "application/vnd.api+json")
+                and not content_type.endswith("+json")
+            ):
                 raise MetadataProviderError(
                     f"Metadata provider returned unexpected content type {content_type!r}"
                 )
@@ -180,14 +184,22 @@ def _crossref_source(message: dict[str, object], doi: str) -> ResearchSource:
         raw_type = ""
     source_type = type_map.get(raw_type, SourceType.OTHER)
     language = message.get("language")
-    language = language[:2].lower() if isinstance(language, str) and len(language) >= 2 else None
+    language = (
+        language[:2].lower()
+        if isinstance(language, str) and len(language) >= 2
+        else None
+    )
     if language and re.fullmatch(r"[a-z]{2}", language) is None:
         language = None
     return ResearchSource(
         title=title,
         source_type=source_type,
         authors=tuple(authors),
-        publisher=message.get("publisher") if isinstance(message.get("publisher"), str) else None,
+        publisher=(
+            message.get("publisher")
+            if isinstance(message.get("publisher"), str)
+            else None
+        ),
         publication_date=(
             _parse_publication_date(message.get("published-print"))
             or _parse_publication_date(message.get("published-online"))
@@ -245,14 +257,22 @@ def _datacite_source(data: dict[str, object], doi: str) -> ResearchSource:
     }
     publication_date = None
     language = attributes.get("language")
-    language = language[:2].lower() if isinstance(language, str) and len(language) >= 2 else None
+    language = (
+        language[:2].lower()
+        if isinstance(language, str) and len(language) >= 2
+        else None
+    )
     if language and re.fullmatch(r"[a-z]{2}", language) is None:
         language = None
     return ResearchSource(
         title=title,
         source_type=type_map.get(raw_type, SourceType.OTHER),
         authors=tuple(authors),
-        publisher=attributes.get("publisher") if isinstance(attributes.get("publisher"), str) else None,
+        publisher=(
+            attributes.get("publisher")
+            if isinstance(attributes.get("publisher"), str)
+            else None
+        ),
         publication_date=publication_date,
         doi=returned_doi,
         url=attributes.get("url") if isinstance(attributes.get("url"), str) else None,
@@ -278,7 +298,11 @@ class ResearchIntakeService:
 
     @property
     def artifact_directory(self) -> Path:
-        database = Path(self._database_path) if self._database_path else default_database_path()
+        database = (
+            Path(self._database_path)
+            if self._database_path
+            else default_database_path()
+        )
         return database.parent / "research-intake"
 
     def import_doi(self, doi_value: str) -> ResearchIntake:
@@ -297,15 +321,21 @@ class ResearchIntakeService:
             if crossref_payload is not None:
                 try:
                     response = json.loads(crossref_payload)
-                    message = response.get("message") if isinstance(response, dict) else None
+                    message = (
+                        response.get("message")
+                        if isinstance(response, dict)
+                        else None
+                    )
                     if not isinstance(message, dict):
-                        raise MetadataProviderError("Crossref response has no message object")
+                        raise MetadataProviderError(
+                            "Crossref response has no message object"
+                        )
                     source = _crossref_source(message, doi)
                     provider = "crossref"
                 except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError) as exc:
-                    if isinstance(exc, MetadataProviderError):
-                        raise
-                    raise MetadataProviderError(f"Invalid Crossref metadata: {exc}") from exc
+                    raise MetadataProviderError(
+                        f"Invalid Crossref metadata: {exc}"
+                    ) from exc
             else:
                 datacite_payload = self._http_get(
                     f"https://api.datacite.org/dois/{encoded}"
@@ -313,18 +343,25 @@ class ResearchIntakeService:
                 if datacite_payload is None:
                     raise MetadataNotFoundError(
                         f"DOI {doi} was not found in Crossref or the public DataCite API."
+
                     )
                 try:
                     response = json.loads(datacite_payload)
-                    data = response.get("data") if isinstance(response, dict) else None
+                    data = (
+                        response.get("data")
+                        if isinstance(response, dict)
+                        else None
+                    )
                     if not isinstance(data, dict):
-                        raise MetadataProviderError("DataCite response has no data object")
+                        raise MetadataProviderError(
+                            "DataCite response has no data object"
+                        )
                     source = _datacite_source(data, doi)
                     provider = "datacite"
                 except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError) as exc:
-                    if isinstance(exc, MetadataProviderError):
-                        raise
-                    raise MetadataProviderError(f"Invalid DataCite metadata: {exc}") from exc
+                    raise MetadataProviderError(
+                        f"Invalid DataCite metadata: {exc}"
+                    ) from exc
             try:
                 self._sources.save_source(source)
             except DuplicateDOIError:
@@ -423,7 +460,8 @@ class ResearchIntakeService:
                 total_characters += len(extracted)
                 if total_characters > MAX_EXTRACTED_CHARACTERS:
                     raise PDFIntakeError(
-                        "Extracted PDF text exceeded the 10-million-character safety limit"
+                        "Extracted PDF text exceeded the 10-million-character "
+                        "safety limit"
                     )
                 page_text.append(extracted)
             extracted_text = "\n\n".join(page_text).strip()
@@ -509,7 +547,9 @@ class ResearchIntakeService:
     def _write_content_addressed(path: Path, payload: bytes) -> bool:
         if path.exists():
             if _sha256(path.read_bytes()) != _sha256(payload):
-                raise PDFIntakeError("Content-addressed artifact does not match its digest")
+                raise PDFIntakeError(
+                    "Content-addressed artifact does not match its digest"
+                )
             return False
         temporary_name = None
         try:
@@ -522,9 +562,11 @@ class ResearchIntakeService:
                 os.fsync(temporary.fileno())
             try:
                 os.link(temporary_name, path)
-            except FileExistsError:
+            except FileExistsError as exc:
                 if _sha256(path.read_bytes()) != _sha256(payload):
-                    raise PDFIntakeError("Conflicting content-addressed artifact")
+                    raise PDFIntakeError(
+                        "Conflicting content-addressed artifact"
+                    ) from exc
                 return False
             return True
         finally:
