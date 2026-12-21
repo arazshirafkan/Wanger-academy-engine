@@ -256,6 +256,24 @@ def test_revision_preserves_unicode_and_claim_wording_after_working_changes(tmp_
     assert historical_citation.original_citation_id == citation.citation_id
 
 
+def test_revision_history_prevents_cascading_document_deletion(tmp_path):
+    database = tmp_path / "revision-retention.sqlite3"
+    project, _, _, service = _setup(database)
+    document = service.create_document(project.project_id, "Archived draft", language="en")
+    revision = service.create_revision(document.document_id)
+
+    with sqlite3.connect(database) as connection:
+        connection.execute("PRAGMA foreign_keys = ON")
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                "DELETE FROM projects WHERE project_id = ?",
+                (str(project.project_id),),
+            )
+
+    assert service.get_revision(revision.revision_id) == revision
+    assert service.get_document(document.document_id) == document
+
+
 def test_revision_read_uses_snapshot_after_document_metadata_update(tmp_path):
     database = tmp_path / "revision-metadata.sqlite3"
     project, _, _, service = _setup(database)
