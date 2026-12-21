@@ -38,6 +38,20 @@ SHA-256 is calculated over the complete manifest payload excluding the digest
 field itself. Execution verifies the digest and validates all schema values,
 resource limits, source file sizes, and source hashes before invoking FFmpeg.
 
+## Registering the local media
+
+Register each local file as a project asset and record the human-reviewed rights
+decision. The asset registry stores metadata and paths; it does not copy files:
+
+```bash
+wanger-academy visual asset add <project-uuid> "Bridge still" --type image --local-path ./assets/bridge.png --rights-status cleared --rights-holder "Studio" --notes "Permission documented"
+wanger-academy visual asset add <project-uuid> "Narration recording" --type audio --local-path ./audio/narration.wav --rights-status cleared --rights-holder "Narrator" --notes "Recording permission documented"
+wanger-academy visual scene attach-asset <scene-uuid> <bridge-image-asset-uuid> --role primary
+```
+
+A scene must have exactly one `primary` image, diagram, or video asset.
+The audio asset is passed separately to the render planner.
+
 ## CLI
 
 Create a plan without modifying media or rendering a video:
