@@ -323,8 +323,13 @@ class CitationRepository:
                  document_type, change_note, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
-                    str(revision_id), str(document_id), number, document["title"],
-                    document["language"], document["document_type"], change_note,
+                    str(revision_id),
+                    str(document_id),
+                    number,
+                    document["title"],
+                    document["language"],
+                    document["document_type"],
+                    change_note,
                     _datetime_to_text(now),
                 ),
             )
