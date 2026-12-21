@@ -101,9 +101,7 @@ class ClaimService:
         self, project_id: UUID, claim_id: UUID, *, notes: str | None = None
     ) -> ProjectClaim:
         try:
-            return self._repository.attach_to_project(
-                project_id, claim_id, notes=notes
-            )
+            return self._repository.attach_to_project(project_id, claim_id, notes=notes)
         except MissingClaimError as exc:
             raise ClaimNotFoundError(str(exc)) from exc
         except MissingClaimProjectError as exc:
