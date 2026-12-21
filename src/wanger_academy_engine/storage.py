@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
 
-SCHEMA_VERSION = 13
+SCHEMA_VERSION = 14
 
 
 class UnsupportedSchemaVersionError(RuntimeError):
@@ -108,7 +108,7 @@ def database_connection(
 
 
 def initialize_database(database_path: str | Path | None = None) -> None:
-    """Create schema version 12 or atomically upgrade a supported older database.
+    """Create schema version 14 or atomically upgrade a supported older database.
 
     Raises:
         DatabaseMigrationError: A legacy database cannot be migrated safely.
@@ -166,6 +166,8 @@ def initialize_database(database_path: str | Path | None = None) -> None:
             connection.execute("PRAGMA user_version = 12")
             _migrate_v12_to_v13(connection)
             connection.execute("PRAGMA user_version = 13")
+            _migrate_v13_to_v14(connection)
+            connection.execute("PRAGMA user_version = 14")
             return
 
         if current_version == 1:
@@ -226,6 +228,11 @@ def initialize_database(database_path: str | Path | None = None) -> None:
         if current_version == 12:
             _migrate_v12_to_v13(connection)
             connection.execute("PRAGMA user_version = 13")
+            current_version = 13
+
+        if current_version == 13:
+            _migrate_v13_to_v14(connection)
+            connection.execute("PRAGMA user_version = 14")
 
 
 def _migrate_v2_to_v3(connection: sqlite3.Connection) -> None:
@@ -1464,5 +1471,173 @@ def _migrate_v12_to_v13(connection: sqlite3.Connection) -> None:
     if violations:
         raise DatabaseMigrationError(
             "Foreign-key integrity check failed during schema v13 migration: "
+            f"{violations!r}"
+        )
+
+
+def _migrate_v13_to_v14(connection: sqlite3.Connection) -> None:
+    """Add project-scoped visual assets and script-linked storyboard records."""
+    visual_tables = {
+        "visual_assets",
+        "visual_storyboards",
+        "visual_scenes",
+        "visual_scene_assets",
+        "visual_scene_claims",
+        "visual_asset_rights_events",
+    }
+    existing_tables = {
+        row[0]
+        for row in connection.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        )
+    }
+    if visual_tables <= existing_tables:
+        return
+    if visual_tables & existing_tables:
+        raise DatabaseMigrationError(
+            "Schema v14 visual-planning tables are only partially present."
+        )
+    connection.execute("""
+        CREATE TABLE visual_assets (
+            asset_id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL,
+            title TEXT NOT NULL CHECK (length(trim(title)) > 0),
+            asset_type TEXT NOT NULL CHECK (
+                asset_type IN (
+                    'image', 'diagram', 'video', 'animation', 'audio', 'other'
+                )
+            ),
+            source_uri TEXT,
+            local_path TEXT,
+            sha256 TEXT CHECK (
+                sha256 IS NULL OR (
+                    length(sha256) = 64 AND sha256 NOT GLOB '*[^0-9a-f]*'
+                )
+            ),
+            creator TEXT,
+            rights_holder TEXT,
+            license_name TEXT,
+            license_url TEXT,
+            attribution_text TEXT,
+            rights_status TEXT NOT NULL CHECK (
+                rights_status IN ('pending', 'cleared', 'restricted', 'unknown')
+            ),
+            notes TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            CHECK (source_uri IS NOT NULL OR local_path IS NOT NULL),
+            FOREIGN KEY (project_id) REFERENCES projects(project_id) ON DELETE CASCADE
+        )
+    """)
+    connection.execute(
+        "CREATE INDEX idx_visual_assets_project "
+        "ON visual_assets(project_id, title, asset_id)"
+    )
+    connection.execute("""
+        CREATE TABLE visual_storyboards (
+            storyboard_id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL,
+            script_id TEXT NOT NULL UNIQUE,
+            document_id TEXT NOT NULL,
+            title TEXT NOT NULL CHECK (length(trim(title)) > 0),
+            language TEXT NOT NULL,
+            status TEXT NOT NULL CHECK (status IN ('draft','in_review','approved')),
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            FOREIGN KEY (project_id) REFERENCES projects(project_id) ON DELETE CASCADE,
+            FOREIGN KEY (script_id)
+                REFERENCES script_drafts(script_id) ON DELETE RESTRICT,
+            FOREIGN KEY (document_id)
+                REFERENCES content_documents(document_id) ON DELETE CASCADE
+        )
+    """)
+    connection.execute("""
+        CREATE TABLE visual_scenes (
+            scene_id TEXT PRIMARY KEY,
+            storyboard_id TEXT NOT NULL,
+            section_id TEXT NOT NULL,
+            scene_key TEXT NOT NULL CHECK (length(trim(scene_key)) > 0),
+            title TEXT NOT NULL CHECK (length(trim(title)) > 0),
+            visual_brief TEXT NOT NULL CHECK (length(trim(visual_brief)) > 0),
+            shot_type TEXT NOT NULL,
+            animation_brief TEXT,
+            narration_cue TEXT,
+            position INTEGER NOT NULL CHECK (position >= 0),
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            FOREIGN KEY (storyboard_id)
+                REFERENCES visual_storyboards(storyboard_id) ON DELETE CASCADE,
+            FOREIGN KEY (section_id)
+                REFERENCES document_sections(section_id) ON DELETE RESTRICT,
+            UNIQUE (storyboard_id, scene_key),
+            UNIQUE (storyboard_id, position)
+        )
+    """)
+    connection.execute(
+        "CREATE INDEX idx_visual_scenes_order "
+        "ON visual_scenes(storyboard_id, position, scene_id)"
+    )
+    connection.execute("""
+        CREATE TABLE visual_scene_assets (
+            scene_id TEXT NOT NULL,
+            asset_id TEXT NOT NULL,
+            role TEXT NOT NULL,
+            notes TEXT,
+            PRIMARY KEY (scene_id, asset_id, role),
+            FOREIGN KEY (scene_id) REFERENCES visual_scenes(scene_id) ON DELETE CASCADE,
+            FOREIGN KEY (asset_id) REFERENCES visual_assets(asset_id) ON DELETE RESTRICT
+        )
+    """)
+    connection.execute("""
+        CREATE TABLE visual_scene_claims (
+            scene_id TEXT NOT NULL,
+            claim_id TEXT NOT NULL,
+            PRIMARY KEY (scene_id, claim_id),
+            FOREIGN KEY (scene_id) REFERENCES visual_scenes(scene_id) ON DELETE CASCADE,
+            FOREIGN KEY (claim_id) REFERENCES claims(claim_id) ON DELETE RESTRICT
+        )
+    """)
+    connection.execute("""
+        CREATE TABLE visual_asset_rights_events (
+            event_id INTEGER PRIMARY KEY,
+            asset_id TEXT NOT NULL,
+            from_status TEXT NOT NULL,
+            to_status TEXT NOT NULL,
+            note TEXT NOT NULL,
+            occurred_at TEXT NOT NULL,
+            FOREIGN KEY (asset_id) REFERENCES visual_assets(asset_id) ON DELETE CASCADE
+        )
+    """)
+    connection.execute(
+        "CREATE INDEX idx_visual_asset_rights_history "
+        "ON visual_asset_rights_events(asset_id, event_id)"
+    )
+    connection.execute("""
+        CREATE TRIGGER visual_asset_rights_events_no_update
+        BEFORE UPDATE ON visual_asset_rights_events
+        BEGIN SELECT RAISE(ABORT, 'visual asset rights events are append-only'); END
+    """)
+    connection.execute("""
+        CREATE TRIGGER visual_asset_rights_events_no_delete
+        BEFORE DELETE ON visual_asset_rights_events
+        BEGIN SELECT RAISE(ABORT, 'visual asset rights events are append-only'); END
+    """)
+    connection.execute("""
+        CREATE TRIGGER visual_asset_rights_audit
+        AFTER UPDATE OF rights_status ON visual_assets
+        WHEN OLD.rights_status != NEW.rights_status
+        BEGIN
+            INSERT INTO visual_asset_rights_events(
+                asset_id, from_status, to_status, note, occurred_at
+            )
+            VALUES (NEW.asset_id, OLD.rights_status, NEW.rights_status,
+                    COALESCE(NEW.notes, 'Rights status changed without a note.'),
+                    strftime('%Y-%m-%dT%H:%M:%f+00:00', 'now'));
+        END
+    """)
+    violations = connection.execute("PRAGMA foreign_key_check").fetchall()
+    if violations:
+        raise DatabaseMigrationError(
+            "Foreign-key integrity check failed during schema v14 migration: "
             f"{violations!r}"
         )

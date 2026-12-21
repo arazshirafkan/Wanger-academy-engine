@@ -92,6 +92,21 @@ def _create_v1_database(database_path: Path) -> None:
             connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE IF EXISTS script_draft_events")
         connection.execute("DROP TABLE IF EXISTS script_drafts")
+        for trigger in (
+            "visual_asset_rights_audit",
+            "visual_asset_rights_events_no_update",
+            "visual_asset_rights_events_no_delete",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        for table in (
+            "visual_asset_rights_events",
+            "visual_scene_claims",
+            "visual_scene_assets",
+            "visual_scenes",
+            "visual_storyboards",
+            "visual_assets",
+        ):
+            connection.execute(f"DROP TABLE IF EXISTS {table}")
         connection.execute("PRAGMA user_version = 1")
 
 
@@ -136,6 +151,21 @@ def _create_v2_database(database_path: Path) -> None:
             connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE IF EXISTS script_draft_events")
         connection.execute("DROP TABLE IF EXISTS script_drafts")
+        for trigger in (
+            "visual_asset_rights_audit",
+            "visual_asset_rights_events_no_update",
+            "visual_asset_rights_events_no_delete",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        for table in (
+            "visual_asset_rights_events",
+            "visual_scene_claims",
+            "visual_scene_assets",
+            "visual_scenes",
+            "visual_storyboards",
+            "visual_assets",
+        ):
+            connection.execute(f"DROP TABLE IF EXISTS {table}")
         connection.execute("PRAGMA user_version = 2")
 
 
@@ -590,7 +620,7 @@ def test_v2_migration_preserves_data_through_v7(
         ("restore", "2026-04-05T06:07:08+00:00"),
         ("archive", archived_at),
     ]
-    assert version == 13
+    assert version == 14
     assert "custom_project_title_idx" in index_names
     assert violations == []
 
@@ -666,7 +696,7 @@ def test_v1_migration_rolls_back_after_success_before_commit(
             assert "archived_at" in columns
             assert project == ("active", "2026-03-04T10:06:07+00:00")
             assert event_count == 1
-            assert version == 13
+            assert version == 14
             raise RuntimeError("forced failure after migration before commit")
 
     monkeypatch.setattr(storage, "database_connection", fail_before_commit)
@@ -714,6 +744,21 @@ def test_schema_v5_migrates_to_v12_and_preserves_existing_data(tmp_path: Path) -
         connection.execute("DROP TABLE document_revision_sections")
         connection.execute("DROP TABLE document_revisions")
         connection.execute("DROP TABLE citations")
+        for trigger in (
+            "visual_asset_rights_audit",
+            "visual_asset_rights_events_no_update",
+            "visual_asset_rights_events_no_delete",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        for table in (
+            "visual_asset_rights_events",
+            "visual_scene_claims",
+            "visual_scene_assets",
+            "visual_scenes",
+            "visual_storyboards",
+            "visual_assets",
+        ):
+            connection.execute(f"DROP TABLE IF EXISTS {table}")
         connection.execute("DROP TABLE document_sections")
         connection.execute("DROP TABLE content_documents")
         connection.execute("DROP TABLE claim_evidence_passages")
@@ -756,6 +801,21 @@ def test_schema_v5_migrates_to_v12_and_preserves_existing_data(tmp_path: Path) -
             connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE IF EXISTS script_draft_events")
         connection.execute("DROP TABLE IF EXISTS script_drafts")
+        for trigger in (
+            "visual_asset_rights_audit",
+            "visual_asset_rights_events_no_update",
+            "visual_asset_rights_events_no_delete",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        for table in (
+            "visual_asset_rights_events",
+            "visual_scene_claims",
+            "visual_scene_assets",
+            "visual_scenes",
+            "visual_storyboards",
+            "visual_assets",
+        ):
+            connection.execute(f"DROP TABLE IF EXISTS {table}")
         connection.execute("PRAGMA user_version = 5")
 
     initialize_database(database_path)
@@ -774,7 +834,7 @@ def test_schema_v5_migrates_to_v12_and_preserves_existing_data(tmp_path: Path) -
         }
         violations = connection.execute("PRAGMA foreign_key_check").fetchall()
 
-    assert version == 13
+    assert version == 14
     assert project == ("Existing v5 project",)
     assert {
         "content_documents",
@@ -841,6 +901,21 @@ def test_schema_v6_to_v7_failure_rolls_back_all_ddl(tmp_path, monkeypatch):
             connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE IF EXISTS script_draft_events")
         connection.execute("DROP TABLE IF EXISTS script_drafts")
+        for trigger in (
+            "visual_asset_rights_audit",
+            "visual_asset_rights_events_no_update",
+            "visual_asset_rights_events_no_delete",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        for table in (
+            "visual_asset_rights_events",
+            "visual_scene_claims",
+            "visual_scene_assets",
+            "visual_scenes",
+            "visual_storyboards",
+            "visual_assets",
+        ):
+            connection.execute(f"DROP TABLE IF EXISTS {table}")
         connection.execute("PRAGMA user_version = 6")
 
     original_migration = storage._migrate_v6_to_v7
@@ -908,6 +983,21 @@ def test_negative_schema_version_is_rejected(tmp_path: Path) -> None:
             connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE IF EXISTS script_draft_events")
         connection.execute("DROP TABLE IF EXISTS script_drafts")
+        for trigger in (
+            "visual_asset_rights_audit",
+            "visual_asset_rights_events_no_update",
+            "visual_asset_rights_events_no_delete",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        for table in (
+            "visual_asset_rights_events",
+            "visual_scene_claims",
+            "visual_scene_assets",
+            "visual_scenes",
+            "visual_storyboards",
+            "visual_assets",
+        ):
+            connection.execute(f"DROP TABLE IF EXISTS {table}")
         connection.execute("PRAGMA user_version = -1")
 
     with pytest.raises(UnsupportedSchemaVersionError, match="version -1"):
@@ -1207,6 +1297,21 @@ def test_schema_v6_migrates_to_v7_and_preserves_document_data(
             connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE IF EXISTS script_draft_events")
         connection.execute("DROP TABLE IF EXISTS script_drafts")
+        for trigger in (
+            "visual_asset_rights_audit",
+            "visual_asset_rights_events_no_update",
+            "visual_asset_rights_events_no_delete",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        for table in (
+            "visual_asset_rights_events",
+            "visual_scene_claims",
+            "visual_scene_assets",
+            "visual_scenes",
+            "visual_storyboards",
+            "visual_assets",
+        ):
+            connection.execute(f"DROP TABLE IF EXISTS {table}")
         connection.execute("PRAGMA user_version = 6")
 
     initialize_database(database_path)
@@ -1227,7 +1332,7 @@ def test_schema_v6_migrates_to_v7_and_preserves_document_data(
         }
         violations = connection.execute("PRAGMA foreign_key_check").fetchall()
 
-    assert version == 13
+    assert version == 14
     assert section == ("intro", "Introduction", "")
     assert {
         "document_revisions",
@@ -1307,6 +1412,21 @@ def test_schema_v7_migrates_evidence_rows_to_deterministic_passages(
             connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE IF EXISTS script_draft_events")
         connection.execute("DROP TABLE IF EXISTS script_drafts")
+        for trigger in (
+            "visual_asset_rights_audit",
+            "visual_asset_rights_events_no_update",
+            "visual_asset_rights_events_no_delete",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        for table in (
+            "visual_asset_rights_events",
+            "visual_scene_claims",
+            "visual_scene_assets",
+            "visual_scenes",
+            "visual_storyboards",
+            "visual_assets",
+        ):
+            connection.execute(f"DROP TABLE IF EXISTS {table}")
         connection.execute("PRAGMA user_version = 7")
 
     initialize_database(database_path)
@@ -1324,7 +1444,7 @@ def test_schema_v7_migrates_evidence_rows_to_deterministic_passages(
         ).fetchone()
         violations = connection.execute("PRAGMA foreign_key_check").fetchall()
 
-    assert version == 13
+    assert version == 14
     assert old_table is None
     namespace = uuid5(NAMESPACE_URL, "https://wanger-academy.invalid/schema/evidence")
     expected_id = str(
@@ -1405,6 +1525,21 @@ def test_schema_v7_to_v8_failure_rolls_back_table_and_version(
             connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE IF EXISTS script_draft_events")
         connection.execute("DROP TABLE IF EXISTS script_drafts")
+        for trigger in (
+            "visual_asset_rights_audit",
+            "visual_asset_rights_events_no_update",
+            "visual_asset_rights_events_no_delete",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        for table in (
+            "visual_asset_rights_events",
+            "visual_scene_claims",
+            "visual_scene_assets",
+            "visual_scenes",
+            "visual_storyboards",
+            "visual_assets",
+        ):
+            connection.execute(f"DROP TABLE IF EXISTS {table}")
         connection.execute("PRAGMA user_version = 7")
 
     original = storage._migrate_v7_to_v8
@@ -1469,6 +1604,21 @@ def test_schema_v8_to_v9_failure_rolls_back_snapshot_ddl(
             connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE IF EXISTS script_draft_events")
         connection.execute("DROP TABLE IF EXISTS script_drafts")
+        for trigger in (
+            "visual_asset_rights_audit",
+            "visual_asset_rights_events_no_update",
+            "visual_asset_rights_events_no_delete",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        for table in (
+            "visual_asset_rights_events",
+            "visual_scene_claims",
+            "visual_scene_assets",
+            "visual_scenes",
+            "visual_storyboards",
+            "visual_assets",
+        ):
+            connection.execute(f"DROP TABLE IF EXISTS {table}")
         connection.execute("PRAGMA user_version = 8")
 
     original = storage._migrate_v8_to_v9

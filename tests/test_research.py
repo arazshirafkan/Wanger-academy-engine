@@ -90,6 +90,21 @@ def test_schema_v3_migrates_to_v12_without_changing_existing_project(tmp_path):
         connection.execute("DROP TABLE document_revision_sections")
         connection.execute("DROP TABLE document_revisions")
         connection.execute("DROP TABLE citations")
+        for trigger in (
+            "visual_asset_rights_audit",
+            "visual_asset_rights_events_no_update",
+            "visual_asset_rights_events_no_delete",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        for table in (
+            "visual_asset_rights_events",
+            "visual_scene_claims",
+            "visual_scene_assets",
+            "visual_scenes",
+            "visual_storyboards",
+            "visual_assets",
+        ):
+            connection.execute(f"DROP TABLE IF EXISTS {table}")
         connection.execute("DROP TABLE document_sections")
         connection.execute("DROP TABLE content_documents")
         connection.execute("DROP TABLE claim_evidence_passages")
@@ -115,6 +130,21 @@ def test_schema_v3_migrates_to_v12_without_changing_existing_project(tmp_path):
             connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE IF EXISTS script_draft_events")
         connection.execute("DROP TABLE IF EXISTS script_drafts")
+        for trigger in (
+            "visual_asset_rights_audit",
+            "visual_asset_rights_events_no_update",
+            "visual_asset_rights_events_no_delete",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        for table in (
+            "visual_asset_rights_events",
+            "visual_scene_claims",
+            "visual_scene_assets",
+            "visual_scenes",
+            "visual_storyboards",
+            "visual_assets",
+        ):
+            connection.execute(f"DROP TABLE IF EXISTS {table}")
         connection.execute("PRAGMA user_version = 3")
         connection.execute("DROP TABLE research_sources")
         connection.execute("DROP TABLE project_sources")
@@ -123,7 +153,7 @@ def test_schema_v3_migrates_to_v12_without_changing_existing_project(tmp_path):
         connection.execute("DROP INDEX IF EXISTS idx_research_sources_type")
         connection.execute("DROP INDEX IF EXISTS idx_project_sources_source")
     initialize_database(path)
-    assert sqlite3.connect(path).execute("PRAGMA user_version").fetchone()[0] == 13
+    assert sqlite3.connect(path).execute("PRAGMA user_version").fetchone()[0] == 14
     assert ProjectRepository(path).get_by_id(project.project_id) == project
 
 

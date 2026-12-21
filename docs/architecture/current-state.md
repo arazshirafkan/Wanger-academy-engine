@@ -1,8 +1,8 @@
 # Wanger Academy Engine: Current Architecture and Capability Baseline
 
 **Baseline date:** 2026-12-22  
-**Default branch baseline:** `main` after Phase 5 Editorial and Technical Quality Control  
-**Current database schema:** v13  
+**Default branch baseline:** `main` after Phase 6 Visual Planning and Asset Management  
+**Current database schema:** v14  
 **Runtime:** Python 3.11+, SQLite, and the open-source `pypdf` runtime dependency
 
 This document is the authoritative snapshot of what exists in the repository. It distinguishes implemented behavior from planned product capabilities. A design document, open pull request, or roadmap item is not an implemented feature.
@@ -30,6 +30,7 @@ The engine should remain modular and provider-independent. AI, research retrieva
 | Revisions | Immutable saved document revisions, stable revision IDs, comparison, historical section/citation/claim wording | No restore/branching workflow or editorial approval system |
 | Revision snapshots | Immutable evidence-passage and bibliography snapshots; legacy-vs-complete marker | Only revision-scoped research evidence is snapshotted |
 | Revision export | Deterministic offline package with Markdown, canonical JSON, SHA-256 manifest, atomic no-replace publication on supported Windows/Linux paths | Export is not media production or YouTube publishing |
+| Visual planning and asset management | Storyboards from approved scripts; ordered scenes linked to script sections; scene-to-claim traceability; project-scoped asset metadata, rights/attribution, and readiness checks | No file ingestion, license interpretation, media generation, rendering, or publishing |
 | Editorial quality review | Deterministic, read-only checks over immutable revisions for evidence gaps, contradictions, traceability, repetition, supplied term variants, bilingual structure/claim parity, and approximate pacing | No truth verdict, source credibility score, semantic translation assessment, or automatic approval |
 | Quality automation | Ruff lint/format and pytest in GitHub Actions | No automated scientific fact-checking or grammar correction |
 
@@ -58,7 +59,8 @@ The current layering is adequate for the next milestones. Do not perform a broad
 
 ## 4. Persistence and compatibility
 
-- Current schema version: **13**.
+- Current schema version: **14**.
+- Migration v13 → v14 adds visual asset, storyboard, scene, scene-asset, scene-claim, and rights audit tables without rewriting existing records.
 - Migration v12 → v13 adds script draft/plan/document associations and append-only lifecycle events without rewriting existing records.
 - Migration v10 → v11 adds content plans, learning objectives, ordered chapters, and chapter-to-claim relationships without rewriting existing records.
 - Migration v11 → v12 adds workflow tasks, dependencies, blockers, and events without rewriting existing projects, content plans, research, evidence, documents, or revisions.
@@ -90,7 +92,7 @@ Each matrix job installs the project and development tools, runs `ruff check .`,
 - Multi-user workflow ownership, assignments, notifications, hosted progress dashboards, and distributed workflow execution. Local stage/task orchestration, dependencies, blockers, progress, and audit events are implemented.
 - Scene/shot planning, narration budgeting, and synchronized Persian/English scripts. Structured educational plans, chapter ordering, target duration, and claim-to-chapter traceability are implemented.
 - Automated scientific verification, source credibility scoring, semantic translation assessment, AI editorial review, and grammar correction. Deterministic revision-based editorial checks are implemented.
-- Media asset library, rights/licensing records, storyboard, shot list, and asset versioning.
+- Media file ingestion, file copying/storage, asset binary versioning, license interpretation, automated rights verification, and stock-provider integration.
 - Voice recording/synthesis, subtitles, image/animation generation, editing, rendering, and transcoding.
 - YouTube authentication, upload, scheduling, channel analytics, and publication retry management.
 - Hosted API, web dashboard, user authentication, multi-user permissions, and Telegram integration.
@@ -108,7 +110,11 @@ structure and claim-citation coverage. These are review signals only; they do
 not prove truth or translation quality. See
 [editorial-quality-control.md](editorial-quality-control.md).
 
-## 8. Change policy
+## 8. Visual planning and asset management
+
+Phase 6 adds project-scoped visual asset metadata and script-linked storyboards. A storyboard can only be created from an approved script. Every scene belongs to a section in that script document. Scene-to-claim links are constrained to claims already cited by the linked section. Assets must belong to the same project. Rights status changes are audited append-only. Readiness reports missing scene assets, uncleared rights, and missing attribution. No asset bytes are copied, fetched, generated, rendered, or published. See [visual-planning-asset-management.md](visual-planning-asset-management.md).
+
+## 9. Change policy
 
 When a capability is added, update this baseline and the relevant milestone contract in the same pull request. Mark it implemented only after the code is on `main` and the required CI matrix has passed.
 
