@@ -152,7 +152,9 @@ class CitationRepository:
                 (str(section.section_id),),
             ).fetchone()
             if row is None:
-                raise MissingSectionError(f"Section {section.section_id} was not found.")
+                raise MissingSectionError(
+                    f"Section {section.section_id} was not found."
+                )
             document_id = row[0]
             rows = connection.execute(
                 """SELECT section_id FROM document_sections
@@ -181,7 +183,10 @@ class CitationRepository:
             )
             connection.executemany(
                 "UPDATE document_sections SET position = ? WHERE section_id = ?",
-                [(position, section_id) for position, section_id in enumerate(ordered_ids)],
+                [
+                    (position, section_id)
+                    for position, section_id in enumerate(ordered_ids)
+                ],
             )
             connection.execute(
                 """UPDATE document_sections
