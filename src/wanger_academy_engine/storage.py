@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 
 class UnsupportedSchemaVersionError(RuntimeError):
@@ -107,7 +107,7 @@ def database_connection(
 
 
 def initialize_database(database_path: str | Path | None = None) -> None:
-    """Create schema version 6 or atomically upgrade a supported older database.
+    """Create schema version 7 or atomically upgrade a supported older database.
 
     Raises:
         DatabaseMigrationError: A legacy database cannot be migrated safely.
@@ -151,6 +151,8 @@ def initialize_database(database_path: str | Path | None = None) -> None:
             connection.execute("PRAGMA user_version = 5")
             _migrate_v5_to_v6(connection)
             connection.execute("PRAGMA user_version = 6")
+            _migrate_v6_to_v7(connection)
+            connection.execute("PRAGMA user_version = 7")
             return
 
         if current_version == 1:
@@ -176,6 +178,11 @@ def initialize_database(database_path: str | Path | None = None) -> None:
         if current_version == 5:
             _migrate_v5_to_v6(connection)
             connection.execute("PRAGMA user_version = 6")
+            current_version = 6
+
+        if current_version == 6:
+            _migrate_v6_to_v7(connection)
+            connection.execute("PRAGMA user_version = 7")
 
 
 def _migrate_v2_to_v3(connection: sqlite3.Connection) -> None:
@@ -617,5 +624,72 @@ def _migrate_v5_to_v6(connection: sqlite3.Connection) -> None:
     if violations:
         raise DatabaseMigrationError(
             "Foreign-key integrity check failed during schema v6 migration: "
+            f"{violations!r}"
+        )
+
+
+def _migrate_v6_to_v7(connection: sqlite3.Connection) -> None:
+    """Add plain-text section bodies and immutable document revision snapshots."""
+    connection.execute(
+        "ALTER TABLE document_sections ADD COLUMN body TEXT NOT NULL DEFAULT ''"
+    )
+    connection.execute("""
+        CREATE TABLE document_revisions (
+            revision_id TEXT PRIMARY KEY,
+            document_id TEXT NOT NULL,
+            revision_number INTEGER NOT NULL CHECK (revision_number > 0),
+            title TEXT NOT NULL CHECK (length(trim(title)) > 0),
+            language TEXT NOT NULL CHECK (language GLOB '[a-z][a-z]'),
+            document_type TEXT NOT NULL CHECK (document_type IN ('script', 'notes')),
+            change_note TEXT,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY (document_id) REFERENCES content_documents(document_id)
+                ON DELETE CASCADE,
+            UNIQUE (document_id, revision_number)
+        )
+    """)
+    connection.execute("""CREATE INDEX idx_document_revisions_history
+        ON document_revisions(document_id, revision_number DESC)""")
+    connection.execute("""
+        CREATE TABLE document_revision_sections (
+            revision_section_id TEXT PRIMARY KEY,
+            revision_id TEXT NOT NULL,
+            original_section_id TEXT NOT NULL,
+            section_key TEXT NOT NULL CHECK (length(trim(section_key)) > 0),
+            title TEXT NOT NULL CHECK (length(trim(title)) > 0),
+            body TEXT NOT NULL,
+            position INTEGER NOT NULL CHECK (position >= 0),
+            FOREIGN KEY (revision_id) REFERENCES document_revisions(revision_id)
+                ON DELETE CASCADE,
+            UNIQUE (revision_id, section_key),
+            UNIQUE (revision_id, position)
+        )
+    """)
+    connection.execute("""CREATE INDEX idx_document_revision_sections_order
+        ON document_revision_sections(revision_id, position, revision_section_id)""")
+    connection.execute("""
+        CREATE TABLE document_revision_citations (
+            revision_citation_id TEXT PRIMARY KEY,
+            revision_section_id TEXT NOT NULL,
+            original_citation_id TEXT NOT NULL,
+            original_claim_id TEXT NOT NULL,
+            claim_statement_snapshot TEXT NOT NULL
+                CHECK (length(trim(claim_statement_snapshot)) > 0),
+            locator TEXT NOT NULL DEFAULT '',
+            note TEXT,
+            position INTEGER NOT NULL CHECK (position >= 0),
+            FOREIGN KEY (revision_section_id)
+                REFERENCES document_revision_sections(revision_section_id)
+                ON DELETE CASCADE,
+            UNIQUE (revision_section_id, position),
+            UNIQUE (revision_section_id, original_claim_id, locator)
+        )
+    """)
+    connection.execute("""CREATE INDEX idx_document_revision_citations_order
+        ON document_revision_citations(revision_section_id, position, revision_citation_id)""")
+    violations = connection.execute("PRAGMA foreign_key_check").fetchall()
+    if violations:
+        raise DatabaseMigrationError(
+            "Foreign-key integrity check failed during schema v7 migration: "
             f"{violations!r}"
         )
