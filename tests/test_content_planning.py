@@ -134,14 +134,17 @@ def test_v10_to_v12_migration_preserves_planning_data_and_adds_workflow(tmp_path
     path = tmp_path / "migration.sqlite3"
     initialize_database(path)
     with database_connection(path) as connection:
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_section_edit")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_citation_insert")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_citation_update")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_citation_delete")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_evidence_insert")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_evidence_update")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_evidence_delete")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_claim_update")
+        for trigger in (
+            "script_generation_review_reset_on_section_edit",
+            "script_generation_review_reset_on_citation_insert",
+            "script_generation_review_reset_on_citation_update",
+            "script_generation_review_reset_on_citation_delete",
+            "script_generation_review_reset_on_evidence_insert",
+            "script_generation_review_reset_on_evidence_update",
+            "script_generation_review_reset_on_evidence_delete",
+            "script_generation_review_reset_on_claim_update",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE IF EXISTS script_generation_sections")
         connection.execute("DROP TABLE IF EXISTS script_generations")
         connection.execute("DROP TABLE plan_chapter_claims")

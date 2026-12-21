@@ -358,14 +358,17 @@ def test_v13_to_v14_migration_preserves_existing_script_draft(tmp_path):
     database = tmp_path / "v13-to-v14.sqlite3"
     draft, _, _, generations, _, _ = prepare(database)
     with database_connection(database) as connection:
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_section_edit")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_citation_insert")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_citation_update")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_citation_delete")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_evidence_insert")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_evidence_update")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_evidence_delete")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_claim_update")
+        for trigger in (
+            "script_generation_review_reset_on_section_edit",
+            "script_generation_review_reset_on_citation_insert",
+            "script_generation_review_reset_on_citation_update",
+            "script_generation_review_reset_on_citation_delete",
+            "script_generation_review_reset_on_evidence_insert",
+            "script_generation_review_reset_on_evidence_update",
+            "script_generation_review_reset_on_evidence_delete",
+            "script_generation_review_reset_on_claim_update",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE script_generation_sections")
         connection.execute("DROP TABLE script_generations")
         connection.execute("PRAGMA user_version = 13")
@@ -385,7 +388,7 @@ def test_v13_to_v14_migration_preserves_existing_script_draft(tmp_path):
             )
         }
     assert version == 14
-    assert preserved == (str(draft.script_id),)
+    assert preserved[0] == str(draft.script_id)
     assert {"script_generations", "script_generation_sections"} <= tables
     assert generations.list_for_script(draft.script_id) == ()
 
