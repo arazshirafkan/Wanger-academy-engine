@@ -729,7 +729,7 @@ def test_schema_v6_to_v7_failure_rolls_back_all_ddl(tmp_path, monkeypatch):
             row[0]
             for row in connection.execute(
                 "SELECT name FROM sqlite_master WHERE type = 'table' "
-                "AND name LIKE 'document_revision%'
+                "AND name LIKE 'document_revision%'"
             )
         }
 
