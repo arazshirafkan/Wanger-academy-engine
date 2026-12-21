@@ -15,7 +15,6 @@ from wanger_academy_engine.script_generation_repositories import (
     GeneratedSectionRecord,
     ScriptGenerationRepository,
 )
-from wanger_academy_engine.script_models import ScriptDraftStatus
 from wanger_academy_engine.script_providers import (
     ProviderRequestError,
     TextGenerationProvider,
@@ -71,7 +70,7 @@ class ScriptGenerationService:
         script = self._scripts.get(script_id)
         if script is None:
             raise ScriptGenerationError(f"Script draft {script_id} was not found.")
-        if script.status is not ScriptDraftStatus.DRAFT:
+        if script.status.value != "draft":
             raise ScriptGenerationError(
                 "AI generation is allowed only while the script status is draft"
             )
