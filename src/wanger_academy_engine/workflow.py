@@ -820,7 +820,6 @@ class WorkflowService:
         return self.repository.events(project_id, limit)
 
 
-
 @contextmanager
 def _workflow_connection(database_path: str | Path | None, *, immediate: bool = False):
     with database_connection(database_path, immediate=immediate) as connection:
