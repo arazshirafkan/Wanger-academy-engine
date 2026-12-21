@@ -268,6 +268,6 @@ def test_v12_to_v13_migration_preserves_existing_project(tmp_path):
             )
         }
 
-    assert version == 14
+    assert version == 15
     assert title == "Legacy"
     assert {"script_drafts", "script_draft_events"} <= names
