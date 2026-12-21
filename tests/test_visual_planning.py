@@ -2,29 +2,30 @@ import sqlite3
 from uuid import UUID
 
 import pytest
-from wanger_academy_engine.visual_models import RightsStatus, VisualAssetType
-from wanger_academy_engine.visual_repositories import VisualRepository
-from wanger_academy_engine.storage import database_connection, initialize_database
+
+from wanger_academy_engine.citation_models import ContentDocument, DocumentSection
+from wanger_academy_engine.citation_repositories import CitationRepository
+from wanger_academy_engine.claim_models import EvidenceRelationship
 from wanger_academy_engine.claim_repositories import ClaimRepository
 from wanger_academy_engine.claim_services import ClaimService
-from wanger_academy_engine.claim_models import EvidenceRelationship
 from wanger_academy_engine.models import SourceType
-from wanger_academy_engine.repositories import ResearchSourceRepository
-from wanger_academy_engine.services import ResearchService
 from wanger_academy_engine.planning_models import ContentPlanStatus
 from wanger_academy_engine.planning_repositories import ContentPlanningRepository
-from wanger_academy_engine.script_repositories import ScriptDevelopmentRepository
+from wanger_academy_engine.repositories import ProjectRepository, ResearchSourceRepository
 from wanger_academy_engine.script_models import ScriptDraftStatus
-from wanger_academy_engine.services import ProjectService
-from wanger_academy_engine.repositories import ProjectRepository
-from wanger_academy_engine.citation_repositories import CitationRepository
-from wanger_academy_engine.citation_models import ContentDocument, DocumentSection
+from wanger_academy_engine.script_repositories import ScriptDevelopmentRepository
+from wanger_academy_engine.services import ProjectService, ResearchService
+from wanger_academy_engine.storage import database_connection, initialize_database
+from wanger_academy_engine.visual_models import RightsStatus, VisualAssetType
+from wanger_academy_engine.visual_repositories import VisualRepository
 
 
 def _script(db):
     project = ProjectService(ProjectRepository(db)).create_project("Visual test")
     claim = ClaimRepository(db).create_claim("Bridge loads travel to supports.")
-    source = ResearchService(ResearchSourceRepository(db)).create_source("Bridge source", SourceType.BOOK)
+    source = ResearchService(
+        ResearchSourceRepository(db)
+    ).create_source("Bridge source", SourceType.BOOK)
     ClaimService(ClaimRepository(db)).attach_evidence(claim.claim_id,
         source.source_id, relationship=EvidenceRelationship.SUPPORTS)
     plans = ContentPlanningRepository(db)
@@ -38,8 +39,15 @@ def _script(db):
     scripts = ScriptDevelopmentRepository(db)
     draft = scripts.create_from_approved_plan(plan.plan_id)
     with database_connection(db) as connection:
-        connection.execute("UPDATE document_sections SET body='Narration.' WHERE document_id=?", (str(draft.document_id),))
-        section_id = UUID(connection.execute("SELECT section_id FROM document_sections WHERE document_id=?", (str(draft.document_id),)).fetchone()[0])
+        connection.execute(
+            "UPDATE document_sections SET body='Narration.' WHERE document_id=?",
+            (str(draft.document_id),),
+        )
+        section_row = connection.execute(
+            "SELECT section_id FROM document_sections WHERE document_id=?",
+            (str(draft.document_id),),
+        ).fetchone()
+        section_id = UUID(section_row[0])
     scripts.set_status(draft.script_id, ScriptDraftStatus.IN_REVIEW)
     scripts.set_status(draft.script_id, ScriptDraftStatus.APPROVED)
     return project, draft, claim, section_id
@@ -67,7 +75,10 @@ def test_storyboard_requires_approved_script(tmp_path):
     db=tmp_path/"not-approved.db"
     _,draft,_,_=_script(db)
     with database_connection(db) as connection:
-        connection.execute("UPDATE script_drafts SET status='draft' WHERE script_id=?", (str(draft.script_id),))
+        connection.execute(
+            "UPDATE script_drafts SET status='draft' WHERE script_id=?",
+            (str(draft.script_id),),
+        )
     with pytest.raises(ValueError,match="approved script"):
         VisualRepository(db).create_storyboard(draft.script_id,"Not approved")
 
@@ -77,8 +88,12 @@ def test_scene_cannot_use_another_documents_section(tmp_path):
     project,draft,_,section=_script(db)
     repo=VisualRepository(db)
     board=repo.create_storyboard(draft.script_id,"Board")
-    other=CitationRepository(db).create_document(ContentDocument(project.project_id,"Other","en"))
-    other_section=CitationRepository(db).add_section(DocumentSection(other.document_id,"other","Other",0))
+    other = CitationRepository(db).create_document(
+        ContentDocument(project.project_id, "Other", "en")
+    )
+    other_section = CitationRepository(db).add_section(
+        DocumentSection(other.document_id, "other", "Other", 0)
+    )
     with pytest.raises(ValueError,match="belong to the storyboard"):
         repo.add_scene(board.storyboard_id,other_section.section_id,
             scene_key="bad",title="Bad",visual_brief="Brief")
@@ -94,7 +109,10 @@ def test_rights_gate_and_same_project_guard(tmp_path):
     asset=repo.create_asset(project.project_id,title="Uncleared",
         asset_type=VisualAssetType.IMAGE,source_uri="https://example.org/x")
     repo.attach_asset(scene.scene_id,asset.asset_id)
-    assert any(x["code"]=="asset_rights_not_cleared" for x in repo.readiness(board.storyboard_id))
+    assert any(
+        item["code"] == "asset_rights_not_cleared"
+        for item in repo.readiness(board.storyboard_id)
+    )
     with pytest.raises(ValueError,match="documented permission"):
         repo.set_rights(asset.asset_id,RightsStatus.CLEARED)
     other=ProjectService(ProjectRepository(db)).create_project("Other")
@@ -129,9 +147,17 @@ def test_asset_metadata_validation_and_rights_history(tmp_path):
         local_path="images/a.png",rights_holder="Studio")
     repo.set_rights(asset.asset_id,RightsStatus.CLEARED,notes="Permission documented")
     with database_connection(db) as con:
-        event=con.execute("SELECT from_status,to_status,note FROM visual_asset_rights_events WHERE asset_id=?",(str(asset.asset_id),)).fetchone()
+        event = con.execute(
+            "SELECT from_status, to_status, note "
+            "FROM visual_asset_rights_events WHERE asset_id=?",
+            (str(asset.asset_id),),
+        ).fetchone()
         with pytest.raises(sqlite3.IntegrityError):
-            con.execute("UPDATE visual_asset_rights_events SET note='tampered' WHERE asset_id=?",(str(asset.asset_id),))
+            con.execute(
+                "UPDATE visual_asset_rights_events SET note='tampered' "
+                "WHERE asset_id=?",
+                (str(asset.asset_id),),
+            )
     assert tuple(event)==("pending","cleared","Permission documented")
 
 
@@ -139,7 +165,11 @@ def test_v13_to_v14_migration_preserves_existing_project(tmp_path):
     db=tmp_path/"migration.db"
     initialize_database(db)
     with database_connection(db) as con:
-        con.execute("INSERT INTO projects(project_id,title,status,created_at,updated_at) VALUES ('keep','Keep','active','now','now')")
+        con.execute(
+            "INSERT INTO projects "
+            "(project_id, title, status, created_at, updated_at) "
+            "VALUES ('keep', 'Keep', 'active', 'now', 'now')"
+        )
         con.execute("DROP TRIGGER visual_asset_rights_audit")
         con.execute("DROP TRIGGER visual_asset_rights_events_no_update")
         con.execute("DROP TRIGGER visual_asset_rights_events_no_delete")
@@ -151,7 +181,10 @@ def test_v13_to_v14_migration_preserves_existing_project(tmp_path):
     initialize_database(db)
     with database_connection(db) as con:
         assert con.execute("PRAGMA user_version").fetchone()[0]==14
-        assert con.execute("SELECT title FROM projects WHERE project_id='keep'").fetchone()[0]=="Keep"
+        title = con.execute(
+            "SELECT title FROM projects WHERE project_id='keep'"
+        ).fetchone()[0]
+        assert title == "Keep"
         names={r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert {"visual_assets","visual_storyboards","visual_scenes",
         "visual_scene_assets","visual_scene_claims",
