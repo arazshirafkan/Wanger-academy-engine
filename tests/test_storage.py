@@ -8,6 +8,8 @@ from uuid import NAMESPACE_URL, uuid5
 import pytest
 
 from wanger_academy_engine import storage
+from wanger_academy_engine.models import DocumentaryProject
+from wanger_academy_engine.repositories import ProjectRepository
 from wanger_academy_engine.storage import (
     SCHEMA_VERSION,
     DatabaseMigrationError,
@@ -1684,9 +1686,8 @@ def _drop_v15_narration_schema(connection: sqlite3.Connection) -> None:
 def test_schema_v14_migrates_to_v15_without_losing_project_data(tmp_path: Path):
     database_path = tmp_path / "v14-to-v15.sqlite3"
     initialize_database(database_path)
-    project = ProjectRepository(database_path).save(
-        DocumentaryProject(title="Narration migration project")
-    )
+    project = DocumentaryProject(title="Narration migration project")
+    ProjectRepository(database_path).save(project)
     with database_connection(database_path) as connection:
         _drop_v15_narration_schema(connection)
         connection.execute("PRAGMA user_version = 14")
