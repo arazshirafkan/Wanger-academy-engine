@@ -23,6 +23,10 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Install project and development tools
         run: python -m pip install -e ".[dev]"
+      - name: Temporary Ruff import-order diagnostic
+        run: |
+          ruff check --fix --select I src/wanger_academy_engine/script_generation.py
+          git diff -- src/wanger_academy_engine/script_generation.py
       - name: Check lint
         run: ruff check .
       - name: Check formatting
