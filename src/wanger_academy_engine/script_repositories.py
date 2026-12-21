@@ -221,6 +221,19 @@ class ScriptDevelopmentRepository:
                     """,
                     (document_id,),
                 ).fetchone()[0]
+                uncited_sections = connection.execute(
+                    """
+                    SELECT COUNT(*)
+                    FROM document_sections ds
+                    WHERE ds.document_id = ?
+                      AND NOT EXISTS (
+                          SELECT 1
+                          FROM citations c
+                          WHERE c.section_id = ds.section_id
+                      )
+                    """,
+                    (document_id,),
+                ).fetchone()[0]
                 unsupported = connection.execute(
                     """
                     SELECT COUNT(*)
@@ -237,6 +250,11 @@ class ScriptDevelopmentRepository:
                 ).fetchone()[0]
                 if not section_count or empty_sections:
                     raise ValueError("all script sections must contain draft text")
+                if uncited_sections:
+                    raise ValueError(
+                        "every script section must retain at least one "
+                        "linked claim citation"
+                    )
                 if unsupported:
                     raise ValueError(
                         "every cited claim must have at least one "
