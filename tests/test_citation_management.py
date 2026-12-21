@@ -1,5 +1,7 @@
 from uuid import uuid4
 
+import sqlite3
+
 import pytest
 
 from wanger_academy_engine.citation_models import DocumentType
@@ -9,7 +11,10 @@ from wanger_academy_engine.claim_models import EvidenceRelationship
 from wanger_academy_engine.claim_repositories import ClaimRepository
 from wanger_academy_engine.claim_services import ClaimService
 from wanger_academy_engine.models import SourceType
-from wanger_academy_engine.repositories import ProjectRepository, ResearchSourceRepository
+from wanger_academy_engine.repositories import (
+    ProjectRepository,
+    ResearchSourceRepository,
+)
 from wanger_academy_engine.services import ProjectService, ResearchService
 from wanger_academy_engine.storage import initialize_database
 
@@ -28,7 +33,6 @@ def _setup(database):
 def test_fresh_database_uses_schema_v6(tmp_path):
     database = tmp_path / "fresh.sqlite3"
     initialize_database(database)
-    import sqlite3
     with sqlite3.connect(database) as connection:
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 6
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -81,5 +85,5 @@ def test_duplicate_citation_target_is_rejected(tmp_path):
     document = service.create_document(project.project_id, "Draft", language="en")
     section = service.add_section(document.document_id, "body", "Body", position=0)
     service.attach(section.section_id, claim.claim_id, locator="p. 1")
-    with pytest.raises(Exception):
+    with pytest.raises(sqlite3.IntegrityError):
         service.attach(section.section_id, claim.claim_id, locator="p. 1")
