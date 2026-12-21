@@ -7,7 +7,7 @@ from wanger_academy_engine.claim_repositories import ClaimRepository
 from wanger_academy_engine.claim_services import ClaimService
 from wanger_academy_engine.models import SourceType
 from wanger_academy_engine.quality_services import EditorialQualityService
-from wanger_academy_engine.repositories import ProjectRepository, ResearchSourceRepository
+from wanger_academy_engine.repositories import (\n    ProjectRepository,\n    ResearchSourceRepository,\n)
 from wanger_academy_engine.services import ProjectService, ResearchService
 
 
@@ -88,7 +88,9 @@ def test_quality_review_detects_repetition_and_supplied_term_variants(tmp_path):
 def test_bilingual_comparison_checks_section_parity(tmp_path):
     database = tmp_path / "bilingual.sqlite3"
     project, _, citations, english = _document(database, "en")
-    persian = citations.create_document(project.project_id, "Bridge script fa", language="fa")
+    persian = citations.create_document(
+        project.project_id, "Bridge script fa", language="fa"
+    )
     citations.add_section(
         persian.document_id, "closing", "پایان", position=0, body="متن فارسی."
     )
@@ -102,7 +104,9 @@ def test_bilingual_comparison_checks_section_parity(tmp_path):
 def test_quality_review_rejects_invalid_wpm_and_same_language_comparison(tmp_path):
     database = tmp_path / "validation.sqlite3"
     project, _, citations, english = _document(database, "en")
-    other = citations.create_document(project.project_id, "Other English", language="en")
+    other = citations.create_document(
+        project.project_id, "Other English", language="en"
+    )
     citations.add_section(
         other.document_id, "opening", "Opening", position=0, body="Text."
     )
