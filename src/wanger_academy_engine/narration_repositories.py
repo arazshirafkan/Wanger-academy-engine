@@ -320,7 +320,7 @@ class NarrationRepository:
         notes: str | None = None,
     ) -> PronunciationEntry:
         language = _language(language)
-        term = _required(term, "term")
+        term = " ".join(unicodedata.normalize("NFKC", _required(term, "term")).split())
         pronunciation = _required(pronunciation, "pronunciation")
         if not isinstance(notation, PronunciationNotation):
             raise TypeError("notation must be a PronunciationNotation")
@@ -490,6 +490,10 @@ class NarrationRepository:
                 """,
                 (snapshot["snapshot_id"],),
             )
+            db.execute(
+                "UPDATE narration_tracks SET updated_at = ? WHERE track_id = ?",
+                (now, str(track_id)),
+            )
             if track["status"] == NarrationStatus.IN_REVIEW.value:
                 db.execute(
                     """
@@ -597,6 +601,10 @@ class NarrationRepository:
                 WHERE segment_id = ?
                 """,
                 (start_ms, end_ms, str(segment_id)),
+            )
+            db.execute(
+                "UPDATE narration_tracks SET updated_at = ? WHERE track_id = ?",
+                (now, row["track_id"]),
             )
             if row["status"] == NarrationStatus.IN_REVIEW.value:
                 db.execute(
