@@ -37,25 +37,57 @@ def add_claim_parser(commands: argparse._SubParsersAction) -> None:
     search.add_argument("--limit", type=int, default=50)
     search.add_argument("--offset", type=int, default=0)
 
-    evidence = actions.add_parser("evidence", help="manage claim evidence")
+    evidence = actions.add_parser("evidence", help="manage claim evidence passages")
     evidence_actions = evidence.add_subparsers(dest="evidence_command", required=True)
-    attach = evidence_actions.add_parser("attach", help="attach a source to a claim")
-    attach.add_argument("claim_id", type=UUID)
-    attach.add_argument("source_id", type=UUID)
-    attach.add_argument(
-        "--relationship",
-        required=True,
+
+    add_evidence = evidence_actions.add_parser(
+        "add", aliases=["attach"], help="record a new evidence passage"
+    )
+    add_evidence.add_argument("claim_id", type=UUID)
+    add_evidence.add_argument("source_id", type=UUID)
+    add_evidence.add_argument(
+        "--relationship", required=True,
         choices=[item.value for item in EvidenceRelationship],
     )
-    attach.add_argument("--location")
-    attach.add_argument("--notes")
-    detach = evidence_actions.add_parser(
-        "detach", help="remove a claim-source relationship"
+    add_evidence.add_argument("--location", default="")
+    add_evidence.add_argument("--excerpt")
+    add_evidence.add_argument("--notes")
+
+    show_evidence = evidence_actions.add_parser("show", help="show one evidence passage")
+    show_evidence.add_argument("evidence_id", type=UUID)
+
+    update_evidence = evidence_actions.add_parser("update", help="update one evidence passage")
+    update_evidence.add_argument("evidence_id", type=UUID)
+    update_evidence.add_argument(
+        "--relationship", choices=[item.value for item in EvidenceRelationship]
     )
-    detach.add_argument("claim_id", type=UUID)
-    detach.add_argument("source_id", type=UUID)
-    listing = evidence_actions.add_parser("list", help="list a claim's evidence")
+    update_evidence.add_argument("--location")
+    update_evidence.add_argument("--excerpt")
+    update_evidence.add_argument("--notes")
+    update_evidence.add_argument("--clear-location", action="store_true")
+    update_evidence.add_argument("--clear-excerpt", action="store_true")
+    update_evidence.add_argument("--clear-notes", action="store_true")
+
+    detach = evidence_actions.add_parser("detach", help="remove one evidence passage")
+    detach.add_argument("evidence_id", type=UUID)
+
+    listing = evidence_actions.add_parser("list", help="list a claim's evidence passages")
     listing.add_argument("claim_id", type=UUID)
+    listing.add_argument("--relationship", choices=[item.value for item in EvidenceRelationship])
+    listing.add_argument("--limit", type=int, default=50)
+    listing.add_argument("--offset", type=int, default=0)
+
+    source_listing = evidence_actions.add_parser(
+        "source-list", help="list evidence passages recorded for a source"
+    )
+    source_listing.add_argument("source_id", type=UUID)
+    source_listing.add_argument("--limit", type=int, default=50)
+    source_listing.add_argument("--offset", type=int, default=0)
+
+    summary = evidence_actions.add_parser(
+        "summary", help="show descriptive evidence and distinct-source counts"
+    )
+    summary.add_argument("claim_id", type=UUID)
 
     project = actions.add_parser("project", help="manage claims attached to projects")
     project_actions = project.add_subparsers(
@@ -152,49 +184,138 @@ def handle_claim_command(arguments: argparse.Namespace) -> int:
         return 0
 
     if action == "evidence":
-        if arguments.evidence_command == "attach":
+        command = arguments.evidence_command
+        if command in ("add", "attach"):
             try:
-                item = service.attach_evidence(
-                    arguments.claim_id,
-                    arguments.source_id,
+                item = service.add_evidence_passage(
+                    arguments.claim_id, arguments.source_id,
                     relationship=EvidenceRelationship(arguments.relationship),
                     location=arguments.location,
+                    excerpt_text=arguments.excerpt,
                     notes=arguments.notes,
                 )
             except (
-                ClaimNotFoundError,
-                ClaimSourceNotFoundError,
-                TypeError,
-                ValueError,
+                ClaimNotFoundError, ClaimSourceNotFoundError, TypeError, ValueError
             ) as exc:
-                print(f"Error attaching evidence: {exc}", file=sys.stderr)
+                print(f"Error adding evidence passage: {exc}", file=sys.stderr)
                 return 1
-            print("Claim evidence attached successfully.")
+            print("Evidence passage recorded successfully.")
+            print(f"Evidence ID: {item.evidence_id}")
             print(f"Claim ID: {item.claim_id}")
             print(f"Source ID: {item.source_id}")
             print(f"Relationship: {item.relationship.value}")
+            print(f"Location: {item.location or '-'}")
             return 0
-        if arguments.evidence_command == "detach":
-            if service.detach_evidence(arguments.claim_id, arguments.source_id):
-                print("Claim evidence detached successfully.")
-                return 0
-            print("Claim evidence relationship not found.", file=sys.stderr)
-            return 1
-        try:
-            items = service.list_evidence(arguments.claim_id)
-        except ClaimNotFoundError as exc:
-            print(f"Error listing evidence: {exc}", file=sys.stderr)
-            return 1
-        if not items:
-            print("No evidence linked to this claim.")
-            return 0
-        for item in items:
+
+        if command == "show":
+            item = service.get_evidence_passage(arguments.evidence_id)
+            if item is None:
+                print(f"Evidence passage {arguments.evidence_id} not found.", file=sys.stderr)
+                return 1
+            print(f"Evidence ID: {item.evidence_id}")
+            print(f"Claim ID: {item.claim_id}")
             print(f"Source ID: {item.source_id}")
             print(f"Relationship: {item.relationship.value}")
             print(f"Location: {item.location or '-'}")
+            print(f"Excerpt: {item.excerpt_text or '-'}")
+            print(f"Notes: {item.notes or '-'}")
+            print(f"Added At: {item.added_at.isoformat()}")
+            print(f"Updated At: {item.updated_at.isoformat()}")
+            return 0
+
+        if command == "update":
+            for value, clear, name in (
+                (arguments.location, arguments.clear_location, "location"),
+                (arguments.excerpt, arguments.clear_excerpt, "excerpt"),
+                (arguments.notes, arguments.clear_notes, "notes"),
+            ):
+                if value is not None and clear:
+                    print(f"Error updating evidence: --{name} and --clear-{name} cannot be combined.", file=sys.stderr)
+                    return 2
+            changes = {}
+            if arguments.relationship is not None:
+                changes["relationship"] = EvidenceRelationship(arguments.relationship)
+            if arguments.location is not None:
+                changes["location"] = arguments.location
+            elif arguments.clear_location:
+                changes["location"] = ""
+            if arguments.excerpt is not None:
+                changes["excerpt_text"] = arguments.excerpt
+            elif arguments.clear_excerpt:
+                changes["excerpt_text"] = None
+            if arguments.notes is not None:
+                changes["notes"] = arguments.notes
+            elif arguments.clear_notes:
+                changes["notes"] = None
+            if not changes:
+                print("Error updating evidence: provide at least one change.", file=sys.stderr)
+                return 2
+            try:
+                item = service.update_evidence_passage(arguments.evidence_id, **changes)
+            except (TypeError, ValueError, LookupError) as exc:
+                print(f"Error updating evidence: {exc}", file=sys.stderr)
+                return 1
+            print("Evidence passage updated successfully.")
+            print(f"Evidence ID: {item.evidence_id}")
+            print(f"Updated At: {item.updated_at.isoformat()}")
+            return 0
+
+        if command == "detach":
+            if service.detach_evidence_passage(arguments.evidence_id):
+                print("Evidence passage detached successfully.")
+                return 0
+            print("Evidence passage not found.", file=sys.stderr)
+            return 1
+
+        if command == "source-list":
+            try:
+                items = service.list_evidence_passages_for_source(
+                    arguments.source_id, limit=arguments.limit, offset=arguments.offset
+                )
+            except (TypeError, ValueError) as exc:
+                print(f"Error listing source evidence: {exc}", file=sys.stderr)
+                return 2
+        elif command == "summary":
+            try:
+                items = service.list_evidence_passages(arguments.claim_id, limit=500)
+                summary_value = service.evidence_summary(arguments.claim_id)
+            except ClaimNotFoundError as exc:
+                print(f"Error summarizing evidence: {exc}", file=sys.stderr)
+                return 1
+            print(f"Evidence Summary: {summary_value.value}")
+            print(f"Passage Count: {len(items)}")
+            print(f"Source Count: {len({item.source_id for item in items})}")
+            print("Counts describe recorded passages and sources, not truth or independent corroboration.")
+            return 0
+        else:
+            try:
+                items = service.list_evidence_passages(
+                    arguments.claim_id,
+                    relationship=(
+                        EvidenceRelationship(arguments.relationship)
+                        if arguments.relationship else None
+                    ),
+                    limit=arguments.limit,
+                    offset=arguments.offset,
+                )
+            except (ClaimNotFoundError, TypeError, ValueError) as exc:
+                print(f"Error listing evidence: {exc}", file=sys.stderr)
+                return 1
+
+        if not items:
+            print("No evidence passages found.")
+            return 0
+        for item in items:
+            print(f"Evidence ID: {item.evidence_id}")
+            print(f"Claim ID: {item.claim_id}")
+            print(f"Source ID: {item.source_id}")
+            print(f"Relationship: {item.relationship.value}")
+            print(f"Location: {item.location or '-'}")
+            print(f"Excerpt Present: {'yes' if item.excerpt_text else 'no'}")
             print(f"Notes: {item.notes or '-'}")
             print()
-        print(f"Evidence Summary: {service.evidence_summary(arguments.claim_id).value}")
+        print(f"Passage Count: {len(items)}")
+        print(f"Source Count: {len({item.source_id for item in items})}")
         return 0
 
     if arguments.claim_project_command == "attach":
