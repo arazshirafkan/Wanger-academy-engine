@@ -68,7 +68,7 @@ class Claim:
         object.__setattr__(
             self,
             "statement",
-            _normalize_text("statement", self.statement, required=True)
+            _normalize_text("statement", self.statement, required=True),
         )
         object.__setattr__(self, "context", _normalize_text("context", self.context))
         if not isinstance(self.claim_id, UUID):
