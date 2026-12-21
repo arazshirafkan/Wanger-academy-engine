@@ -309,7 +309,7 @@ milestone.
 7. Document the export contract and CLI in the README.
 8. Run the full CI matrix and perform a separate code review before merge.
 
-Implementation begins only after this design is reviewed and approved.
+This was the pre-implementation gate. It was satisfied before the design and implementation were merged into main through PRs #25 and #27.
 
 
 ## 11. Implementation status
