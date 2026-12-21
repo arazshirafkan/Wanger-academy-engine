@@ -173,7 +173,9 @@ def _render_markdown(revision: DocumentRevision) -> bytes:
             if not body.endswith("\\n"):
                 lines.append("")
 
-    cited_sections = tuple(section for section in revision.sections if section.citations)
+    cited_sections = tuple(
+        section for section in revision.sections if section.citations
+    )
     if cited_sections:
         lines.extend(("## Research notes by section", ""))
         for section in cited_sections:
@@ -196,7 +198,8 @@ def _render_markdown(revision: DocumentRevision) -> bytes:
                             f"  - Source ID: {evidence.source_id}",
                             f"  - Relationship: {evidence.relationship}",
                             f"  - Location: {_markdown_text(evidence.location) or '-'}",
-                            f"  - Excerpt: {_markdown_text(evidence.excerpt_text or '') or '-'}",
+                            "- Excerpt: "
+                            f"{_markdown_text(evidence.excerpt_text or '') or '-'}",
                             f"  - Notes: {_markdown_text(evidence.notes or '') or '-'}",
                         )
                     )
@@ -215,7 +218,9 @@ def _render_markdown(revision: DocumentRevision) -> bytes:
     else:
         lines.extend(("## Bibliography snapshot", ""))
         if not revision.bibliography:
-            lines.extend(("No bibliography sources were captured in this revision.", ""))
+            lines.extend(
+                ("No bibliography sources were captured in this revision.", "")
+            )
         for source in revision.bibliography:
             authors = ", ".join(source.authors) or "Unknown author"
             lines.extend(
