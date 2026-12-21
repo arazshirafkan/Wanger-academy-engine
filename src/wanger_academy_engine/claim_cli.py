@@ -72,9 +72,7 @@ def add_claim_parser(commands: argparse._SubParsersAction) -> None:
     )
     project_detach.add_argument("project_id", type=UUID)
     project_detach.add_argument("claim_id", type=UUID)
-    project_list = project_actions.add_parser(
-        "list", help="list a project's claims"
-    )
+    project_list = project_actions.add_parser("list", help="list a project's claims")
     project_list.add_argument("project_id", type=UUID)
 
 
