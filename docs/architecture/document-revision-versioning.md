@@ -1,7 +1,7 @@
 # Milestone 8: Document Revision & Versioning
 
-**Status:** Design proposal  
-**Target schema:** v7 (provisional; confirm during implementation)  
+**Status:** Implemented incrementally in PR #8  
+**Target schema:** v7  
 **Runtime policy:** Python standard library and SQLite only
 
 ## 1. Purpose
@@ -42,7 +42,7 @@ Stable identifiers (document_id, section_id, section_key) do not change during o
 
 ### Immutable revision snapshot
 
-Proposed tables:
+Schema v7 tables:
 
 - document_revisions
   - revision_id UUID primary key
@@ -135,8 +135,8 @@ Exact option names and output formatting may follow existing CLI conventions. Th
 
 ## 9. Implementation sequence
 
-1. Finalize schema and immutable domain models.
-2. Add transactional v6-to-v7 migration and migration rollback/data-preservation tests.
+1. Finalize immutable domain models and repository/service APIs.
+2. Add transactional v6-to-v7 migration and migration rollback/data-preservation tests. (Implemented.)
 3. Add working-copy document/section update operations and plain-text section bodies.
 4. Add atomic revision snapshot creation and immutable reads.
 5. Add deterministic revision comparison.
