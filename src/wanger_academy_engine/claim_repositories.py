@@ -118,6 +118,7 @@ class ClaimRepository:
         notes: str | None = None,
         added_at: datetime | None = None,
     ) -> EvidencePassage:
+        timestamp = added_at or datetime.now(UTC)
         passage = EvidencePassage(
             claim_id=claim_id,
             source_id=source_id,
@@ -125,8 +126,8 @@ class ClaimRepository:
             location=location,
             excerpt_text=excerpt_text,
             notes=notes,
-            added_at=added_at or datetime.now(UTC),
-            updated_at=added_at or datetime.now(UTC),
+            added_at=timestamp,
+            updated_at=timestamp,
         )
         with database_connection(self._database_path) as connection:
             if (
