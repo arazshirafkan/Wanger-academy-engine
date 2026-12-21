@@ -103,6 +103,18 @@ def test_schema_v3_migrates_to_v12_without_changing_existing_project(tmp_path):
         connection.execute("DROP TABLE IF EXISTS workflow_blockers")
         connection.execute("DROP TABLE IF EXISTS workflow_task_dependencies")
         connection.execute("DROP TABLE IF EXISTS workflow_tasks")
+        for trigger in (
+            "script_section_insert_resets_review",
+            "script_section_delete_resets_review",
+            "script_document_update_resets_review",
+            "script_section_update_resets_review",
+            "script_citation_insert_resets_review",
+            "script_citation_update_resets_review",
+            "script_citation_delete_resets_review",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        connection.execute("DROP TABLE IF EXISTS script_draft_events")
+        connection.execute("DROP TABLE IF EXISTS script_drafts")
         connection.execute("PRAGMA user_version = 3")
         connection.execute("DROP TABLE research_sources")
         connection.execute("DROP TABLE project_sources")
@@ -111,7 +123,7 @@ def test_schema_v3_migrates_to_v12_without_changing_existing_project(tmp_path):
         connection.execute("DROP INDEX IF EXISTS idx_research_sources_type")
         connection.execute("DROP INDEX IF EXISTS idx_project_sources_source")
     initialize_database(path)
-    assert sqlite3.connect(path).execute("PRAGMA user_version").fetchone()[0] == 12
+    assert sqlite3.connect(path).execute("PRAGMA user_version").fetchone()[0] == 13
     assert ProjectRepository(path).get_by_id(project.project_id) == project
 
 

@@ -227,7 +227,7 @@ Architecture and product planning:
 
 The engine retrieves bibliographic metadata for user-supplied DOIs from the
 public Crossref and DataCite APIs. It does not fetch arbitrary web pages,
-verify scientific claims, perform OCR, generate scripts, call AI services,
+verify scientific claims, perform OCR, generate finished narration, call AI services,
 render images or video, synthesize audio, or publish to YouTube. These
 capabilities require separate design decisions and will not be introduced as
 hidden runtime dependencies.
@@ -282,3 +282,31 @@ is derived from persisted task states. The first version is local and
 single-user; assignments, notifications, hosted dashboards, and automatic
 production actions are not included. See
 [Workflow Engine architecture](docs/architecture/workflow-engine.md).
+
+
+## Script development
+
+Create an editable script working document from an approved Persian or English
+content plan. Each ordered chapter becomes an empty narration section, and every
+linked claim is carried into the section as a citation. Planning summaries remain
+planning briefs and are not copied into narration. The workflow reuses document
+editing, immutable revisions, evidence snapshots, bibliography, and offline export.
+
+~~~bash
+wanger-academy script create <approved-plan-uuid>
+wanger-academy script list <project-uuid>
+wanger-academy script show <script-uuid>
+wanger-academy script status <script-uuid> in_review
+wanger-academy script status <script-uuid> approved
+~~~
+
+A script can only be created from an approved plan. Editorial approval requires
+non-empty section text, at least one linked claim per section, and an evidence
+passage for every cited claim. Editing approved script content resets its status
+to draft so it must pass review again.
+This is an evidence-presence gate, not a scientific truth verdict. The initial
+outline-v1 transfer is deterministic and offline; it does not pretend to
+generate finished narration or invent AI provider/model metadata. Write the
+resulting sections with document section update, then save and export immutable
+revisions with the existing document revision commands. See
+[Script Development architecture](docs/architecture/script-development.md).

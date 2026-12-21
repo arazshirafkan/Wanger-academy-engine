@@ -50,6 +50,18 @@ def test_schema_v9_migrates_to_v12_without_losing_catalogue_data(tmp_path):
         connection.execute("DROP TABLE IF EXISTS workflow_blockers")
         connection.execute("DROP TABLE IF EXISTS workflow_task_dependencies")
         connection.execute("DROP TABLE IF EXISTS workflow_tasks")
+        for trigger in (
+            "script_section_insert_resets_review",
+            "script_section_delete_resets_review",
+            "script_document_update_resets_review",
+            "script_section_update_resets_review",
+            "script_citation_insert_resets_review",
+            "script_citation_update_resets_review",
+            "script_citation_delete_resets_review",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        connection.execute("DROP TABLE IF EXISTS script_draft_events")
+        connection.execute("DROP TABLE IF EXISTS script_drafts")
         connection.execute("PRAGMA user_version = 9")
 
     initialize_database(path)
@@ -65,7 +77,7 @@ def test_schema_v9_migrates_to_v12_without_losing_catalogue_data(tmp_path):
             (str(source.source_id),),
         ).fetchone()
         violations = connection.execute("PRAGMA foreign_key_check").fetchall()
-    assert version == SCHEMA_VERSION == 12
+    assert version == SCHEMA_VERSION == 13
     assert intake_table == ("research_intakes",)
     assert stored_source == ("Existing source",)
     assert violations == []
@@ -86,6 +98,18 @@ def test_schema_v9_to_v10_migration_rolls_back_on_failure(tmp_path, monkeypatch)
         connection.execute("DROP TABLE IF EXISTS workflow_blockers")
         connection.execute("DROP TABLE IF EXISTS workflow_task_dependencies")
         connection.execute("DROP TABLE IF EXISTS workflow_tasks")
+        for trigger in (
+            "script_section_insert_resets_review",
+            "script_section_delete_resets_review",
+            "script_document_update_resets_review",
+            "script_section_update_resets_review",
+            "script_citation_insert_resets_review",
+            "script_citation_update_resets_review",
+            "script_citation_delete_resets_review",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        connection.execute("DROP TABLE IF EXISTS script_draft_events")
+        connection.execute("DROP TABLE IF EXISTS script_drafts")
         connection.execute("PRAGMA user_version = 9")
 
     original = storage._migrate_v9_to_v10

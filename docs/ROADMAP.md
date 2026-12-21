@@ -1,8 +1,8 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–3 completed  
-**Current schema:** v12  
-**Current implementation baseline:** main after Phase 3 Workflow Engine  
+**Roadmap status:** Phases 0–4 completed  
+**Current schema:** v13  
+**Current implementation baseline:** main after Phase 4 Script Development  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
 
@@ -34,6 +34,7 @@ The following capabilities are in the current main branch:
 | Revisions | Immutable revision snapshots and deterministic structural comparison |
 | Revision evidence | Schema-v9 snapshots of evidence passages and bibliographic metadata |
 | Revision export | Offline `document.md`, `revision.json`, and SHA-256 `manifest.json` package |
+| Script development | Offline outline-derived drafts from approved bilingual plans; chapter order becomes empty editable sections and linked claims become citations |
 | Quality gates | pytest, Ruff lint/format, GitHub Actions on Python 3.11 and 3.14; M11 also covers Ubuntu and Windows |
 
 The five project stages now have a local task workflow in main, including validated transitions, dependencies, blockers, derived progress, and audit history. This workflow does not trigger external production actions.
@@ -109,16 +110,20 @@ dashboard are not part of this phase.
 
 ## 7. Phase 4: Script Development
 
-Add a script workflow that:
-- Produces drafts from approved outlines and traceable claims.
-- Supports Persian and English with explicit language and terminology rules.
-- Keeps model/provider integrations behind replaceable interfaces.
-- Stores prompts, model/provider metadata, and human revisions where
-  appropriate.
-- Never silently invents citations or presents generated prose as verified.
+**Status: implementation in this phase pull request**
 
-Any AI provider must be optional and replaceable. Free-tier limits, regional
-availability, data handling, and terms must be checked before adoption.
+The first implementation connects approved plans to the existing editable
+document system. It creates a script document only from an approved fa or en
+plan, creates ordered editable sections without copying planning summaries into narration,
+and carries chapter-linked claims into document citations. It reuses immutable
+revisions, evidence snapshots, bibliography, and offline export. Draft, review,
+and approval states have append-only event history. Approval requires non-empty sections, at least one linked claim per section,
+and evidence passages for cited claims. Editing a reviewed or approved script
+resets its status to draft and records an audit event. The initial outline-v1 transfer
+is deterministic and offline, with no AI provider, network request, API key, or
+new runtime dependency. This is a traceable working scaffold, not finished
+narration. Future AI providers must remain optional and record only real
+provider/model/prompt metadata.
 
 ## 8. Phase 5: Editorial and Technical Quality Control
 
