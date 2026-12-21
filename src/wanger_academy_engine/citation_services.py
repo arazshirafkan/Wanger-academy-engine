@@ -10,6 +10,7 @@ from wanger_academy_engine.citation_models import (
     DocumentSection,
     DocumentType,
     IntegrityFinding,
+    RevisionChange,
 )
 from wanger_academy_engine.citation_repositories import (
     CitationRepository,
@@ -161,6 +162,77 @@ class CitationService:
         if self._repository.get_document(document_id) is None:
             raise MissingDocumentError(f"Document {document_id} was not found.")
         return self._repository.list_revisions(document_id)
+
+    def compare_revisions(
+        self, revision_a_id: UUID, revision_b_id: UUID
+    ) -> tuple[RevisionChange, ...]:
+        """Return a deterministic structural diff using immutable snapshots only."""
+        revision_a = self._repository.get_revision(revision_a_id)
+        revision_b = self._repository.get_revision(revision_b_id)
+        if revision_a is None:
+            raise LookupError(f"Revision {revision_a_id} was not found.")
+        if revision_b is None:
+            raise LookupError(f"Revision {revision_b_id} was not found.")
+        if revision_a.document_id != revision_b.document_id:
+            raise ValueError("revisions must belong to the same document")
+
+        changes: list[RevisionChange] = []
+        document_fields = tuple(
+            name
+            for name in ("title", "language", "document_type")
+            if getattr(revision_a, name) != getattr(revision_b, name)
+        )
+        if document_fields:
+            changes.append(RevisionChange("document", "changed", fields=document_fields))
+
+        sections_a = {item.section_key: item for item in revision_a.sections}
+        sections_b = {item.section_key: item for item in revision_b.sections}
+        for section_key in sorted(sections_a.keys() | sections_b.keys()):
+            before = sections_a.get(section_key)
+            after = sections_b.get(section_key)
+            if before is None:
+                changes.append(RevisionChange("section", "added", section_key))
+                continue
+            if after is None:
+                changes.append(RevisionChange("section", "removed", section_key))
+                continue
+            section_fields = tuple(
+                name
+                for name in ("title", "body", "position")
+                if getattr(before, name) != getattr(after, name)
+            )
+            if section_fields:
+                changes.append(
+                    RevisionChange("section", "changed", section_key, fields=section_fields)
+                )
+
+            citations_a = {str(item.original_citation_id): item for item in before.citations}
+            citations_b = {str(item.original_citation_id): item for item in after.citations}
+            for citation_key in sorted(citations_a.keys() | citations_b.keys()):
+                citation_before = citations_a.get(citation_key)
+                citation_after = citations_b.get(citation_key)
+                if citation_before is None:
+                    changes.append(
+                        RevisionChange("citation", "added", section_key, citation_key)
+                    )
+                elif citation_after is None:
+                    changes.append(
+                        RevisionChange("citation", "removed", section_key, citation_key)
+                    )
+                else:
+                    citation_fields = tuple(
+                        name
+                        for name in ("claim_statement", "locator", "note", "position")
+                        if getattr(citation_before, name) != getattr(citation_after, name)
+                    )
+                    if citation_fields:
+                        changes.append(
+                            RevisionChange(
+                                "citation", "changed", section_key, citation_key,
+                                citation_fields,
+                            )
+                        )
+        return tuple(changes)
 
     def bibliography(self, document_id: UUID):
         if self._repository.get_document(document_id) is None:
