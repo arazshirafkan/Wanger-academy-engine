@@ -550,7 +550,7 @@ def test_v2_migration_preserves_data_through_v7(
         ("restore", "2026-04-05T06:07:08+00:00"),
         ("archive", archived_at),
     ]
-    assert version == 8
+    assert version == 9
     assert "custom_project_title_idx" in index_names
     assert violations == []
 
@@ -626,7 +626,7 @@ def test_v1_migration_rolls_back_after_success_before_commit(
             assert "archived_at" in columns
             assert project == ("active", "2026-03-04T10:06:07+00:00")
             assert event_count == 1
-            assert version == 8
+            assert version == 9
             raise RuntimeError("forced failure after migration before commit")
 
     monkeypatch.setattr(storage, "database_connection", fail_before_commit)
@@ -655,14 +655,20 @@ def test_v1_migration_rolls_back_after_success_before_commit(
     assert project == ("archived",)
 
 
-def test_schema_v5_migrates_to_v7_and_preserves_existing_data(tmp_path: Path) -> None:
-    database_path = tmp_path / "v5-to-v7.sqlite3"
+def test_schema_v5_migrates_to_v9_and_preserves_existing_data(tmp_path: Path) -> None:
+    database_path = tmp_path / "v5-to-v9.sqlite3"
     initialize_database(database_path)
     with database_connection(database_path) as connection:
         connection.execute(
             "INSERT INTO projects "
             "(project_id, title, status, created_at, updated_at) "
             "VALUES ('legacy-v5', 'Existing v5 project', 'active', 'now', 'now')"
+        )
+        connection.execute("DROP TABLE revision_citation_evidence")
+        connection.execute("DROP TABLE revision_bibliography_sources")
+        connection.execute("DROP INDEX idx_revision_sections_revision_identity")
+        connection.execute(
+            "ALTER TABLE document_revisions DROP COLUMN evidence_snapshot_version"
         )
         connection.execute("DROP TABLE document_revision_citations")
         connection.execute("DROP TABLE document_revision_sections")
@@ -707,7 +713,7 @@ def test_schema_v5_migrates_to_v7_and_preserves_existing_data(tmp_path: Path) ->
         }
         violations = connection.execute("PRAGMA foreign_key_check").fetchall()
 
-    assert version == 8
+    assert version == 9
     assert project == ("Existing v5 project",)
     assert {
         "content_documents",
@@ -724,6 +730,12 @@ def test_schema_v6_to_v7_failure_rolls_back_all_ddl(tmp_path, monkeypatch):
     database_path = tmp_path / "v6-migration-rollback.sqlite3"
     initialize_database(database_path)
     with database_connection(database_path) as connection:
+        connection.execute("DROP TABLE revision_citation_evidence")
+        connection.execute("DROP TABLE revision_bibliography_sources")
+        connection.execute("DROP INDEX idx_revision_sections_revision_identity")
+        connection.execute(
+            "ALTER TABLE document_revisions DROP COLUMN evidence_snapshot_version"
+        )
         connection.execute("DROP TABLE document_revision_citations")
         connection.execute("DROP TABLE document_revision_sections")
         connection.execute("DROP TABLE document_revisions")
@@ -1047,6 +1059,12 @@ def test_schema_v6_migrates_to_v7_and_preserves_document_data(
              created_at, updated_at)
             VALUES ('section-v6', 'doc-v6', 'intro', 'Introduction', 0, 'now', 'now')"""
         )
+        connection.execute("DROP TABLE revision_citation_evidence")
+        connection.execute("DROP TABLE revision_bibliography_sources")
+        connection.execute("DROP INDEX idx_revision_sections_revision_identity")
+        connection.execute(
+            "ALTER TABLE document_revisions DROP COLUMN evidence_snapshot_version"
+        )
         connection.execute("DROP TABLE document_revision_citations")
         connection.execute("DROP TABLE document_revision_sections")
         connection.execute("DROP TABLE document_revisions")
@@ -1090,7 +1108,7 @@ def test_schema_v6_migrates_to_v7_and_preserves_document_data(
         }
         violations = connection.execute("PRAGMA foreign_key_check").fetchall()
 
-    assert version == 8
+    assert version == 9
     assert section == ("intro", "Introduction", "")
     assert {
         "document_revisions",
@@ -1103,9 +1121,15 @@ def test_schema_v6_migrates_to_v7_and_preserves_document_data(
 def test_schema_v7_migrates_evidence_rows_to_deterministic_passages(
     tmp_path: Path,
 ) -> None:
-    database_path = tmp_path / "v7-to-v8.sqlite3"
+    database_path = tmp_path / "v7-to-v9.sqlite3"
     initialize_database(database_path)
     with database_connection(database_path) as connection:
+        connection.execute("DROP TABLE revision_citation_evidence")
+        connection.execute("DROP TABLE revision_bibliography_sources")
+        connection.execute("DROP INDEX idx_revision_sections_revision_identity")
+        connection.execute(
+            "ALTER TABLE document_revisions DROP COLUMN evidence_snapshot_version"
+        )
         connection.execute("DROP TABLE claim_evidence_passages")
         connection.execute(
             """
@@ -1160,7 +1184,7 @@ def test_schema_v7_migrates_evidence_rows_to_deterministic_passages(
         ).fetchone()
         violations = connection.execute("PRAGMA foreign_key_check").fetchall()
 
-    assert version == 8
+    assert version == 9
     assert old_table is None
     namespace = uuid5(NAMESPACE_URL, "https://wanger-academy.invalid/schema/evidence")
     expected_id = str(
@@ -1183,9 +1207,15 @@ def test_schema_v7_migrates_evidence_rows_to_deterministic_passages(
 def test_schema_v7_to_v8_failure_rolls_back_table_and_version(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    database_path = tmp_path / "v8-rollback.sqlite3"
+    database_path = tmp_path / "v7-rollback.sqlite3"
     initialize_database(database_path)
     with database_connection(database_path) as connection:
+        connection.execute("DROP TABLE revision_citation_evidence")
+        connection.execute("DROP TABLE revision_bibliography_sources")
+        connection.execute("DROP INDEX idx_revision_sections_revision_identity")
+        connection.execute(
+            "ALTER TABLE document_revisions DROP COLUMN evidence_snapshot_version"
+        )
         connection.execute("DROP TABLE claim_evidence_passages")
         connection.execute(
             """CREATE TABLE claim_evidence (
@@ -1243,3 +1273,55 @@ def test_schema_v7_to_v8_failure_rolls_back_table_and_version(
     assert old_exists is not None
     assert preserved == ("must survive rollback",)
     assert new_exists is None
+
+
+def test_schema_v8_to_v9_failure_rolls_back_snapshot_ddl(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database_path = tmp_path / "v8-rollback.sqlite3"
+    initialize_database(database_path)
+    with database_connection(database_path) as connection:
+        connection.execute("DROP TABLE revision_citation_evidence")
+        connection.execute("DROP TABLE revision_bibliography_sources")
+        connection.execute("DROP INDEX idx_revision_sections_revision_identity")
+        connection.execute(
+            "ALTER TABLE document_revisions DROP COLUMN evidence_snapshot_version"
+        )
+        connection.execute("PRAGMA user_version = 8")
+
+    original = storage._migrate_v8_to_v9
+
+    def fail_after_snapshot_creation(connection):
+        original(connection)
+        raise RuntimeError("forced failure after v9 snapshot creation")
+
+    monkeypatch.setattr(storage, "_migrate_v8_to_v9", fail_after_snapshot_creation)
+    with pytest.raises(RuntimeError, match="after v9 snapshot creation"):
+        initialize_database(database_path)
+
+    with database_connection(database_path) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        columns = {
+            row[1]
+            for row in connection.execute("PRAGMA table_info(document_revisions)")
+        }
+        snapshot_tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table' "
+                "AND name IN ('revision_bibliography_sources', "
+                "'revision_citation_evidence')"
+            )
+        }
+        indexes = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'index' "
+                "AND name = 'idx_revision_sections_revision_identity'"
+            )
+        }
+
+    assert version == 8
+    assert "evidence_snapshot_version" not in columns
+    assert snapshot_tables == set()
+    assert indexes == set()

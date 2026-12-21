@@ -137,6 +137,35 @@ class IntegrityFinding:
 
 
 @dataclass(frozen=True, slots=True)
+class RevisionEvidence:
+    original_evidence_id: UUID
+    source_id: UUID
+    relationship: str
+    location: str
+    excerpt_text: str | None
+    notes: str | None
+    added_at: datetime
+    updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class RevisionBibliographySource:
+    source_id: UUID
+    title: str
+    source_type: str
+    authors_json: str
+    publisher: str | None
+    publication_date: str | None
+    doi: str | None
+    url: str | None
+    language: str | None
+    abstract: str | None
+    accessed_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
 class RevisionCitation:
     revision_citation_id: UUID
     original_citation_id: UUID
@@ -145,6 +174,7 @@ class RevisionCitation:
     locator: str
     note: str | None
     position: int
+    evidence: tuple[RevisionEvidence, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -169,6 +199,8 @@ class DocumentRevision:
     change_note: str | None
     created_at: datetime
     sections: tuple[RevisionSection, ...] = ()
+    evidence_snapshot_version: int = 0
+    bibliography: tuple[RevisionBibliographySource, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

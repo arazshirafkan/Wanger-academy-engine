@@ -169,7 +169,9 @@ See `docs/architecture/research-management.md` for the Research Management
 domain and persistence contract, `docs/architecture/claim-management.md` for
 Claim Management, and `docs/architecture/citation-management.md` for document
 and citation contracts, `docs/architecture/evidence-passage-management.md`
-for the Milestone 9 evidence-passage design and implementation contract.
+for the Milestone 9 evidence-passage design and implementation contract, and
+see `docs/architecture/revision-evidence-snapshots.md` for Milestone 10's
+immutable revision evidence and bibliography snapshot contract.
 
 ## Current limitations
 
