@@ -49,16 +49,14 @@ def _timestamp(value: datetime | None, *, nullable: bool = False) -> str | None:
         raise RevisionExportError("Revision snapshot contains an invalid timestamp.")
     if value.tzinfo is None or value.utcoffset() is None:
         raise RevisionExportError("Revision timestamps must be timezone-aware.")
-    return value.astimezone(UTC).isoformat(timespec="microseconds").replace(
-        "+00:00", "Z"
+    return (
+        value.astimezone(UTC).isoformat(timespec="microseconds").replace("+00:00", "Z")
     )
 
 
 def _evidence_dict(item: RevisionEvidence) -> dict[str, object]:
     return {
-        "revision_citation_evidence_id": _uuid(
-            item.revision_citation_evidence_id
-        ),
+        "revision_citation_evidence_id": _uuid(item.revision_citation_evidence_id),
         "original_evidence_id": _uuid(item.original_evidence_id),
         "source_id": _uuid(item.source_id),
         "relationship": item.relationship,
@@ -284,9 +282,7 @@ def _publish_linux(staging: Path, destination: Path) -> None:
 
     error_number = ctypes.get_errno()
     if error_number == errno.EEXIST:
-        raise FileExistsError(
-            error_number, os.strerror(error_number), str(destination)
-        )
+        raise FileExistsError(error_number, os.strerror(error_number), str(destination))
     unsupported = {
         errno.ENOSYS,
         errno.EINVAL,
