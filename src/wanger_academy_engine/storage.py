@@ -993,7 +993,8 @@ def _migrate_v9_to_v10(connection: sqlite3.Connection) -> None:
                 (review_status IN ('accepted', 'rejected') AND reviewed_at IS NOT NULL)
             ),
             CHECK (
-                (intake_kind = 'pdf' AND sha256 IS NOT NULL AND file_path IS NOT NULL)
+                (intake_kind = 'pdf' AND sha256 IS NOT NULL AND file_path IS NOT NULL
+                    AND original_filename IS NOT NULL AND page_count IS NOT NULL)
                 OR
                 (intake_kind <> 'pdf' AND sha256 IS NULL AND file_path IS NULL
                     AND extracted_text_path IS NULL AND page_count IS NULL
