@@ -372,6 +372,7 @@ The track can also record review of the exact pronunciation snapshot it uses:
 ~~~bash
 wanger-academy narration pronunciation add <project-uuid> en "reinforced concrete" "/ˌriːɪnˈfɔːrst ˈkɑːnkriːt/" --notation ipa
 wanger-academy narration pronunciation list <project-uuid> --language en
+wanger-academy narration pronunciation track-list <track-uuid>
 wanger-academy narration pronunciation review <entry-uuid> --note "Checked by editor"
 wanger-academy narration pronunciation track-review <track-uuid> <entry-uuid> --note "Snapshot pronunciation checked"
 ~~~
