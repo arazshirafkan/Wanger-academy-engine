@@ -54,7 +54,7 @@ def test_plan_objectives_chapters_and_claim_traceability(tmp_path):
     report = service.report(plan.plan_id)
     assert report["objectives"] == (objective,)
     assert report["chapters"] == (chapter,)
-    assert report["duration_minutes"] == 12
+    assert report["duration_minutes"] == 13
     assert report["coverage"][0]["claim_count"] == 1
     assert "has claims without linked evidence" in " ".join(report["findings"])
 
@@ -146,6 +146,15 @@ def test_v10_to_v12_migration_preserves_planning_data_and_adds_workflow(tmp_path
         connection.execute("DROP TABLE IF EXISTS workflow_blockers")
         connection.execute("DROP TABLE IF EXISTS workflow_task_dependencies")
         connection.execute("DROP TABLE IF EXISTS workflow_tasks")
+        connection.execute("DROP TRIGGER IF EXISTS script_section_insert_resets_review")
+        connection.execute("DROP TRIGGER IF EXISTS script_section_delete_resets_review")
+        connection.execute("DROP TRIGGER IF EXISTS script_document_update_resets_review")
+        connection.execute("DROP TRIGGER IF EXISTS script_section_update_resets_review")
+        connection.execute("DROP TRIGGER IF EXISTS script_citation_insert_resets_review")
+        connection.execute("DROP TRIGGER IF EXISTS script_citation_update_resets_review")
+        connection.execute("DROP TRIGGER IF EXISTS script_citation_delete_resets_review")
+        connection.execute("DROP TABLE IF EXISTS script_draft_events")
+        connection.execute("DROP TABLE IF EXISTS script_drafts")
         connection.execute("PRAGMA user_version = 10")
         connection.execute(
             "INSERT INTO projects (project_id, title, status, created_at, updated_at) "
@@ -153,7 +162,7 @@ def test_v10_to_v12_migration_preserves_planning_data_and_adds_workflow(tmp_path
         )
     initialize_database(path)
     with database_connection(path) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 12
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 13
         assert (
             connection.execute(
                 "SELECT title FROM projects WHERE project_id = 'legacy-project'"

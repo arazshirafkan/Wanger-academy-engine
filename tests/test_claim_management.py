@@ -128,10 +128,19 @@ def test_schema_v4_migrates_to_v12_and_preserves_existing_records(tmp_path):
         connection.execute("DROP TABLE IF EXISTS workflow_blockers")
         connection.execute("DROP TABLE IF EXISTS workflow_task_dependencies")
         connection.execute("DROP TABLE IF EXISTS workflow_tasks")
+        connection.execute("DROP TRIGGER IF EXISTS script_section_insert_resets_review")
+        connection.execute("DROP TRIGGER IF EXISTS script_section_delete_resets_review")
+        connection.execute("DROP TRIGGER IF EXISTS script_document_update_resets_review")
+        connection.execute("DROP TRIGGER IF EXISTS script_section_update_resets_review")
+        connection.execute("DROP TRIGGER IF EXISTS script_citation_insert_resets_review")
+        connection.execute("DROP TRIGGER IF EXISTS script_citation_update_resets_review")
+        connection.execute("DROP TRIGGER IF EXISTS script_citation_delete_resets_review")
+        connection.execute("DROP TABLE IF EXISTS script_draft_events")
+        connection.execute("DROP TABLE IF EXISTS script_drafts")
         connection.execute("PRAGMA user_version = 4")
     initialize_database(path)
     with sqlite3.connect(path) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 12
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 13
         assert (
             connection.execute(
                 "SELECT title FROM projects WHERE project_id = ?",
@@ -147,7 +156,7 @@ def test_schema_v4_migrates_to_v12_and_preserves_existing_records(tmp_path):
             == "Evidence source"
         )
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
-    assert SCHEMA_VERSION == 12
+    assert SCHEMA_VERSION == 13
 
 
 def test_claim_repository_round_trip_search_and_timestamp_preservation(tmp_path):
