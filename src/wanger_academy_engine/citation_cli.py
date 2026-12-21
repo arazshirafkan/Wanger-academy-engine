@@ -197,12 +197,20 @@ def handle_document_command(args: argparse.Namespace) -> int:
                 print(f"Change note: {item.change_note or '-'}")
                 print(f"Created At: {item.created_at.isoformat()}")
                 if item.evidence_snapshot_version == 0:
-                    print("Evidence/bibliography snapshot: unavailable (revision predates snapshot support)")
+                    print(
+                        "Evidence/bibliography snapshot: unavailable "
+                        "(revision predates snapshot support)"
+                    )
                 else:
-                    print(f"Evidence snapshot version: {item.evidence_snapshot_version}")
+                    print(
+                        f"Evidence snapshot version: {item.evidence_snapshot_version}"
+                    )
                     print(f"Bibliography sources: {len(item.bibliography)}")
                     for source in item.bibliography:
-                        print(f"  Source {source.source_id}: {source.title} [{source.source_type}]")
+                        print(
+                            f"  Source {source.source_id}: {source.title} "
+                            f"[{source.source_type}]"
+                        )
                         print(f"    Authors JSON: {source.authors_json}")
                         print(f"    Publisher: {source.publisher or '-'}")
                         print(f"    Publication date: {source.publication_date or '-'}")
@@ -210,7 +218,10 @@ def handle_document_command(args: argparse.Namespace) -> int:
                         print(f"    URL: {source.url or '-'}")
                         print(f"    Language: {source.language or '-'}")
                         print(f"    Abstract: {source.abstract or '-'}")
-                        print(f"    Accessed at: {source.accessed_at.isoformat() if source.accessed_at else '-'}")
+                        print(
+                            "    Accessed at: "
+                            f"{source.accessed_at.isoformat() if source.accessed_at else '-'}"
+                        )
                 for section in item.sections:
                     print(
                         f"\n[{section.position}] {section.title} "
@@ -227,7 +238,8 @@ def handle_document_command(args: argparse.Namespace) -> int:
                         for evidence in citation.evidence:
                             print(
                                 f"    Evidence {evidence.original_evidence_id}: "
-                                f"{evidence.relationship} | Source: {evidence.source_id} | "
+                                f"{evidence.relationship} | "
+                                f"Source: {evidence.source_id} | "
                                 f"Location: {evidence.location or '-'}"
                             )
                             print(f"      Excerpt: {evidence.excerpt_text or '-'}")
