@@ -77,8 +77,12 @@ class ClaimService:
     ) -> EvidencePassage:
         try:
             return self._repository.add_evidence_passage(
-                claim_id, source_id, relationship=relationship, location=location,
-                excerpt_text=excerpt_text, notes=notes,
+                claim_id,
+                source_id,
+                relationship=relationship,
+                location=location,
+                excerpt_text=excerpt_text,
+                notes=notes,
             )
         except MissingClaimError as exc:
             raise ClaimNotFoundError(str(exc)) from exc
@@ -99,8 +103,10 @@ class ClaimService:
     ) -> EvidencePassage:
         changes = {}
         for name, value in (
-            ("relationship", relationship), ("location", location),
-            ("excerpt_text", excerpt_text), ("notes", notes),
+            ("relationship", relationship),
+            ("location", location),
+            ("excerpt_text", excerpt_text),
+            ("notes", notes),
         ):
             if value is not _UNSET:
                 changes[name] = value
@@ -110,8 +116,12 @@ class ClaimService:
         return self._repository.detach_evidence_passage(evidence_id)
 
     def list_evidence_passages(
-        self, claim_id: UUID, *, relationship: EvidenceRelationship | None = None,
-        limit: int = 50, offset: int = 0,
+        self,
+        claim_id: UUID,
+        *,
+        relationship: EvidenceRelationship | None = None,
+        limit: int = 50,
+        offset: int = 0,
     ) -> tuple[EvidencePassage, ...]:
         if self._repository.get(claim_id) is None:
             raise ClaimNotFoundError(f"Claim {claim_id} was not found.")
@@ -128,13 +138,20 @@ class ClaimService:
 
     # Transitional wrappers retained for callers using the previous service API.
     def attach_evidence(
-        self, claim_id: UUID, source_id: UUID, *,
-        relationship: EvidenceRelationship, location: str | None = None,
+        self,
+        claim_id: UUID,
+        source_id: UUID,
+        *,
+        relationship: EvidenceRelationship,
+        location: str | None = None,
         notes: str | None = None,
     ) -> EvidencePassage:
         return self.add_evidence_passage(
-            claim_id, source_id, relationship=relationship,
-            location=location or "", notes=notes,
+            claim_id,
+            source_id,
+            relationship=relationship,
+            location=location or "",
+            notes=notes,
         )
 
     def detach_evidence(self, claim_id: UUID, source_id: UUID) -> bool:
