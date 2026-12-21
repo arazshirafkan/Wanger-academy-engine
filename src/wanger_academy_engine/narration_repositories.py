@@ -320,7 +320,10 @@ class NarrationRepository:
         notes: str | None = None,
     ) -> PronunciationEntry:
         language = _language(language)
-        term = " ".join(unicodedata.normalize("NFKC", _required(term, "term")).split())
+        normalized_display_term = unicodedata.normalize(
+            "NFKC", _required(term, "term")
+        )
+        term = " ".join(normalized_display_term.split())
         pronunciation = _required(pronunciation, "pronunciation")
         if not isinstance(notation, PronunciationNotation):
             raise TypeError("notation must be a PronunciationNotation")
