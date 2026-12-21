@@ -287,9 +287,9 @@ production actions are not included. See
 ## Script development
 
 Create an editable script working document from an approved Persian or English
-content plan. Each ordered chapter becomes a document section, its summary is
-the initial draft text, and every linked claim is carried into the section as
-a citation. The workflow reuses document editing, immutable revisions, evidence
+content plan. Each ordered chapter becomes an empty editable narration section, and
+every linked claim is carried into the section as a citation. Planning summaries
+remain planning briefs and are not copied into narration. The workflow reuses document editing, immutable revisions, evidence
 snapshots, bibliography, and offline revision export.
 
 ~~~bash
