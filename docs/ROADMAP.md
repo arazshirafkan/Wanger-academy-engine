@@ -1,8 +1,8 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–7 completed  
+**Roadmap status:** Phases 0–8 completed  
 **Current schema:** v15  
-**Current implementation baseline:** main after Phase 7 Audio and Narration  
+**Current implementation baseline:** main after Phase 8 Video Rendering  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
 
@@ -189,7 +189,7 @@ See [Audio and Narration](architecture/audio-and-narration.md).
 
 ## 11. Phase 8: Video Rendering
 
-**Status: implemented on the Phase 8 feature branch; awaiting PR review and CI.**
+**Status: completed and merged in PR #45.**
 
 - Build a canonical SHA-256 render manifest from an approved storyboard, an
   approved narration track bound to the exact script document, and one
@@ -197,7 +197,7 @@ See [Audio and Narration](architecture/audio-and-narration.md).
 - Require manually reviewed, contiguous narration cue timings starting at
   zero; reject estimates and mismatched project, script, document, or language.
 - Require complete narration-section coverage and exactly one primary local
-  image, diagram, or video asset per scene.
+  image, diagram, video clip, or pre-rendered animation asset per scene.
 - Verify human-cleared rights, required attribution, local file existence,
   non-empty inputs, declared SHA-256 values, and bounded media sizes.
 - Record absolute input paths, computed SHA-256 hashes, scene durations,
@@ -205,13 +205,13 @@ See [Audio and Narration](architecture/audio-and-narration.md).
   and a manifest SHA-256.
 - Execute the manifest with optional local FFmpeg using H.264/AAC MP4 output,
   bounded dimensions/frame rate, timeout and thread controls, no shell,
-  no interactive input, no-overwrite behavior, and partial-output cleanup.
+  no interactive input, atomic no-replace output publication, and partial-output cleanup.
 - Keep FFmpeg optional and outside Python runtime dependencies. The manifest
   builder and test suite do not require FFmpeg to be installed.
 - Add CLI commands, regression tests, README examples, and architecture docs.
 
 The initial adapter renders existing local still images, diagrams, and video
-clips with one existing narration recording and SRT subtitles. It does not
+clips and pre-rendered animations with one existing narration recording and SRT subtitles. It does not
 generate imagery, interpret animation briefs, create motion graphics or
 transitions, synthesize speech, add music/effects, download remote media, or
 publish. The manifest is reproducible; bit-identical output across different
