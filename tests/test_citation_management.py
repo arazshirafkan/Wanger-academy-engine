@@ -162,7 +162,6 @@ def test_section_update_rejects_position_outside_existing_slots(tmp_path):
         service.update_section(section.section_id, position=1)
 
 
-
 def test_revision_snapshots_empty_document_and_allocates_monotonic_numbers(
     tmp_path,
 ):
