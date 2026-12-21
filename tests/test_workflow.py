@@ -85,7 +85,7 @@ def test_v11_migration_preserves_project_and_adds_workflow_tables(tmp_path):
         "script_citation_update_resets_review",
         "script_citation_delete_resets_review",
         ):
-        connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE IF EXISTS script_draft_events")
         connection.execute("DROP TABLE IF EXISTS script_drafts")
         connection.execute("PRAGMA user_version = 11")
@@ -124,7 +124,7 @@ def test_v11_migration_rolls_back_all_workflow_ddl_on_failure(tmp_path, monkeypa
         "script_citation_update_resets_review",
         "script_citation_delete_resets_review",
         ):
-        connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE IF EXISTS script_draft_events")
         connection.execute("DROP TABLE IF EXISTS script_drafts")
         connection.execute("PRAGMA user_version = 11")
