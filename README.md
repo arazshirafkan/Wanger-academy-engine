@@ -134,6 +134,7 @@ wanger-academy document citation list <section-uuid>
 wanger-academy document citation detach <citation-uuid>
 wanger-academy document bibliography <document-uuid>
 wanger-academy document validate <document-uuid>
+wanger-academy document revision export <revision-uuid> --output ./exports/revision-3
 ```
 
 A bibliography is derived from the sources attached as evidence to claims cited
