@@ -21,7 +21,7 @@ This roadmap is intentionally capability-based. A phase is complete only when it
 
 ## Phase 0: Repository baseline and governance
 
-**Status:** Prepared for final GitHub Actions validation and review on the phase-0 pull request.
+**Status:** Phase 0 changes are complete on the phase-0 branch; PR #29 is the final review and merge gate.
 
 - [x] Confirm the current main branch and schema baseline.
 - [x] Confirm milestone merge history and the actual implemented capabilities.
@@ -33,7 +33,7 @@ This roadmap is intentionally capability-based. A phase is complete only when it
 - [x] Publish the phased development roadmap.
 - [x] Align contributor instructions with the required CI matrix and review/merge policy.
 - [x] Update README links and feature-status wording.
-- [ ] Pass the complete GitHub Actions matrix for the phase-0 documentation PR.
+- Required validation: the complete Ubuntu/Windows × Python 3.11/3.14 GitHub Actions matrix must pass on PR #29 before merge.
 
 ## Phase 1: Workflow Engine
 
