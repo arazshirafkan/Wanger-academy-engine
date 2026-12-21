@@ -135,7 +135,7 @@ def test_v11_migration_rolls_back_all_workflow_ddl_on_failure(tmp_path, monkeypa
         original(connection)
         raise RuntimeError("forced workflow migration failure")
 
-    monkeypatch.setattr(storage, "_migrate_v11_to_v13", fail_after_ddl)
+    monkeypatch.setattr(storage, "_migrate_v11_to_v12", fail_after_ddl)
     with pytest.raises(RuntimeError, match="workflow migration failure"):
         initialize_database(path)
 
