@@ -107,7 +107,7 @@ def database_connection(
 
 
 def initialize_database(database_path: str | Path | None = None) -> None:
-    """Create schema version 5 or atomically upgrade a supported older database.
+    """Create schema version 6 or atomically upgrade a supported older database.
 
     Raises:
         DatabaseMigrationError: A legacy database cannot be migrated safely.
