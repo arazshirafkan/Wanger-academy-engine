@@ -35,6 +35,7 @@ The following capabilities are in the current main branch:
 | Revision evidence | Schema-v9 snapshots of evidence passages and bibliographic metadata |
 | Revision export | Offline `document.md`, `revision.json`, and SHA-256 `manifest.json` package |
 | Script development | Offline outline-derived drafts from approved bilingual plans; chapter order becomes empty editable sections and linked claims become citations |
+| Editorial quality review | Deterministic checks over immutable revisions for evidence gaps, contradictions, traceability, repetition, editor-supplied term variants, bilingual structure/claim parity, and approximate pacing |
 | Quality gates | pytest, Ruff lint/format, GitHub Actions on Python 3.11 and 3.14; M11 also covers Ubuntu and Windows |
 
 The five project stages now have a local task workflow in main, including validated transitions, dependencies, blockers, derived progress, and audit history. This workflow does not trigger external production actions.
