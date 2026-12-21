@@ -1561,6 +1561,112 @@ def _migrate_v13_to_v14(connection: sqlite3.Connection) -> None:
         ON script_generation_sections(section_id, generation_id)
         """
     )
+    connection.execute(
+        """
+        CREATE TRIGGER script_generation_review_reset_on_section_edit
+        AFTER UPDATE OF body ON document_sections
+        WHEN NEW.body != OLD.body
+        BEGIN
+            UPDATE script_generation_sections
+            SET review_status = 'pending', reviewed_at = NULL,
+                review_note = NULL, reviewed_content_sha256 = NULL
+            WHERE section_id = NEW.section_id;
+        END
+        """
+    )
+    connection.execute(
+        """
+        CREATE TRIGGER script_generation_review_reset_on_citation_insert
+        AFTER INSERT ON citations
+        BEGIN
+            UPDATE script_generation_sections
+            SET review_status = 'pending', reviewed_at = NULL,
+                review_note = NULL, reviewed_content_sha256 = NULL
+            WHERE section_id = NEW.section_id;
+        END
+        """
+    )
+    connection.execute(
+        """
+        CREATE TRIGGER script_generation_review_reset_on_citation_update
+        AFTER UPDATE ON citations
+        BEGIN
+            UPDATE script_generation_sections
+            SET review_status = 'pending', reviewed_at = NULL,
+                review_note = NULL, reviewed_content_sha256 = NULL
+            WHERE section_id IN (OLD.section_id, NEW.section_id);
+        END
+        """
+    )
+    connection.execute(
+        """
+        CREATE TRIGGER script_generation_review_reset_on_citation_delete
+        AFTER DELETE ON citations
+        BEGIN
+            UPDATE script_generation_sections
+            SET review_status = 'pending', reviewed_at = NULL,
+                review_note = NULL, reviewed_content_sha256 = NULL
+            WHERE section_id = OLD.section_id;
+        END
+        """
+    )
+    connection.execute(
+        """
+        CREATE TRIGGER script_generation_review_reset_on_evidence_insert
+        AFTER INSERT ON claim_evidence_passages
+        BEGIN
+            UPDATE script_generation_sections
+            SET review_status = 'pending', reviewed_at = NULL,
+                review_note = NULL, reviewed_content_sha256 = NULL
+            WHERE section_id IN (
+                SELECT section_id FROM citations WHERE claim_id = NEW.claim_id
+            );
+        END
+        """
+    )
+    connection.execute(
+        """
+        CREATE TRIGGER script_generation_review_reset_on_evidence_update
+        AFTER UPDATE ON claim_evidence_passages
+        BEGIN
+            UPDATE script_generation_sections
+            SET review_status = 'pending', reviewed_at = NULL,
+                review_note = NULL, reviewed_content_sha256 = NULL
+            WHERE section_id IN (
+                SELECT section_id FROM citations
+                WHERE claim_id IN (OLD.claim_id, NEW.claim_id)
+            );
+        END
+        """
+    )
+    connection.execute(
+        """
+        CREATE TRIGGER script_generation_review_reset_on_evidence_delete
+        AFTER DELETE ON claim_evidence_passages
+        BEGIN
+            UPDATE script_generation_sections
+            SET review_status = 'pending', reviewed_at = NULL,
+                review_note = NULL, reviewed_content_sha256 = NULL
+            WHERE section_id IN (
+                SELECT section_id FROM citations WHERE claim_id = OLD.claim_id
+            );
+        END
+        """
+    )
+    connection.execute(
+        """
+        CREATE TRIGGER script_generation_review_reset_on_claim_update
+        AFTER UPDATE OF statement, context ON claims
+        BEGIN
+            UPDATE script_generation_sections
+            SET review_status = 'pending', reviewed_at = NULL,
+                review_note = NULL, reviewed_content_sha256 = NULL
+            WHERE section_id IN (
+                SELECT section_id FROM citations WHERE claim_id = NEW.claim_id
+            );
+        END
+        """
+    )
     violations = connection.execute("PRAGMA foreign_key_check").fetchall()
     if violations:
         raise DatabaseMigrationError(

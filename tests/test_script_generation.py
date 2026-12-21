@@ -369,3 +369,35 @@ def test_v13_to_v14_migration_preserves_existing_script_draft(tmp_path):
     assert preserved == (str(draft.script_id),)
     assert {"script_generations", "script_generation_sections"} <= tables
     assert generations.list_for_script(draft.script_id) == ()
+
+
+
+def test_citation_change_invalidates_ai_review(tmp_path):
+    database = tmp_path / "citation-review.sqlite3"
+    draft, service, generator, generations, _, _ = build_generator(
+        database, FakeProvider()
+    )
+    generator.generate_script(draft.script_id)
+    section = CitationRepository(database).list_sections(draft.document_id)[0]
+    service.set_status(draft.script_id, ScriptDraftStatus.IN_REVIEW)
+    generations.review_section(section.section_id, decision="accepted")
+
+    with database_connection(database) as connection:
+        connection.execute(
+            "UPDATE citations SET locator = ? WHERE section_id = ?",
+            ("editor-updated-locator", str(section.section_id)),
+        )
+        review_state = connection.execute(
+            """
+            SELECT review_status FROM script_generation_sections
+            WHERE section_id = ?
+            """,
+            (str(section.section_id),),
+        ).fetchone()[0]
+    assert review_state == "pending"
+    current = service.get(draft.script_id)
+    assert current is not None
+    if current.status is ScriptDraftStatus.DRAFT:
+        service.set_status(draft.script_id, ScriptDraftStatus.IN_REVIEW)
+    with pytest.raises(ValueError, match="accepted in human review"):
+        service.set_status(draft.script_id, ScriptDraftStatus.APPROVED)
