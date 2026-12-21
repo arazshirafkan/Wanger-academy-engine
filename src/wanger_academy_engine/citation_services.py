@@ -6,10 +6,10 @@ from uuid import UUID
 from wanger_academy_engine.citation_models import (
     Citation,
     ContentDocument,
+    DocumentRevision,
     DocumentSection,
     DocumentType,
     IntegrityFinding,
-    DocumentRevision,
 )
 from wanger_academy_engine.citation_repositories import (
     CitationRepository,
