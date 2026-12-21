@@ -1,6 +1,6 @@
 # Milestone 5: Research Management
 
-**Status:** Implemented in the milestone branch; validation in CI  
+**Status:** Implemented on main; merged in PR #5; schema v4  
 **Target schema:** v4  
 **Runtime policy:** Python standard library and SQLite only
 
