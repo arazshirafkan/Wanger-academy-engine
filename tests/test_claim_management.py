@@ -150,7 +150,7 @@ def test_schema_v4_migrates_to_v13_and_preserves_existing_records(tmp_path):
             == "Evidence source"
         )
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
-    assert SCHEMA_VERSION == 12
+    assert SCHEMA_VERSION == 13
 
 
 def test_claim_repository_round_trip_search_and_timestamp_preservation(tmp_path):
