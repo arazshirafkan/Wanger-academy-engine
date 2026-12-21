@@ -330,9 +330,12 @@ class NarrationRepository:
         now = _datetime_to_text(datetime.now(UTC))
         entry_id = uuid4()
         with database_connection(self._database_path, immediate=True) as db:
-            if db.execute(
-                "SELECT 1 FROM projects WHERE project_id = ?", (str(project_id),)
-            ).fetchone() is None:
+            if (
+                db.execute(
+                    "SELECT 1 FROM projects WHERE project_id = ?", (str(project_id),)
+                ).fetchone()
+                is None
+            ):
                 raise MissingNarrationRecordError(
                     f"Project {project_id} was not found."
                 )
@@ -390,11 +393,7 @@ class NarrationRepository:
                     f"Pronunciation entry {entry_id} was not found."
                 )
             new_notation = notation.value if notation else row["notation"]
-            new_notes = (
-                notes.strip() or None
-                if notes is not None
-                else row["notes"]
-            )
+            new_notes = notes.strip() or None if notes is not None else row["notes"]
             old_status = row["review_status"]
             db.execute(
                 """
@@ -420,9 +419,7 @@ class NarrationRepository:
             )
         return self._get_entry(entry_id)
 
-    def review_pronunciation(
-        self, entry_id: UUID, *, note: str
-    ) -> PronunciationEntry:
+    def review_pronunciation(self, entry_id: UUID, *, note: str) -> PronunciationEntry:
         note = _required(note, "review note")
         now = _datetime_to_text(datetime.now(UTC))
         with database_connection(self._database_path, immediate=True) as db:
@@ -630,8 +627,9 @@ class NarrationRepository:
                 """,
                 (
                     row["track_id"],
-                    note.strip() if note and note.strip() else
-                    f"Timing updated for segment {segment_id}.",
+                    note.strip()
+                    if note and note.strip()
+                    else f"Timing updated for segment {segment_id}.",
                     now,
                 ),
             )
@@ -790,9 +788,7 @@ class NarrationRepository:
             )
         return result
 
-    def pronunciation_hints(
-        self, track_id: UUID
-    ) -> tuple[tuple[str, str, str], ...]:
+    def pronunciation_hints(self, track_id: UUID) -> tuple[tuple[str, str, str], ...]:
         if self.get_track(track_id) is None:
             raise MissingNarrationRecordError(
                 f"Narration track {track_id} was not found."
@@ -820,9 +816,7 @@ class NarrationRepository:
         if track.status is not NarrationStatus.APPROVED:
             raise ValueError("subtitle export requires an approved narration track")
         blockers = [
-            item
-            for item in self.readiness(track_id)
-            if item.severity == "blocker"
+            item for item in self.readiness(track_id) if item.severity == "blocker"
         ]
         if blockers:
             raise ValueError(
@@ -871,7 +865,4 @@ def _format_timestamp(milliseconds: int, subtitle_format: str) -> str:
     minutes, remainder = divmod(remainder, 60_000)
     seconds, millis = divmod(remainder, 1000)
     separator = "," if subtitle_format == "srt" else "."
-    return (
-        f"{hours:02d}:{minutes:02d}:{seconds:02d}"
-        f"{separator}{millis:03d}"
-    )
+    return f"{hours:02d}:{minutes:02d}:{seconds:02d}{separator}{millis:03d}"
