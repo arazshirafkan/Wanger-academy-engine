@@ -119,7 +119,8 @@ class CitationService:
                 position=existing.position if position is None else position,
                 created_at=existing.created_at,
                 updated_at=datetime.now(UTC),
-            )
+            ),
+            reorder=position is not None,
         )
 
     def list_sections(self, document_id: UUID) -> tuple[DocumentSection, ...]:
