@@ -1050,6 +1050,25 @@ def test_schema_v6_migrates_to_v7_and_preserves_document_data(
         connection.execute("DROP TABLE document_revision_sections")
         connection.execute("DROP TABLE document_revisions")
         connection.execute("ALTER TABLE document_sections DROP COLUMN body")
+        connection.execute("DROP TABLE claim_evidence_passages")
+        connection.execute(
+            """
+            CREATE TABLE claim_evidence (
+                claim_id TEXT NOT NULL,
+                source_id TEXT NOT NULL,
+                relationship TEXT NOT NULL CHECK (
+                    relationship IN ('supports', 'contradicts', 'contextualizes')
+                ),
+                location TEXT,
+                notes TEXT,
+                added_at TEXT NOT NULL,
+                PRIMARY KEY (claim_id, source_id),
+                FOREIGN KEY (claim_id) REFERENCES claims(claim_id) ON DELETE CASCADE,
+                FOREIGN KEY (source_id) REFERENCES research_sources(source_id)
+                    ON DELETE CASCADE
+            )
+            """
+        )
         connection.execute("PRAGMA user_version = 6")
 
     initialize_database(database_path)
