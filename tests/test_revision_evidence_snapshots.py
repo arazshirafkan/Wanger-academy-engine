@@ -1,4 +1,5 @@
 import sqlite3
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -8,7 +9,10 @@ from wanger_academy_engine.claim_models import EvidenceRelationship
 from wanger_academy_engine.claim_repositories import ClaimRepository
 from wanger_academy_engine.claim_services import ClaimService
 from wanger_academy_engine.models import SourceType
-from wanger_academy_engine.repositories import ProjectRepository, ResearchSourceRepository
+from wanger_academy_engine.repositories import (
+    ProjectRepository,
+    ResearchSourceRepository,
+)
 from wanger_academy_engine.services import ProjectService, ResearchService
 
 
@@ -55,7 +59,7 @@ def _fixture(database: Path):
 
 def test_revision_freezes_repeated_citation_evidence_and_deduplicates_sources(tmp_path):
     database = tmp_path / "revision-evidence.sqlite3"
-    sources, claims, source, first, second, documents, document = _fixture(database)
+    _sources, _claims, source, first, _second, documents, document = _fixture(database)
 
     revision = documents.create_revision(document.document_id)
 
@@ -86,9 +90,7 @@ def test_revision_snapshots_survive_live_source_and_passage_mutations(tmp_path):
         relationship=EvidenceRelationship.CONTEXTUALIZES,
         excerpt_text="Changed live excerpt",
     )
-    sources.save_source(
-        __import__("dataclasses").replace(source, title="Changed live source title")
-    )
+    sources.save_source(replace(source, title="Changed live source title"))
     with sqlite3.connect(database) as connection:
         connection.execute(
             "DELETE FROM research_sources WHERE source_id = ?", (str(source.source_id),)
