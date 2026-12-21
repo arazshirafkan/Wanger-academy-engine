@@ -277,7 +277,16 @@ def handle_claim_command(arguments: argparse.Namespace) -> int:
                 return 2
         elif command == "summary":
             try:
-                items = service.list_evidence_passages(arguments.claim_id, limit=500)
+                items = []
+                offset = 0
+                while True:
+                    batch = service.list_evidence_passages(
+                        arguments.claim_id, limit=500, offset=offset
+                    )
+                    items.extend(batch)
+                    if len(batch) < 500:
+                        break
+                    offset += len(batch)
                 summary_value = service.evidence_summary(arguments.claim_id)
             except ClaimNotFoundError as exc:
                 print(f"Error summarizing evidence: {exc}", file=sys.stderr)
