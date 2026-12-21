@@ -1,8 +1,8 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–3 completed  
-**Current schema:** v12  
-**Current implementation baseline:** main after Phase 3 Workflow Engine  
+**Roadmap status:** Phases 0–4 completed  
+**Current schema:** v13  
+**Current implementation baseline:** main after Phase 4 Script Development  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
 
@@ -34,7 +34,7 @@ The following capabilities are in the current main branch:
 | Revisions | Immutable revision snapshots and deterministic structural comparison |
 | Revision evidence | Schema-v9 snapshots of evidence passages and bibliographic metadata |
 | Revision export | Offline `document.md`, `revision.json`, and SHA-256 `manifest.json` package |
-| Quality gates | pytest, Ruff lint/format, GitHub Actions on Python 3.11 and 3.14; M11 also covers Ubuntu and Windows |
+| Script development | Offline outline-derived drafts from approved bilingual plans; chapter summaries become editable sections and linked claims become citations |\n| Quality gates | pytest, Ruff lint/format, GitHub Actions on Python 3.11 and 3.14; M11 also covers Ubuntu and Windows |
 
 The five project stages now have a local task workflow in main, including validated transitions, dependencies, blockers, derived progress, and audit history. This workflow does not trigger external production actions.
 
@@ -107,7 +107,7 @@ The first implementation is intentionally single-user and local. Ownership,
 assignments, notifications, recurring tasks, distributed workers, and a hosted
 dashboard are not part of this phase.
 
-## 7. Phase 4: Script Development
+## 7. Phase 4: Script Development\n\n**Status: implementation in this phase pull request**
 
 Add a script workflow that:
 - Produces drafts from approved outlines and traceable claims.

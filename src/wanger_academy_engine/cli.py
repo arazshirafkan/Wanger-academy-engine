@@ -28,7 +28,7 @@ from wanger_academy_engine.research_intake_cli import (
     add_research_intake_parser,
     handle_research_intake_command,
 )
-from wanger_academy_engine.services import (
+from wanger_academy_engine.script_cli import (\n    add_script_parser,\n    handle_script_command,\n)\nfrom wanger_academy_engine.services import (
     ProjectNotFoundError,
     ProjectService,
     ResearchService,
@@ -172,7 +172,7 @@ def _build_parser() -> argparse.ArgumentParser:
     add_claim_parser(top_level_commands)
     add_document_parser(top_level_commands)
     add_planning_parser(top_level_commands)
-    add_workflow_parser(top_level_commands)
+    add_workflow_parser(top_level_commands)\n    add_script_parser(top_level_commands)
 
     research_parser = top_level_commands.add_parser(
         "research", help="manage research sources and project references"

@@ -282,3 +282,29 @@ is derived from persisted task states. The first version is local and
 single-user; assignments, notifications, hosted dashboards, and automatic
 production actions are not included. See
 [Workflow Engine architecture](docs/architecture/workflow-engine.md).
+
+
+## Script development
+
+Create an editable script working document from an approved Persian or English
+content plan. Each ordered chapter becomes a document section, its summary is
+the initial draft text, and every linked claim is carried into the section as
+a citation. The workflow reuses document editing, immutable revisions, evidence
+snapshots, bibliography, and offline revision export.
+
+~~~bash
+wanger-academy script create <approved-plan-uuid>
+wanger-academy script list <project-uuid>
+wanger-academy script show <script-uuid>
+wanger-academy script status <script-uuid> in_review
+wanger-academy script status <script-uuid> approved
+~~~
+
+A script can only be created from an approved plan. Editorial approval requires
+non-empty section text and at least one evidence passage for every cited claim.
+This is an evidence-presence gate, not a scientific truth verdict. The initial
+outline-v1 transfer is deterministic and offline; it does not pretend to
+generate finished narration or invent AI provider/model metadata. Edit the
+resulting sections with document section update, then save and export immutable
+revisions with the existing document revision commands. See
+[Script Development architecture](docs/architecture/script-development.md).
