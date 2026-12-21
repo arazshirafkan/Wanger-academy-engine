@@ -20,6 +20,10 @@ from wanger_academy_engine.repositories import (
     ProjectRepository,
     ResearchSourceRepository,
 )
+from wanger_academy_engine.research_intake_cli import (
+    add_research_intake_parser,
+    handle_research_intake_command,
+)
 from wanger_academy_engine.services import (
     ProjectNotFoundError,
     ProjectService,
@@ -235,6 +239,7 @@ def _build_parser() -> argparse.ArgumentParser:
     detach.add_argument("source_id", type=UUID)
     project_list = project_commands.add_parser("list", help="list a project's sources")
     project_list.add_argument("project_id", type=UUID)
+    add_research_intake_parser(research_commands)
     return parser
 
 
@@ -247,6 +252,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     parser = _build_parser()
     parsed_arguments = parser.parse_args(arguments)
+    if (
+        parsed_arguments.command == "research"
+        and parsed_arguments.research_command == "intake"
+    ):
+        return handle_research_intake_command(parsed_arguments)
     if parsed_arguments.command == "claim":
         return handle_claim_command(parsed_arguments)
     if parsed_arguments.command == "document":

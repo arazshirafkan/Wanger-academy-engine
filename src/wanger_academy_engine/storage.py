@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
 
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 
 
 class UnsupportedSchemaVersionError(RuntimeError):
@@ -108,7 +108,7 @@ def database_connection(
 
 
 def initialize_database(database_path: str | Path | None = None) -> None:
-    """Create schema version 9 or atomically upgrade a supported older database.
+    """Create schema version 10 or atomically upgrade a supported older database.
 
     Raises:
         DatabaseMigrationError: A legacy database cannot be migrated safely.
@@ -158,6 +158,8 @@ def initialize_database(database_path: str | Path | None = None) -> None:
             connection.execute("PRAGMA user_version = 8")
             _migrate_v8_to_v9(connection)
             connection.execute("PRAGMA user_version = 9")
+            _migrate_v9_to_v10(connection)
+            connection.execute("PRAGMA user_version = 10")
             return
 
         if current_version == 1:
@@ -198,6 +200,11 @@ def initialize_database(database_path: str | Path | None = None) -> None:
         if current_version == 8:
             _migrate_v8_to_v9(connection)
             connection.execute("PRAGMA user_version = 9")
+            current_version = 9
+
+        if current_version == 9:
+            _migrate_v9_to_v10(connection)
+            connection.execute("PRAGMA user_version = 10")
 
 
 def _migrate_v2_to_v3(connection: sqlite3.Connection) -> None:
@@ -940,5 +947,82 @@ def _migrate_v8_to_v9(connection: sqlite3.Connection) -> None:
     if violations:
         raise DatabaseMigrationError(
             "Foreign-key integrity check failed during schema v9 migration: "
+            f"{violations!r}"
+        )
+
+
+def _migrate_v9_to_v10(connection: sqlite3.Connection) -> None:
+    """Add provenance, local artifact, and human-review records for research intake."""
+    connection.execute(
+        """
+        CREATE TABLE research_intakes (
+            intake_id TEXT PRIMARY KEY,
+            source_id TEXT NOT NULL,
+            intake_kind TEXT NOT NULL CHECK (
+                intake_kind IN ('doi', 'url', 'pdf')
+            ),
+            input_key TEXT NOT NULL CHECK (
+                length(input_key) = 64 AND input_key NOT GLOB '*[^0-9a-f]*'
+            ),
+            submitted_value TEXT NOT NULL,
+            provider TEXT NOT NULL,
+            retrieved_at TEXT NOT NULL,
+            review_status TEXT NOT NULL CHECK (
+                review_status IN ('pending', 'accepted', 'rejected')
+            ),
+            reviewed_at TEXT,
+            original_filename TEXT,
+            sha256 TEXT CHECK (
+                sha256 IS NULL OR (
+                    length(sha256) = 64 AND sha256 NOT GLOB '*[^0-9a-f]*'
+                )
+            ),
+            file_path TEXT,
+            extracted_text_path TEXT,
+            page_count INTEGER CHECK (page_count IS NULL OR page_count > 0),
+            extraction_status TEXT NOT NULL CHECK (
+                extraction_status IN ('not_applicable', 'complete', 'empty')
+            ),
+            created_at TEXT NOT NULL,
+            UNIQUE (intake_kind, input_key),
+            FOREIGN KEY (source_id) REFERENCES research_sources(source_id)
+                ON DELETE RESTRICT,
+            CHECK (
+                (review_status = 'pending' AND reviewed_at IS NULL)
+                OR
+                (review_status IN ('accepted', 'rejected') AND reviewed_at IS NOT NULL)
+            ),
+            CHECK (
+                (intake_kind = 'pdf' AND sha256 IS NOT NULL AND file_path IS NOT NULL
+                    AND original_filename IS NOT NULL AND page_count IS NOT NULL)
+                OR
+                (intake_kind <> 'pdf' AND sha256 IS NULL AND file_path IS NULL
+                    AND extracted_text_path IS NULL AND page_count IS NULL
+                    AND original_filename IS NULL)
+            ),
+            CHECK (
+                (intake_kind = 'pdf' AND extraction_status = 'complete'
+                    AND extracted_text_path IS NOT NULL)
+                OR
+                (intake_kind = 'pdf' AND extraction_status = 'empty'
+                    AND extracted_text_path IS NULL)
+                OR
+                (intake_kind <> 'pdf' AND extraction_status = 'not_applicable')
+            )
+        )
+        """
+    )
+    connection.execute(
+        """CREATE INDEX idx_research_intakes_source
+        ON research_intakes(source_id, retrieved_at DESC, intake_id)"""
+    )
+    connection.execute(
+        """CREATE INDEX idx_research_intakes_review
+        ON research_intakes(review_status, retrieved_at DESC, intake_id)"""
+    )
+    violations = connection.execute("PRAGMA foreign_key_check").fetchall()
+    if violations:
+        raise DatabaseMigrationError(
+            "Foreign-key integrity check failed during schema v10 migration: "
             f"{violations!r}"
         )
