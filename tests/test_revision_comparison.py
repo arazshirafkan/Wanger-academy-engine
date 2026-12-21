@@ -70,9 +70,9 @@ def test_revision_comparison_reports_metadata_sections_and_citations(tmp_path):
         ("citation", "changed", "intro"),
     ]
     assert changes[0].fields == ("title", "language")
-    assert changes[1].fields == ("title", "body")
-    assert changes[2].fields == ("claim_statement",)
-    assert changes[3].item_key is None
+    assert changes[2].fields == ("title", "body")
+    assert changes[3].fields == ("claim_statement",)
+    assert changes[1].item_key is None
 
     service.detach(citation.citation_id)
     third = service.create_revision(document.document_id)
