@@ -1,6 +1,6 @@
 # Milestone 9: Evidence Passage Management
 
-**Status:** Implemented in PR #19  
+**Status:** Implemented on main; merged in PR #19; schema v8  
 **Target schema:** v8  
 **Runtime policy:** Python standard library and SQLite only
 
@@ -316,13 +316,14 @@ Where useful, report distinct supporting_source_count and contradicting_source_c
 
 ### 15.8 Revision and bibliography boundary
 
-Bibliography remains deduplicated by source UUID and continues to resolve current source metadata. A document revision does not freeze evidence passages or bibliographic metadata in this milestone. CLI and architecture documentation must state that historical revisions are not, by themselves, a reproducible snapshot of the complete research trail. Any archival export or publication workflow must first define and implement that separate snapshot contract.
+Historical note: at the end of Milestone 9, revisions still resolved current source metadata and did not freeze evidence passages. This limitation was subsequently closed by Milestone 10, which added revision-owned evidence and bibliography snapshots in schema v9. Current behavior is defined by `revision-evidence-snapshots.md`; do not apply this historical limitation to current revisions.
 
 
 ## 16. Implementation status
 
-Implemented in PR #19 on schema v8. The implementation includes the migration,
-immutable domain model, repository and service operations, passage-oriented
-CLI, bibliography source deduplication, and migration/domain/CLI regression
-tests. GitHub Actions on Python 3.11 and 3.14 remains the required final
-validation gate before merge.
+Implemented and merged in PR #19 on main. The implementation includes the
+schema v7-to-v8 migration, immutable passage domain model, repository and
+service operations, passage-oriented CLI, bibliography source deduplication,
+and migration/domain/CLI regression tests. Milestone 10 subsequently extended
+the historical revision boundary without changing the Milestone 9 live
+evidence-management contract.
