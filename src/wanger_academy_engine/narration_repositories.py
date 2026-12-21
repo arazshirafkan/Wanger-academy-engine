@@ -454,6 +454,73 @@ class NarrationRepository:
             )
         return self._get_entry(entry_id)
 
+    def review_track_pronunciation(
+        self, track_id: UUID, entry_id: UUID, *, note: str
+    ) -> None:
+        note = _required(note, "review note")
+        now = _datetime_to_text(datetime.now(UTC))
+        with database_connection(self._database_path, immediate=True) as db:
+            db.row_factory = sqlite3.Row
+            track = db.execute(
+                "SELECT status FROM narration_tracks WHERE track_id = ?",
+                (str(track_id),),
+            ).fetchone()
+            if track is None:
+                raise MissingNarrationRecordError(
+                    f"Narration track {track_id} was not found."
+                )
+            if track["status"] == NarrationStatus.APPROVED.value:
+                raise ValueError("approved narration pronunciation snapshots are immutable")
+            snapshot = db.execute(
+                """
+                SELECT snapshot_id, review_status
+                FROM narration_pronunciation_snapshots
+                WHERE track_id = ? AND source_entry_id = ?
+                """,
+                (str(track_id), str(entry_id)),
+            ).fetchone()
+            if snapshot is None:
+                raise MissingNarrationRecordError(
+                    "The pronunciation entry is not part of this narration snapshot."
+                )
+            db.execute(
+                """
+                UPDATE narration_pronunciation_snapshots
+                SET review_status = 'reviewed'
+                WHERE snapshot_id = ?
+                """,
+                (snapshot["snapshot_id"],),
+            )
+            if track["status"] == NarrationStatus.IN_REVIEW.value:
+                db.execute(
+                    """
+                    UPDATE narration_tracks
+                    SET status = 'draft', updated_at = ?
+                    WHERE track_id = ?
+                    """,
+                    (now, str(track_id)),
+                )
+                db.execute(
+                    """
+                    INSERT INTO narration_events (
+                        track_id, event_type, from_status, to_status, note, occurred_at
+                    ) VALUES (?, 'content_changed', 'in_review', 'draft', ?, ?)
+                    """,
+                    (
+                        str(track_id),
+                        "Pronunciation review changed; review reset.",
+                        now,
+                    ),
+                )
+            db.execute(
+                """
+                INSERT INTO narration_events (
+                    track_id, event_type, from_status, to_status, note, occurred_at
+                ) VALUES (?, 'pronunciation_reviewed', NULL, NULL, ?, ?)
+                """,
+                (str(track_id), note, now),
+            )
+
     def list_pronunciations(
         self, project_id: UUID, *, language: str | None = None
     ) -> tuple[PronunciationEntry, ...]:
