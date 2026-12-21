@@ -85,7 +85,7 @@ def default_database_path() -> Path:
 
 @contextmanager
 def database_connection(
-    database_path: str | Path | None = None,
+    database_path: str | Path | None = None, *, immediate: bool = False,
 ) -> Iterator[sqlite3.Connection]:
     """Open a foreign-key-enabled connection and one transaction, then close it.
 
@@ -100,7 +100,7 @@ def database_connection(
     try:
         connection.execute("PRAGMA foreign_keys = ON")
         with connection:
-            connection.execute("BEGIN")
+            connection.execute("BEGIN IMMEDIATE" if immediate else "BEGIN")
             yield connection
     finally:
         connection.close()
