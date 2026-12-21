@@ -30,9 +30,7 @@ class NarrationService:
     def set_timing(
         self, segment_id: UUID, start_ms: int, end_ms: int, *, note: str | None = None
     ):
-        return self._repository.set_timing(
-            segment_id, start_ms, end_ms, note=note
-        )
+        return self._repository.set_timing(segment_id, start_ms, end_ms, note=note)
 
     def readiness(self, track_id: UUID):
         return self._repository.readiness(track_id)
@@ -79,9 +77,7 @@ class NarrationService:
     def review_track_pronunciation(
         self, track_id: UUID, entry_id: UUID, *, note: str
     ) -> None:
-        self._repository.review_track_pronunciation(
-            track_id, entry_id, note=note
-        )
+        self._repository.review_track_pronunciation(track_id, entry_id, note=note)
 
     def list_pronunciations(self, project_id: UUID, *, language: str | None = None):
         return self._repository.list_pronunciations(project_id, language=language)
