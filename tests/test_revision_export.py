@@ -260,3 +260,97 @@ def test_unknown_snapshot_version_is_rejected() -> None:
 
     with pytest.raises(ValueError, match="unsupported evidence snapshot version"):
         revision_snapshot_data(invalid)
+
+
+def test_revision_export_cli_wires_saved_revision_to_exporter(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys,
+) -> None:
+    from wanger_academy_engine import citation_cli
+    from wanger_academy_engine.cli import main
+
+    revision = _revision()
+    calls = []
+
+    class EmptyRepository:
+        def __init__(self, database=None) -> None:
+            pass
+
+    class FakeService:
+        def __init__(self, repository, claims, sources) -> None:
+            pass
+
+        def get_revision(self, revision_id):
+            calls.append(revision_id)
+            return revision
+
+    monkeypatch.setattr(citation_cli, "CitationRepository", EmptyRepository)
+    monkeypatch.setattr(citation_cli, "ClaimRepository", EmptyRepository)
+    monkeypatch.setattr(citation_cli, "ResearchSourceRepository", EmptyRepository)
+    monkeypatch.setattr(citation_cli, "CitationService", FakeService)
+
+    destination = tmp_path / "cli-export"
+    assert (
+        main(
+            [
+                "document",
+                "revision",
+                "export",
+                str(revision.revision_id),
+                "--output",
+                str(destination),
+            ]
+        )
+        == 0
+    )
+
+    output = capsys.readouterr().out
+    assert calls == [revision.revision_id]
+    assert "Revision exported successfully." in output
+    assert f"Output directory: {destination}" in output
+    assert (destination / "manifest.json").is_file()
+
+
+def test_revision_export_cli_reports_unknown_revision(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys,
+) -> None:
+    from wanger_academy_engine import citation_cli
+    from wanger_academy_engine.cli import main
+
+    class EmptyRepository:
+        def __init__(self, database=None) -> None:
+            pass
+
+    class FakeService:
+        def __init__(self, repository, claims, sources) -> None:
+            pass
+
+        def get_revision(self, revision_id):
+            return None
+
+    monkeypatch.setattr(citation_cli, "CitationRepository", EmptyRepository)
+    monkeypatch.setattr(citation_cli, "ClaimRepository", EmptyRepository)
+    monkeypatch.setattr(citation_cli, "ResearchSourceRepository", EmptyRepository)
+    monkeypatch.setattr(citation_cli, "CitationService", FakeService)
+
+    revision_id = UUID("90000000-0000-4000-8000-000000000001")
+    assert (
+        main(
+            [
+                "document",
+                "revision",
+                "export",
+                str(revision_id),
+                "--output",
+                str(tmp_path / "missing"),
+            ]
+        )
+        == 1
+    )
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "Revision not found.\\n"
