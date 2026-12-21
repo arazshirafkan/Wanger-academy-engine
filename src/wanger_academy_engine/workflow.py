@@ -1,7 +1,6 @@
 """Workflow orchestration for project stages, tasks, dependencies, and blockers."""
 
 import sqlite3
-from collections.abc import Iterator
 from contextlib import contextmanager
 from contextlib import contextmanager
 from dataclasses import dataclass, field
