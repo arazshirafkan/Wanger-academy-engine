@@ -8,6 +8,8 @@ from uuid import NAMESPACE_URL, uuid5
 import pytest
 
 from wanger_academy_engine import storage
+from wanger_academy_engine.models import DocumentaryProject
+from wanger_academy_engine.repositories import ProjectRepository
 from wanger_academy_engine.storage import (
     SCHEMA_VERSION,
     DatabaseMigrationError,
@@ -620,7 +622,7 @@ def test_v2_migration_preserves_data_through_v7(
         ("restore", "2026-04-05T06:07:08+00:00"),
         ("archive", archived_at),
     ]
-    assert version == 14
+    assert version == 15
     assert "custom_project_title_idx" in index_names
     assert violations == []
 
@@ -696,7 +698,7 @@ def test_v1_migration_rolls_back_after_success_before_commit(
             assert "archived_at" in columns
             assert project == ("active", "2026-03-04T10:06:07+00:00")
             assert event_count == 1
-            assert version == 14
+            assert version == 15
             raise RuntimeError("forced failure after migration before commit")
 
     monkeypatch.setattr(storage, "database_connection", fail_before_commit)
@@ -834,7 +836,7 @@ def test_schema_v5_migrates_to_v12_and_preserves_existing_data(tmp_path: Path) -
         }
         violations = connection.execute("PRAGMA foreign_key_check").fetchall()
 
-    assert version == 14
+    assert version == 15
     assert project == ("Existing v5 project",)
     assert {
         "content_documents",
@@ -1332,7 +1334,7 @@ def test_schema_v6_migrates_to_v7_and_preserves_document_data(
         }
         violations = connection.execute("PRAGMA foreign_key_check").fetchall()
 
-    assert version == 14
+    assert version == 15
     assert section == ("intro", "Introduction", "")
     assert {
         "document_revisions",
@@ -1444,7 +1446,7 @@ def test_schema_v7_migrates_evidence_rows_to_deterministic_passages(
         ).fetchone()
         violations = connection.execute("PRAGMA foreign_key_check").fetchall()
 
-    assert version == 14
+    assert version == 15
     assert old_table is None
     namespace = uuid5(NAMESPACE_URL, "https://wanger-academy.invalid/schema/evidence")
     expected_id = str(
@@ -1657,3 +1659,92 @@ def test_schema_v8_to_v9_failure_rolls_back_snapshot_ddl(
     assert "evidence_snapshot_version" not in columns
     assert snapshot_tables == set()
     assert indexes == set()
+
+
+def _drop_v15_narration_schema(connection: sqlite3.Connection) -> None:
+    for trigger in (
+        "narration_events_no_update",
+        "narration_events_no_delete",
+        "narration_pronunciation_events_no_update",
+        "narration_pronunciation_events_no_delete",
+        "narration_track_identity_immutable",
+        "narration_segment_text_immutable",
+        "narration_pronunciation_snapshot_immutable",
+    ):
+        connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+    for table in (
+        "narration_events",
+        "narration_pronunciation_snapshots",
+        "narration_segments",
+        "narration_pronunciation_events",
+        "narration_tracks",
+        "narration_pronunciation_entries",
+    ):
+        connection.execute(f"DROP TABLE IF EXISTS {table}")
+
+
+def test_schema_v14_migrates_to_v15_without_losing_project_data(tmp_path: Path):
+    database_path = tmp_path / "v14-to-v15.sqlite3"
+    initialize_database(database_path)
+    project = DocumentaryProject(title="Narration migration project")
+    ProjectRepository(database_path).save(project)
+    with database_connection(database_path) as connection:
+        _drop_v15_narration_schema(connection)
+        connection.execute("PRAGMA user_version = 14")
+
+    initialize_database(database_path)
+
+    with database_connection(database_path) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
+        stored_project = ProjectRepository(database_path).get_by_id(project.project_id)
+        violations = connection.execute("PRAGMA foreign_key_check").fetchall()
+
+    assert version == 15
+    assert {
+        "narration_tracks",
+        "narration_segments",
+        "narration_pronunciation_entries",
+        "narration_pronunciation_events",
+        "narration_pronunciation_snapshots",
+        "narration_events",
+    } <= tables
+    assert stored_project == project
+    assert violations == []
+
+
+def test_schema_v14_to_v15_migration_rolls_back_on_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    database_path = tmp_path / "v14-rollback.sqlite3"
+    initialize_database(database_path)
+    with database_connection(database_path) as connection:
+        _drop_v15_narration_schema(connection)
+        connection.execute("PRAGMA user_version = 14")
+
+    def fail_migration(connection: sqlite3.Connection) -> None:
+        connection.execute("CREATE TABLE narration_partial (id INTEGER)")
+        raise RuntimeError("forced narration migration failure")
+
+    monkeypatch.setattr(storage, "_migrate_v14_to_v15", fail_migration)
+    with pytest.raises(RuntimeError, match="forced narration migration failure"):
+        initialize_database(database_path)
+
+    with database_connection(database_path) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        partial = connection.execute(
+            "SELECT 1 FROM sqlite_master "
+            "WHERE type='table' AND name='narration_partial'"
+        ).fetchone()
+        tracks = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='narration_tracks'"
+        ).fetchone()
+
+    assert version == 14
+    assert partial is None
+    assert tracks is None

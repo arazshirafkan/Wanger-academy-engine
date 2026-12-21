@@ -9,9 +9,10 @@ research-source catalogue; claims and evidence passages; structured documents,
 citations, and bibliographies; immutable document revisions with historical
 evidence snapshots; deterministic offline revision export; controlled research
 intake; structured educational content planning; offline outline-derived script
-scaffolds; deterministic editorial quality review over immutable revisions; and offline storyboards with visual-asset provenance and rights tracking.
-Finished narration generation, automated claim verification, media production,
-and YouTube publishing remain future capabilities.
+scaffolds; deterministic editorial quality review over immutable revisions; offline storyboards with visual-asset provenance and rights tracking; and
+revision-bound narration planning, pronunciation review, subtitle timing, and
+deterministic SRT/WebVTT export. Audio generation, automated claim verification,
+media rendering, and YouTube publishing remain future capabilities.
 
 ## Requirements
 
@@ -349,3 +350,46 @@ wanger-academy visual storyboard readiness <storyboard-uuid>
 ~~~
 
 The registry stores provenance, license and attribution metadata, and human-reviewed rights status. It does not interpret license terms, establish copyright ownership, or give legal advice. See [Visual Planning and Asset Management](docs/architecture/visual-planning-asset-management.md).
+
+
+## Narration and subtitles
+
+Create a narration track only from a revision belonging to an approved script.
+The track snapshots paragraph text and the project's pronunciation dictionary,
+so later edits do not silently alter an existing narration plan:
+
+~~~bash
+wanger-academy narration track create <revision-uuid> --words-per-minute 130
+wanger-academy narration track list <project-uuid>
+wanger-academy narration track show <track-uuid>
+wanger-academy narration track readiness <track-uuid>
+~~~
+
+Add and review pronunciation entries for English or Persian technical terms.
+New entries are pending; changing a pronunciation resets its review status.
+The track can also record review of the exact pronunciation snapshot it uses:
+
+~~~bash
+wanger-academy narration pronunciation add <project-uuid> en "reinforced concrete" "/ˌriːɪnˈfɔːrst ˈkɑːnkriːt/" --notation ipa
+wanger-academy narration pronunciation list <project-uuid> --language en
+wanger-academy narration pronunciation track-list <track-uuid>
+wanger-academy narration pronunciation review <entry-uuid> --note "Checked by editor"
+wanger-academy narration pronunciation track-review <track-uuid> <entry-uuid> --note "Snapshot pronunciation checked"
+~~~
+
+Subtitle timing starts as a clearly labelled estimate based on words per minute.
+After checking recorded speech, replace cue times in milliseconds, review the
+track, and export SRT or WebVTT:
+
+~~~bash
+wanger-academy narration timing set <segment-uuid> --start-ms 0 --end-ms 2500
+wanger-academy narration track status <track-uuid> in_review
+wanger-academy narration track status <track-uuid> approved
+wanger-academy narration subtitle export <track-uuid> --format srt --output ./output/narration.srt
+wanger-academy narration subtitle export <track-uuid> --format vtt --output ./output/narration.vtt
+~~~
+
+Timing is not audio-synchronized until manually reviewed. The optional
+speech-synthesis interface is only an adapter contract; no provider, audio
+generation, network request, paid service, or credential is bundled. See
+[Audio and Narration](docs/architecture/audio-and-narration.md).

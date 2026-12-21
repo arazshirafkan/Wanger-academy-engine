@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
 
-SCHEMA_VERSION = 14
+SCHEMA_VERSION = 15
 
 
 class UnsupportedSchemaVersionError(RuntimeError):
@@ -108,7 +108,7 @@ def database_connection(
 
 
 def initialize_database(database_path: str | Path | None = None) -> None:
-    """Create schema version 14 or atomically upgrade a supported older database.
+    """Create schema version 15 or atomically upgrade a supported older database.
 
     Raises:
         DatabaseMigrationError: A legacy database cannot be migrated safely.
@@ -168,6 +168,8 @@ def initialize_database(database_path: str | Path | None = None) -> None:
             connection.execute("PRAGMA user_version = 13")
             _migrate_v13_to_v14(connection)
             connection.execute("PRAGMA user_version = 14")
+            _migrate_v14_to_v15(connection)
+            connection.execute("PRAGMA user_version = 15")
             return
 
         if current_version == 1:
@@ -233,6 +235,11 @@ def initialize_database(database_path: str | Path | None = None) -> None:
         if current_version == 13:
             _migrate_v13_to_v14(connection)
             connection.execute("PRAGMA user_version = 14")
+            current_version = 14
+
+        if current_version == 14:
+            _migrate_v14_to_v15(connection)
+            connection.execute("PRAGMA user_version = 15")
 
 
 def _migrate_v2_to_v3(connection: sqlite3.Connection) -> None:
@@ -1639,5 +1646,216 @@ def _migrate_v13_to_v14(connection: sqlite3.Connection) -> None:
     if violations:
         raise DatabaseMigrationError(
             "Foreign-key integrity check failed during schema v14 migration: "
+            f"{violations!r}"
+        )
+
+
+def _migrate_v14_to_v15(connection: sqlite3.Connection) -> None:
+    """Add revision-bound narration, pronunciation review, and subtitle timing."""
+    narration_tables = {
+        "narration_tracks",
+        "narration_segments",
+        "narration_pronunciation_entries",
+        "narration_pronunciation_events",
+        "narration_pronunciation_snapshots",
+        "narration_events",
+    }
+    existing_tables = {
+        row[0]
+        for row in connection.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        )
+    }
+    if narration_tables <= existing_tables:
+        return
+    if narration_tables & existing_tables:
+        raise DatabaseMigrationError(
+            "Schema v15 narration tables are only partially present."
+        )
+
+    connection.execute("""
+        CREATE TABLE narration_tracks (
+            track_id TEXT PRIMARY KEY,
+            revision_id TEXT NOT NULL UNIQUE,
+            project_id TEXT NOT NULL,
+            title TEXT NOT NULL CHECK (length(trim(title)) > 0),
+            language TEXT NOT NULL CHECK (language IN ('en', 'fa')),
+            status TEXT NOT NULL CHECK (
+                status IN ('draft', 'in_review', 'approved')
+            ),
+            words_per_minute INTEGER NOT NULL CHECK (
+                words_per_minute BETWEEN 60 AND 300
+            ),
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            FOREIGN KEY (revision_id)
+                REFERENCES document_revisions(revision_id) ON DELETE RESTRICT,
+            FOREIGN KEY (project_id)
+                REFERENCES projects(project_id) ON DELETE CASCADE
+        )
+    """)
+    connection.execute("""
+        CREATE INDEX idx_narration_tracks_project
+        ON narration_tracks(project_id, created_at, track_id)
+    """)
+    connection.execute("""
+        CREATE TABLE narration_segments (
+            segment_id TEXT PRIMARY KEY,
+            track_id TEXT NOT NULL,
+            revision_section_id TEXT NOT NULL,
+            section_key TEXT NOT NULL,
+            title TEXT NOT NULL,
+            text TEXT NOT NULL CHECK (length(trim(text)) > 0),
+            position INTEGER NOT NULL CHECK (position >= 0),
+            word_count INTEGER NOT NULL CHECK (word_count > 0),
+            start_ms INTEGER NOT NULL CHECK (start_ms >= 0),
+            end_ms INTEGER NOT NULL CHECK (end_ms > start_ms),
+            timing_source TEXT NOT NULL CHECK (
+                timing_source IN ('estimated', 'manual')
+            ),
+            FOREIGN KEY (track_id)
+                REFERENCES narration_tracks(track_id) ON DELETE CASCADE,
+            FOREIGN KEY (revision_section_id)
+                REFERENCES document_revision_sections(revision_section_id)
+                ON DELETE RESTRICT,
+            UNIQUE (track_id, position)
+        )
+    """)
+    connection.execute("""
+        CREATE INDEX idx_narration_segments_order
+        ON narration_segments(track_id, position, segment_id)
+    """)
+    connection.execute("""
+        CREATE TABLE narration_pronunciation_entries (
+            entry_id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL,
+            language TEXT NOT NULL CHECK (language IN ('en', 'fa')),
+            term TEXT NOT NULL CHECK (length(trim(term)) > 0),
+            normalized_term TEXT NOT NULL CHECK (length(trim(normalized_term)) > 0),
+            pronunciation TEXT NOT NULL CHECK (length(trim(pronunciation)) > 0),
+            notation TEXT NOT NULL CHECK (
+                notation IN ('ipa', 'respelling', 'other')
+            ),
+            notes TEXT,
+            review_status TEXT NOT NULL CHECK (
+                review_status IN ('pending', 'reviewed')
+            ),
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            FOREIGN KEY (project_id)
+                REFERENCES projects(project_id) ON DELETE CASCADE,
+            UNIQUE (project_id, language, normalized_term)
+        )
+    """)
+    connection.execute("""
+        CREATE INDEX idx_narration_pronunciation_project
+        ON narration_pronunciation_entries(
+            project_id, language, normalized_term
+        )
+    """)
+    connection.execute("""
+        CREATE TABLE narration_pronunciation_events (
+            event_id INTEGER PRIMARY KEY,
+            entry_id TEXT NOT NULL,
+            event_type TEXT NOT NULL,
+            from_status TEXT,
+            to_status TEXT,
+            note TEXT NOT NULL,
+            occurred_at TEXT NOT NULL,
+            FOREIGN KEY (entry_id)
+                REFERENCES narration_pronunciation_entries(entry_id)
+                ON DELETE CASCADE
+        )
+    """)
+    connection.execute("""
+        CREATE INDEX idx_narration_pronunciation_history
+        ON narration_pronunciation_events(entry_id, event_id)
+    """)
+    connection.execute("""
+        CREATE TABLE narration_pronunciation_snapshots (
+            snapshot_id TEXT PRIMARY KEY,
+            track_id TEXT NOT NULL,
+            source_entry_id TEXT NOT NULL,
+            term TEXT NOT NULL,
+            normalized_term TEXT NOT NULL,
+            pronunciation TEXT NOT NULL,
+            notation TEXT NOT NULL CHECK (
+                notation IN ('ipa', 'respelling', 'other')
+            ),
+            notes TEXT,
+            review_status TEXT NOT NULL CHECK (
+                review_status IN ('pending', 'reviewed')
+            ),
+            FOREIGN KEY (track_id)
+                REFERENCES narration_tracks(track_id) ON DELETE CASCADE,
+            FOREIGN KEY (source_entry_id)
+                REFERENCES narration_pronunciation_entries(entry_id)
+                ON DELETE RESTRICT,
+            UNIQUE (track_id, normalized_term)
+        )
+    """)
+    connection.execute("""
+        CREATE TABLE narration_events (
+            event_id INTEGER PRIMARY KEY,
+            track_id TEXT NOT NULL,
+            event_type TEXT NOT NULL,
+            from_status TEXT,
+            to_status TEXT,
+            note TEXT,
+            occurred_at TEXT NOT NULL,
+            FOREIGN KEY (track_id)
+                REFERENCES narration_tracks(track_id) ON DELETE CASCADE
+        )
+    """)
+    connection.execute("""
+        CREATE INDEX idx_narration_events_history
+        ON narration_events(track_id, event_id)
+    """)
+    for table in ("narration_events", "narration_pronunciation_events"):
+        connection.execute(f"""
+            CREATE TRIGGER {table}_no_update
+            BEFORE UPDATE ON {table}
+            BEGIN
+                SELECT RAISE(ABORT, '{table} are append-only');
+            END
+        """)
+        connection.execute(f"""
+            CREATE TRIGGER {table}_no_delete
+            BEFORE DELETE ON {table}
+            BEGIN
+                SELECT RAISE(ABORT, '{table} are append-only');
+            END
+        """)
+    connection.execute("""
+        CREATE TRIGGER narration_track_identity_immutable
+        BEFORE UPDATE OF revision_id, project_id, title, language,
+                         words_per_minute ON narration_tracks
+        BEGIN
+            SELECT RAISE(ABORT, 'narration track identity is immutable');
+        END
+    """)
+    connection.execute("""
+        CREATE TRIGGER narration_segment_text_immutable
+        BEFORE UPDATE OF track_id, revision_section_id, section_key, title,
+                         text, position, word_count ON narration_segments
+        BEGIN
+            SELECT RAISE(ABORT, 'narration segment text is immutable');
+        END
+    """)
+    connection.execute("""
+        CREATE TRIGGER narration_pronunciation_snapshot_immutable
+        BEFORE UPDATE OF track_id, source_entry_id, term, normalized_term,
+                         pronunciation, notation, notes
+        ON narration_pronunciation_snapshots
+        BEGIN
+            SELECT RAISE(
+                ABORT, 'narration pronunciation snapshot content is immutable'
+            );
+        END
+    """)
+    violations = connection.execute("PRAGMA foreign_key_check").fetchall()
+    if violations:
+        raise DatabaseMigrationError(
+            "Foreign-key integrity check failed during schema v15 migration: "
             f"{violations!r}"
         )
