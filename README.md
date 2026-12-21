@@ -84,6 +84,27 @@ Supported source types: `journal_article`, `book`, `book_chapter`,
 or DOI URLs; uniqueness is enforced on the normalized DOI. Detaching a source
 does not delete its reusable catalogue record.
 
+Record reusable factual or technical claims separately from their sources. Link
+each claim to sources as supporting, contradicting, or contextualizing evidence.
+The displayed evidence summary is derived from those relationships and is not
+a verdict that a claim is objectively true:
+
+```bash
+wanger-academy claim add "Concrete reaches 30 MPa at 28 days" --context "Specified mix and curing conditions"
+wanger-academy claim search "concrete"
+wanger-academy claim show <claim-uuid>
+wanger-academy claim update <claim-uuid> --context "Standard laboratory curing"
+wanger-academy claim evidence attach <claim-uuid> <source-uuid> --relationship supports --location "p. 14, Table 3"
+wanger-academy claim evidence list <claim-uuid>
+wanger-academy claim project attach <project-uuid> <claim-uuid> --notes "Used in episode 2"
+wanger-academy claim project list <project-uuid>
+```
+
+Evidence relationships: `supports`, `contradicts`, and `contextualizes`.
+Derived summaries: `supported`, `contradicted`, `mixed`, and
+`insufficient`. These summaries describe recorded evidence polarity only;
+they do not authenticate sources or establish objective truth.
+
 Use a non-default SQLite database by placing `--database` before the command:
 
 ```bash
