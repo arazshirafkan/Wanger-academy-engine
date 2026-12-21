@@ -947,7 +947,6 @@ def test_connection_closes_after_successful_context_exit(tmp_path: Path) -> None
         opened_connection.execute("SELECT 1")
 
 
-
 def test_schema_v6_migrates_to_v7_and_preserves_document_data(
     tmp_path: Path,
 ) -> None:
