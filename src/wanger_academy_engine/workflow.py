@@ -1,6 +1,8 @@
 """Workflow orchestration for project stages, tasks, dependencies, and blockers."""
 
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
@@ -10,6 +12,16 @@ from uuid import UUID, uuid4
 
 from wanger_academy_engine.models import StageStatus, StageType
 from wanger_academy_engine.storage import database_connection, initialize_database
+
+
+@contextmanager
+def _workflow_connection(
+    database_path: str | Path | None, *, immediate: bool = False
+) -> Iterator[sqlite3.Connection]:
+    """Open a workflow transaction with named SQLite row access."""
+    with database_connection(database_path, immediate=immediate) as connection:
+        connection.row_factory = sqlite3.Row
+        yield connection
 
 
 class TaskStatus(StrEnum):
@@ -838,9 +850,9 @@ def _require_active_project(connection: sqlite3.Connection, project_id: UUID):
     ).fetchone()
     if row is None:
         raise WorkflowNotFoundError(f"Project {project_id} was not found.")
-    if row[0] is not None:
+    if row["archived_at"] is not None:
         raise WorkflowConflictError("archived projects cannot be changed")
-    if row[1] != "active":
+    if row["status"] != "active":
         raise WorkflowConflictError(
             "only active projects can be changed by the workflow engine"
         )
