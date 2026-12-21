@@ -581,9 +581,7 @@ def execute_render_manifest(
     audio_index = len(scenes)
     input_args.extend(["-i", str(audio_path)])
 
-    temporary_output = output.with_name(
-        f".{output.stem}.{uuid4().hex}.partial.mp4"
-    )
+    temporary_output = output.with_name(f".{output.stem}.{uuid4().hex}.partial.mp4")
     try:
         temporary_output.touch(exist_ok=False)
     except OSError as exc:
