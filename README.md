@@ -196,6 +196,32 @@ wanger-academy --database ./data/dev.sqlite3 project list
 
 The CLI also supports `project unarchive` as an alias for `project restore`.
 
+
+## Video rendering
+
+Build a reproducible render manifest from an approved storyboard, the
+corresponding approved narration track, and a rights-cleared local audio asset.
+The plan checks that every narration cue has manually reviewed, contiguous
+timing, each narration section is represented by scenes, and each scene has
+exactly one primary local image, diagram, or video asset. Input files are
+checked for existence, size, and SHA-256 integrity. The manifest captures all
+source IDs, input paths and hashes, scene timing, SRT subtitle content, render
+profile, output path, and its own SHA-256 digest.
+
+~~~bash
+wanger-academy render plan <storyboard-uuid> <narration-track-uuid> <audio-asset-uuid> --output ./exports/bridge.mp4
+wanger-academy render run ./exports/bridge.render.json --ffmpeg ffmpeg --threads 2 --timeout-seconds 3600
+~~~
+
+Planning does not render or modify media. The run command uses a locally
+installed FFmpeg executable, never invokes a shell, applies resource limits,
+and never overwrites an existing output. FFmpeg is optional and is not a
+Python runtime dependency. The initial adapter renders existing images,
+diagrams, and video clips with one recorded narration asset and SRT subtitles
+to H.264/AAC MP4. It does not generate images, animation, speech, music, or
+effects, and does not download remote assets. See
+[Video Rendering architecture](docs/architecture/video-rendering.md).
+
 ## Development checks
 
 ```bash
@@ -222,7 +248,7 @@ Architecture and product planning:
 - [Citation management](docs/architecture/citation-management.md)
 - [Document revision and versioning](docs/architecture/document-revision-versioning.md)
 - [Revision evidence snapshots](docs/architecture/revision-evidence-snapshots.md)
-- [Revision export package](docs/architecture/revision-export-package.md)
+- [Revision export package](docs/architecture/revision-export-package.md)\n- [Video Rendering](docs/architecture/video-rendering.md)
 - [Development roadmap](docs/ROADMAP.md)
 
 ## Current limitations
