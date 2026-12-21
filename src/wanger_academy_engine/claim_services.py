@@ -7,7 +7,6 @@ from uuid import UUID
 from wanger_academy_engine.claim_models import (
     Claim,
     ClaimEvidence,
-    EvidenceRelationship,
     EvidenceSummary,
     ProjectClaim,
     summarize_evidence,
@@ -77,8 +76,9 @@ class ClaimService:
         return self._repository.detach_evidence(claim_id, source_id)
 
     def list_evidence(self, claim_id: UUID) -> tuple[ClaimEvidence, ...]:
-        evidence = self._repository.list_evidence(claim_id)
-        return evidence
+        if self._repository.get(claim_id) is None:
+            raise ClaimNotFoundError(f"Claim {claim_id} was not found.")
+        return self._repository.list_evidence(claim_id)
 
     def evidence_summary(self, claim_id: UUID) -> EvidenceSummary:
         if self._repository.get(claim_id) is None:
