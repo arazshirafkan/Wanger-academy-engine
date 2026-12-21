@@ -41,6 +41,7 @@ from wanger_academy_engine.services import (
     ProjectService,
     ResearchService,
 )
+from wanger_academy_engine.visual_cli import add_visual_parser, handle_visual_command
 from wanger_academy_engine.workflow_cli import (
     add_workflow_parser,
     handle_workflow_command,
@@ -183,6 +184,7 @@ def _build_parser() -> argparse.ArgumentParser:
     add_workflow_parser(top_level_commands)
     add_script_parser(top_level_commands)
     add_quality_parser(top_level_commands)
+    add_visual_parser(top_level_commands)
 
     research_parser = top_level_commands.add_parser(
         "research", help="manage research sources and project references"
@@ -289,6 +291,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return handle_script_command(parsed_arguments)
     if parsed_arguments.command == "quality":
         return handle_quality_command(parsed_arguments)
+    if parsed_arguments.command == "visual":
+        return handle_visual_command(parsed_arguments)
 
     if parsed_arguments.command == "project":
         if parsed_arguments.project_command == "list":
