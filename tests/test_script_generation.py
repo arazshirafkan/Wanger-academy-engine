@@ -8,6 +8,7 @@ from wanger_academy_engine.citation_repositories import CitationRepository
 from wanger_academy_engine.claim_models import EvidenceRelationship
 from wanger_academy_engine.claim_repositories import ClaimRepository
 from wanger_academy_engine.claim_services import ClaimService
+from wanger_academy_engine.models import SourceType
 from wanger_academy_engine.planning_models import ContentPlanStatus
 from wanger_academy_engine.planning_repositories import ContentPlanningRepository
 from wanger_academy_engine.script_generation import (
@@ -23,13 +24,14 @@ from wanger_academy_engine.script_providers import (
     TextGenerationResult,
 )
 from wanger_academy_engine.script_repositories import ScriptDevelopmentRepository
-from wanger_academy_engine.script_services import ScriptDevelopmentService
-from wanger_academy_engine.storage import database_connection, initialize_database
-
-from wanger_academy_engine.models import SourceType
 from wanger_academy_engine.planning_services import ContentPlanningService
-from wanger_academy_engine.repositories import ProjectRepository, ResearchSourceRepository
+from wanger_academy_engine.repositories import (
+    ProjectRepository,
+    ResearchSourceRepository,
+)
+from wanger_academy_engine.script_services import ScriptDevelopmentService
 from wanger_academy_engine.services import ProjectService, ResearchService
+from wanger_academy_engine.storage import database_connection, initialize_database
 
 
 def _setup(database):
@@ -118,7 +120,6 @@ def prepare(database, *, add_excerpt=True):
         scripts, ContentPlanningRepository(database)
     )
     draft = script_service.create_from_plan(plan.plan_id)
-    documents = CitationRepository(database)
     generations = ScriptGenerationRepository(database)
     return draft, script_service, generations, claim, planning
 
@@ -316,7 +317,6 @@ def test_review_requires_script_in_review_state(tmp_path):
     section = CitationRepository(database).list_sections(draft.document_id)[0]
     with pytest.raises(ValueError, match="in review"):
         generations.review_section(section.section_id, decision="accepted")
-
 
 
 def test_edit_after_ai_review_resets_script_and_invalidates_review(tmp_path):

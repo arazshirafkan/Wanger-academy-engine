@@ -7,20 +7,14 @@ from uuid import UUID
 from wanger_academy_engine.citation_repositories import CitationRepository
 from wanger_academy_engine.claim_repositories import ClaimRepository
 from wanger_academy_engine.planning_repositories import ContentPlanningRepository
-from wanger_academy_engine.script_generation import (
-    ScriptGenerationError,
-    ScriptGenerationService,
-)
+from wanger_academy_engine.script_generation import ScriptGenerationService
 from wanger_academy_engine.script_generation_repositories import (
     ScriptGenerationRepository,
 )
 from wanger_academy_engine.script_models import ScriptDraftStatus
 from wanger_academy_engine.script_repositories import ScriptDevelopmentRepository
+from wanger_academy_engine.script_providers import OpenAICompatibleProvider
 from wanger_academy_engine.script_services import ScriptDevelopmentService
-from wanger_academy_engine.script_providers import (
-    OpenAICompatibleProvider,
-    ProviderConfigurationError,
-)
 
 
 def add_script_parser(commands: argparse._SubParsersAction) -> None:
@@ -86,7 +80,8 @@ def handle_script_command(args: argparse.Namespace) -> int:
             print(f"Script ID: {item.script_id}")
             print(f"Plan ID: {item.plan_id}")
             print(f"Document ID: {item.document_id}")
-            print(f"Status: {item.status.value}\\n")
+            print(f"Status: {item.status.value}")
+            print()
         return 0
     if args.script_command == "show":
         item = service.get(args.script_id)
