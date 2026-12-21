@@ -1477,6 +1477,26 @@ def _migrate_v12_to_v13(connection: sqlite3.Connection) -> None:
 
 def _migrate_v13_to_v14(connection: sqlite3.Connection) -> None:
     """Add project-scoped visual assets and script-linked storyboard records."""
+    visual_tables = {
+        "visual_assets",
+        "visual_storyboards",
+        "visual_scenes",
+        "visual_scene_assets",
+        "visual_scene_claims",
+        "visual_asset_rights_events",
+    }
+    existing_tables = {
+        row[0]
+        for row in connection.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        )
+    }
+    if visual_tables <= existing_tables:
+        return
+    if visual_tables & existing_tables:
+        raise DatabaseMigrationError(
+            "Schema v14 visual-planning tables are only partially present."
+        )
     connection.execute("""
         CREATE TABLE visual_assets (
             asset_id TEXT PRIMARY KEY,
