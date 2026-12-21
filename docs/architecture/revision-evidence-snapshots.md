@@ -1,8 +1,6 @@
 # Milestone 10: Immutable Revision Evidence and Bibliography Snapshots
 
-**Status:** Implemented on main; merged in PR #22; schema v9  
-
-**Status:** Implemented in schema v9. New revisions capture immutable evidence and bibliography snapshots; pre-v9 revisions remain explicitly marked as legacy/unavailable.  
+**Status:** Implemented on main; merged in PR #22; schema v9. New revisions capture immutable evidence and bibliography snapshots; pre-v9 revisions remain explicitly marked as legacy/unavailable.  
 **Target schema:** v9  
 **Runtime policy:** Python standard library and SQLite only
 
