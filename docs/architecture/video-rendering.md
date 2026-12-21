@@ -120,8 +120,8 @@ files are never replaced.
 ## Deliberate non-goals
 
 This first rendering adapter does not generate images or animation, interpret
-animation briefs, generate animation, create motion graphics or transitions, synthesize or
-transcribe speech, perform waveform analysis, generate music or sound effects,
+animation briefs, create motion graphics or transitions, synthesize or transcribe
+speech, perform waveform analysis, generate music or sound effects,
 download remote assets, perform automatic copyright/license interpretation,
 publish to YouTube, or provide a graphical editor. It does not claim
 bit-identical output across different FFmpeg/codec builds. Those capabilities
