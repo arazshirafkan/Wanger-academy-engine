@@ -15,6 +15,10 @@ from wanger_academy_engine.citation_cli import (
 )
 from wanger_academy_engine.claim_cli import add_claim_parser, handle_claim_command
 from wanger_academy_engine.models import ProjectStatus, SourceRelevance, SourceType
+from wanger_academy_engine.narration_cli import (
+    add_narration_parser,
+    handle_narration_command,
+)
 from wanger_academy_engine.planning_cli import (
     add_planning_parser,
     handle_planning_command,
@@ -185,6 +189,7 @@ def _build_parser() -> argparse.ArgumentParser:
     add_script_parser(top_level_commands)
     add_quality_parser(top_level_commands)
     add_visual_parser(top_level_commands)
+    add_narration_parser(top_level_commands)
 
     research_parser = top_level_commands.add_parser(
         "research", help="manage research sources and project references"
@@ -293,6 +298,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return handle_quality_command(parsed_arguments)
     if parsed_arguments.command == "visual":
         return handle_visual_command(parsed_arguments)
+    if parsed_arguments.command == "narration":
+        return handle_narration_command(parsed_arguments)
 
     if parsed_arguments.command == "project":
         if parsed_arguments.project_command == "list":
