@@ -143,3 +143,8 @@ Exact option names and output formatting may follow existing CLI conventions. Th
 6. Add CLI commands, documentation, and full regression tests.
 
 The implementation should remain a focused milestone. Do not add publication, export, rich editing, or AI behavior to make the revision feature appear more complete.
+
+
+## 10. Comparison and CLI implementation
+
+The application service compares two revisions belonging to the same document. The comparison is a deterministic structural diff over snapshot values: document metadata, sections keyed by section_key, and citations keyed by their original citation identifiers. It reports added, removed, and changed records with changed field names; it does not infer semantic meaning. The CLI exposes document and section working-copy updates plus revision create/list/show/compare commands. Revision show and compare use historical snapshots only.
