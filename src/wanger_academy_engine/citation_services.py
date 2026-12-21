@@ -1,5 +1,6 @@
 """Application services for documentary documents and citation integrity."""
 
+from datetime import UTC, datetime
 from uuid import UUID
 
 from wanger_academy_engine.citation_models import (
@@ -47,8 +48,34 @@ class CitationService:
     def get_document(self, document_id: UUID) -> ContentDocument | None:
         return self._repository.get_document(document_id)
 
+    def update_document(
+        self,
+        document_id: UUID,
+        *,
+        title: str | None = None,
+        language: str | None = None,
+        document_type: DocumentType | None = None,
+    ) -> ContentDocument:
+        existing = self._repository.get_document(document_id)
+        if existing is None:
+            raise ValueError(f"Document {document_id} was not found.")
+        return self._repository.update_document(
+            ContentDocument(
+                document_id=existing.document_id,
+                project_id=existing.project_id,
+                title=existing.title if title is None else title,
+                language=existing.language if language is None else language,
+                document_type=(
+                    existing.document_type if document_type is None else document_type
+                ),
+                created_at=existing.created_at,
+                updated_at=datetime.now(UTC),
+            )
+        )
+
     def add_section(
-        self, document_id: UUID, section_key: str, title: str, *, position: int
+        self, document_id: UUID, section_key: str, title: str, *, position: int,
+        body: str = "",
     ) -> DocumentSection:
         return self._repository.add_section(
             DocumentSection(
@@ -56,6 +83,31 @@ class CitationService:
                 section_key=section_key,
                 title=title,
                 position=position,
+                body=body,
+            )
+        )
+
+    def update_section(
+        self,
+        section_id: UUID,
+        *,
+        title: str | None = None,
+        body: str | None = None,
+        position: int | None = None,
+    ) -> DocumentSection:
+        existing = self._repository.get_section(section_id)
+        if existing is None:
+            raise ValueError(f"Section {section_id} was not found.")
+        return self._repository.update_section(
+            DocumentSection(
+                section_id=existing.section_id,
+                document_id=existing.document_id,
+                section_key=existing.section_key,
+                title=existing.title if title is None else title,
+                body=existing.body if body is None else body,
+                position=existing.position if position is None else position,
+                created_at=existing.created_at,
+                updated_at=datetime.now(UTC),
             )
         )
 
