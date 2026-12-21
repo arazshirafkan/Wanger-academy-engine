@@ -154,12 +154,8 @@ def test_content_only_section_update_preserves_sparse_positions(tmp_path):
     database = tmp_path / "sparse-section-positions.sqlite3"
     project, _, _, service = _setup(database)
     document = service.create_document(project.project_id, "Draft", language="en")
-    first = service.add_section(
-        document.document_id, "first", "First", position=5
-    )
-    second = service.add_section(
-        document.document_id, "second", "Second", position=10
-    )
+    first = service.add_section(document.document_id, "first", "First", position=5)
+    second = service.add_section(document.document_id, "second", "Second", position=10)
 
     updated = service.update_section(first.section_id, body="Updated body")
 
