@@ -32,7 +32,6 @@ src = ["src"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
-ignore = ["E501"]
 
 [tool.ruff.format]
 quote-style = "double"
