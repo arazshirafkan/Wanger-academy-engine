@@ -24,8 +24,6 @@ class SpeechSynthesisResult:
 class SpeechSynthesisProvider(Protocol):
     """Replaceable adapter contract for an explicitly configured TTS provider."""
 
-    def synthesize(
-        self, request: SpeechSynthesisRequest
-    ) -> SpeechSynthesisResult:
+    def synthesize(self, request: SpeechSynthesisRequest) -> SpeechSynthesisResult:
         """Return generated audio and truthful provider/model metadata."""
         ...
