@@ -214,8 +214,10 @@ class ScriptGenerationRepository:
                 """,
                 (
                     str(script_id),
-                    f"AI generation {generation_id} created "
-                    f"{len(outputs)} section drafts.",
+                    (
+                        f"AI generation {generation_id} created "
+                        f"{len(outputs)} section drafts."
+                    ),
                     timestamp,
                 ),
             )

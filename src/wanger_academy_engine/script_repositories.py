@@ -271,9 +271,8 @@ class ScriptDevelopmentRepository:
                         SELECT candidate.generation_id
                         FROM script_generation_sections AS candidate
                         JOIN script_generations AS candidate_generation
-                          ON candidate_generation.generation_id = (
-                              candidate.generation_id
-                          )
+                          ON candidate_generation.generation_id =
+                             candidate.generation_id
                         WHERE candidate.section_id = latest.section_id
                         ORDER BY candidate_generation.created_at DESC,
                                  candidate_generation.generation_id DESC
