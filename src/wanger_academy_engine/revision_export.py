@@ -248,6 +248,7 @@ def _render_markdown(revision: DocumentRevision) -> bytes:
             )
     return ("\\n".join(lines).rstrip("\\n") + "\\n").encode("utf-8")
 
+
 def _publish_directory_no_replace(source: Path, destination: Path) -> None:
     """Atomically rename a directory without replacing an existing path."""
     if os.name == "nt":
