@@ -1482,16 +1482,16 @@ def _migrate_v13_to_v14(connection: sqlite3.Connection) -> None:
             asset_id TEXT PRIMARY KEY,
             project_id TEXT NOT NULL,
             title TEXT NOT NULL CHECK (length(trim(title)) > 0),
-            asset_type TEXT NOT NULL CHECK (asset_type IN ('image','diagram','video','animation','audio','other')),
+            asset_type TEXT NOT NULL CHECK (\n                asset_type IN ('image', 'diagram', 'video', 'animation', 'audio', 'other')\n            ),
             source_uri TEXT,
             local_path TEXT,
-            sha256 TEXT CHECK (sha256 IS NULL OR (length(sha256)=64 AND sha256 NOT GLOB '*[^0-9a-f]*')),
+            sha256 TEXT CHECK (\n                sha256 IS NULL OR (length(sha256) = 64 AND sha256 NOT GLOB '*[^0-9a-f]*')\n            ),
             creator TEXT,
             rights_holder TEXT,
             license_name TEXT,
             license_url TEXT,
             attribution_text TEXT,
-            rights_status TEXT NOT NULL CHECK (rights_status IN ('pending','cleared','restricted','unknown')),
+            rights_status TEXT NOT NULL CHECK (\n                rights_status IN ('pending', 'cleared', 'restricted', 'unknown')\n            ),
             notes TEXT,
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL,
@@ -1499,7 +1499,8 @@ def _migrate_v13_to_v14(connection: sqlite3.Connection) -> None:
             FOREIGN KEY (project_id) REFERENCES projects(project_id) ON DELETE CASCADE
         )
     """)
-    connection.execute("CREATE INDEX idx_visual_assets_project ON visual_assets(project_id, title, asset_id)")
+    connection.execute(\n        "CREATE INDEX idx_visual_assets_project "
+        "ON visual_assets(project_id, title, asset_id)"\n    )
     connection.execute("""
         CREATE TABLE visual_storyboards (
             storyboard_id TEXT PRIMARY KEY,
@@ -1512,8 +1513,8 @@ def _migrate_v13_to_v14(connection: sqlite3.Connection) -> None:
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL,
             FOREIGN KEY (project_id) REFERENCES projects(project_id) ON DELETE CASCADE,
-            FOREIGN KEY (script_id) REFERENCES script_drafts(script_id) ON DELETE RESTRICT,
-            FOREIGN KEY (document_id) REFERENCES content_documents(document_id) ON DELETE CASCADE
+            FOREIGN KEY (script_id)\n                REFERENCES script_drafts(script_id) ON DELETE RESTRICT,
+            FOREIGN KEY (document_id)\n                REFERENCES content_documents(document_id) ON DELETE CASCADE
         )
     """)
     connection.execute("""
@@ -1530,13 +1531,14 @@ def _migrate_v13_to_v14(connection: sqlite3.Connection) -> None:
             position INTEGER NOT NULL CHECK (position >= 0),
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL,
-            FOREIGN KEY (storyboard_id) REFERENCES visual_storyboards(storyboard_id) ON DELETE CASCADE,
-            FOREIGN KEY (section_id) REFERENCES document_sections(section_id) ON DELETE RESTRICT,
+            FOREIGN KEY (storyboard_id)\n                REFERENCES visual_storyboards(storyboard_id) ON DELETE CASCADE,
+            FOREIGN KEY (section_id)\n                REFERENCES document_sections(section_id) ON DELETE RESTRICT,
             UNIQUE (storyboard_id, scene_key),
             UNIQUE (storyboard_id, position)
         )
     """)
-    connection.execute("CREATE INDEX idx_visual_scenes_order ON visual_scenes(storyboard_id, position, scene_id)")
+    connection.execute(\n        "CREATE INDEX idx_visual_scenes_order "
+        "ON visual_scenes(storyboard_id, position, scene_id)"\n    )
     connection.execute("""
         CREATE TABLE visual_scene_assets (
             scene_id TEXT NOT NULL,
@@ -1568,7 +1570,8 @@ def _migrate_v13_to_v14(connection: sqlite3.Connection) -> None:
             FOREIGN KEY (asset_id) REFERENCES visual_assets(asset_id) ON DELETE CASCADE
         )
     """)
-    connection.execute("CREATE INDEX idx_visual_asset_rights_history ON visual_asset_rights_events(asset_id, event_id)")
+    connection.execute(\n        "CREATE INDEX idx_visual_asset_rights_history "
+        "ON visual_asset_rights_events(asset_id, event_id)"\n    )
     connection.execute("""
         CREATE TRIGGER visual_asset_rights_events_no_update
         BEFORE UPDATE ON visual_asset_rights_events
@@ -1584,7 +1587,7 @@ def _migrate_v13_to_v14(connection: sqlite3.Connection) -> None:
         AFTER UPDATE OF rights_status ON visual_assets
         WHEN OLD.rights_status != NEW.rights_status
         BEGIN
-            INSERT INTO visual_asset_rights_events(asset_id, from_status, to_status, note, occurred_at)
+            INSERT INTO visual_asset_rights_events(\n                asset_id, from_status, to_status, note, occurred_at\n            )
             VALUES (NEW.asset_id, OLD.rights_status, NEW.rights_status,
                     COALESCE(NEW.notes, 'Rights status changed without a note.'),
                     strftime('%Y-%m-%dT%H:%M:%f+00:00', 'now'));
