@@ -12,7 +12,10 @@ from wanger_academy_engine.models import SourceType
 from wanger_academy_engine.planning_models import ContentPlanStatus
 from wanger_academy_engine.planning_repositories import ContentPlanningRepository
 from wanger_academy_engine.planning_services import ContentPlanningService
-from wanger_academy_engine.repositories import ProjectRepository, ResearchSourceRepository
+from wanger_academy_engine.repositories import (
+    ProjectRepository,
+    ResearchSourceRepository,
+)
 from wanger_academy_engine.script_models import ScriptDraftStatus
 from wanger_academy_engine.script_repositories import ScriptDevelopmentRepository
 from wanger_academy_engine.services import ProjectService, ResearchService
@@ -236,10 +239,10 @@ def test_v13_to_v14_migration_preserves_existing_project(tmp_path):
             "SELECT title FROM projects WHERE project_id='keep'"
         ).fetchone()[0]
         assert title == "Keep"
-        names = {
-            row[0]
-            for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")
-        }
+        table_rows = connection.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        )
+        names = {row[0] for row in table_rows}
     assert {
         "visual_assets",
         "visual_storyboards",
