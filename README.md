@@ -9,7 +9,7 @@ research-source catalogue; claims and evidence passages; structured documents,
 citations, and bibliographies; immutable document revisions with historical
 evidence snapshots; deterministic offline revision export; controlled research
 intake; structured educational content planning; offline outline-derived script
-scaffolds; and deterministic editorial quality review over immutable revisions.
+scaffolds; deterministic editorial quality review over immutable revisions; and offline storyboards with visual-asset provenance and rights tracking.
 Finished narration generation, automated claim verification, media production,
 and YouTube publishing remain future capabilities.
 
@@ -229,7 +229,7 @@ Architecture and product planning:
 The engine retrieves bibliographic metadata for user-supplied DOIs from the
 public Crossref and DataCite APIs. It does not fetch arbitrary web pages,
 verify scientific claims, perform OCR, generate finished narration, call AI services,
-render images or video, synthesize audio, or publish to YouTube. These
+copy or ingest media files, render images or video, synthesize audio, or publish to YouTube. These
 capabilities require separate design decisions and will not be introduced as
 hidden runtime dependencies.
 
@@ -332,3 +332,20 @@ wanger-academy quality check <revision-uuid> --term-variant "reinforced concrete
 
 Repeat `--term-variant` for each editor-defined terminology group. See
 [Editorial and Technical Quality Control](docs/architecture/editorial-quality-control.md).
+
+
+## Visual planning and asset rights
+
+Create a storyboard from an approved script, then plan scenes against exact script sections. Register assets as metadata only; the engine never copies or downloads the referenced files. Rights status must be reviewed by a human.
+
+~~~bash
+wanger-academy visual storyboard create <approved-script-uuid> "Bridge load path"
+wanger-academy visual scene add <storyboard-uuid> <script-section-uuid> opening "Establishing shot" --visual-brief "Wide view of the bridge and river" --shot-type wide --position 0
+wanger-academy visual asset add <project-uuid> "Bridge diagram" --type diagram --source-uri https://example.org/diagram --license "CC BY 4.0" --attribution "Diagram by Studio, CC BY 4.0"
+wanger-academy visual asset rights <asset-uuid> cleared --note "License and attribution reviewed"
+wanger-academy visual scene attach-asset <scene-uuid> <asset-uuid> --role primary
+wanger-academy visual scene link-claim <scene-uuid> <claim-uuid>
+wanger-academy visual storyboard readiness <storyboard-uuid>
+~~~
+
+The registry stores provenance, license and attribution metadata, and human-reviewed rights status. It does not interpret license terms, establish copyright ownership, or give legal advice. See [Visual Planning and Asset Management](docs/architecture/visual-planning-asset-management.md).
