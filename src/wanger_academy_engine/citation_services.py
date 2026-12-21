@@ -252,8 +252,15 @@ class CitationService:
             return None
         source_ids = set()
         for citation in self._repository.list_document_citations(document_id):
-            for evidence in self._claims.list_evidence(citation.claim_id):
-                source_ids.add(evidence.source_id)
+            offset = 0
+            while True:
+                passages = self._claims.list_evidence_passages(
+                    citation.claim_id, limit=500, offset=offset
+                )
+                source_ids.update(item.source_id for item in passages)
+                if len(passages) < 500:
+                    break
+                offset += len(passages)
         sources = [self._sources.get_source(source_id) for source_id in source_ids]
         return tuple(
             sorted(
