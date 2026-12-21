@@ -221,6 +221,7 @@ def handle_document_command(args: argparse.Namespace) -> int:
                         print(
                             "    Accessed at: "
                             f"{source.accessed_at.isoformat() if source.accessed_at else '-'}"
+                            .replace("    Accessed at: ", "    Accessed at: ")
                         )
                 for section in item.sections:
                     print(
