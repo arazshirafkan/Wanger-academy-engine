@@ -23,7 +23,7 @@ The engine should remain modular and provider-independent. AI, research retrieva
 | Research intake | User-supplied DOI metadata from public Crossref/DataCite, URL reference registration, local PDF text extraction, provenance, and human metadata review | No arbitrary URL fetching, OCR, automatic claim extraction, or scientific verification |
 | Content planning | Educational plans, audience assumptions, scope boundaries, learning objectives, ordered chapters, claim traceability, duration and evidence-coverage findings | No script generation, automated truth verdicts, or media production |
 | Workflow engine | Stage-scoped tasks, dependencies, blockers, deterministic progress, validated transitions, and transactional audit history | Local single-user only; no task ownership, notifications, hosted dashboard, or distributed execution |
-| Script development | Offline script working documents from approved bilingual plans; chapter summaries become editable sections and linked claims become citations | Outline-derived scaffold only; no finished narration, AI provider, translation, fact-check, or publishing |
+| Script development | Offline script working documents from approved bilingual plans; chapter order becomes empty editable sections and linked claims become citations | Outline-derived scaffold only; no finished narration, AI provider, translation, fact-check, or publishing |
 | Claim management | Reusable claims, project associations, source-linked evidence relationships | Recorded evidence is not a truth verdict or automatic fact-check |
 | Evidence passages | Independently identified passages; supports/contradicts/contextualizes; multiple passages per source; summary counts | No automated evidence extraction or credibility scoring |
 | Documents and citations | Documents, ordered sections, citations to claims, bibliography derivation, structural validation | No rich editor, inline character anchors, citation-style rendering, or automatic writing |
@@ -102,8 +102,8 @@ When a capability is added, update this baseline and the relevant milestone cont
 ## Script development baseline
 
 Phase 4 creates script working documents only from approved Persian (fa) or
-English (en) plans. It transfers each ordered chapter summary into a normal
-editable document section and each chapter-linked claim into a citation. The
+English (en) plans. It creates an empty editable section for each ordered chapter and carries each
+chapter-linked claim into a citation; planning summaries are not narration. The
 script record binds the source plan to the resulting document, tracks editorial
 status, and records append-only status events.
 
