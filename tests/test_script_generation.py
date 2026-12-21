@@ -115,6 +115,15 @@ def test_generation_persists_prompts_outputs_and_requires_human_review(tmp_path)
     assert len(records) == 1
     assert records[0]["model_id"] == "fake-model"
     assert records[0]["accepted_sections"] == 0
+    with database_connection(path) as connection:
+        stored_prompt = connection.execute(
+            "SELECT system_prompt, user_prompt, prompt_sha256, generated_text "
+            "FROM script_generation_sections"
+        ).fetchone()
+    assert stored_prompt[0] == provider.requests[0].system_prompt
+    assert stored_prompt[1] == provider.requests[0].user_prompt
+    assert len(stored_prompt[2]) == 64
+    assert stored_prompt[3] == "A generated narration draft."
 
     report = development.validate(document.document_id)
     assert any("requires human review" in item for item in report["findings"])
