@@ -227,7 +227,6 @@ def test_v1_database_migrates_and_preserves_non_archived_project(
     database_path = tmp_path / "existing.sqlite3"
     _create_v1_database(database_path)
     with database_connection(database_path) as connection:
-        _remove_v9_snapshot_schema(connection)
         connection.execute(
             "INSERT INTO projects "
             "(project_id, title, status, created_at, updated_at) "
