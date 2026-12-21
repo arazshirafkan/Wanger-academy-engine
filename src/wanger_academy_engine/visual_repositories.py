@@ -8,7 +8,8 @@ from uuid import UUID, uuid4
 from wanger_academy_engine.repositories import _datetime_to_text
 from wanger_academy_engine.storage import database_connection, initialize_database
 from wanger_academy_engine.visual_models import (
-    RightsStatus, Storyboard, StoryboardStatus, VisualAsset, VisualAssetType, VisualScene,
+    RightsStatus, Storyboard, StoryboardStatus, VisualAsset, VisualAssetType,
+        VisualScene,
 )
 
 class MissingVisualRecordError(LookupError):
@@ -23,7 +24,8 @@ class VisualRepository:
                      source_uri: str | None = None, local_path: str | None = None,
                      sha256: str | None = None, creator: str | None = None,
                      rights_holder: str | None = None, license_name: str | None = None,
-                     license_url: str | None = None, attribution_text: str | None = None,
+                     license_url: str | None = None,
+                         attribution_text: str | None = None,
                      rights_status: RightsStatus = RightsStatus.PENDING,
                      notes: str | None = None) -> VisualAsset:
         now = datetime.now(UTC)
@@ -32,10 +34,13 @@ class VisualRepository:
             raise ValueError("an asset requires a source URI or a local path")
         if sha256 is not None and not re.fullmatch(r"[0-9a-f]{64}", sha256):
             raise ValueError("sha256 must be 64 lowercase hexadecimal characters")
-        if rights_status is RightsStatus.CLEARED and not any((license_name, rights_holder, notes)):
-            raise ValueError("cleared rights require a license, rights holder, or documented permission note")
+        if rights_status is RightsStatus.CLEARED and not any((license_name,
+            rights_holder, notes)):
+            raise ValueError("cleared rights require a license, rights holder, or
+                documented permission note")
         with database_connection(self._database_path, immediate=True) as db:
-            if db.execute("SELECT 1 FROM projects WHERE project_id=?", (str(project_id),)).fetchone() is None:
+            if db.execute("SELECT 1 FROM projects WHERE project_id=?",
+                (str(project_id),)).fetchone() is None:
                 raise MissingVisualRecordError(f"Project {project_id} was not found.")
             db.execute("""
                 INSERT INTO visual_assets (
@@ -44,9 +49,12 @@ class VisualRepository:
                     attribution_text, rights_status, notes, created_at, updated_at
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (str(asset_id), str(project_id), _required(title, "title"), asset_type.value,
-                  _optional(source_uri), _optional(local_path), sha256, _optional(creator),
-                  _optional(rights_holder), _optional(license_name), _optional(license_url),
-                  _optional(attribution_text), RightsStatus.PENDING.value, _optional(notes),
+                  _optional(source_uri), _optional(local_path), sha256,
+                      _optional(creator),
+                  _optional(rights_holder), _optional(license_name),
+                      _optional(license_url),
+                  _optional(attribution_text), RightsStatus.PENDING.value,
+                      _optional(notes),
                   _datetime_to_text(now), _datetime_to_text(now)))
             if rights_status is not RightsStatus.PENDING:
                 db.execute("UPDATE visual_assets SET rights_status=? WHERE asset_id=?",
@@ -56,7 +64,8 @@ class VisualRepository:
     def get_asset(self, asset_id: UUID) -> VisualAsset | None:
         with database_connection(self._database_path) as db:
             db.row_factory = sqlite3.Row
-            row = db.execute("SELECT * FROM visual_assets WHERE asset_id=?", (str(asset_id),)).fetchone()
+            row = db.execute("SELECT * FROM visual_assets WHERE asset_id=?",
+                (str(asset_id),)).fetchone()
         return _asset(row) if row else None
 
     def list_assets(self, project_id: UUID) -> tuple[VisualAsset, ...]:
@@ -66,15 +75,19 @@ class VisualRepository:
                               (str(project_id),)).fetchall()
         return tuple(_asset(row) for row in rows)
 
-    def set_rights(self, asset_id: UUID, status: RightsStatus, *, notes: str | None = None) -> VisualAsset:
+    def set_rights(self, asset_id: UUID, status: RightsStatus, *,
+        notes: str | None = None) -> VisualAsset:
         now = _datetime_to_text(datetime.now(UTC))
         with database_connection(self._database_path, immediate=True) as db:
             db.row_factory = sqlite3.Row
-            row = db.execute("SELECT * FROM visual_assets WHERE asset_id=?", (str(asset_id),)).fetchone()
+            row = db.execute("SELECT * FROM visual_assets WHERE asset_id=?",
+                (str(asset_id),)).fetchone()
             if row is None:
                 raise MissingVisualRecordError(f"Visual asset {asset_id} was not found.")
-            if status is RightsStatus.CLEARED and not any((row["license_name"], row["rights_holder"], _optional(notes), row["notes"])):
-                raise ValueError("cleared rights require a license, rights holder, or documented permission note")
+            if status is RightsStatus.CLEARED and not any((row["license_name"],
+                row["rights_holder"], _optional(notes), row["notes"])):
+                raise ValueError("cleared rights require a license, rights holder, or
+                    documented permission note")
             db.execute("UPDATE visual_assets SET rights_status=?, notes=COALESCE(?, notes), updated_at=? WHERE asset_id=?",
                        (status.value, _optional(notes), now, str(asset_id)))
         return self.get_asset(asset_id)
@@ -95,10 +108,12 @@ class VisualRepository:
                 raise ValueError("a storyboard can only be created from an approved script")
             db.execute("""
                 INSERT INTO visual_storyboards
-                (storyboard_id, project_id, script_id, document_id, title, language, status, created_at, updated_at)
+                (storyboard_id, project_id, script_id, document_id, title,
+                    language, status, created_at, updated_at)
                 VALUES (?, ?, ?, ?, ?, ?, 'draft', ?, ?)
             """, (str(storyboard_id), script["project_id"], str(script_id), script["document_id"],
-                  _required(title, "title"), script["language"], _datetime_to_text(now), _datetime_to_text(now)))
+                  _required(title, "title"), script["language"],
+                      _datetime_to_text(now), _datetime_to_text(now)))
         return self.get_storyboard(storyboard_id)
 
     def get_storyboard(self, storyboard_id: UUID) -> Storyboard | None:
@@ -114,8 +129,10 @@ class VisualRepository:
                               (str(project_id),)).fetchall()
         return tuple(_storyboard(row) for row in rows)
 
-    def add_scene(self, storyboard_id: UUID, section_id: UUID, *, scene_key: str, title: str,
-                  visual_brief: str, shot_type: str = "unspecified", animation_brief: str | None = None,
+    def add_scene(self, storyboard_id: UUID, section_id: UUID, *, scene_key: str,
+        title: str,
+                  visual_brief: str, shot_type: str = "unspecified",
+                      animation_brief: str | None = None,
                   narration_cue: str | None = None, position: int = 0) -> VisualScene:
         if type(position) is not int or position < 0:
             raise ValueError("position must be a non-negative integer")
@@ -130,7 +147,8 @@ class VisualRepository:
                 raise ValueError("scene section must belong to the storyboard's script document")
             db.execute("""
                 INSERT INTO visual_scenes
-                (scene_id, storyboard_id, section_id, scene_key, title, visual_brief, shot_type,
+                (scene_id, storyboard_id, section_id, scene_key, title,
+                    visual_brief, shot_type,
                  animation_brief, narration_cue, position, created_at, updated_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (str(scene_id), str(storyboard_id), str(section_id), _required(scene_key, "scene_key"),
@@ -142,7 +160,8 @@ class VisualRepository:
     def get_scene(self, scene_id: UUID) -> VisualScene | None:
         with database_connection(self._database_path) as db:
             db.row_factory = sqlite3.Row
-            row = db.execute("SELECT * FROM visual_scenes WHERE scene_id=?", (str(scene_id),)).fetchone()
+            row = db.execute("SELECT * FROM visual_scenes WHERE scene_id=?",
+                (str(scene_id),)).fetchone()
         return _scene(row) if row else None
 
     def list_scenes(self, storyboard_id: UUID) -> tuple[VisualScene, ...]:
@@ -152,7 +171,8 @@ class VisualRepository:
                               (str(storyboard_id),)).fetchall()
         return tuple(_scene(row) for row in rows)
 
-    def attach_asset(self, scene_id: UUID, asset_id: UUID, *, role: str = "primary", notes: str | None = None) -> None:
+    def attach_asset(self, scene_id: UUID, asset_id: UUID, *,
+        role: str = "primary", notes: str | None = None) -> None:
         with database_connection(self._database_path, immediate=True) as db:
             scene = db.execute("""
                 SELECT vs.project_id FROM visual_scenes s
@@ -162,9 +182,11 @@ class VisualRepository:
             if scene is None or asset is None:
                 raise MissingVisualRecordError("Scene or visual asset was not found.")
             if scene[0] != asset[0]:
-                raise ValueError("scene and visual asset must belong to the same project")
+                raise ValueError("scene and
+                    visual asset must belong to the same project")
             db.execute("INSERT INTO visual_scene_assets(scene_id, asset_id, role, notes) VALUES (?, ?, ?, ?)",
-                       (str(scene_id), str(asset_id), _required(role, "role"), _optional(notes)))
+                       (str(scene_id), str(asset_id), _required(role, "role"),
+                           _optional(notes)))
 
     def link_claim(self, scene_id: UUID, claim_id: UUID) -> None:
         with database_connection(self._database_path, immediate=True) as db:
@@ -183,24 +205,33 @@ class VisualRepository:
                 raise MissingVisualRecordError(f"Storyboard {storyboard_id} was not found.")
             rows = db.execute("""
                 SELECT s.scene_key, COUNT(DISTINCT sa.asset_id) AS asset_count,
-                       SUM(CASE WHEN a.rights_status != 'cleared' THEN 1 ELSE 0 END) AS uncleared,
+                       SUM(CASE WHEN a.rights_status !=
+                           'cleared' THEN 1 ELSE 0 END) AS uncleared,
                        SUM(CASE WHEN a.rights_status = 'cleared' AND a.license_name IS NOT NULL
                                      AND a.attribution_text IS NULL THEN 1 ELSE 0 END) AS missing_attribution
                 FROM visual_scenes s
                 LEFT JOIN visual_scene_assets sa ON sa.scene_id=s.scene_id
                 LEFT JOIN visual_assets a ON a.asset_id=sa.asset_id
-                WHERE s.storyboard_id=? GROUP BY s.scene_id ORDER BY s.position, s.scene_id
+                WHERE s.storyboard_id=? GROUP BY s.scene_id ORDER BY s.position,
+                    s.scene_id
             """, (str(storyboard_id),)).fetchall()
         findings = []
         if not rows:
-            findings.append({"severity": "blocker", "code": "storyboard_empty", "message": "Storyboard has no scenes."})
+            findings.append({"severity": "blocker", "code": "storyboard_empty",
+                "message": "Storyboard has no scenes."})
         for row in rows:
             if row["asset_count"] == 0:
-                findings.append({"severity": "warning", "code": "scene_asset_missing", "message": f"Scene {row['scene_key']} has no linked asset."})
+                findings.append({"severity": "warning",
+                    "code": "scene_asset_missing",
+                        "message": f"Scene {row['scene_key']} has no linked asset."})
             if row["uncleared"]:
-                findings.append({"severity": "blocker", "code": "asset_rights_not_cleared", "message": f"Scene {row['scene_key']} uses {row['uncleared']} asset(s) without cleared rights."})
+                findings.append({"severity": "blocker",
+                    "code": "asset_rights_not_cleared",
+                        "message": f"Scene {row['scene_key']} uses {row['uncleared']} asset(s) without cleared rights."})
             if row["missing_attribution"]:
-                findings.append({"severity": "blocker", "code": "asset_attribution_missing", "message": f"Scene {row['scene_key']} has a licensed asset without attribution text."})
+                findings.append({"severity": "blocker",
+                    "code": "asset_attribution_missing",
+                        "message": f"Scene {row['scene_key']} has a licensed asset without attribution text."})
         return tuple(findings)
 
 
@@ -214,17 +245,23 @@ def _optional(value: str | None) -> str | None:
 
 def _asset(row: sqlite3.Row) -> VisualAsset:
     return VisualAsset(UUID(row["asset_id"]), UUID(row["project_id"]), row["title"],
-        VisualAssetType(row["asset_type"]), row["source_uri"], row["local_path"], row["sha256"],
+        VisualAssetType(row["asset_type"]), row["source_uri"], row["local_path"],
+            row["sha256"],
         row["creator"], row["rights_holder"], row["license_name"], row["license_url"],
         row["attribution_text"], RightsStatus(row["rights_status"]), row["notes"],
-        datetime.fromisoformat(row["created_at"]), datetime.fromisoformat(row["updated_at"]))
+        datetime.fromisoformat(row["created_at"]),
+            datetime.fromisoformat(row["updated_at"]))
 
 def _storyboard(row: sqlite3.Row) -> Storyboard:
-    return Storyboard(UUID(row["storyboard_id"]), UUID(row["project_id"]), UUID(row["script_id"]),
-        UUID(row["document_id"]), row["title"], row["language"], StoryboardStatus(row["status"]),
-        datetime.fromisoformat(row["created_at"]), datetime.fromisoformat(row["updated_at"]))
+    return Storyboard(UUID(row["storyboard_id"]), UUID(row["project_id"]),
+        UUID(row["script_id"]),
+        UUID(row["document_id"]), row["title"], row["language"],
+            StoryboardStatus(row["status"]),
+        datetime.fromisoformat(row["created_at"]),
+            datetime.fromisoformat(row["updated_at"]))
 
 def _scene(row: sqlite3.Row) -> VisualScene:
-    return VisualScene(UUID(row["scene_id"]), UUID(row["storyboard_id"]), UUID(row["section_id"]),
+    return VisualScene(UUID(row["scene_id"]), UUID(row["storyboard_id"]),
+        UUID(row["section_id"]),
         row["scene_key"], row["title"], row["visual_brief"], row["shot_type"],
         row["animation_brief"], row["narration_cue"], row["position"])
