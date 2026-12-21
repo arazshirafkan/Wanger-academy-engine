@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from enum import StrEnum
+from urllib.parse import urlparse
 from uuid import UUID, uuid4
 
 
@@ -260,22 +261,30 @@ class ResearchSource:
             if not isinstance(self.doi, str):
                 raise TypeError("doi must be a string or None")
             display_doi = self.doi.strip()
-            normalize_doi(display_doi)
+            if display_doi:
+                normalize_doi(display_doi)
             object.__setattr__(self, "doi", display_doi or None)
         if self.url is not None:
             if not isinstance(self.url, str):
                 raise TypeError("url must be a string or None")
-            from urllib.parse import urlparse
-
-            parsed = urlparse(self.url.strip())
-            if parsed.scheme not in ("http", "https") or not parsed.netloc:
-                raise ValueError("url must be an absolute HTTP(S) URL")
-            object.__setattr__(self, "url", self.url.strip())
-        if (
-            self.language is not None
-            and re.fullmatch(r"[a-z]{2}", self.language) is None
-        ):
-            raise ValueError("language must be a two-letter lowercase code")
+            normalized_url = self.url.strip()
+            if normalized_url:
+                parsed = urlparse(normalized_url)
+                if (
+                    parsed.scheme not in ("http", "https")
+                    or not parsed.hostname
+                ):
+                    raise ValueError("url must be an absolute HTTP(S) URL")
+            object.__setattr__(self, "url", normalized_url or None)
+        if self.language is not None:
+            if not isinstance(self.language, str):
+                raise TypeError("language must be a string or None")
+            normalized_language = self.language.strip()
+            if normalized_language and re.fullmatch(
+                r"[a-z]{2}", normalized_language
+            ) is None:
+                raise ValueError("language must be a two-letter lowercase code")
+            object.__setattr__(self, "language", normalized_language or None)
         for name in ("created_at", "updated_at"):
             value = getattr(self, name)
             if not isinstance(value, datetime):
