@@ -180,8 +180,7 @@ def test_overlapping_timing_blocks_approval_and_can_be_corrected(tmp_path):
 
     assert service.get_track(track.track_id).status is NarrationStatus.DRAFT
     assert any(
-        item.code == "overlapping_timing"
-        for item in service.readiness(track.track_id)
+        item.code == "overlapping_timing" for item in service.readiness(track.track_id)
     )
     with pytest.raises(ValueError, match="readiness blockers"):
         service.set_status(track.track_id, NarrationStatus.IN_REVIEW)
@@ -198,9 +197,7 @@ def test_pronunciation_update_resets_human_review(tmp_path):
     database = tmp_path / "dictionary.sqlite3"
     project, _, _ = _approved_script(database)
     service = NarrationService(NarrationRepository(database))
-    entry = service.add_pronunciation(
-        project.project_id, "en", "BIM", "bee-eye-em"
-    )
+    entry = service.add_pronunciation(project.project_id, "en", "BIM", "bee-eye-em")
     reviewed = service.review_pronunciation(entry.entry_id, note="Checked.")
     assert reviewed.review_status is PronunciationReviewStatus.REVIEWED
     updated = service.update_pronunciation(
