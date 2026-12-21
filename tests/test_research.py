@@ -2,7 +2,7 @@
 
 import sqlite3
 from datetime import UTC, date
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -206,7 +206,7 @@ def test_cli_can_update_source_and_preserves_creation_timestamp(tmp_path, capsys
         if line.startswith("Source ID: ")
     )
     repository = ResearchSourceRepository(database)
-    original = repository.get_source(__import__("uuid").UUID(source_id))
+    original = repository.get_source(UUID(source_id))
     assert original is not None
 
     assert main([
