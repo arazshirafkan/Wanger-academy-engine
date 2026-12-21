@@ -55,7 +55,7 @@ Add a non-null snapshot-format/completeness marker to `document_revisions`:
 
 New revisions always write version 1. Existing rows remain version 0 after migration. CLI and service output must make this distinction explicit.
 
-## 3. Proposed schema v9
+## 3. Implemented schema v9
 
 ### 3.1 document_revisions
 
@@ -142,7 +142,7 @@ Extend immutable revision models with:
 
 Revision reads must use snapshot tables only. They must never query current claims, passages, or source catalogue rows to fill historical display fields.
 
-Proposed CLI behavior:
+Implemented CLI behavior:
 
 ```text
 wanger-academy document revision show <revision-id>
