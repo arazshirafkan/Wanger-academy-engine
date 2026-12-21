@@ -146,6 +146,7 @@ class CitationRepository:
     def update_section(self, section: DocumentSection) -> DocumentSection:
         """Update section content and reorder siblings without unique-key collisions."""
         with database_connection(self._database_path) as connection:
+            connection.row_factory = sqlite3.Row
             row = connection.execute(
                 "SELECT document_id FROM document_sections WHERE section_id = ?",
                 (str(section.section_id),),
