@@ -3,6 +3,7 @@
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
+from uuid import NAMESPACE_URL, uuid5
 
 import pytest
 
@@ -1153,15 +1154,22 @@ def test_schema_v7_migrates_evidence_rows_to_deterministic_passages(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='claim_evidence'"
         ).fetchone()
         row = connection.execute(
-            """SELECT claim_id, source_id, relationship, location, excerpt_text,
-                      notes, added_at, updated_at
+            """SELECT evidence_id, claim_id, source_id, relationship, location,
+                      excerpt_text, notes, added_at, updated_at
                FROM claim_evidence_passages"""
         ).fetchone()
         violations = connection.execute("PRAGMA foreign_key_check").fetchall()
 
     assert version == 8
     assert old_table is None
+    namespace = uuid5(
+        NAMESPACE_URL, "https://wanger-academy.invalid/schema/evidence"
+    )
+    expected_id = str(
+        uuid5(namespace, "wanger-academy:evidence-passage:v1:claim-1:source-1")
+    )
     assert row == (
+        expected_id,
         "claim-1",
         "source-1",
         "supports",
@@ -1192,6 +1200,22 @@ def test_schema_v7_to_v8_failure_rolls_back_table_and_version(
                 PRIMARY KEY (claim_id, source_id)
             )"""
         )
+        connection.execute(
+            """INSERT INTO claims
+            (claim_id, statement, context, created_at, updated_at)
+            VALUES ('rollback-claim', 'Rollback proposition', NULL, 'now', 'now')"""
+        )
+        connection.execute(
+            """INSERT INTO research_sources
+            (source_id, title, source_type, authors_json, created_at, updated_at)
+            VALUES ('rollback-source', 'Rollback source', 'book', '[]', 'now', 'now')"""
+        )
+        connection.execute(
+            """INSERT INTO claim_evidence
+            (claim_id, source_id, relationship, location, notes, added_at)
+            VALUES ('rollback-claim', 'rollback-source', 'supports', 'p. 1',
+                    'must survive rollback', '2026-01-01T00:00:00+00:00')"""
+        )
         connection.execute("PRAGMA user_version = 7")
 
     original = storage._migrate_v7_to_v8
@@ -1209,6 +1233,9 @@ def test_schema_v7_to_v8_failure_rolls_back_table_and_version(
         old_exists = connection.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='claim_evidence'"
         ).fetchone()
+        preserved = connection.execute(
+            "SELECT notes FROM claim_evidence WHERE claim_id = 'rollback-claim'"
+        ).fetchone()
         new_exists = connection.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' "
             "AND name='claim_evidence_passages'"
@@ -1216,4 +1243,5 @@ def test_schema_v7_to_v8_failure_rolls_back_table_and_version(
 
     assert version == 7
     assert old_exists is not None
+    assert preserved == ("must survive rollback",)
     assert new_exists is None
