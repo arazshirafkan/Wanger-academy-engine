@@ -180,8 +180,8 @@ def handle_document_command(args: argparse.Namespace) -> int:
                     args.document_id, change_note=args.note
                 )
                 print(
-                    "Revision created successfully.\\n"
-                    f"Revision ID: {item.revision_id}\\n"
+                    "Revision created successfully.\n"
+                    f"Revision ID: {item.revision_id}\n"
                     f"Revision: {item.revision_number}"
                 )
                 return 0
@@ -210,7 +210,7 @@ def handle_document_command(args: argparse.Namespace) -> int:
                 print(f"Created At: {item.created_at.isoformat()}")
                 for section in item.sections:
                     print(
-                        f"\\n[{section.position}] {section.title} "
+                        f"\n[{section.position}] {section.title} "
                         f"({section.section_key})"
                     )
                     print(section.body)
@@ -266,9 +266,9 @@ def handle_document_command(args: argparse.Namespace) -> int:
                     position=args.position,
                 )
                 print(
-                    "Section updated successfully.\\n"
-                    f"Section ID: {item.section_id}\\n"
-                    f"Title: {item.title}\\n"
+                    "Section updated successfully.\n"
+                    f"Section ID: {item.section_id}\n"
+                    f"Title: {item.title}\n"
                     f"Position: {item.position}"
                 )
                 return 0
