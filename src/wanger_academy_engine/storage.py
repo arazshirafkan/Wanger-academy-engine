@@ -1483,12 +1483,16 @@ def _migrate_v13_to_v14(connection: sqlite3.Connection) -> None:
             project_id TEXT NOT NULL,
             title TEXT NOT NULL CHECK (length(trim(title)) > 0),
             asset_type TEXT NOT NULL CHECK (
-                asset_type IN ('image', 'diagram', 'video', 'animation', 'audio', 'other')
+                asset_type IN (
+                    'image', 'diagram', 'video', 'animation', 'audio', 'other'
+                )
             ),
             source_uri TEXT,
             local_path TEXT,
             sha256 TEXT CHECK (
-                sha256 IS NULL OR (length(sha256) = 64 AND sha256 NOT GLOB '*[^0-9a-f]*')
+                sha256 IS NULL OR (
+                    length(sha256) = 64 AND sha256 NOT GLOB '*[^0-9a-f]*'
+                )
             ),
             creator TEXT,
             rights_holder TEXT,
