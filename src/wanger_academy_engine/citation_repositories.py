@@ -1,5 +1,6 @@
 """SQLite persistence for documents, sections, and claim citations."""
 
+import json
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
@@ -338,6 +339,8 @@ class CitationRepository:
                     _datetime_to_text(now),
                 ),
             )
+            expected_evidence_occurrences = 0
+            expected_source_ids: set[str] = set()
             sections = connection.execute(
                 """SELECT * FROM document_sections WHERE document_id = ?
                 ORDER BY position, section_id""",
@@ -401,6 +404,8 @@ class CitationRepository:
                         (citation["claim_id"],),
                     ).fetchall()
                     for passage in passages:
+                        expected_evidence_occurrences += 1
+                        expected_source_ids.add(passage["source_id"])
                         if passage["source_title"] is None:
                             raise sqlite3.IntegrityError(
                                 "Evidence passage references a missing research source."
@@ -454,6 +459,29 @@ class CitationRepository:
                                 passage["updated_at"],
                             ),
                         )
+            actual_evidence_occurrences = connection.execute(
+                """SELECT COUNT(*) FROM revision_citation_evidence
+                WHERE revision_id = ?""",
+                (str(revision_id),),
+            ).fetchone()[0]
+            actual_bibliography_sources = connection.execute(
+                """SELECT COUNT(*) FROM revision_bibliography_sources
+                WHERE revision_id = ?""",
+                (str(revision_id),),
+            ).fetchone()[0]
+            expected_counts = (
+                expected_evidence_occurrences,
+                len(expected_source_ids),
+            )
+            actual_counts = (
+                actual_evidence_occurrences,
+                actual_bibliography_sources,
+            )
+            if actual_counts != expected_counts:
+                raise sqlite3.IntegrityError(
+                    "Revision evidence snapshot count mismatch: "
+                    f"expected {expected_counts}, found {actual_counts}."
+                )
             return self._get_revision(connection, revision_id)
 
     def get_revision(self, revision_id: UUID) -> DocumentRevision | None:
@@ -524,6 +552,9 @@ class CitationRepository:
                 ).fetchall()
                 evidence = tuple(
                     RevisionEvidence(
+                        revision_citation_evidence_id=UUID(
+                            evidence_row["revision_citation_evidence_id"]
+                        ),
                         original_evidence_id=UUID(evidence_row["original_evidence_id"]),
                         source_id=UUID(evidence_row["source_id"]),
                         relationship=evidence_row["relationship"],
@@ -570,7 +601,7 @@ class CitationRepository:
                 source_id=UUID(source["source_id"]),
                 title=source["title"],
                 source_type=source["source_type"],
-                authors_json=source["authors_json"],
+                authors=tuple(json.loads(source["authors_json"])),
                 publisher=source["publisher"],
                 publication_date=source["publication_date"],
                 doi=source["doi"],
@@ -580,8 +611,8 @@ class CitationRepository:
                 accessed_at=(
                     _parse_dt(source["accessed_at"]) if source["accessed_at"] else None
                 ),
-                created_at=_parse_dt(source["source_created_at"]),
-                updated_at=_parse_dt(source["source_updated_at"]),
+                source_created_at=_parse_dt(source["source_created_at"]),
+                source_updated_at=_parse_dt(source["source_updated_at"]),
             )
             for source in bibliography_rows
         )
