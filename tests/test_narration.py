@@ -149,7 +149,10 @@ def test_track_is_immutable_snapshot_of_revision_text(tmp_path):
             "WHERE document_id = ?",
             (str(draft.document_id),),
         )
-    assert service.list_segments(track.track_id)[0].text == "Bridge supports transfer loads."
+    assert (
+        service.list_segments(track.track_id)[0].text
+        == "Bridge supports transfer loads."
+    )
 
 
 def test_track_requires_currently_approved_script_revision(tmp_path):
