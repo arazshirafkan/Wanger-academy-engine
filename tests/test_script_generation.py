@@ -276,7 +276,6 @@ def test_later_section_provider_failure_never_applies_partial_output(tmp_path):
     assert generations.list_for_document(document.document_id) == ()
 
 
-
 def test_concurrent_section_edit_is_not_overwritten_by_generation(tmp_path):
     path = tmp_path / "concurrent-edit.db"
     development, plan, _, _ = setup(path)
