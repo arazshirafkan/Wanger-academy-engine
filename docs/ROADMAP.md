@@ -31,6 +31,7 @@ The following capabilities are in the current main branch:
 | Claims | Reusable factual/technical claims and evidence relationships |
 | Evidence passages | Multiple individually identified passages per claim/source relationship |
 | Documents | Documents, ordered sections, plain-text body, citations, bibliography, structural validation |
+| Script development | Approved-plan scaffolds, optional AI drafts via replaceable OpenAI-compatible adapter, prompt/output provenance, human review gate |
 | Revisions | Immutable revision snapshots and deterministic structural comparison |
 | Revision evidence | Schema-v9 snapshots of evidence passages and bibliographic metadata |
 | Revision export | Offline `document.md`, `revision.json`, and SHA-256 `manifest.json` package |
@@ -109,21 +110,35 @@ dashboard are not part of this phase.
 
 ## 7. Phase 4: Script Development
 
-**Implementation scope in this pull request:**
-- Create language-specific script documents only from approved content plans.
+**Status: implementation complete on the Phase 4 review branch; awaiting merge.**
+
+- Create language-specific script documents only from approved content plans,
+  and persist the origin-plan relationship.
 - Create ordered, editable sections from plan chapters.
 - Inherit chapter-linked claim IDs as document citations; reject chapters with
   no linked claims rather than fabricating references.
-- Edit narration through the CLI; validate empty narration and missing citations.
+- Generate section narration through an optional provider interface compatible
+  with OpenAI chat completions; support hosted HTTPS endpoints and local
+  localhost endpoints without an SDK dependency.
+- Build prompts from the approved plan, chapter context, linked claim
+  statements, and recorded evidence passages. Do not copy planning summaries
+  as narration or silently invent missing facts.
+- Persist prompt text/version/hash, provider/model/endpoint, plan snapshot,
+  request IDs, token usage, output text/hash, and generation timestamps.
+- Require explicit human review per generated section. Validation rejects
+  unreviewed, rejected, or post-review-edited AI text.
+- Apply all generated section bodies and provenance in one database
+  transaction; a failed provider call never applies partial narration.
 - Save immutable checkpoints through the existing revision snapshot system.
-- Reuse existing document tables; no schema migration or new dependency.
+- Add schema v13 migration; no new runtime dependency.
 
-This phase provides a human-authored scaffold, not AI-generated narration. No
-provider adapter is enabled. Any future provider must be optional and
-replaceable, preserve prompt/model/provider provenance, and never label
-generated prose as verified. Persian and English are separate scripts from
-separate approved plans; terminology dictionaries and synchronized alignment
-remain future work.
+No hosted provider is selected or bundled by default. Users explicitly
+configure a compatible endpoint and credentials. Free-tier eligibility,
+country access, privacy, model availability, and rate limits remain provider
+specific and must be checked before use. AI output is not factual QA.
+Persian and English remain separate scripts; automatic translation, bilingual
+alignment, terminology dictionaries, sentence-level citation mapping, and
+automatic fact-checking remain future work.
 
 ## 8. Phase 5: Editorial and Technical Quality Control
 
@@ -182,9 +197,9 @@ without allowing engagement metrics to override factual quality.
 
 ## 15. Next priorities
 
-1. Review and merge Phase 4 after the full GitHub Actions matrix passes.
-2. Design editorial quality-control requirements before automating reviews.
-3. Define provider and bilingual terminology contracts only after selecting a suitable free, regionally available provider.
+1. Review and merge the completed Phase 4 implementation after the full GitHub Actions matrix passes.
+2. Begin Phase 5: deterministic editorial and technical quality-control checks.
+3. Define bilingual terminology and alignment contracts before implementing automatic translation.
 
 ## 16. Definition of done for future phases
 

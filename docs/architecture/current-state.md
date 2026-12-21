@@ -47,7 +47,7 @@ Milestone 11 is implemented on `main` by PRs #25 and #27. The format is version 
 - `claim_models.py`, `claim_repositories.py`, `claim_services.py`, `claim_cli.py`: claim and evidence-passage domain, persistence, use cases, and commands.
 - `citation_models.py`, `citation_repositories.py`, `citation_services.py`, `citation_cli.py`: documents, sections, citations, revisions, and immutable snapshot reads.
 - `planning_models.py`, `planning_repositories.py`, `planning_services.py`, `planning_cli.py`: educational plan domain, persistence, readiness reporting, and commands.
-- `script_development.py` and `script_cli.py` (Phase 4 proposal): approved-plan scaffolds, inherited claim citations, human section editing, structural validation, and revision checkpoints.
+- `script_development.py`, `script_generation.py`, `script_generation_repositories.py`, `script_providers.py`, and `script_cli.py`: approved-plan scaffolds, inherited claim citations, optional provider-neutral AI narration, prompt/output provenance, mandatory human review, structural validation, and revision checkpoints.
 - `revision_export.py`: deterministic serialization, checksums, staging, and safe package publication.
 - `cli.py` and `__main__.py`: command-line entry point and project/research commands.
 - `tests/`: domain, repository, service, migration, CLI, revision, and export regression coverage.
@@ -56,9 +56,10 @@ The current layering is adequate for the next milestones. Do not perform a broad
 
 ## 4. Persistence and compatibility
 
-- Current schema version: **12**.
+- Current schema version: **13**.
 - Migration v10 → v11 adds content plans, learning objectives, ordered chapters, and chapter-to-claim relationships without rewriting existing records.
 - Migration v11 → v12 adds workflow tasks, dependencies, blockers, and events without rewriting existing projects, content plans, research, evidence, documents, or revisions.
+- Migration v12 → v13 adds script-to-plan provenance and AI-generation prompt/output/review records without rewriting existing documents, citations, or revisions.
 - Migration v9 → v10 adds `research_intakes` provenance and review records; it does not rewrite existing project, source, claim, evidence, document, or revision data.
 - PDF files and extracted text are stored as SHA-256 content-addressed local artifacts under `research-intake/` beside the selected database; the database stores relative artifact paths.
 - Migrations are sequential and transactional.
@@ -83,9 +84,9 @@ Each matrix job installs the project and development tools, runs `ruff check .`,
 ## 6. Explicitly not implemented
 
 - Broad automated web/academic source discovery, arbitrary URL fetching/scraping, PDF downloading, OCR, and source authenticity checks. User-supplied DOI metadata lookup and local PDF text extraction are implemented.
-- AI-assisted research, claim generation, script prose generation, translation, or fact-checking. Phase 4 adds a human-authored scaffold only.
+- AI-assisted research, claim generation, automatic translation, or fact-checking. Phase 4 supports optional provider-neutral narration drafts, but does not certify factual correctness or sentence-level citation support.
 - Multi-user workflow ownership, assignments, notifications, hosted progress dashboards, and distributed workflow execution. Local stage/task orchestration, dependencies, blockers, progress, and audit events are implemented.
-- Scene/shot planning, narration budgeting, and synchronized Persian/English scripts. Phase 4 scaffolds separate language-specific scripts from approved plans but does not synchronize translations or allocate narration timing.
+- Scene/shot planning, narration budgeting, and synchronized Persian/English scripts. Phase 4 generates separate language-specific drafts from separate approved plans but does not synchronize translations or allocate narration timing.
 - Editorial/scientific QA beyond current structural validation and evidence summaries.
 - Media asset library, rights/licensing records, storyboard, shot list, and asset versioning.
 - Voice recording/synthesis, subtitles, image/animation generation, editing, rendering, and transcoding.

@@ -4,13 +4,12 @@ An open-source, modular Python engine for organizing the research, writing,
 production, quality review, and publishing workflows for bilingual engineering
 documentaries.
 
-The current release includes project and workflow management; a reusable
+The current implementation includes project and workflow management; a reusable
 research-source catalogue; claims and evidence passages; structured documents,
 citations, and bibliographies; immutable document revisions with historical
 evidence snapshots; deterministic offline revision export; controlled research
-intake; and structured educational content planning. Script generation,
-automated claim verification, media production, and YouTube publishing remain
-future capabilities.
+intake; structured educational content planning; and traceable AI-assisted
+script drafting through an optional replaceable provider interface.
 
 ## Requirements
 
@@ -206,11 +205,40 @@ wanger-academy script validate <document-uuid>
 wanger-academy script revision <document-uuid> --note "First editorial checkpoint"
 ~~~
 
-The script language is inherited from the plan; Persian and English scripts are
-separate documents. Empty narration and missing claim links are reported.
-Immutable checkpoints use the existing document revision/snapshot system.
-Validation is structural only: it does not prove truth, sentence-level citation
-support, or translation quality. No AI provider is enabled or required.
+Optional AI-assisted narration uses any OpenAI-compatible chat-completions
+endpoint. The engine has no default hosted provider and makes no network request
+unless you explicitly configure one. A local Ollama-compatible endpoint needs no
+API key; hosted providers may require one:
+
+~~~bash
+export WANGER_AI_BASE_URL="http://localhost:11434/v1"
+export WANGER_AI_MODEL="your-local-model"
+# For hosted HTTPS providers, store the key in WANGER_AI_API_KEY.
+wanger-academy script generate <document-uuid>
+wanger-academy script generations <document-uuid>
+wanger-academy script review <section-uuid> --decision accept --note "Checked against sources"
+wanger-academy script validate <document-uuid>
+~~~
+
+Configuration variables: `WANGER_AI_BASE_URL`, `WANGER_AI_MODEL`,
+`WANGER_AI_PROVIDER_ID`, and `WANGER_AI_API_KEY`. The API key is read from
+the environment and is never written to the database or prompt history. HTTPS
+is required for remote endpoints; plain HTTP is accepted only for localhost.
+The adapter uses the Python standard library and adds no runtime dependency.
+
+Each generation stores the provider/model/endpoint, prompt version and exact
+prompts, prompt/output SHA-256 hashes, request IDs, token usage when supplied,
+and the plan context snapshot. Generated text is saved as a draft and always
+requires explicit section-by-section human review. Validation remains blocked
+until every generated section is accepted. Editing a reviewed section changes
+its content hash and makes it require review again. Revisions preserve the
+resulting script text through the existing immutable snapshot system.
+
+Persian and English scripts remain separate documents from separate approved
+plans. AI output is not fact-checked: claim citations are inherited at chapter
+level, not sentence level, and the engine does not certify truth, source quality,
+or translation quality. Provider availability, model pricing, geographic
+restrictions, and rate limits are controlled by the configured provider.
 
 ## Development checks
 
@@ -245,10 +273,9 @@ Architecture and product planning:
 
 The engine retrieves bibliographic metadata for user-supplied DOIs from the
 public Crossref and DataCite APIs. It does not fetch arbitrary web pages,
-verify scientific claims, perform OCR, generate scripts, call AI services,
-render images or video, synthesize audio, or publish to YouTube. These
-capabilities require separate design decisions and will not be introduced as
-hidden runtime dependencies.
+verify scientific claims, perform OCR, map citations sentence by sentence,
+render images or video, synthesize audio, or publish to YouTube. AI script
+drafting is optional and requires an explicitly configured compatible endpoint.
 
 
 ## Educational content planning
