@@ -20,6 +20,7 @@ from wanger_academy_engine.repositories import (
     ResearchSourceRepository,
 )
 from wanger_academy_engine.services import (
+    ProjectService,
     ResearchProjectNotFoundError,
     ResearchService,
 )
@@ -189,3 +190,49 @@ def test_cli_database_schema_is_current(tmp_path):
     initialize_database(path)
     with sqlite3.connect(path) as connection:
         assert connection.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
+
+
+
+def test_cli_can_update_source_and_preserves_creation_timestamp(tmp_path, capsys):
+    database = tmp_path / "update-source.sqlite3"
+    assert main([
+        "--database", str(database), "research", "source", "add",
+        "Original title", "--type", "book",
+    ]) == 0
+    output = capsys.readouterr().out
+    source_id = next(
+        line.split(": ", 1)[1]
+        for line in output.splitlines()
+        if line.startswith("Source ID: ")
+    )
+    repository = ResearchSourceRepository(database)
+    original = repository.get_source(__import__("uuid").UUID(source_id))
+    assert original is not None
+
+    assert main([
+        "--database", str(database), "research", "source", "update",
+        source_id, "--title", "Updated title", "--author", "New Author",
+    ]) == 0
+    updated = repository.get_source(original.source_id)
+    assert updated is not None
+    assert updated.title == "Updated title"
+    assert updated.authors == ("New Author",)
+    assert updated.created_at == original.created_at
+    assert updated.updated_at >= original.updated_at
+    assert "Research source updated successfully." in capsys.readouterr().out
+
+
+def test_project_archive_keeps_research_associations(tmp_path):
+    path = tmp_path / "archive-association.sqlite3"
+    projects = ProjectRepository(path)
+    research = ResearchSourceRepository(path)
+    project = DocumentaryProject(title="Archive-safe project")
+    source = make_source(doi=None)
+    projects.save(project)
+    research.save_source(source)
+    research.attach_to_project(project.project_id, source.source_id)
+
+    ProjectService(projects).archive_project(project.project_id)
+
+    assert len(research.list_for_project(project.project_id)) == 1
+    assert research.get_source(source.source_id) == source
