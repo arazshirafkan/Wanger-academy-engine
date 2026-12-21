@@ -118,9 +118,7 @@ def test_document_and_section_updates_preserve_stable_identity(tmp_path):
     first = service.add_section(
         document.document_id, "intro", "Introduction", position=0
     )
-    second = service.add_section(
-        document.document_id, "body", "Main body", position=1
-    )
+    second = service.add_section(document.document_id, "body", "Main body", position=1)
 
     updated_document = service.update_document(
         document.document_id,
