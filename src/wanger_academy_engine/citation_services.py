@@ -237,7 +237,10 @@ class CitationService:
                     if citation_fields:
                         changes.append(
                             RevisionChange(
-                                "citation", "changed", section_key, citation_key,
+                                "citation",
+                                "changed",
+                                section_key,
+                                citation_key,
                                 citation_fields,
                             )
                         )
