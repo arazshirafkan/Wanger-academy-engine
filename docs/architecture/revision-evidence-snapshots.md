@@ -107,7 +107,7 @@ One row per evidence passage per citation occurrence:
 - Foreign key `revision_section_id -> document_revision_sections(revision_section_id) ON DELETE CASCADE`
 - Composite foreign key `(revision_id, source_id) -> revision_bibliography_sources(revision_id, source_id) ON DELETE CASCADE`
 
-Include `revision_id TEXT NOT NULL` to support the composite source relationship. The migration must validate that the revision section belongs to the same revision. Because current revision citations do not carry revision_id directly, do not add fragile foreign keys to mutable citation rows; the original citation ID is snapshot metadata.
+Include `revision_id TEXT NOT NULL` to support the composite source relationship. Add a unique parent key on `document_revision_sections(revision_id, revision_section_id)` and enforce a composite foreign key from `revision_citation_evidence(revision_id, revision_section_id)` to it. This makes cross-revision section references impossible at the database layer. Because current revision citations do not carry revision_id directly, do not add fragile foreign keys to mutable citation rows; the original citation ID is snapshot metadata. The migration and snapshot writer must additionally verify that each original citation ID belongs to the copied revision section.
 
 Indexes:
 - `(revision_section_id, original_citation_id, original_claim_id)`
