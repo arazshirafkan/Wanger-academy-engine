@@ -700,6 +700,44 @@ def test_schema_v5_migrates_to_v7_and_preserves_existing_data(tmp_path: Path) ->
     assert violations == []
 
 
+def test_schema_v6_to_v7_failure_rolls_back_all_ddl(tmp_path, monkeypatch):
+    database_path = tmp_path / "v6-migration-rollback.sqlite3"
+    initialize_database(database_path)
+    with database_connection(database_path) as connection:
+        connection.execute("DROP TABLE document_revision_citations")
+        connection.execute("DROP TABLE document_revision_sections")
+        connection.execute("DROP TABLE document_revisions")
+        connection.execute("ALTER TABLE document_sections DROP COLUMN body")
+        connection.execute("PRAGMA user_version = 6")
+
+    original_migration = storage._migrate_v6_to_v7
+
+    def fail_after_migration(connection):
+        original_migration(connection)
+        raise RuntimeError("forced failure after v7 DDL")
+
+    monkeypatch.setattr(storage, "_migrate_v6_to_v7", fail_after_migration)
+    with pytest.raises(RuntimeError, match="after v7 DDL"):
+        initialize_database(database_path)
+
+    with database_connection(database_path) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        section_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(document_sections)")
+        }
+        revision_tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table' "
+                "AND name LIKE 'document_revision%'
+            )
+        }
+
+    assert version == 6
+    assert "body" not in section_columns
+    assert revision_tables == set()
+
+
 def test_newer_schema_version_is_rejected_without_downgrade(
     tmp_path: Path,
 ) -> None:
