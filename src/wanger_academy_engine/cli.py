@@ -455,7 +455,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 if parsed_arguments.author is not None:
                     changes["authors"] = tuple(parsed_arguments.author)
                 for field_name in (
-                    "publisher", "publication_date", "doi", "url", "language", "abstract"
+                    "publisher",
+                    "publication_date",
+                    "doi",
+                    "url",
+                    "language",
+                    "abstract",
                 ):
                     value = getattr(parsed_arguments, field_name)
                     if value is not None:
