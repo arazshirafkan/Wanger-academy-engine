@@ -166,16 +166,21 @@ class CitationRepository:
             if section.position >= len(ordered_ids) + 1:
                 raise ValueError("position must identify an existing section slot")
             ordered_ids.insert(section.position, str(section.section_id))
-            offset = len(ordered_ids) + max(
-                (
-                    item[0]
-                    for item in connection.execute(
-                        "SELECT position FROM document_sections WHERE document_id = ?",
-                        (document_id,),
-                    ).fetchall()
-                ),
-                default=0,
-            ) + 1
+            offset = (
+                len(ordered_ids)
+                + max(
+                    (
+                        item[0]
+                        for item in connection.execute(
+                            "SELECT position FROM document_sections "
+                            "WHERE document_id = ?",
+                            (document_id,),
+                        ).fetchall()
+                    ),
+                    default=0,
+                )
+                + 1
+            )
             connection.execute(
                 "UPDATE document_sections SET position = position + ? "
                 "WHERE document_id = ?",
