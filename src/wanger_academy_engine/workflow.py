@@ -1,6 +1,7 @@
 """Workflow orchestration for project stages, tasks, dependencies, and blockers."""
 
 import sqlite3
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from enum import StrEnum
@@ -181,7 +182,7 @@ class WorkflowRepository:
             raise WorkflowConflictError(
                 "new tasks cannot include pre-existing workflow relationships"
             )
-        with database_connection(self._database_path, immediate=True) as connection:
+        with _workflow_connection(self._database_path, immediate=True) as connection:
             _require_active_project(connection, task.project_id)
             stage_row = connection.execute(
                 """SELECT status FROM project_stages
@@ -224,7 +225,7 @@ class WorkflowRepository:
             return task
 
     def get_task(self, task_id: UUID) -> WorkflowTask | None:
-        with database_connection(self._database_path) as connection:
+        with _workflow_connection(self._database_path) as connection:
             row = connection.execute(
                 "SELECT * FROM workflow_tasks WHERE task_id = ?", (str(task_id),)
             ).fetchone()
@@ -233,7 +234,7 @@ class WorkflowRepository:
     def list_tasks(
         self, project_id: UUID, stage_type: StageType | None = None
     ) -> tuple[WorkflowTask, ...]:
-        with database_connection(self._database_path) as connection:
+        with _workflow_connection(self._database_path) as connection:
             _require_project(connection, project_id)
             if stage_type is None:
                 rows = connection.execute(
@@ -260,7 +261,7 @@ class WorkflowRepository:
             raise TypeError("status must be a TaskStatus")
         normalized_note = _optional_note(note)
         now = datetime.now(UTC)
-        with database_connection(self._database_path, immediate=True) as connection:
+        with _workflow_connection(self._database_path, immediate=True) as connection:
             row = connection.execute(
                 "SELECT * FROM workflow_tasks WHERE task_id = ?", (str(task_id),)
             ).fetchone()
@@ -351,7 +352,7 @@ class WorkflowRepository:
     def add_dependency(self, task_id: UUID, depends_on_task_id: UUID) -> None:
         if task_id == depends_on_task_id:
             raise WorkflowConflictError("a task cannot depend on itself")
-        with database_connection(self._database_path, immediate=True) as connection:
+        with _workflow_connection(self._database_path, immediate=True) as connection:
             task = _require_task(connection, task_id)
             dependency = _require_task(connection, depends_on_task_id)
             project_id = UUID(task["project_id"])
@@ -411,7 +412,7 @@ class WorkflowRepository:
             )
 
     def remove_dependency(self, task_id: UUID, depends_on_task_id: UUID) -> bool:
-        with database_connection(self._database_path, immediate=True) as connection:
+        with _workflow_connection(self._database_path, immediate=True) as connection:
             task = _require_task(connection, task_id)
             _require_active_project(connection, UUID(task["project_id"]))
             if task["status"] in (
@@ -452,7 +453,7 @@ class WorkflowRepository:
             description=description,
             task_id=task_id,
         )
-        with database_connection(self._database_path, immediate=True) as connection:
+        with _workflow_connection(self._database_path, immediate=True) as connection:
             _require_active_project(connection, project_id)
             stage_row = connection.execute(
                 """SELECT status FROM project_stages
@@ -512,7 +513,7 @@ class WorkflowRepository:
         if not note:
             raise ValueError("resolution note must not be empty")
         now = datetime.now(UTC)
-        with database_connection(self._database_path, immediate=True) as connection:
+        with _workflow_connection(self._database_path, immediate=True) as connection:
             row = connection.execute(
                 "SELECT * FROM workflow_blockers WHERE blocker_id = ?",
                 (str(blocker_id),),
@@ -547,7 +548,7 @@ class WorkflowRepository:
     def list_blockers(
         self, project_id: UUID, *, unresolved_only: bool = False
     ) -> tuple[WorkflowBlocker, ...]:
-        with database_connection(self._database_path) as connection:
+        with _workflow_connection(self._database_path) as connection:
             _require_project(connection, project_id)
             query = "SELECT * FROM workflow_blockers WHERE project_id = ?"
             params: list[object] = [str(project_id)]
@@ -568,7 +569,7 @@ class WorkflowRepository:
         if not isinstance(stage_type, StageType) or not isinstance(status, StageStatus):
             raise TypeError("stage_type and status must be valid workflow enums")
         normalized_note = _optional_note(note)
-        with database_connection(self._database_path, immediate=True) as connection:
+        with _workflow_connection(self._database_path, immediate=True) as connection:
             _require_active_project(connection, project_id)
             row = connection.execute(
                 """SELECT status FROM project_stages
@@ -658,7 +659,7 @@ class WorkflowRepository:
             )
 
     def progress(self, project_id: UUID) -> dict[str, object]:
-        with database_connection(self._database_path) as connection:
+        with _workflow_connection(self._database_path) as connection:
             _require_project(connection, project_id)
             result: dict[str, object] = {"project_id": str(project_id), "stages": []}
             stage_rows = connection.execute(
@@ -724,7 +725,7 @@ class WorkflowRepository:
     def events(self, project_id: UUID, limit: int = 100) -> tuple[WorkflowEvent, ...]:
         if type(limit) is not int or not 1 <= limit <= 1000:
             raise ValueError("event limit must be between 1 and 1000")
-        with database_connection(self._database_path) as connection:
+        with _workflow_connection(self._database_path) as connection:
             _require_project(connection, project_id)
             rows = connection.execute(
                 """SELECT * FROM workflow_events WHERE project_id = ?
@@ -809,6 +810,16 @@ class WorkflowService:
 
     def events(self, project_id: UUID, limit: int = 100):
         return self.repository.events(project_id, limit)
+
+
+
+@contextmanager
+def _workflow_connection(
+    database_path: str | Path | None, *, immediate: bool = False
+):
+    with database_connection(database_path, immediate=immediate) as connection:
+        connection.row_factory = sqlite3.Row
+        yield connection
 
 
 def _require_project(connection: sqlite3.Connection, project_id: UUID):
