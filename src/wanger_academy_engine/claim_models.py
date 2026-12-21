@@ -88,11 +88,11 @@ class EvidencePassage:
     claim_id: UUID
     source_id: UUID
     relationship: EvidenceRelationship
-    evidence_id: UUID = field(default_factory=uuid4)
     location: str = ""
-    excerpt_text: str | None = None
     notes: str | None = None
     added_at: datetime = field(default_factory=_utc_now)
+    evidence_id: UUID = field(default_factory=uuid4)
+    excerpt_text: str | None = None
     updated_at: datetime = field(default_factory=_utc_now)
 
     def __post_init__(self) -> None:
