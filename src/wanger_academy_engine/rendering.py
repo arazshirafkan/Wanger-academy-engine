@@ -677,7 +677,8 @@ def execute_render_manifest(
             os.link(temporary_output, output)
         except FileExistsError as exc:
             raise RenderExecutionError(
-                f"render output appeared before publication; refusing overwrite: {output}"
+                "render output appeared before publication; refusing overwrite: "
+                f"{output}"
             ) from exc
         except OSError as exc:
             raise RenderExecutionError(
