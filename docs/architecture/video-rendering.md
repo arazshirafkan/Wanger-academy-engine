@@ -21,7 +21,7 @@ Every narration cue must have manually reviewed timing, start at 0 ms, and be
 contiguous with the previous cue. Estimated cue timing is deliberately rejected
 for rendering because it is not synchronized to a recording. The storyboard
 must cover every narration section, and each scene must have exactly one
-`primary` local image, diagram, or video asset. Multiple scenes within one
+`primary` local image, diagram, video, or pre-rendered animation asset. Multiple scenes within one
 section divide that section's narration duration evenly in storyboard order.
 
 The manifest records:
@@ -49,7 +49,7 @@ wanger-academy visual asset add <project-uuid> "Narration recording" --type audi
 wanger-academy visual scene attach-asset <scene-uuid> <bridge-image-asset-uuid> --role primary
 ```
 
-A scene must have exactly one `primary` image, diagram, or video asset.
+A scene must have exactly one `primary` image, diagram, video, or pre-rendered animation asset.
 The audio asset is passed separately to the render planner.
 
 ## CLI
@@ -85,7 +85,7 @@ same-volume hard links; unsupported filesystems fail safely.
 
 ## Supported media and limits
 
-- Scene visuals: existing local still images, diagrams, and video clips.
+- Scene visuals: existing local still images, diagrams, video clips, and pre-rendered animations.
 - Audio: one existing local narration recording.
 - Subtitles: SRT generated from the approved narration track and muxed as an
   MP4 subtitle stream.
@@ -120,7 +120,7 @@ files are never replaced.
 ## Deliberate non-goals
 
 This first rendering adapter does not generate images or animation, interpret
-animation briefs, create motion graphics or transitions, synthesize or
+animation briefs, generate animation, create motion graphics or transitions, synthesize or
 transcribe speech, perform waveform analysis, generate music or sound effects,
 download remote assets, perform automatic copyright/license interpretation,
 publish to YouTube, or provide a graphical editor. It does not claim
