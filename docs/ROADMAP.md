@@ -1,7 +1,7 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–6 completed  
-**Current schema:** v14  
+**Roadmap status:** Phases 0–7 completed on main; optional Phase 4 AI drafting extension under review  
+**Current schema:** main v15; AI drafting review branch v16  
 **Current implementation baseline:** main after Phase 7 Audio and Narration  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
@@ -35,6 +35,7 @@ The following capabilities are in the current main branch:
 | Revision evidence | Schema-v9 snapshots of evidence passages and bibliographic metadata |
 | Revision export | Offline `document.md`, `revision.json`, and SHA-256 `manifest.json` package |
 | Script development | Offline outline-derived drafts from approved bilingual plans; chapter order becomes empty editable sections and linked claims become citations |
+| AI narration extension (review branch) | Optional OpenAI-compatible provider, evidence-grounded section drafts, prompt/output provenance, mandatory per-section human review and approval gate |
 | Editorial quality review | Deterministic checks over immutable revisions for evidence gaps, contradictions, traceability, repetition, editor-supplied term variants, bilingual structure/claim parity, and approximate pacing |
 | Quality gates | pytest, Ruff lint/format, GitHub Actions on Python 3.11 and 3.14; M11 also covers Ubuntu and Windows |
 
@@ -113,18 +114,24 @@ dashboard are not part of this phase.
 
 **Status: complete and merged in PR #40.**
 
-The first implementation connects approved plans to the existing editable
-document system. It creates a script document only from an approved fa or en
-plan, creates ordered editable sections without copying planning summaries into narration,
-and carries chapter-linked claims into document citations. It reuses immutable
-revisions, evidence snapshots, bibliography, and offline export. Draft, review,
-and approval states have append-only event history. Approval requires non-empty sections, at least one linked claim per section,
-and evidence passages for cited claims. Editing a reviewed or approved script
-resets its status to draft and records an audit event. The initial outline-v1 transfer
-is deterministic and offline, with no AI provider, network request, API key, or
-new runtime dependency. This is a traceable working scaffold, not finished
-narration. Future AI providers must remain optional and record only real
-provider/model/prompt metadata.
+The baseline implementation (PR #40) connects approved plans to the existing
+editable document system. It creates ordered sections without copying planning
+summaries into narration, carries chapter-linked claims into citations, and
+reuses immutable revisions, evidence snapshots, bibliography, and offline export.
+Draft, review, and approval states have append-only event history.
+
+An optional AI narration extension is implemented on a separate schema-v16
+review branch. It adds a replaceable OpenAI-compatible provider, evidence-grounded
+section prompts, exact prompt/output provenance, token/request metadata,
+safe all-or-nothing persistence, overwrite and concurrent-edit guards, and
+per-section human review. Script approval is blocked until every generated
+section is accepted against its current text and source context. No provider is
+selected or bundled by default, no API key is stored, and no live hosted service
+is required. Free-tier eligibility, pricing, privacy, and country availability
+remain provider-specific.
+
+The extension does not perform automatic translation, sentence-level citation
+mapping, or scientific fact-checking. Those remain explicit future capabilities.
 
 ## 8. Phase 5: Editorial and Technical Quality Control
 
