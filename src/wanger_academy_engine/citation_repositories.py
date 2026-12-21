@@ -168,7 +168,9 @@ class CitationRepository:
                     WHERE document_id = ? ORDER BY position, section_id""",
                     (document_id,),
                 ).fetchall()
-                original_positions = {item["section_id"]: item["position"] for item in rows}
+                original_positions = {
+                    item["section_id"]: item["position"] for item in rows
+                }
                 ordered_ids = [item["section_id"] for item in rows]
                 ordered_ids.remove(str(section.section_id))
                 if section.position >= len(ordered_ids) + 1:
