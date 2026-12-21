@@ -195,7 +195,8 @@ class CitationRepository:
                         )
                     else:
                         connection.execute(
-                            "UPDATE document_sections SET position = ? WHERE section_id = ?",
+                            "UPDATE document_sections SET position = ? "
+                            "WHERE section_id = ?",
                             (position, section_id),
                         )
             connection.execute(
