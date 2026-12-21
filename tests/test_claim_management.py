@@ -126,7 +126,7 @@ def test_schema_v4_migrates_to_v9_and_preserves_existing_records(tmp_path):
         connection.execute("PRAGMA user_version = 4")
     initialize_database(path)
     with sqlite3.connect(path) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 8
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
         assert (
             connection.execute(
                 "SELECT title FROM projects WHERE project_id = ?",
