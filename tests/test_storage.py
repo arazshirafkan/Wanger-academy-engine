@@ -1657,3 +1657,94 @@ def test_schema_v8_to_v9_failure_rolls_back_snapshot_ddl(
     assert "evidence_snapshot_version" not in columns
     assert snapshot_tables == set()
     assert indexes == set()
+
+
+def _drop_v15_narration_schema(connection: sqlite3.Connection) -> None:
+    for trigger in (
+        "narration_events_no_update",
+        "narration_events_no_delete",
+        "narration_pronunciation_events_no_update",
+        "narration_pronunciation_events_no_delete",
+        "narration_track_identity_immutable",
+        "narration_segment_text_immutable",
+        "narration_pronunciation_snapshot_immutable",
+    ):
+        connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+    for table in (
+        "narration_events",
+        "narration_pronunciation_snapshots",
+        "narration_segments",
+        "narration_pronunciation_events",
+        "narration_tracks",
+        "narration_pronunciation_entries",
+    ):
+        connection.execute(f"DROP TABLE IF EXISTS {table}")
+
+
+def test_schema_v14_migrates_to_v15_without_losing_project_data(tmp_path: Path):
+    database_path = tmp_path / "v14-to-v15.sqlite3"
+    initialize_database(database_path)
+    project = ProjectRepository(database_path).save(
+        DocumentaryProject(title="Narration migration project")
+    )
+    with database_connection(database_path) as connection:
+        _drop_v15_narration_schema(connection)
+        connection.execute("PRAGMA user_version = 14")
+
+    initialize_database(database_path)
+
+    with database_connection(database_path) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
+        stored_project = ProjectRepository(database_path).get_by_id(
+            project.project_id
+        )
+        violations = connection.execute("PRAGMA foreign_key_check").fetchall()
+
+    assert version == 15
+    assert {
+        "narration_tracks",
+        "narration_segments",
+        "narration_pronunciation_entries",
+        "narration_pronunciation_events",
+        "narration_pronunciation_snapshots",
+        "narration_events",
+    } <= tables
+    assert stored_project == project
+    assert violations == []
+
+
+def test_schema_v14_to_v15_migration_rolls_back_on_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    database_path = tmp_path / "v14-rollback.sqlite3"
+    initialize_database(database_path)
+    with database_connection(database_path) as connection:
+        _drop_v15_narration_schema(connection)
+        connection.execute("PRAGMA user_version = 14")
+
+    def fail_migration(connection: sqlite3.Connection) -> None:
+        connection.execute("CREATE TABLE narration_partial (id INTEGER)")
+        raise RuntimeError("forced narration migration failure")
+
+    monkeypatch.setattr(storage, "_migrate_v14_to_v15", fail_migration)
+    with pytest.raises(RuntimeError, match="forced narration migration failure"):
+        initialize_database(database_path)
+
+    with database_connection(database_path) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        partial = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='narration_partial'"
+        ).fetchone()
+        tracks = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='narration_tracks'"
+        ).fetchone()
+
+    assert version == 14
+    assert partial is None
+    assert tracks is None
