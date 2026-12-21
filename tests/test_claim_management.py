@@ -137,7 +137,7 @@ def test_schema_v4_migrates_to_v12_and_preserves_existing_records(tmp_path):
         "script_citation_update_resets_review",
         "script_citation_delete_resets_review",
         ):
-        connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE IF EXISTS script_draft_events")
         connection.execute("DROP TABLE IF EXISTS script_drafts")
         connection.execute("PRAGMA user_version = 4")
