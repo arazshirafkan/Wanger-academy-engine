@@ -146,9 +146,12 @@ def test_v10_to_v11_migration_creates_planning_tables_without_data_loss(tmp_path
     initialize_database(path)
     with database_connection(path) as connection:
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 11
-        assert connection.execute(
-            "SELECT title FROM projects WHERE project_id = 'legacy-project'"
-        ).fetchone()[0] == "Legacy project"
+        assert (
+            connection.execute(
+                "SELECT title FROM projects WHERE project_id = 'legacy-project'"
+            ).fetchone()[0]
+            == "Legacy project"
+        )
         tables = {
             row[0]
             for row in connection.execute(

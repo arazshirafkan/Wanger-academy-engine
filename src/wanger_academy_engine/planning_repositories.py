@@ -28,10 +28,13 @@ class ContentPlanningRepository:
 
     def create_plan(self, plan: ContentPlan) -> ContentPlan:
         with database_connection(self._database_path) as connection:
-            if connection.execute(
-                "SELECT 1 FROM projects WHERE project_id = ?",
-                (str(plan.project_id),),
-            ).fetchone() is None:
+            if (
+                connection.execute(
+                    "SELECT 1 FROM projects WHERE project_id = ?",
+                    (str(plan.project_id),),
+                ).fetchone()
+                is None
+            ):
                 raise LookupError(f"Project {plan.project_id} was not found.")
             connection.execute(
                 """INSERT INTO content_plans (
@@ -75,9 +78,7 @@ class ContentPlanningRepository:
             ).fetchall()
         return tuple(_plan_from_row(row) for row in rows)
 
-    def update_status(
-        self, plan_id: UUID, status: ContentPlanStatus
-    ) -> ContentPlan:
+    def update_status(self, plan_id: UUID, status: ContentPlanStatus) -> ContentPlan:
         existing = self.get_plan(plan_id)
         if existing is None:
             raise MissingContentPlanError(f"Content plan {plan_id} was not found.")
@@ -168,14 +169,20 @@ class ContentPlanningRepository:
 
     def link_chapter_claim(self, chapter_id: UUID, claim_id: UUID) -> None:
         with database_connection(self._database_path) as connection:
-            if connection.execute(
-                "SELECT 1 FROM plan_chapters WHERE chapter_id = ?",
-                (str(chapter_id),),
-            ).fetchone() is None:
+            if (
+                connection.execute(
+                    "SELECT 1 FROM plan_chapters WHERE chapter_id = ?",
+                    (str(chapter_id),),
+                ).fetchone()
+                is None
+            ):
                 raise LookupError(f"Chapter {chapter_id} was not found.")
-            if connection.execute(
-                "SELECT 1 FROM claims WHERE claim_id = ?", (str(claim_id),)
-            ).fetchone() is None:
+            if (
+                connection.execute(
+                    "SELECT 1 FROM claims WHERE claim_id = ?", (str(claim_id),)
+                ).fetchone()
+                is None
+            ):
                 raise LookupError(f"Claim {claim_id} was not found.")
             connection.execute(
                 """INSERT INTO plan_chapter_claims (chapter_id, claim_id)
@@ -224,9 +231,12 @@ class ContentPlanningRepository:
 
 
 def _require_plan(connection: sqlite3.Connection, plan_id: UUID) -> None:
-    if connection.execute(
-        "SELECT 1 FROM content_plans WHERE plan_id = ?", (str(plan_id),)
-    ).fetchone() is None:
+    if (
+        connection.execute(
+            "SELECT 1 FROM content_plans WHERE plan_id = ?", (str(plan_id),)
+        ).fetchone()
+        is None
+    ):
         raise MissingContentPlanError(f"Content plan {plan_id} was not found.")
 
 

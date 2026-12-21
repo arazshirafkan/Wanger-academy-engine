@@ -78,9 +78,7 @@ class ContentPlanningService:
         )
         return self._repository.add_chapter(chapter)
 
-    def set_status(
-        self, plan_id: UUID, status: ContentPlanStatus
-    ) -> ContentPlan:
+    def set_status(self, plan_id: UUID, status: ContentPlanStatus) -> ContentPlan:
         if status is ContentPlanStatus.APPROVED:
             report = self.report(plan_id)
             if report["findings"]:
