@@ -59,7 +59,7 @@ class ScriptDevelopmentRepository:
                     (section_id, document_id, section_key, title, body, position,
                      created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
                     (str(section_id), str(document_id), chapter["chapter_key"],
-                     chapter["title"], chapter["summary"], chapter["position"],
+                     chapter["title"], "", chapter["position"],
                      timestamp, timestamp),
                 )
                 claims = connection.execute(
