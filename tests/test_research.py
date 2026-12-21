@@ -73,7 +73,7 @@ def test_research_source_normalizes_blank_optional_metadata():
     assert source.language is None
 
 
-def test_schema_v3_migrates_to_v4_without_changing_existing_project(tmp_path):
+def test_schema_v3_migrates_to_v5_without_changing_existing_project(tmp_path):
     path = tmp_path / "legacy.sqlite3"
     initialize_database(path)
     project = DocumentaryProject(title="Existing project")
