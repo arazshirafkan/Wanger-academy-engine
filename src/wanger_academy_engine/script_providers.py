@@ -198,7 +198,9 @@ class OpenAICompatibleProvider:
                 "provider output exceeded the 30,000 character limit",
             )
 
-        usage = body.get("usage") or {}
+        usage = body.get("usage")
+        if not isinstance(usage, dict):
+            usage = {}
         prompt_tokens = usage.get("prompt_tokens")
         completion_tokens = usage.get("completion_tokens")
         return TextGenerationResult(

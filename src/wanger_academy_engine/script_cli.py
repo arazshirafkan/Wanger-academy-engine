@@ -113,8 +113,10 @@ def handle_script_command(args: argparse.Namespace) -> int:
             for record in records:
                 print(
                     f"{record['generation_id']} | {record['provider_id']} | "
-                    f"{record['model_id']} | sections "
-                    f"{record['accepted_sections']}/{record['section_count']} accepted"
+                    f"{record['model_id']} | "
+                    f"{record['accepted_sections']}/{record['section_count']} accepted, "
+                    f"{record['pending_sections']} pending, "
+                    f"{record['rejected_sections']} rejected"
                 )
             return 0
 

@@ -18,6 +18,7 @@ class GeneratedSectionRecord:
     system_prompt: str
     user_prompt: str
     generated_text: str
+    expected_body_sha256: str
     provider_request_id: str | None = None
     input_tokens: int | None = None
     output_tokens: int | None = None
@@ -101,16 +102,25 @@ class ScriptGenerationRepository:
                 raise ValueError("script document does not belong to the supplied plan")
 
             section_rows = connection.execute(
-                """SELECT section_id FROM document_sections
+                """SELECT section_id, body FROM document_sections
                 WHERE document_id = ?""",
                 (str(document_id),),
             ).fetchall()
             expected_ids = {row["section_id"] for row in section_rows}
             output_ids = {str(item.section_id) for item in outputs}
-            if output_ids != expected_ids:
+            if output_ids != expected_ids or len(outputs) != len(output_ids):
                 raise ValueError(
                     "generation outputs must cover every script section exactly once"
                 )
+            current_bodies = {row["section_id"]: row["body"] for row in section_rows}
+            for item in outputs:
+                current_hash = hashlib.sha256(
+                    current_bodies[str(item.section_id)].encode("utf-8")
+                ).hexdigest()
+                if current_hash != item.expected_body_sha256:
+                    raise ValueError(
+                        f"section {item.section_id} changed during generation"
+                    )
 
             connection.execute(
                 """INSERT INTO script_generations (
@@ -273,7 +283,11 @@ class ScriptGenerationRepository:
                        generation.output_tokens, generation.created_at,
                        COUNT(generated.section_id) AS section_count,
                        SUM(CASE WHEN generated.review_status = 'accepted'
-                           THEN 1 ELSE 0 END) AS accepted_sections
+                           THEN 1 ELSE 0 END) AS accepted_sections,
+                       SUM(CASE WHEN generated.review_status = 'pending'
+                           THEN 1 ELSE 0 END) AS pending_sections,
+                       SUM(CASE WHEN generated.review_status = 'rejected'
+                           THEN 1 ELSE 0 END) AS rejected_sections
                 FROM script_generations AS generation
                 LEFT JOIN script_generation_sections AS generated
                   ON generated.generation_id = generation.generation_id
@@ -295,6 +309,8 @@ class ScriptGenerationRepository:
                 "created_at": datetime.fromisoformat(row[7]),
                 "section_count": row[8],
                 "accepted_sections": row[9],
+                "pending_sections": row[10],
+                "rejected_sections": row[11],
             }
             for row in rows
         )

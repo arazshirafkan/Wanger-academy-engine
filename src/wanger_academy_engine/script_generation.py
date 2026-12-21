@@ -1,5 +1,6 @@
 """AI-assisted script narration with explicit claim context and review gates."""
 
+import hashlib
 import json
 from dataclasses import dataclass
 from uuid import UUID
@@ -207,6 +208,11 @@ class ScriptGenerationService:
             user_prompt = json.dumps(
                 user_payload, ensure_ascii=False, sort_keys=True, indent=2
             )
+            if len(user_prompt) > 100_000:
+                raise ScriptGenerationError(
+                    f"chapter {chapter.chapter_key!r} prompt exceeds the "
+                    "100,000 character safety limit"
+                )
             request = TextGenerationRequest(
                 system_prompt=system_prompt,
                 user_prompt=user_prompt,
@@ -231,22 +237,30 @@ class ScriptGenerationService:
                     system_prompt=system_prompt,
                     user_prompt=user_prompt,
                     generated_text=result.text,
+                    expected_body_sha256=hashlib.sha256(
+                        section.body.encode("utf-8")
+                    ).hexdigest(),
                     provider_request_id=result.provider_request_id,
                     input_tokens=result.input_tokens,
                     output_tokens=result.output_tokens,
                 )
             )
 
-        generation_id = self._generations.save_generation(
-            document_id=document_id,
-            plan_id=plan_id,
-            provider_id=self._provider.provider_id,
-            model_id=self._provider.model_id,
-            endpoint_url=self._provider.endpoint_url,
-            prompt_version=SCRIPT_PROMPT_VERSION,
-            plan_snapshot=plan_snapshot,
-            outputs=tuple(outputs),
-        )
+        try:
+            generation_id = self._generations.save_generation(
+                document_id=document_id,
+                plan_id=plan_id,
+                provider_id=self._provider.provider_id,
+                model_id=self._provider.model_id,
+                endpoint_url=self._provider.endpoint_url,
+                prompt_version=SCRIPT_PROMPT_VERSION,
+                plan_snapshot=plan_snapshot,
+                outputs=tuple(outputs),
+            )
+        except (LookupError, ValueError) as exc:
+            raise ScriptGenerationError(
+                f"script changed while generation was running: {exc}"
+            ) from None
         input_values = [item.input_tokens for item in outputs]
         output_values = [item.output_tokens for item in outputs]
         return ScriptGenerationResult(

@@ -131,6 +131,8 @@ def test_generation_persists_prompts_outputs_and_requires_human_review(tmp_path)
     assert len(records) == 1
     assert records[0]["model_id"] == "fake-model"
     assert records[0]["accepted_sections"] == 0
+    assert records[0]["pending_sections"] == 1
+    assert records[0]["rejected_sections"] == 0
     with database_connection(path) as connection:
         stored_prompt = connection.execute(
             "SELECT system_prompt, user_prompt, prompt_sha256, generated_text "
@@ -145,6 +147,9 @@ def test_generation_persists_prompts_outputs_and_requires_human_review(tmp_path)
     assert any("requires human review" in item for item in report["findings"])
     development.review_section(section.section_id, decision="accepted", note="Reviewed")
     assert development.validate(document.document_id)["findings"] == ()
+    assert generations.list_for_document(document.document_id)[0][
+        "accepted_sections"
+    ] == 1
 
     development.update_section(section.section_id, "A revised narration draft.")
     assert any(
