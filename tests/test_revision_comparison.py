@@ -321,6 +321,13 @@ def test_revision_preserves_evidence_and_bibliography_after_live_edits(tmp_path)
     assert passage.evidence_id in {
         item.original_evidence_id for item in first_citation_evidence
     }
+    assert all(
+        item.revision_citation_evidence_id is not None
+        for item in first_citation_evidence + second_citation_evidence
+    )
+    assert len(
+        {item.revision_citation_evidence_id for item in first_citation_evidence}
+    ) == len(first_citation_evidence)
 
     claims.update_evidence_passage(
         passage.evidence_id,
@@ -346,8 +353,18 @@ def test_revision_preserves_evidence_and_bibliography_after_live_edits(tmp_path)
         ).title
         == "Bridge handbook"
     )
-    assert frozen_source.authors == ("نویسنده اول", "Second Author")
-    assert frozen_source.abstract == "چکیده فارسی"
+    reread_source = next(
+        item for item in reread.bibliography if item.source_id == source.source_id
+    )
+    assert reread_source.authors == ("نویسنده اول", "Second Author")
+    assert reread_source.publisher == "ناشر"
+    assert reread_source.publication_date == "2024-05-01"
+    assert reread_source.doi == "10.1234/snapshot"
+    assert reread_source.url == "https://example.org/source"
+    assert reread_source.language == "fa"
+    assert reread_source.abstract == "چکیده فارسی"
+    assert reread_source.source_created_at == frozen_source.source_created_at
+    assert reread_source.source_updated_at == frozen_source.source_updated_at
     reread_first = reread.sections[0].citations[0].evidence
     reread_second = reread.sections[1].citations[0].evidence
     assert len(reread_first) == 3
