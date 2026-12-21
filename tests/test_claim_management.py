@@ -187,9 +187,8 @@ def test_missing_claim_source_and_project_are_reported(tmp_path):
         )
     with pytest.raises(ClaimProjectNotFoundError):
         claims.attach_to_project(uuid4(), uuid4())
-    project = ProjectService(ProjectRepository(tmp_path / "missing.sqlite3")).create_project(
-        "Existing project"
-    )
+    project_repository = ProjectRepository(tmp_path / "missing.sqlite3")
+    project = ProjectService(project_repository).create_project("Existing project")
     with pytest.raises(ClaimNotFoundError):
         claims.attach_to_project(project.project_id, uuid4())
     with pytest.raises(ClaimProjectNotFoundError):
