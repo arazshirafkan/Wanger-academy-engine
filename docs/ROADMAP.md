@@ -1,7 +1,7 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–4 implementation proposed; awaiting review and merge  
-**Current schema:** v12 (Phase 4 reuses existing document and revision tables)  
+**Roadmap status:** Phases 0–3 merged to main; Phase 4 implementation complete on its review branch, awaiting merge  
+**Current schema:** main v12; Phase 4 review branch v13  
 **Current implementation baseline:** main after Phase 3 Workflow Engine  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
@@ -19,7 +19,7 @@ artifacts, and replaceable providers over publishing frequency.
 
 ## 2. Implemented baseline
 
-The following capabilities are in the current main branch:
+The following capabilities are in the current main baseline or are explicitly identified as Phase 4 review-branch additions:
 
 | Area | Current state |
 |---|---|
@@ -31,7 +31,7 @@ The following capabilities are in the current main branch:
 | Claims | Reusable factual/technical claims and evidence relationships |
 | Evidence passages | Multiple individually identified passages per claim/source relationship |
 | Documents | Documents, ordered sections, plain-text body, citations, bibliography, structural validation |
-| Script development | Approved-plan scaffolds, optional AI drafts via replaceable OpenAI-compatible adapter, prompt/output provenance, human review gate |
+| Script development (Phase 4 review branch; not yet in main) | Approved-plan scaffolds, optional AI drafts via replaceable OpenAI-compatible adapter, prompt/output provenance, human review gate |
 | Revisions | Immutable revision snapshots and deterministic structural comparison |
 | Revision evidence | Schema-v9 snapshots of evidence passages and bibliographic metadata |
 | Revision export | Offline `document.md`, `revision.json`, and SHA-256 `manifest.json` package |

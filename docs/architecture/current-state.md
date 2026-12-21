@@ -2,7 +2,7 @@
 
 **Baseline date:** 2026-12-22  
 **Default branch baseline:** `main` after Phase 3 Workflow Engine (PR #35)  
-**Current database schema:** v12  
+**Database schema:** main v12; Phase 4 review branch v13  
 **Runtime:** Python 3.11+, SQLite, and the open-source `pypdf` runtime dependency
 
 This document is the authoritative snapshot of what exists in the repository. It distinguishes implemented behavior from planned product capabilities. A design document, open pull request, or roadmap item is not an implemented feature.
@@ -22,7 +22,7 @@ The engine should remain modular and provider-independent. AI, research retrieva
 | Research catalogue | Reusable source records, bibliographic metadata, DOI normalization, local search, project associations | No broad academic search, arbitrary page fetching, OCR, or source verification |
 | Research intake | User-supplied DOI metadata from public Crossref/DataCite, URL reference registration, local PDF text extraction, provenance, and human metadata review | No arbitrary URL fetching, OCR, automatic claim extraction, or scientific verification |
 | Content planning | Educational plans, audience assumptions, scope boundaries, learning objectives, ordered chapters, claim traceability, duration and evidence-coverage findings | No automated truth verdicts or media production |
-| Script development (Phase 4 proposal) | Human-editable, language-specific script scaffold from an approved plan; chapter sections inherit linked claim citations; structural validation and immutable revision checkpoints | No AI prose generation, automatic translation, sentence-level fact checking, or synchronized bilingual alignment |
+| Script development (Phase 4 review branch; not yet in main) | Approved-plan scaffolds, optional provider-neutral AI narration, prompt/output provenance, mandatory human review, structural validation, immutable revision checkpoints | No automatic translation, sentence-level citation verification, or synchronized bilingual alignment |
 | Workflow engine | Stage-scoped tasks, dependencies, blockers, deterministic progress, validated transitions, and transactional audit history | Local single-user only; no task ownership, notifications, hosted dashboard, or distributed execution |
 | Claim management | Reusable claims, project associations, source-linked evidence relationships | Recorded evidence is not a truth verdict or automatic fact-check |
 | Evidence passages | Independently identified passages; supports/contradicts/contextualizes; multiple passages per source; summary counts | No automated evidence extraction or credibility scoring |
@@ -47,7 +47,7 @@ Milestone 11 is implemented on `main` by PRs #25 and #27. The format is version 
 - `claim_models.py`, `claim_repositories.py`, `claim_services.py`, `claim_cli.py`: claim and evidence-passage domain, persistence, use cases, and commands.
 - `citation_models.py`, `citation_repositories.py`, `citation_services.py`, `citation_cli.py`: documents, sections, citations, revisions, and immutable snapshot reads.
 - `planning_models.py`, `planning_repositories.py`, `planning_services.py`, `planning_cli.py`: educational plan domain, persistence, readiness reporting, and commands.
-- `script_development.py`, `script_generation.py`, `script_generation_repositories.py`, `script_providers.py`, and `script_cli.py`: approved-plan scaffolds, inherited claim citations, optional provider-neutral AI narration, prompt/output provenance, mandatory human review, structural validation, and revision checkpoints.
+- `script_development.py`, `script_generation.py`, `script_generation_repositories.py`, `script_providers.py`, and `script_cli.py` on the Phase 4 review branch: approved-plan scaffolds, inherited claim citations, optional provider-neutral AI narration, prompt/output provenance, mandatory human review, structural validation, and revision checkpoints.
 - `revision_export.py`: deterministic serialization, checksums, staging, and safe package publication.
 - `cli.py` and `__main__.py`: command-line entry point and project/research commands.
 - `tests/`: domain, repository, service, migration, CLI, revision, and export regression coverage.
@@ -56,10 +56,10 @@ The current layering is adequate for the next milestones. Do not perform a broad
 
 ## 4. Persistence and compatibility
 
-- Current schema version: **13**.
+- Main schema version: **12**; Phase 4 review-branch schema version: **13**.
 - Migration v10 → v11 adds content plans, learning objectives, ordered chapters, and chapter-to-claim relationships without rewriting existing records.
 - Migration v11 → v12 adds workflow tasks, dependencies, blockers, and events without rewriting existing projects, content plans, research, evidence, documents, or revisions.
-- Migration v12 → v13 adds script-to-plan provenance and AI-generation prompt/output/review records without rewriting existing documents, citations, or revisions.
+- Phase 4 branch migration v12 → v13 adds script-to-plan provenance and AI-generation prompt/output/review records without rewriting existing documents, citations, or revisions. This migration is not on main until PR #39 is merged.
 - Migration v9 → v10 adds `research_intakes` provenance and review records; it does not rewrite existing project, source, claim, evidence, document, or revision data.
 - PDF files and extracted text are stored as SHA-256 content-addressed local artifacts under `research-intake/` beside the selected database; the database stores relative artifact paths.
 - Migrations are sequential and transactional.
