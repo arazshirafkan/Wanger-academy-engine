@@ -96,7 +96,7 @@ def test_evidence_summary_truth_table(relationships, expected):
     assert summarize_evidence(items) is expected
 
 
-def test_schema_v4_migrates_to_v7_and_preserves_existing_records(tmp_path):
+def test_schema_v4_migrates_to_v8_and_preserves_existing_records(tmp_path):
     path = tmp_path / "legacy-v4.sqlite3"
     project_repository = ProjectRepository(path)
     project = ProjectService(project_repository).create_project("Existing project")
@@ -110,13 +110,13 @@ def test_schema_v4_migrates_to_v7_and_preserves_existing_records(tmp_path):
         connection.execute("DROP TABLE citations")
         connection.execute("DROP TABLE document_sections")
         connection.execute("DROP TABLE content_documents")
-        connection.execute("DROP TABLE claim_evidence")
+        connection.execute("DROP TABLE claim_evidence_passages")
         connection.execute("DROP TABLE project_claims")
         connection.execute("DROP TABLE claims")
         connection.execute("PRAGMA user_version = 4")
     initialize_database(path)
     with sqlite3.connect(path) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 7
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 8
         assert (
             connection.execute(
                 "SELECT title FROM projects WHERE project_id = ?",
@@ -132,7 +132,7 @@ def test_schema_v4_migrates_to_v7_and_preserves_existing_records(tmp_path):
             == "Evidence source"
         )
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
-    assert SCHEMA_VERSION == 7
+    assert SCHEMA_VERSION == 8
 
 
 def test_claim_repository_round_trip_search_and_timestamp_preservation(tmp_path):
@@ -180,7 +180,7 @@ def test_evidence_and_project_associations_are_reusable_and_detachable(tmp_path)
     assert claims.list_for_project(project.project_id) == (association,)
     assert claims.detach_from_project(project.project_id, claim.claim_id)
     assert claims.get_claim(claim.claim_id) == claim
-    assert claims.detach_evidence(claim.claim_id, source.source_id)
+    assert claims.detach_evidence_passage(evidence.evidence_id)
     assert claims.evidence_summary(claim.claim_id) is EvidenceSummary.INSUFFICIENT
 
 
@@ -270,3 +270,145 @@ def test_deleting_project_preserves_claim_and_source_records(tmp_path):
     assert claim_repository.get(claim.claim_id) is not None
     assert source_repository.get_source(source.source_id) is not None
     assert claim_repository.list_for_project(project.project_id) == ()
+
+
+def test_multiple_evidence_passages_same_source_are_independent(tmp_path):
+    path = tmp_path / "multiple-passages.sqlite3"
+    source = make_source()
+    ResearchSourceRepository(path).save_source(source)
+    claims = ClaimService(ClaimRepository(path))
+    claim = claims.create_claim("A proposition with mixed evidence")
+    first = claims.add_evidence_passage(
+        claim.claim_id,
+        source.source_id,
+        relationship=EvidenceRelationship.SUPPORTS,
+        location="p. 10",
+        excerpt_text="A short supporting excerpt",
+    )
+    second = claims.add_evidence_passage(
+        claim.claim_id,
+        source.source_id,
+        relationship=EvidenceRelationship.CONTRADICTS,
+        location="p. 22",
+        notes="A contradictory observation",
+    )
+    assert first.evidence_id != second.evidence_id
+    assert claims.list_evidence_passages(claim.claim_id, limit=10) == (first, second)
+    assert claims.evidence_summary(claim.claim_id) is EvidenceSummary.MIXED
+
+    updated = claims.update_evidence_passage(
+        first.evidence_id,
+        relationship=EvidenceRelationship.CONTEXTUALIZES,
+        excerpt_text=None,
+    )
+    assert updated.evidence_id == first.evidence_id
+    assert updated.added_at == first.added_at
+    assert updated.updated_at > first.updated_at
+    assert updated.excerpt_text is None
+    assert claims.evidence_summary(claim.claim_id) is EvidenceSummary.CONTRADICTED
+
+    assert claims.detach_evidence_passage(first.evidence_id)
+    remaining = claims.list_evidence_passages(claim.claim_id, limit=10)
+    assert remaining == (second,)
+    assert claims.get_evidence_passage(first.evidence_id) is None
+
+
+def test_evidence_passage_pagination_and_source_lookup(tmp_path):
+    path = tmp_path / "passage-pagination.sqlite3"
+    source = make_source()
+    ResearchSourceRepository(path).save_source(source)
+    claims = ClaimService(ClaimRepository(path))
+    claim = claims.create_claim("Pagination proposition")
+    created = [
+        claims.add_evidence_passage(
+            claim.claim_id,
+            source.source_id,
+            relationship=EvidenceRelationship.SUPPORTS,
+            location=f"p. {index}",
+        )
+        for index in range(3)
+    ]
+    assert claims.list_evidence_passages(claim.claim_id, limit=2, offset=0) == tuple(
+        created[:2]
+    )
+    assert claims.list_evidence_passages(claim.claim_id, limit=2, offset=2) == tuple(
+        created[2:]
+    )
+    assert claims.list_evidence_passages_for_source(
+        source.source_id, limit=10
+    ) == tuple(created)
+
+
+def test_evidence_excerpt_limit_and_location_normalization():
+    from wanger_academy_engine.claim_models import EvidencePassage
+
+    passage = EvidencePassage(
+        claim_id=uuid4(),
+        source_id=uuid4(),
+        relationship=EvidenceRelationship.SUPPORTS,
+        location="  p. 2  ",
+    )
+    assert passage.location == "p. 2"
+    with pytest.raises(ValueError, match="500"):
+        EvidencePassage(
+            claim_id=uuid4(),
+            source_id=uuid4(),
+            relationship=EvidenceRelationship.SUPPORTS,
+            excerpt_text="x" * 501,
+        )
+
+
+def test_cli_add_show_update_and_detach_evidence_passage(tmp_path, capsys):
+    path = tmp_path / "passage-cli.sqlite3"
+    source = make_source()
+    ResearchSourceRepository(path).save_source(source)
+    claim = ClaimService(ClaimRepository(path)).create_claim("CLI proposition")
+
+    assert (
+        main(
+            [
+                "--database",
+                str(path),
+                "claim",
+                "evidence",
+                "add",
+                str(claim.claim_id),
+                str(source.source_id),
+                "--relationship",
+                "supports",
+                "--location",
+                "p. 4",
+            ]
+        )
+        == 0
+    )
+    output = capsys.readouterr().out
+    evidence_id = output.split("Evidence ID: ", 1)[1].splitlines()[0]
+
+    assert (
+        main(["--database", str(path), "claim", "evidence", "show", evidence_id]) == 0
+    )
+    assert "Location: p. 4" in capsys.readouterr().out
+
+    assert (
+        main(
+            [
+                "--database",
+                str(path),
+                "claim",
+                "evidence",
+                "update",
+                evidence_id,
+                "--clear-location",
+                "--notes",
+                "Reviewed",
+            ]
+        )
+        == 0
+    )
+    assert "updated successfully" in capsys.readouterr().out
+
+    assert (
+        main(["--database", str(path), "claim", "evidence", "detach", evidence_id]) == 0
+    )
+    assert "detached successfully" in capsys.readouterr().out

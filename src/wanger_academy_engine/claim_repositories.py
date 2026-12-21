@@ -1,13 +1,13 @@
 """SQLite persistence for claims, evidence, and project-claim associations."""
 
 import sqlite3
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID
 
 from wanger_academy_engine.claim_models import (
     Claim,
-    ClaimEvidence,
+    EvidencePassage,
     EvidenceRelationship,
     ProjectClaim,
 )
@@ -29,6 +29,9 @@ class MissingClaimSourceError(LookupError):
 
 class MissingClaimProjectError(LookupError):
     """Raised when a requested project does not exist."""
+
+
+_UNSET = object()
 
 
 class ClaimRepository:
@@ -104,102 +107,229 @@ class ClaimRepository:
             ).fetchall()
         return tuple(_claim_from_row(row) for row in rows)
 
-    def attach_evidence(
+    def add_evidence_passage(
         self,
         claim_id: UUID,
         source_id: UUID,
         *,
         relationship: EvidenceRelationship,
-        location: str | None = None,
+        location: str = "",
+        excerpt_text: str | None = None,
         notes: str | None = None,
         added_at: datetime | None = None,
-    ) -> ClaimEvidence:
-        evidence = ClaimEvidence(
+    ) -> EvidencePassage:
+        timestamp = added_at or datetime.now(UTC)
+        passage = EvidencePassage(
             claim_id=claim_id,
             source_id=source_id,
             relationship=relationship,
             location=location,
+            excerpt_text=excerpt_text,
             notes=notes,
-            added_at=added_at or datetime.now(UTC),
+            added_at=timestamp,
+            updated_at=timestamp,
         )
         with database_connection(self._database_path) as connection:
-            claim_exists = connection.execute(
-                "SELECT 1 FROM claims WHERE claim_id = ?",
-                (str(claim_id),),
-            ).fetchone()
-            if claim_exists is None:
+            if (
+                connection.execute(
+                    "SELECT 1 FROM claims WHERE claim_id = ?", (str(claim_id),)
+                ).fetchone()
+                is None
+            ):
                 raise MissingClaimError(f"Claim {claim_id} was not found.")
-            source_exists = connection.execute(
-                "SELECT 1 FROM research_sources WHERE source_id = ?",
-                (str(source_id),),
-            ).fetchone()
-            if source_exists is None:
+            if (
+                connection.execute(
+                    "SELECT 1 FROM research_sources WHERE source_id = ?",
+                    (str(source_id),),
+                ).fetchone()
+                is None
+            ):
                 raise MissingClaimSourceError(
                     f"Research source {source_id} was not found."
                 )
             connection.execute(
                 """
-                INSERT INTO claim_evidence (
-                    claim_id, source_id, relationship, location, notes, added_at
-                ) VALUES (?, ?, ?, ?, ?, ?)
-                ON CONFLICT(claim_id, source_id) DO UPDATE SET
-                    relationship = excluded.relationship,
-                    location = excluded.location,
-                    notes = excluded.notes
+                INSERT INTO claim_evidence_passages (
+                    evidence_id, claim_id, source_id, relationship, location,
+                    excerpt_text, notes, added_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
+                    str(passage.evidence_id),
                     str(claim_id),
                     str(source_id),
                     relationship.value,
-                    evidence.location,
-                    evidence.notes,
-                    _datetime_to_text(evidence.added_at),
+                    passage.location,
+                    passage.excerpt_text,
+                    passage.notes,
+                    _datetime_to_text(passage.added_at),
+                    _datetime_to_text(passage.updated_at),
                 ),
             )
-            row = connection.execute(
-                """
-                SELECT added_at FROM claim_evidence
-                WHERE claim_id = ? AND source_id = ?
-                """,
-                (str(claim_id), str(source_id)),
-            ).fetchone()
-        return ClaimEvidence(
-            claim_id=claim_id,
-            source_id=source_id,
-            relationship=relationship,
-            location=evidence.location,
-            notes=evidence.notes,
-            added_at=datetime.fromisoformat(row[0]),
-        )
+        return passage
 
-    def detach_evidence(self, claim_id: UUID, source_id: UUID) -> bool:
-        if not isinstance(claim_id, UUID) or not isinstance(source_id, UUID):
-            raise TypeError("claim_id and source_id must be UUID values")
+    def get_evidence_passage(self, evidence_id: UUID) -> EvidencePassage | None:
+        if not isinstance(evidence_id, UUID):
+            raise TypeError("evidence_id must be a UUID")
+        with database_connection(self._database_path) as connection:
+            connection.row_factory = sqlite3.Row
+            row = connection.execute(
+                "SELECT * FROM claim_evidence_passages WHERE evidence_id = ?",
+                (str(evidence_id),),
+            ).fetchone()
+        return _evidence_from_row(row) if row is not None else None
+
+    def update_evidence_passage(
+        self,
+        evidence_id: UUID,
+        *,
+        relationship: EvidenceRelationship | object = _UNSET,
+        location: str | None | object = _UNSET,
+        excerpt_text: str | None | object = _UNSET,
+        notes: str | None | object = _UNSET,
+    ) -> EvidencePassage:
+        existing = self.get_evidence_passage(evidence_id)
+        if existing is None:
+            raise LookupError(f"Evidence passage {evidence_id} was not found.")
+        next_relationship = (
+            existing.relationship if relationship is _UNSET else relationship
+        )
+        if not isinstance(next_relationship, EvidenceRelationship):
+            raise TypeError("relationship must be an EvidenceRelationship")
+        next_location = existing.location if location is _UNSET else location
+        if next_location is None:
+            next_location = ""
+        if not isinstance(next_location, str):
+            raise TypeError("location must be a string or None")
+        next_excerpt = existing.excerpt_text if excerpt_text is _UNSET else excerpt_text
+        next_notes = existing.notes if notes is _UNSET else notes
+        updated_at = max(
+            datetime.now(UTC),
+            existing.updated_at + timedelta(microseconds=1),
+        )
+        updated = EvidencePassage(
+            evidence_id=existing.evidence_id,
+            claim_id=existing.claim_id,
+            source_id=existing.source_id,
+            relationship=next_relationship,
+            location=next_location,
+            excerpt_text=next_excerpt,
+            notes=next_notes,
+            added_at=existing.added_at,
+            updated_at=updated_at,
+        )
         with database_connection(self._database_path) as connection:
             cursor = connection.execute(
                 """
-                DELETE FROM claim_evidence
-                WHERE claim_id = ? AND source_id = ?
+                UPDATE claim_evidence_passages
+                SET relationship = ?, location = ?, excerpt_text = ?, notes = ?,
+                    updated_at = ?
+                WHERE evidence_id = ?
                 """,
-                (str(claim_id), str(source_id)),
+                (
+                    updated.relationship.value,
+                    updated.location,
+                    updated.excerpt_text,
+                    updated.notes,
+                    _datetime_to_text(updated.updated_at),
+                    str(evidence_id),
+                ),
+            )
+            if cursor.rowcount != 1:
+                raise LookupError(f"Evidence passage {evidence_id} was not found.")
+        return updated
+
+    def detach_evidence_passage(self, evidence_id: UUID) -> bool:
+        if not isinstance(evidence_id, UUID):
+            raise TypeError("evidence_id must be a UUID")
+        with database_connection(self._database_path) as connection:
+            cursor = connection.execute(
+                "DELETE FROM claim_evidence_passages WHERE evidence_id = ?",
+                (str(evidence_id),),
             )
         return cursor.rowcount > 0
 
-    def list_evidence(self, claim_id: UUID) -> tuple[ClaimEvidence, ...]:
+    def list_evidence_passages(
+        self,
+        claim_id: UUID,
+        *,
+        relationship: EvidenceRelationship | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> tuple[EvidencePassage, ...]:
         if not isinstance(claim_id, UUID):
             raise TypeError("claim_id must be a UUID")
+        if type(limit) is not int or not 1 <= limit <= 500:
+            raise ValueError("limit must be an integer between 1 and 500")
+        if type(offset) is not int or offset < 0:
+            raise ValueError("offset must be a non-negative integer")
+        if relationship is not None and not isinstance(
+            relationship, EvidenceRelationship
+        ):
+            raise TypeError("relationship must be an EvidenceRelationship or None")
+        where = "claim_id = ?"
+        parameters: list[object] = [str(claim_id)]
+        if relationship is not None:
+            where += " AND relationship = ?"
+            parameters.append(relationship.value)
+        parameters.extend((limit, offset))
+        with database_connection(self._database_path) as connection:
+            connection.row_factory = sqlite3.Row
+            rows = connection.execute(
+                f"""
+                SELECT * FROM claim_evidence_passages
+                WHERE {where}
+                ORDER BY added_at ASC, evidence_id ASC
+                LIMIT ? OFFSET ?
+                """,
+                parameters,
+            ).fetchall()
+        return tuple(_evidence_from_row(row) for row in rows)
+
+    def list_evidence_passages_for_source(
+        self, source_id: UUID, *, limit: int = 50, offset: int = 0
+    ) -> tuple[EvidencePassage, ...]:
+        if not isinstance(source_id, UUID):
+            raise TypeError("source_id must be a UUID")
+        if type(limit) is not int or not 1 <= limit <= 500:
+            raise ValueError("limit must be an integer between 1 and 500")
+        if type(offset) is not int or offset < 0:
+            raise ValueError("offset must be a non-negative integer")
         with database_connection(self._database_path) as connection:
             connection.row_factory = sqlite3.Row
             rows = connection.execute(
                 """
-                SELECT claim_id, source_id, relationship, location, notes, added_at
-                FROM claim_evidence
-                WHERE claim_id = ?
-                ORDER BY added_at ASC, source_id ASC
+                SELECT * FROM claim_evidence_passages
+                WHERE source_id = ?
+                ORDER BY added_at ASC, evidence_id ASC
+                LIMIT ? OFFSET ?
                 """,
-                (str(claim_id),),
+                (str(source_id), limit, offset),
             ).fetchall()
         return tuple(_evidence_from_row(row) for row in rows)
+
+    # Compatibility wrappers. New callers should use passage-specific methods.
+    def attach_evidence(
+        self, claim_id: UUID, source_id: UUID, **kwargs
+    ) -> EvidencePassage:
+        return self.add_evidence_passage(claim_id, source_id, **kwargs)
+
+    def detach_evidence(self, claim_id: UUID, source_id: UUID) -> bool:
+        raise ValueError(
+            "Pair-based evidence deletion is ambiguous; "
+            "use detach_evidence_passage(evidence_id)."
+        )
+
+    def list_evidence(self, claim_id: UUID) -> tuple[EvidencePassage, ...]:
+        passages = []
+        offset = 0
+        while True:
+            batch = self.list_evidence_passages(claim_id, limit=500, offset=offset)
+            passages.extend(batch)
+            if len(batch) < 500:
+                break
+            offset += len(batch)
+        return tuple(passages)
 
     def attach_to_project(
         self,
@@ -300,15 +430,18 @@ def _claim_from_row(row: sqlite3.Row) -> Claim:
         raise InvalidStoredClaimError(f"Invalid stored claim: {exc}") from exc
 
 
-def _evidence_from_row(row: sqlite3.Row) -> ClaimEvidence:
+def _evidence_from_row(row: sqlite3.Row) -> EvidencePassage:
     try:
-        return ClaimEvidence(
+        return EvidencePassage(
+            evidence_id=UUID(row["evidence_id"]),
             claim_id=UUID(row["claim_id"]),
             source_id=UUID(row["source_id"]),
             relationship=EvidenceRelationship(row["relationship"]),
             location=row["location"],
+            excerpt_text=row["excerpt_text"],
             notes=row["notes"],
             added_at=datetime.fromisoformat(row["added_at"]),
+            updated_at=datetime.fromisoformat(row["updated_at"]),
         )
     except (KeyError, TypeError, ValueError, OverflowError) as exc:
         raise InvalidStoredClaimError(f"Invalid stored claim evidence: {exc}") from exc

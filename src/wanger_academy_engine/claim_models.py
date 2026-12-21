@@ -1,9 +1,11 @@
-"""Immutable domain models for claims and their evidence relationships."""
+"""Immutable domain models for claims and their evidence passages."""
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
 from uuid import UUID, uuid4
+
+MAX_EVIDENCE_EXCERPT_LENGTH = 500
 
 
 def _utc_now() -> datetime:
@@ -36,7 +38,7 @@ def _as_utc(name: str, value: datetime) -> datetime:
 
 
 class EvidenceRelationship(StrEnum):
-    """How a source relates to a claim."""
+    """How a particular source passage relates to a claim."""
 
     SUPPORTS = "supports"
     CONTRADICTS = "contradicts"
@@ -80,24 +82,50 @@ class Claim:
 
 
 @dataclass(frozen=True, slots=True)
-class ClaimEvidence:
-    """A claim-to-source evidence relationship with an optional pinpoint."""
+class EvidencePassage:
+    """One individually identified research passage linking a claim and source."""
 
     claim_id: UUID
     source_id: UUID
     relationship: EvidenceRelationship
-    location: str | None = None
+    location: str = ""
     notes: str | None = None
     added_at: datetime = field(default_factory=_utc_now)
+    evidence_id: UUID = field(default_factory=uuid4)
+    excerpt_text: str | None = None
+    updated_at: datetime = field(default_factory=_utc_now)
 
     def __post_init__(self) -> None:
-        if not isinstance(self.claim_id, UUID) or not isinstance(self.source_id, UUID):
-            raise TypeError("claim_id and source_id must be UUID values")
+        if not all(
+            isinstance(value, UUID)
+            for value in (self.evidence_id, self.claim_id, self.source_id)
+        ):
+            raise TypeError("evidence_id, claim_id, and source_id must be UUID values")
         if not isinstance(self.relationship, EvidenceRelationship):
             raise TypeError("relationship must be an EvidenceRelationship")
-        object.__setattr__(self, "location", _normalize_text("location", self.location))
+        if self.location is None:
+            object.__setattr__(self, "location", "")
+        elif not isinstance(self.location, str):
+            raise TypeError("location must be a string")
+        else:
+            object.__setattr__(self, "location", self.location.strip())
+        excerpt = _normalize_text("excerpt_text", self.excerpt_text)
+        if excerpt is not None and len(excerpt) > MAX_EVIDENCE_EXCERPT_LENGTH:
+            raise ValueError(
+                f"excerpt_text must not exceed {MAX_EVIDENCE_EXCERPT_LENGTH} characters"
+            )
+        object.__setattr__(self, "excerpt_text", excerpt)
         object.__setattr__(self, "notes", _normalize_text("notes", self.notes))
-        object.__setattr__(self, "added_at", _as_utc("added_at", self.added_at))
+        added = _as_utc("added_at", self.added_at)
+        updated = _as_utc("updated_at", self.updated_at)
+        if updated < added:
+            raise ValueError("updated_at must not be earlier than added_at")
+        object.__setattr__(self, "added_at", added)
+        object.__setattr__(self, "updated_at", updated)
+
+
+# Transitional import alias. New code should use EvidencePassage.
+ClaimEvidence = EvidencePassage
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,11 +145,11 @@ class ProjectClaim:
 
 
 def summarize_evidence(
-    evidence: tuple[ClaimEvidence, ...] | list[ClaimEvidence],
+    evidence: tuple[EvidencePassage, ...] | list[EvidencePassage],
 ) -> EvidenceSummary:
-    """Derive a descriptive summary from evidence polarity, not source truth."""
-    if any(not isinstance(item, ClaimEvidence) for item in evidence):
-        raise TypeError("evidence must contain ClaimEvidence values")
+    """Derive a descriptive summary from passage polarity, not source truth."""
+    if any(not isinstance(item, EvidencePassage) for item in evidence):
+        raise TypeError("evidence must contain EvidencePassage values")
     supports = any(
         item.relationship is EvidenceRelationship.SUPPORTS for item in evidence
     )

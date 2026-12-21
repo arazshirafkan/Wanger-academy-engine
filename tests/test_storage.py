@@ -3,6 +3,7 @@
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
+from uuid import NAMESPACE_URL, uuid5
 
 import pytest
 
@@ -549,7 +550,7 @@ def test_v2_migration_preserves_data_through_v7(
         ("restore", "2026-04-05T06:07:08+00:00"),
         ("archive", archived_at),
     ]
-    assert version == 7
+    assert version == 8
     assert "custom_project_title_idx" in index_names
     assert violations == []
 
@@ -625,7 +626,7 @@ def test_v1_migration_rolls_back_after_success_before_commit(
             assert "archived_at" in columns
             assert project == ("active", "2026-03-04T10:06:07+00:00")
             assert event_count == 1
-            assert version == 7
+            assert version == 8
             raise RuntimeError("forced failure after migration before commit")
 
     monkeypatch.setattr(storage, "database_connection", fail_before_commit)
@@ -669,6 +670,25 @@ def test_schema_v5_migrates_to_v7_and_preserves_existing_data(tmp_path: Path) ->
         connection.execute("DROP TABLE citations")
         connection.execute("DROP TABLE document_sections")
         connection.execute("DROP TABLE content_documents")
+        connection.execute("DROP TABLE claim_evidence_passages")
+        connection.execute(
+            """
+            CREATE TABLE claim_evidence (
+                claim_id TEXT NOT NULL,
+                source_id TEXT NOT NULL,
+                relationship TEXT NOT NULL CHECK (
+                    relationship IN ('supports', 'contradicts', 'contextualizes')
+                ),
+                location TEXT,
+                notes TEXT,
+                added_at TEXT NOT NULL,
+                PRIMARY KEY (claim_id, source_id),
+                FOREIGN KEY (claim_id) REFERENCES claims(claim_id) ON DELETE CASCADE,
+                FOREIGN KEY (source_id) REFERENCES research_sources(source_id)
+                    ON DELETE CASCADE
+            )
+            """
+        )
         connection.execute("PRAGMA user_version = 5")
 
     initialize_database(database_path)
@@ -687,7 +707,7 @@ def test_schema_v5_migrates_to_v7_and_preserves_existing_data(tmp_path: Path) ->
         }
         violations = connection.execute("PRAGMA foreign_key_check").fetchall()
 
-    assert version == 7
+    assert version == 8
     assert project == ("Existing v5 project",)
     assert {
         "content_documents",
@@ -708,6 +728,25 @@ def test_schema_v6_to_v7_failure_rolls_back_all_ddl(tmp_path, monkeypatch):
         connection.execute("DROP TABLE document_revision_sections")
         connection.execute("DROP TABLE document_revisions")
         connection.execute("ALTER TABLE document_sections DROP COLUMN body")
+        connection.execute("DROP TABLE claim_evidence_passages")
+        connection.execute(
+            """
+            CREATE TABLE claim_evidence (
+                claim_id TEXT NOT NULL,
+                source_id TEXT NOT NULL,
+                relationship TEXT NOT NULL CHECK (
+                    relationship IN ('supports', 'contradicts', 'contextualizes')
+                ),
+                location TEXT,
+                notes TEXT,
+                added_at TEXT NOT NULL,
+                PRIMARY KEY (claim_id, source_id),
+                FOREIGN KEY (claim_id) REFERENCES claims(claim_id) ON DELETE CASCADE,
+                FOREIGN KEY (source_id) REFERENCES research_sources(source_id)
+                    ON DELETE CASCADE
+            )
+            """
+        )
         connection.execute("PRAGMA user_version = 6")
 
     original_migration = storage._migrate_v6_to_v7
@@ -1012,6 +1051,25 @@ def test_schema_v6_migrates_to_v7_and_preserves_document_data(
         connection.execute("DROP TABLE document_revision_sections")
         connection.execute("DROP TABLE document_revisions")
         connection.execute("ALTER TABLE document_sections DROP COLUMN body")
+        connection.execute("DROP TABLE claim_evidence_passages")
+        connection.execute(
+            """
+            CREATE TABLE claim_evidence (
+                claim_id TEXT NOT NULL,
+                source_id TEXT NOT NULL,
+                relationship TEXT NOT NULL CHECK (
+                    relationship IN ('supports', 'contradicts', 'contextualizes')
+                ),
+                location TEXT,
+                notes TEXT,
+                added_at TEXT NOT NULL,
+                PRIMARY KEY (claim_id, source_id),
+                FOREIGN KEY (claim_id) REFERENCES claims(claim_id) ON DELETE CASCADE,
+                FOREIGN KEY (source_id) REFERENCES research_sources(source_id)
+                    ON DELETE CASCADE
+            )
+            """
+        )
         connection.execute("PRAGMA user_version = 6")
 
     initialize_database(database_path)
@@ -1032,7 +1090,7 @@ def test_schema_v6_migrates_to_v7_and_preserves_document_data(
         }
         violations = connection.execute("PRAGMA foreign_key_check").fetchall()
 
-    assert version == 7
+    assert version == 8
     assert section == ("intro", "Introduction", "")
     assert {
         "document_revisions",
@@ -1040,3 +1098,148 @@ def test_schema_v6_migrates_to_v7_and_preserves_document_data(
         "document_revision_citations",
     } <= revision_tables
     assert violations == []
+
+
+def test_schema_v7_migrates_evidence_rows_to_deterministic_passages(
+    tmp_path: Path,
+) -> None:
+    database_path = tmp_path / "v7-to-v8.sqlite3"
+    initialize_database(database_path)
+    with database_connection(database_path) as connection:
+        connection.execute("DROP TABLE claim_evidence_passages")
+        connection.execute(
+            """
+            CREATE TABLE claim_evidence (
+                claim_id TEXT NOT NULL,
+                source_id TEXT NOT NULL,
+                relationship TEXT NOT NULL CHECK (
+                    relationship IN ('supports', 'contradicts', 'contextualizes')
+                ),
+                location TEXT,
+                notes TEXT,
+                added_at TEXT NOT NULL,
+                PRIMARY KEY (claim_id, source_id),
+                FOREIGN KEY (claim_id) REFERENCES claims(claim_id) ON DELETE CASCADE,
+                FOREIGN KEY (source_id) REFERENCES research_sources(source_id)
+                    ON DELETE CASCADE
+            )
+            """
+        )
+        connection.execute(
+            """INSERT INTO claims
+            (claim_id, statement, context, created_at, updated_at)
+            VALUES ('claim-1', 'A proposition', NULL, '2026-01-01T00:00:00+00:00',
+                    '2026-01-01T00:00:00+00:00')"""
+        )
+        connection.execute(
+            """INSERT INTO research_sources
+            (source_id, title, source_type, authors_json, created_at, updated_at)
+            VALUES ('source-1', 'A source', 'book', '[]',
+                    '2026-01-01T00:00:00+00:00', '2026-01-01T00:00:00+00:00')"""
+        )
+        connection.execute(
+            """INSERT INTO claim_evidence
+            (claim_id, source_id, relationship, location, notes, added_at)
+            VALUES ('claim-1', 'source-1', 'supports', 'p. 10', 'legacy note',
+                    '2026-01-02T03:04:05+00:00')"""
+        )
+        connection.execute("PRAGMA user_version = 7")
+
+    initialize_database(database_path)
+    initialize_database(database_path)
+
+    with database_connection(database_path) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        old_table = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='claim_evidence'"
+        ).fetchone()
+        row = connection.execute(
+            """SELECT evidence_id, claim_id, source_id, relationship, location,
+                      excerpt_text, notes, added_at, updated_at
+               FROM claim_evidence_passages"""
+        ).fetchone()
+        violations = connection.execute("PRAGMA foreign_key_check").fetchall()
+
+    assert version == 8
+    assert old_table is None
+    namespace = uuid5(NAMESPACE_URL, "https://wanger-academy.invalid/schema/evidence")
+    expected_id = str(
+        uuid5(namespace, "wanger-academy:evidence-passage:v1:claim-1:source-1")
+    )
+    assert row == (
+        expected_id,
+        "claim-1",
+        "source-1",
+        "supports",
+        "p. 10",
+        None,
+        "legacy note",
+        "2026-01-02T03:04:05+00:00",
+        "2026-01-02T03:04:05+00:00",
+    )
+    assert violations == []
+
+
+def test_schema_v7_to_v8_failure_rolls_back_table_and_version(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database_path = tmp_path / "v8-rollback.sqlite3"
+    initialize_database(database_path)
+    with database_connection(database_path) as connection:
+        connection.execute("DROP TABLE claim_evidence_passages")
+        connection.execute(
+            """CREATE TABLE claim_evidence (
+                claim_id TEXT NOT NULL,
+                source_id TEXT NOT NULL,
+                relationship TEXT NOT NULL,
+                location TEXT,
+                notes TEXT,
+                added_at TEXT NOT NULL,
+                PRIMARY KEY (claim_id, source_id)
+            )"""
+        )
+        connection.execute(
+            """INSERT INTO claims
+            (claim_id, statement, context, created_at, updated_at)
+            VALUES ('rollback-claim', 'Rollback proposition', NULL, 'now', 'now')"""
+        )
+        connection.execute(
+            """INSERT INTO research_sources
+            (source_id, title, source_type, authors_json, created_at, updated_at)
+            VALUES ('rollback-source', 'Rollback source', 'book', '[]', 'now', 'now')"""
+        )
+        connection.execute(
+            """INSERT INTO claim_evidence
+            (claim_id, source_id, relationship, location, notes, added_at)
+            VALUES ('rollback-claim', 'rollback-source', 'supports', 'p. 1',
+                    'must survive rollback', '2026-01-01T00:00:00+00:00')"""
+        )
+        connection.execute("PRAGMA user_version = 7")
+
+    original = storage._migrate_v7_to_v8
+
+    def fail_after_copy(connection):
+        original(connection)
+        raise RuntimeError("forced failure after v8 migration")
+
+    monkeypatch.setattr(storage, "_migrate_v7_to_v8", fail_after_copy)
+    with pytest.raises(RuntimeError, match="after v8 migration"):
+        initialize_database(database_path)
+
+    with database_connection(database_path) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        old_exists = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='claim_evidence'"
+        ).fetchone()
+        preserved = connection.execute(
+            "SELECT notes FROM claim_evidence WHERE claim_id = 'rollback-claim'"
+        ).fetchone()
+        new_exists = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' "
+            "AND name='claim_evidence_passages'"
+        ).fetchone()
+
+    assert version == 7
+    assert old_exists is not None
+    assert preserved == ("must survive rollback",)
+    assert new_exists is None
