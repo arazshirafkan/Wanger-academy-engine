@@ -70,6 +70,7 @@ class CitationRepository:
     def update_document(self, document: ContentDocument) -> ContentDocument:
         """Update editable document metadata without changing its identity."""
         with database_connection(self._database_path) as connection:
+            connection.row_factory = sqlite3.Row
             cursor = connection.execute(
                 """UPDATE content_documents
                 SET title = ?, language = ?, document_type = ?, updated_at = ?
@@ -159,6 +160,8 @@ class CitationRepository:
             ).fetchall()
             ordered_ids = [item[0] for item in rows]
             ordered_ids.remove(str(section.section_id))
+            if section.position >= len(ordered_ids) + 1:
+                raise ValueError("position must identify an existing section slot")
             ordered_ids.insert(section.position, str(section.section_id))
             offset = len(ordered_ids) + max(
                 (
