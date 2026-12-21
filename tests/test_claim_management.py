@@ -322,9 +322,15 @@ def test_evidence_passage_pagination_and_source_lookup(tmp_path):
         )
         for index in range(3)
     ]
-    assert claims.list_evidence_passages(claim.claim_id, limit=2, offset=0) == tuple(created[:2])
-    assert claims.list_evidence_passages(claim.claim_id, limit=2, offset=2) == tuple(created[2:])
-    assert claims.list_evidence_passages_for_source(source.source_id, limit=10) == tuple(created)
+    assert claims.list_evidence_passages(
+        claim.claim_id, limit=2, offset=0
+    ) == tuple(created[:2])
+    assert claims.list_evidence_passages(
+        claim.claim_id, limit=2, offset=2
+    ) == tuple(created[2:])
+    assert claims.list_evidence_passages_for_source(
+        source.source_id, limit=10
+    ) == tuple(created)
 
 
 def test_evidence_excerpt_limit_and_location_normalization():
