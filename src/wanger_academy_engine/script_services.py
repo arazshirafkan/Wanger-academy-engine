@@ -1,13 +1,20 @@
 """Use cases for bilingual, traceable script development."""
+
 from uuid import UUID
+
 from wanger_academy_engine.planning_repositories import ContentPlanningRepository
 from wanger_academy_engine.script_models import ScriptDraft, ScriptDraftStatus
 from wanger_academy_engine.script_repositories import ScriptDevelopmentRepository
 
+
 class ScriptDevelopmentService:
-    def __init__(self, repository: ScriptDevelopmentRepository,
-                 plans: ContentPlanningRepository) -> None:
-        self._repository, self._plans = repository, plans
+    def __init__(
+        self,
+        repository: ScriptDevelopmentRepository,
+        plans: ContentPlanningRepository,
+    ) -> None:
+        self._repository = repository
+        self._plans = plans
 
     def create_from_plan(self, plan_id: UUID) -> ScriptDraft:
         plan = self._plans.get_plan(plan_id)
@@ -27,8 +34,13 @@ class ScriptDevelopmentService:
     def list_for_project(self, project_id: UUID) -> tuple[ScriptDraft, ...]:
         return self._repository.list_for_project(project_id)
 
-    def set_status(self, script_id: UUID, status: ScriptDraftStatus,
-                   *, note: str | None = None) -> ScriptDraft:
+    def set_status(
+        self,
+        script_id: UUID,
+        status: ScriptDraftStatus,
+        *,
+        note: str | None = None,
+    ) -> ScriptDraft:
         return self._repository.set_status(script_id, status, note=note)
 
     def history(self, script_id: UUID) -> tuple[dict[str, object], ...]:
