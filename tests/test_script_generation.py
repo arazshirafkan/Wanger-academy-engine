@@ -270,9 +270,7 @@ def test_failed_second_section_provider_call_never_applies_partial_output(tmp_pa
     planning.link_claim(second.chapter_id, claim.claim_id)
     planning.set_status(plan.plan_id, ContentPlanStatus.APPROVED)
     scripts = ScriptDevelopmentRepository(database)
-    service = ScriptDevelopmentService(
-        scripts, ContentPlanningRepository(database)
-    )
+    service = ScriptDevelopmentService(scripts, ContentPlanningRepository(database))
     draft = service.create_from_plan(plan.plan_id)
     generations = ScriptGenerationRepository(database)
     provider = FakeProvider(fail_on_call=2)
