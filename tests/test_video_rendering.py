@@ -274,7 +274,8 @@ def test_manifest_save_is_no_replace_and_execution_uses_safe_subprocess(
     assert result.read_bytes() == b"rendered mp4"
     assert captured["kwargs"]["shell"] is False
     assert captured["kwargs"]["timeout"] == 3600
-    assert "-n" in captured["command"]
+    assert "-y" in captured["command"]
+    assert captured["command"][-1] != manifest["output_path"]
     assert "-filter_complex" in captured["command"]
     assert "-threads" in captured["command"]
     assert not list(tmp_path.glob("tmp*.srt"))
