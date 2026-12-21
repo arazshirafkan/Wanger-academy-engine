@@ -250,7 +250,11 @@ def test_revision_preserves_evidence_and_bibliography_after_live_edits(tmp_path)
     project, claim, claims, service = _service(database)
     sources = ResearchSourceRepository(database)
     source = sources.search_sources("Bridge handbook")[0]
-    passage = claims.list_evidence_passages(claim.claim_id)[0]
+    passage = next(
+        item
+        for item in claims.list_evidence_passages(claim.claim_id)
+        if item.source_id == source.source_id
+    )
     claims.attach_evidence(
         claim.claim_id,
         source.source_id,
@@ -291,7 +295,9 @@ def test_revision_preserves_evidence_and_bibliography_after_live_edits(tmp_path)
     assert {
         item.relationship for item in first_citation_evidence
     } == {"supports", "contradicts"}
-    assert first_citation_evidence[0].original_evidence_id == passage.evidence_id
+    assert passage.evidence_id in {
+        item.original_evidence_id for item in first_citation_evidence
+    }
 
     claims.update_evidence_passage(
         passage.evidence_id,
@@ -311,7 +317,9 @@ def test_revision_preserves_evidence_and_bibliography_after_live_edits(tmp_path)
     assert reread is not None
     assert reread.evidence_snapshot_version == 1
     assert len(reread.bibliography) == 2
-    assert reread.bibliography[0].title == "Bridge handbook"
+    assert next(
+        item for item in reread.bibliography if item.source_id == source.source_id
+    ).title == "Bridge handbook"
     reread_first = reread.sections[0].citations[0].evidence
     reread_second = reread.sections[1].citations[0].evidence
     assert len(reread_first) == 3
