@@ -1,6 +1,6 @@
 # Milestone 5: Research Management
 
-**Status:** Implemented in the milestone branch; validation in CI  
+**Status:** Implemented; current persistence contract is schema v4.  
 **Target schema:** v4  
 **Runtime policy:** Python standard library and SQLite only
 
@@ -305,7 +305,15 @@ attach/detach/list associations. No source deletion API is exposed yet.
 
 ## 11. Definition of done
 
-Milestone 5 is complete only when the domain contract above is implemented,
-the migration is backward-compatible, repository/service/CLI tests pass, the
-README documents the actual commands, and CI is green. A saved source is a
-record, not a verified fact.
+Milestone 5 is implemented in the current main branch. The schema-v4 migration,
+domain model, repository, service, CLI, and regression tests are part of the
+maintained codebase. A saved source is a user-maintained bibliographic record,
+not a verified fact.
+
+## 12. Current implementation boundary
+
+The catalogue supports local source creation, editing, lookup, search, and
+project association. It does not fetch URLs, resolve DOIs, download or parse
+PDFs, extract metadata, or verify source authenticity. Those capabilities
+belong to a separately designed Research Intake phase in
+`docs/ROADMAP.md`.
