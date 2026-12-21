@@ -973,7 +973,9 @@ def _migrate_v9_to_v10(connection: sqlite3.Connection) -> None:
             reviewed_at TEXT,
             original_filename TEXT,
             sha256 TEXT CHECK (
-                sha256 IS NULL OR (length(sha256) = 64 AND sha256 NOT GLOB '*[^0-9a-f]*')
+                sha256 IS NULL OR (
+                    length(sha256) = 64 AND sha256 NOT GLOB '*[^0-9a-f]*'
+                )
             ),
             file_path TEXT,
             extracted_text_path TEXT,
