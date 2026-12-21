@@ -194,6 +194,24 @@ wanger-academy --database ./data/dev.sqlite3 project list
 
 The CLI also supports `project unarchive` as an alias for `project restore`.
 
+## Script development
+
+Create a script scaffold only from an approved plan. Each ordered chapter becomes
+an editable section and inherits the chapter's linked claim citations:
+
+~~~bash
+wanger-academy script draft <approved-plan-uuid> --title "Bridge construction - English script"
+wanger-academy script section <section-uuid> --body "Human-written narration goes here."
+wanger-academy script validate <document-uuid>
+wanger-academy script revision <document-uuid> --note "First editorial checkpoint"
+~~~
+
+The script language is inherited from the plan; Persian and English scripts are
+separate documents. Empty narration and missing claim links are reported.
+Immutable checkpoints use the existing document revision/snapshot system.
+Validation is structural only: it does not prove truth, sentence-level citation
+support, or translation quality. No AI provider is enabled or required.
+
 ## Development checks
 
 ```bash

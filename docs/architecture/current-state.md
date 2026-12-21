@@ -1,6 +1,6 @@
 # Wanger Academy Engine: Current Architecture and Capability Baseline
 
-**Baseline date:** 2026-12-21  
+**Baseline date:** 2026-12-22  
 **Default branch baseline:** `main` after Phase 3 Workflow Engine (PR #35)  
 **Current database schema:** v12  
 **Runtime:** Python 3.11+, SQLite, and the open-source `pypdf` runtime dependency
@@ -21,7 +21,7 @@ The engine should remain modular and provider-independent. AI, research retrieva
 | Pipeline foundation | Five ordered stages with validated transitions, stage notes, and guarded completion/reopening | No automatic external production actions or hosted workflow service |
 | Research catalogue | Reusable source records, bibliographic metadata, DOI normalization, local search, project associations | No broad academic search, arbitrary page fetching, OCR, or source verification |
 | Research intake | User-supplied DOI metadata from public Crossref/DataCite, URL reference registration, local PDF text extraction, provenance, and human metadata review | No arbitrary URL fetching, OCR, automatic claim extraction, or scientific verification |
-| Content planning | Educational plans, audience assumptions, scope boundaries, learning objectives, ordered chapters, claim traceability, duration and evidence-coverage findings | No script generation, automated truth verdicts, or media production |
+| Content planning | Educational plans, audience assumptions, scope boundaries, learning objectives, ordered chapters, claim traceability, duration and evidence-coverage findings | No automated truth verdicts or media production |\n| Script development (Phase 4 proposal) | Human-editable, language-specific script scaffold from an approved plan; chapter sections inherit linked claim citations; structural validation and immutable revision checkpoints | No AI prose generation, automatic translation, sentence-level fact checking, or synchronized bilingual alignment |
 | Workflow engine | Stage-scoped tasks, dependencies, blockers, deterministic progress, validated transitions, and transactional audit history | Local single-user only; no task ownership, notifications, hosted dashboard, or distributed execution |
 | Claim management | Reusable claims, project associations, source-linked evidence relationships | Recorded evidence is not a truth verdict or automatic fact-check |
 | Evidence passages | Independently identified passages; supports/contradicts/contextualizes; multiple passages per source; summary counts | No automated evidence extraction or credibility scoring |
@@ -45,7 +45,7 @@ Milestone 11 is implemented on `main` by PRs #25 and #27. The format is version 
 - `research_intake_models.py`, `research_intake_repositories.py`, `research_intake_services.py`, `research_intake_cli.py`: DOI/URL/PDF intake, provenance, review, and local artifact handling.
 - `claim_models.py`, `claim_repositories.py`, `claim_services.py`, `claim_cli.py`: claim and evidence-passage domain, persistence, use cases, and commands.
 - `citation_models.py`, `citation_repositories.py`, `citation_services.py`, `citation_cli.py`: documents, sections, citations, revisions, and immutable snapshot reads.
-- `planning_models.py`, `planning_repositories.py`, `planning_services.py`, `planning_cli.py`: educational plan domain, persistence, readiness reporting, and commands.
+- `planning_models.py`, `planning_repositories.py`, `planning_services.py`, `planning_cli.py`: educational plan domain, persistence, readiness reporting, and commands.\n- `script_development.py` and `script_cli.py` (Phase 4 proposal): approved-plan scaffolds, inherited claim citations, human section editing, structural validation, and revision checkpoints.
 - `revision_export.py`: deterministic serialization, checksums, staging, and safe package publication.
 - `cli.py` and `__main__.py`: command-line entry point and project/research commands.
 - `tests/`: domain, repository, service, migration, CLI, revision, and export regression coverage.
@@ -81,9 +81,9 @@ Each matrix job installs the project and development tools, runs `ruff check .`,
 ## 6. Explicitly not implemented
 
 - Broad automated web/academic source discovery, arbitrary URL fetching/scraping, PDF downloading, OCR, and source authenticity checks. User-supplied DOI metadata lookup and local PDF text extraction are implemented.
-- AI-assisted research, claim generation, script writing, translation, or fact-checking.
+- AI-assisted research, claim generation, script prose generation, translation, or fact-checking. Phase 4 adds a human-authored scaffold only.
 - Multi-user workflow ownership, assignments, notifications, hosted progress dashboards, and distributed workflow execution. Local stage/task orchestration, dependencies, blockers, progress, and audit events are implemented.
-- Scene/shot planning, narration budgeting, and synchronized Persian/English scripts. Structured educational plans, chapter ordering, target duration, and claim-to-chapter traceability are implemented.
+- Scene/shot planning, narration budgeting, and synchronized Persian/English scripts. Phase 4 scaffolds separate language-specific scripts from approved plans but does not synchronize translations or allocate narration timing.
 - Editorial/scientific QA beyond current structural validation and evidence summaries.
 - Media asset library, rights/licensing records, storyboard, shot list, and asset versioning.
 - Voice recording/synthesis, subtitles, image/animation generation, editing, rendering, and transcoding.

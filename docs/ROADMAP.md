@@ -1,7 +1,7 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–3 completed  
-**Current schema:** v12  
+**Roadmap status:** Phases 0–4 implementation proposed; awaiting review and merge  
+**Current schema:** v12 (Phase 4 reuses existing document and revision tables)  
 **Current implementation baseline:** main after Phase 3 Workflow Engine  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
@@ -109,16 +109,21 @@ dashboard are not part of this phase.
 
 ## 7. Phase 4: Script Development
 
-Add a script workflow that:
-- Produces drafts from approved outlines and traceable claims.
-- Supports Persian and English with explicit language and terminology rules.
-- Keeps model/provider integrations behind replaceable interfaces.
-- Stores prompts, model/provider metadata, and human revisions where
-  appropriate.
-- Never silently invents citations or presents generated prose as verified.
+**Implementation scope in this pull request:**
+- Create language-specific script documents only from approved content plans.
+- Create ordered, editable sections from plan chapters.
+- Inherit chapter-linked claim IDs as document citations; reject chapters with
+  no linked claims rather than fabricating references.
+- Edit narration through the CLI; validate empty narration and missing citations.
+- Save immutable checkpoints through the existing revision snapshot system.
+- Reuse existing document tables; no schema migration or new dependency.
 
-Any AI provider must be optional and replaceable. Free-tier limits, regional
-availability, data handling, and terms must be checked before adoption.
+This phase provides a human-authored scaffold, not AI-generated narration. No
+provider adapter is enabled. Any future provider must be optional and
+replaceable, preserve prompt/model/provider provenance, and never label
+generated prose as verified. Persian and English are separate scripts from
+separate approved plans; terminology dictionaries and synchronized alignment
+remain future work.
 
 ## 8. Phase 5: Editorial and Technical Quality Control
 
@@ -177,9 +182,9 @@ without allowing engagement metrics to override factual quality.
 
 ## 15. Next priorities
 
-1. Specify Script Development interfaces and acceptance criteria.
-2. Preserve claim and evidence traceability through script drafts.
-3. Design editorial quality-control requirements before automating reviews.
+1. Review and merge Phase 4 after the full GitHub Actions matrix passes.
+2. Design editorial quality-control requirements before automating reviews.
+3. Define provider and bilingual terminology contracts only after selecting a suitable free, regionally available provider.
 
 ## 16. Definition of done for future phases
 
