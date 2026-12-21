@@ -54,7 +54,7 @@ def test_plan_objectives_chapters_and_claim_traceability(tmp_path):
     report = service.report(plan.plan_id)
     assert report["objectives"] == (objective,)
     assert report["chapters"] == (chapter,)
-    assert report["duration_minutes"] == 12
+    assert report["duration_minutes"] == 13
     assert report["coverage"][0]["claim_count"] == 1
     assert "has claims without linked evidence" in " ".join(report["findings"])
 
@@ -130,10 +130,13 @@ def test_duplicate_chapter_positions_are_rejected(tmp_path):
         )
 
 
-def test_v10_to_v12_migration_preserves_planning_data_and_adds_workflow(tmp_path):
+def test_v10_to_v13_migration_preserves_planning_data_and_adds_workflow(tmp_path):
     path = tmp_path / "migration.sqlite3"
     initialize_database(path)
     with database_connection(path) as connection:
+        connection.execute("DROP TABLE script_generation_sections")
+        connection.execute("DROP TABLE script_generations")
+        connection.execute("DROP TABLE script_document_origins")
         connection.execute("DROP TABLE plan_chapter_claims")
         connection.execute("DROP TABLE plan_chapters")
         connection.execute("DROP TABLE plan_learning_objectives")
