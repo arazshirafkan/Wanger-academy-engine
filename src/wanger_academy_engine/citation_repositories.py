@@ -11,7 +11,9 @@ from wanger_academy_engine.citation_models import (
     DocumentRevision,
     DocumentSection,
     DocumentType,
+    RevisionBibliographySource,
     RevisionCitation,
+    RevisionEvidence,
     RevisionSection,
 )
 from wanger_academy_engine.repositories import _datetime_to_text
@@ -486,18 +488,46 @@ class CitationRepository:
                 ORDER BY position, revision_citation_id""",
                 (section["revision_section_id"],),
             ).fetchall()
-            citations = tuple(
-                RevisionCitation(
-                    revision_citation_id=UUID(item["revision_citation_id"]),
-                    original_citation_id=UUID(item["original_citation_id"]),
-                    original_claim_id=UUID(item["original_claim_id"]),
-                    claim_statement=item["claim_statement_snapshot"],
-                    locator=item["locator"],
-                    note=item["note"],
-                    position=item["position"],
+            citation_items = []
+            for item in citation_rows:
+                evidence_rows = connection.execute(
+                    """SELECT * FROM revision_citation_evidence
+                    WHERE revision_id = ? AND revision_section_id = ?
+                      AND original_citation_id = ?
+                    ORDER BY evidence_added_at, original_evidence_id,
+                             revision_citation_evidence_id""",
+                    (
+                        str(revision_id),
+                        section["revision_section_id"],
+                        item["original_citation_id"],
+                    ),
+                ).fetchall()
+                evidence = tuple(
+                    RevisionEvidence(
+                        original_evidence_id=UUID(evidence_row["original_evidence_id"]),
+                        source_id=UUID(evidence_row["source_id"]),
+                        relationship=evidence_row["relationship"],
+                        location=evidence_row["location"],
+                        excerpt_text=evidence_row["excerpt_text"],
+                        notes=evidence_row["notes"],
+                        added_at=_parse_dt(evidence_row["evidence_added_at"]),
+                        updated_at=_parse_dt(evidence_row["evidence_updated_at"]),
+                    )
+                    for evidence_row in evidence_rows
                 )
-                for item in citation_rows
-            )
+                citation_items.append(
+                    RevisionCitation(
+                        revision_citation_id=UUID(item["revision_citation_id"]),
+                        original_citation_id=UUID(item["original_citation_id"]),
+                        original_claim_id=UUID(item["original_claim_id"]),
+                        claim_statement=item["claim_statement_snapshot"],
+                        locator=item["locator"],
+                        note=item["note"],
+                        position=item["position"],
+                        evidence=evidence,
+                    )
+                )
+            citations = tuple(citation_items)
             sections.append(
                 RevisionSection(
                     revision_section_id=UUID(section["revision_section_id"]),
@@ -509,6 +539,31 @@ class CitationRepository:
                     citations=citations,
                 )
             )
+        bibliography_rows = connection.execute(
+            """SELECT * FROM revision_bibliography_sources
+            WHERE revision_id = ?
+            ORDER BY title COLLATE NOCASE, source_id""",
+            (str(revision_id),),
+        ).fetchall()
+        bibliography = tuple(
+            RevisionBibliographySource(
+                source_id=UUID(source["source_id"]),
+                title=source["title"],
+                source_type=source["source_type"],
+                authors_json=source["authors_json"],
+                publisher=source["publisher"],
+                publication_date=source["publication_date"],
+                doi=source["doi"],
+                url=source["url"],
+                language=source["language"],
+                abstract=source["abstract"],
+                accessed_at=_parse_dt(source["accessed_at"])
+                if source["accessed_at"] else None,
+                created_at=_parse_dt(source["source_created_at"]),
+                updated_at=_parse_dt(source["source_updated_at"]),
+            )
+            for source in bibliography_rows
+        )
         return DocumentRevision(
             revision_id=UUID(row["revision_id"]),
             document_id=UUID(row["document_id"]),
@@ -519,6 +574,8 @@ class CitationRepository:
             change_note=row["change_note"],
             created_at=_parse_dt(row["created_at"]),
             sections=tuple(sections),
+            evidence_snapshot_version=row["evidence_snapshot_version"],
+            bibliography=bibliography,
         )
 
     def section_count(self, document_id: UUID) -> int:
