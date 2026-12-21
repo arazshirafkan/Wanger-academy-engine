@@ -3,12 +3,12 @@
 ## Purpose
 Create a traceable script working document from an approved educational content
 plan. The first implementation is deterministic and offline: ordered chapter
-summaries become editable sections and chapter-linked claims become citations.
+chapter titles become editable sections and chapter-linked claims become citations.
 
 ## Lifecycle
 - A script can only be created from an approved plan in Persian (fa) or English (en).
 - The script is a normal script ContentDocument and reuses existing editing.
-- Each chapter becomes one ordered section; its summary is the initial body.
+- Each chapter becomes one ordered section with an empty narration body; the planning summary is not copied into narration.
 - Each linked claim becomes a citation with a locator to its plan chapter.
 - Status is draft, in_review, or approved, with append-only event history.
 - Approval requires non-empty sections and evidence passages for all cited claims.
