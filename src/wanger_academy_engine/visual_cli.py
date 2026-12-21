@@ -2,22 +2,31 @@
 
 import argparse
 from uuid import UUID
+
 from wanger_academy_engine.visual_models import RightsStatus, VisualAssetType
 from wanger_academy_engine.visual_repositories import VisualRepository
 from wanger_academy_engine.visual_services import VisualPlanningService
 
 
 def add_visual_parser(commands: argparse._SubParsersAction) -> None:
-    visual = commands.add_parser("visual",
-        help="plan scenes and track visual assets and rights")
+    visual = commands.add_parser(
+        "visual", help="plan scenes and track visual assets and rights"
+    )
     actions = visual.add_subparsers(dest="visual_command", required=True)
+
     asset = actions.add_parser("asset", help="manage project visual assets")
-    aa = asset.add_subparsers(dest="asset_command", required=True)
-    add = aa.add_parser("add", help="register an asset without copying its file")
+    asset_actions = asset.add_subparsers(dest="asset_command", required=True)
+    add = asset_actions.add_parser(
+        "add", help="register an asset without copying its file"
+    )
     add.add_argument("project_id", type=UUID)
     add.add_argument("title")
-    add.add_argument("--type", dest="asset_type",
-        choices=[x.value for x in VisualAssetType], required=True)
+    add.add_argument(
+        "--type",
+        dest="asset_type",
+        choices=[item.value for item in VisualAssetType],
+        required=True,
+    )
     add.add_argument("--source-uri")
     add.add_argument("--local-path")
     add.add_argument("--sha256")
@@ -26,31 +35,41 @@ def add_visual_parser(commands: argparse._SubParsersAction) -> None:
     add.add_argument("--license")
     add.add_argument("--license-url")
     add.add_argument("--attribution")
-    add.add_argument("--rights-status", choices=[x.value for x in RightsStatus],
-        default="pending")
+    add.add_argument(
+        "--rights-status",
+        choices=[item.value for item in RightsStatus],
+        default=RightsStatus.PENDING.value,
+    )
     add.add_argument("--notes")
-    listing = aa.add_parser("list", help="list project assets")
+
+    listing = asset_actions.add_parser("list", help="list project assets")
     listing.add_argument("project_id", type=UUID)
-    rights = aa.add_parser("rights", help="record a human rights review")
+    rights = asset_actions.add_parser("rights", help="record a human rights review")
     rights.add_argument("asset_id", type=UUID)
-    rights.add_argument("status", choices=[x.value for x in RightsStatus])
+    rights.add_argument("status", choices=[item.value for item in RightsStatus])
     rights.add_argument("--note", required=True)
 
-    board = actions.add_parser("storyboard", help="manage script storyboards")
-    ba = board.add_subparsers(dest="storyboard_command", required=True)
-    create = ba.add_parser("create", help="create a storyboard from an approved script")
+    storyboard = actions.add_parser("storyboard", help="manage script storyboards")
+    storyboard_actions = storyboard.add_subparsers(
+        dest="storyboard_command", required=True
+    )
+    create = storyboard_actions.add_parser(
+        "create", help="create a storyboard from an approved script"
+    )
     create.add_argument("script_id", type=UUID)
     create.add_argument("title")
-    show = ba.add_parser("show", help="show storyboard scenes")
+    show = storyboard_actions.add_parser("show", help="show storyboard scenes")
     show.add_argument("storyboard_id", type=UUID)
-    ready = ba.add_parser("readiness",
-        help="check storyboard and asset rights readiness")
-    ready.add_argument("storyboard_id", type=UUID)
+    readiness = storyboard_actions.add_parser(
+        "readiness", help="check storyboard and asset rights readiness"
+    )
+    readiness.add_argument("storyboard_id", type=UUID)
 
     scene = actions.add_parser("scene", help="manage storyboard scenes")
-    sa = scene.add_subparsers(dest="scene_command", required=True)
-    scene_add = sa.add_parser("add",
-        help="add a visual scene linked to a script section")
+    scene_actions = scene.add_subparsers(dest="scene_command", required=True)
+    scene_add = scene_actions.add_parser(
+        "add", help="add a visual scene linked to a script section"
+    )
     scene_add.add_argument("storyboard_id", type=UUID)
     scene_add.add_argument("section_id", type=UUID)
     scene_add.add_argument("scene_key")
@@ -60,12 +79,14 @@ def add_visual_parser(commands: argparse._SubParsersAction) -> None:
     scene_add.add_argument("--animation-brief")
     scene_add.add_argument("--narration-cue")
     scene_add.add_argument("--position", type=int, default=0)
-    attach = sa.add_parser("attach-asset", help="attach an asset to a scene")
+
+    attach = scene_actions.add_parser("attach-asset", help="attach an asset to a scene")
     attach.add_argument("scene_id", type=UUID)
     attach.add_argument("asset_id", type=UUID)
     attach.add_argument("--role", default="primary")
     attach.add_argument("--notes")
-    link = sa.add_parser("link-claim", help="link a cited claim to a scene")
+
+    link = scene_actions.add_parser("link-claim", help="link a cited claim to a scene")
     link.add_argument("scene_id", type=UUID)
     link.add_argument("claim_id", type=UUID)
 
@@ -75,14 +96,21 @@ def handle_visual_command(args: argparse.Namespace) -> int:
     try:
         if args.visual_command == "asset":
             if args.asset_command == "add":
-                item = service.register_asset(args.project_id, title=args.title,
+                item = service.register_asset(
+                    args.project_id,
+                    title=args.title,
                     asset_type=VisualAssetType(args.asset_type),
-                        source_uri=args.source_uri,
-                    local_path=args.local_path, sha256=args.sha256,
-                        creator=args.creator,
-                    rights_holder=args.rights_holder, license_name=args.license,
-                    license_url=args.license_url, attribution_text=args.attribution,
-                    rights_status=RightsStatus(args.rights_status), notes=args.notes)
+                    source_uri=args.source_uri,
+                    local_path=args.local_path,
+                    sha256=args.sha256,
+                    creator=args.creator,
+                    rights_holder=args.rights_holder,
+                    license_name=args.license,
+                    license_url=args.license_url,
+                    attribution_text=args.attribution,
+                    rights_status=RightsStatus(args.rights_status),
+                    notes=args.notes,
+                )
                 print(f"Visual asset registered: {item.asset_id}")
                 print(f"Rights status: {item.rights_status.value}")
                 print("File bytes were not copied or uploaded.")
@@ -94,10 +122,12 @@ def handle_visual_command(args: argparse.Namespace) -> int:
                         f"{item.rights_status.value} | {item.title}"
                     )
                 return 0
-            item = service.set_rights(args.asset_id, RightsStatus(args.status),
-                note=args.note)
+            item = service.set_rights(
+                args.asset_id, RightsStatus(args.status), note=args.note
+            )
             print(f"Rights status updated: {item.rights_status.value}")
             return 0
+
         if args.visual_command == "storyboard":
             if args.storyboard_command == "create":
                 item = service.create_storyboard(args.script_id, args.title)
@@ -128,19 +158,34 @@ def handle_visual_command(args: argparse.Namespace) -> int:
                     f"{finding['severity']} | {finding['code']} | "
                     f"{finding['message']}"
                 )
-            return 1 if any(x["severity"] == "blocker" for x in findings) else 0
+            return (
+                1
+                if any(item["severity"] == "blocker" for item in findings)
+                else 0
+            )
+
         if args.visual_command == "scene":
             if args.scene_command == "add":
-                item = service.add_scene(args.storyboard_id, args.section_id,
-                    scene_key=args.scene_key, title=args.title,
-                        visual_brief=args.visual_brief,
-                    shot_type=args.shot_type, animation_brief=args.animation_brief,
-                    narration_cue=args.narration_cue, position=args.position)
+                item = service.add_scene(
+                    args.storyboard_id,
+                    args.section_id,
+                    scene_key=args.scene_key,
+                    title=args.title,
+                    visual_brief=args.visual_brief,
+                    shot_type=args.shot_type,
+                    animation_brief=args.animation_brief,
+                    narration_cue=args.narration_cue,
+                    position=args.position,
+                )
                 print(f"Scene created: {item.scene_id}")
                 return 0
             if args.scene_command == "attach-asset":
-                service.attach_asset(args.scene_id, args.asset_id, role=args.role,
-                    notes=args.notes)
+                service.attach_asset(
+                    args.scene_id,
+                    args.asset_id,
+                    role=args.role,
+                    notes=args.notes,
+                )
                 print("Asset attached to scene.")
                 return 0
             service.link_claim(args.scene_id, args.claim_id)
