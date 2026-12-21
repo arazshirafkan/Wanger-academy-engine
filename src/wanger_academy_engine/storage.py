@@ -1242,23 +1242,35 @@ def _migrate_v11_to_v12(connection: sqlite3.Connection) -> None:
 
 def _migrate_v12_to_v13(connection: sqlite3.Connection) -> None:
     """Add script draft identity and append-only editorial history."""
-    connection.execute("""
+    connection.execute(
+        """
         CREATE TABLE script_drafts (
             script_id TEXT PRIMARY KEY,
             plan_id TEXT NOT NULL,
             document_id TEXT NOT NULL UNIQUE,
-            status TEXT NOT NULL CHECK (status IN ('draft', 'in_review', 'approved')),
-            template_version TEXT NOT NULL CHECK (length(trim(template_version)) > 0),
+            status TEXT NOT NULL CHECK (
+                status IN ('draft', 'in_review', 'approved')
+            ),
+            template_version TEXT NOT NULL CHECK (
+                length(trim(template_version)) > 0
+            ),
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL,
-            FOREIGN KEY (plan_id) REFERENCES content_plans(plan_id) ON DELETE RESTRICT,
-            FOREIGN KEY (document_id) REFERENCES content_documents(document_id) ON DELETE CASCADE
+            FOREIGN KEY (plan_id) REFERENCES content_plans(plan_id)
+                ON DELETE RESTRICT,
+            FOREIGN KEY (document_id) REFERENCES content_documents(document_id)
+                ON DELETE CASCADE
         )
-    """)
-    connection.execute(
-        "CREATE INDEX idx_script_drafts_plan ON script_drafts(plan_id, created_at, script_id)"
+        """
     )
-    connection.execute("""
+    connection.execute(
+        """
+        CREATE INDEX idx_script_drafts_plan
+        ON script_drafts(plan_id, created_at, script_id)
+        """
+    )
+    connection.execute(
+        """
         CREATE TABLE script_draft_events (
             event_id INTEGER PRIMARY KEY,
             script_id TEXT NOT NULL,
@@ -1267,22 +1279,35 @@ def _migrate_v12_to_v13(connection: sqlite3.Connection) -> None:
             to_status TEXT,
             note TEXT,
             occurred_at TEXT NOT NULL,
-            FOREIGN KEY (script_id) REFERENCES script_drafts(script_id) ON DELETE CASCADE
+            FOREIGN KEY (script_id) REFERENCES script_drafts(script_id)
+                ON DELETE CASCADE
         )
-    """)
-    connection.execute(
-        "CREATE INDEX idx_script_draft_events_history ON script_draft_events(script_id, event_id)"
+        """
     )
-    connection.execute("""
+    connection.execute(
+        """
+        CREATE INDEX idx_script_draft_events_history
+        ON script_draft_events(script_id, event_id)
+        """
+    )
+    connection.execute(
+        """
         CREATE TRIGGER script_draft_events_no_update
         BEFORE UPDATE ON script_draft_events
-        BEGIN SELECT RAISE(ABORT, 'script draft events are append-only'); END
-    """)
-    connection.execute("""
+        BEGIN
+            SELECT RAISE(ABORT, 'script draft events are append-only');
+        END
+        """
+    )
+    connection.execute(
+        """
         CREATE TRIGGER script_draft_events_no_delete
         BEFORE DELETE ON script_draft_events
-        BEGIN SELECT RAISE(ABORT, 'script draft events are append-only'); END
-    """)
+        BEGIN
+            SELECT RAISE(ABORT, 'script draft events are append-only');
+        END
+        """
+    )
     violations = connection.execute("PRAGMA foreign_key_check").fetchall()
     if violations:
         raise DatabaseMigrationError(
