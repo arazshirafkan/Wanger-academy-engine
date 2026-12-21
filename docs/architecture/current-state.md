@@ -2,7 +2,7 @@
 
 **Baseline date:** 2026-12-22  
 **Default branch baseline:** `main` after Phase 6 Visual Planning and Asset Management  
-**Current database schema:** v14  
+**Current database schema:** v15  
 **Runtime:** Python 3.11+, SQLite, and the open-source `pypdf` runtime dependency
 
 This document is the authoritative snapshot of what exists in the repository. It distinguishes implemented behavior from planned product capabilities. A design document, open pull request, or roadmap item is not an implemented feature.
@@ -31,6 +31,7 @@ The engine should remain modular and provider-independent. AI, research retrieva
 | Revision snapshots | Immutable evidence-passage and bibliography snapshots; legacy-vs-complete marker | Only revision-scoped research evidence is snapshotted |
 | Revision export | Deterministic offline package with Markdown, canonical JSON, SHA-256 manifest, atomic no-replace publication on supported Windows/Linux paths | Export is not media production or YouTube publishing |
 | Visual planning and asset management | Storyboards from approved scripts; ordered scenes linked to script sections; scene-to-claim traceability; project-scoped asset metadata, rights/attribution, and readiness checks | No file ingestion, license interpretation, media generation, rendering, or publishing |
+| Audio and narration | Narration tracks snapshotted from approved immutable script revisions; paragraph-level segments; project/language pronunciation dictionaries with human review; estimated and manually editable cue timing; deterministic SRT/WebVTT export after approval | No audio generation/storage, transcription, waveform synchronization, automatic pronunciation inference, or bundled TTS provider |
 | Editorial quality review | Deterministic, read-only checks over immutable revisions for evidence gaps, contradictions, traceability, repetition, supplied term variants, bilingual structure/claim parity, and approximate pacing | No truth verdict, source credibility score, semantic translation assessment, or automatic approval |
 | Quality automation | Ruff lint/format and pytest in GitHub Actions | No automated scientific fact-checking or grammar correction |
 
@@ -133,3 +134,17 @@ bibliography. Approval requires non-empty sections and evidence passages for
 all cited claims. This is an evidence-presence check, not a truth verdict.
 Finished narration generation, translation, AI integration, and automated
 editorial/scientific review remain unimplemented.
+
+
+## Audio and narration
+
+Phase 7 is implemented on the Phase 7 feature branch. Narration tracks are
+created only from currently approved immutable script revisions. They preserve
+paragraph text and the matching project pronunciation dictionary as snapshots.
+Pronunciation matches are literal and human-reviewed. Timing begins as an
+explicit estimate and can be manually adjusted; readiness detects invalid and
+overlapping ranges. Approved tracks can export deterministic SRT and WebVTT.
+
+A replaceable speech-synthesis adapter protocol is defined, but no provider is
+bundled or called. No audio is generated or stored. See
+[Audio and Narration](audio-and-narration.md).
