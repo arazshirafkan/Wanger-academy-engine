@@ -227,7 +227,7 @@ Architecture and product planning:
 
 The engine retrieves bibliographic metadata for user-supplied DOIs from the
 public Crossref and DataCite APIs. It does not fetch arbitrary web pages,
-verify scientific claims, perform OCR, generate scripts, call AI services,
+verify scientific claims, perform OCR, generate finished narration, call AI services,
 render images or video, synthesize audio, or publish to YouTube. These
 capabilities require separate design decisions and will not be introduced as
 hidden runtime dependencies.
