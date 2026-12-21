@@ -6,11 +6,11 @@ from pathlib import Path
 from uuid import UUID
 
 from wanger_academy_engine.citation_models import DocumentType
-from wanger_academy_engine.revision_export import RevisionExportService
 from wanger_academy_engine.citation_repositories import CitationRepository
 from wanger_academy_engine.citation_services import CitationService
 from wanger_academy_engine.claim_repositories import ClaimRepository
 from wanger_academy_engine.repositories import ResearchSourceRepository
+from wanger_academy_engine.revision_export import RevisionExportService
 
 
 def add_document_parser(commands: argparse._SubParsersAction) -> None:
