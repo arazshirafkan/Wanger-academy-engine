@@ -1,6 +1,6 @@
 # Milestone 11: Deterministic Revision Export Package
 
-**Status:** Proposed design; not implemented.  
+**Status:** Design approved and implementation merged on main in PRs #25 and #27.  
 **Base schema:** v9 (no schema migration planned)  
 **Export format:** `wanger-academy-revision-export`, version `1`  
 **Runtime policy:** Python standard library only
@@ -309,4 +309,4 @@ milestone.
 7. Document the export contract and CLI in the README.
 8. Run the full CI matrix and perform a separate code review before merge.
 
-Implementation begins only after this design is reviewed and approved.
+Implementation was delivered in PR #27 after this design was merged in PR #25. This document remains the normative version-1 export contract.
