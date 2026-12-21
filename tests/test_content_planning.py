@@ -134,6 +134,8 @@ def test_v10_to_v12_migration_preserves_planning_data_and_adds_workflow(tmp_path
     path = tmp_path / "migration.sqlite3"
     initialize_database(path)
     with database_connection(path) as connection:
+        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
+        connection.execute("DROP TABLE IF EXISTS script_generations")
         connection.execute("DROP TABLE plan_chapter_claims")
         connection.execute("DROP TABLE plan_chapters")
         connection.execute("DROP TABLE plan_learning_objectives")
@@ -165,7 +167,7 @@ def test_v10_to_v12_migration_preserves_planning_data_and_adds_workflow(tmp_path
         )
     initialize_database(path)
     with database_connection(path) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 13
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 14
         assert (
             connection.execute(
                 "SELECT title FROM projects WHERE project_id = 'legacy-project'"
