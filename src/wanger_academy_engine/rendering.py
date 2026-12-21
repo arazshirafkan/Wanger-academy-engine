@@ -294,7 +294,12 @@ def build_render_manifest(
                         f"scene {scene['scene_key']!r} needs exactly one primary asset"
                     )
                 asset = _verified_asset(asset_rows[0])
-                if asset["asset_type"] not in ("image", "diagram", "video"):
+                if asset["asset_type"] not in (
+                    "image",
+                    "diagram",
+                    "video",
+                    "animation",
+                ):
                     raise RenderPlanningError(
                         f"scene {scene['scene_key']!r} uses unsupported render asset "
                         f"type {asset['asset_type']!r}; use image, diagram, or video"
@@ -458,6 +463,7 @@ def _validate_manifest(manifest: dict[str, Any]) -> None:
             "image",
             "diagram",
             "video",
+            "animation",
         ):
             raise RenderExecutionError("manifest scene asset type is invalid")
         _validate_manifest_asset(asset, input_paths)
@@ -546,7 +552,7 @@ def execute_render_manifest(
         if digest != asset["sha256"] or size != asset["size_bytes"]:
             raise RenderExecutionError(f"scene media changed since planning: {source}")
         duration_seconds = scene["duration_ms"] / 1000
-        if asset["asset_type"] == "video":
+        if asset["asset_type"] in ("video", "animation"):
             input_args.extend(["-stream_loop", "-1", "-i", str(source)])
         else:
             input_args.extend(
