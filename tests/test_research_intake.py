@@ -85,8 +85,7 @@ def test_schema_v9_to_v10_migration_rolls_back_on_failure(tmp_path, monkeypatch)
     with sqlite3.connect(path) as connection:
         version = connection.execute("PRAGMA user_version").fetchone()[0]
         table = connection.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' "
-            "AND name='research_intakes'"
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='research_intakes'"
         ).fetchone()
     assert version == 9
     assert table is None
@@ -368,43 +367,52 @@ def test_intake_review_state_and_cli_commands(tmp_path, capsys):
         title="CLI reference",
     )
 
-    assert main(
-        [
-            "--database",
-            str(database),
-            "research",
-            "intake",
-            "review",
-            str(intake.intake_id),
-            "--decision",
-            "accept",
-        ]
-    ) == 0
+    assert (
+        main(
+                [
+                    "--database",
+                    str(database),
+                    "research",
+                    "intake",
+                    "review",
+                    str(intake.intake_id),
+                    "--decision",
+                    "accept",
+                ]
+            )
+        == 0
+    )
     assert "marked accepted" in capsys.readouterr().out
 
-    assert main(
-        [
-            "--database",
-            str(database),
-            "research",
-            "intake",
-            "list",
-            "--review-status",
-            "accepted",
-        ]
-    ) == 0
+    assert (
+        main(
+                [
+                    "--database",
+                    str(database),
+                    "research",
+                    "intake",
+                    "list",
+                    "--review-status",
+                    "accepted",
+                ]
+            )
+        == 0
+    )
     assert str(intake.intake_id) in capsys.readouterr().out
 
-    assert main(
-        [
-            "--database",
-            str(database),
-            "research",
-            "intake",
-            "show",
-            str(intake.intake_id),
-        ]
-    ) == 0
+    assert (
+        main(
+                [
+                    "--database",
+                    str(database),
+                    "research",
+                    "intake",
+                    "show",
+                    str(intake.intake_id),
+                ]
+            )
+        == 0
+    )
     assert "Review status: accepted" in capsys.readouterr().out
 
 
