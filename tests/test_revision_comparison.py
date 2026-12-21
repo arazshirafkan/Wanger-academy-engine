@@ -65,9 +65,9 @@ def test_revision_comparison_reports_metadata_sections_and_citations(tmp_path):
     changes = service.compare_revisions(first.revision_id, second.revision_id)
     assert [(item.entity, item.action, item.section_key) for item in changes] == [
         ("document", "changed", None),
+        ("section", "added", "conclusion"),
         ("section", "changed", "intro"),
         ("citation", "changed", "intro"),
-        ("section", "added", "conclusion"),
     ]
     assert changes[0].fields == ("title", "language")
     assert changes[1].fields == ("title", "body")
