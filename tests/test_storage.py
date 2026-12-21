@@ -654,6 +654,42 @@ def test_v1_migration_rolls_back_after_success_before_commit(
     assert project == ("archived",)
 
 
+def test_schema_v5_migrates_to_v6_and_preserves_existing_data(tmp_path: Path) -> None:
+    database_path = tmp_path / "v5-to-v6.sqlite3"
+    initialize_database(database_path)
+    with database_connection(database_path) as connection:
+        connection.execute(
+            "INSERT INTO projects "
+            "(project_id, title, status, created_at, updated_at) "
+            "VALUES ('legacy-v5', 'Existing v5 project', 'active', 'now', 'now')"
+        )
+        connection.execute("DROP TABLE citations")
+        connection.execute("DROP TABLE document_sections")
+        connection.execute("DROP TABLE content_documents")
+        connection.execute("PRAGMA user_version = 5")
+
+    initialize_database(database_path)
+    initialize_database(database_path)
+
+    with database_connection(database_path) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        project = connection.execute(
+            "SELECT title FROM projects WHERE project_id = 'legacy-v5'"
+        ).fetchone()
+        tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            )
+        }
+        violations = connection.execute("PRAGMA foreign_key_check").fetchall()
+
+    assert version == 6
+    assert project == ("Existing v5 project",)
+    assert {"content_documents", "document_sections", "citations"} <= tables
+    assert violations == []
+
+
 def test_newer_schema_version_is_rejected_without_downgrade(
     tmp_path: Path,
 ) -> None:
