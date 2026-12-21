@@ -1,4 +1,5 @@
 import sqlite3
+from dataclasses import replace
 from concurrent.futures import ThreadPoolExecutor
 from uuid import UUID
 
@@ -242,3 +243,44 @@ def test_failed_revision_snapshot_rolls_back_header_and_number(tmp_path):
     revision = service.create_revision(document.document_id)
     assert revision.revision_number == 1
     assert len(revision.sections) == 1
+
+
+def test_revision_preserves_evidence_and_bibliography_after_live_edits(tmp_path):
+    database = tmp_path / "revision-evidence-snapshot.sqlite3"
+    project, claim, claims, service = _service(database)
+    sources = ResearchSourceRepository(database)
+    source = sources.search_sources("Bridge handbook")[0]
+    passage = claims.list_evidence_passages(claim.claim_id)[0]
+
+    document = service.create_document(project.project_id, "Evidence draft", language="en")
+    section = service.add_section(
+        document.document_id, "intro", "Introduction", position=0
+    )
+    service.attach(section.section_id, claim.claim_id, locator="p. 10")
+    revision = service.create_revision(document.document_id)
+
+    assert revision.evidence_snapshot_version == 1
+    assert len(revision.bibliography) == 1
+    assert revision.bibliography[0].source_id == source.source_id
+    assert revision.bibliography[0].title == "Bridge handbook"
+    snapshot_evidence = revision.sections[0].citations[0].evidence
+    assert len(snapshot_evidence) == 1
+    assert snapshot_evidence[0].original_evidence_id == passage.evidence_id
+    assert snapshot_evidence[0].relationship == "supports"
+
+    claims.update_evidence_passage(
+        passage.evidence_id,
+        relationship=EvidenceRelationship.CONTRADICTS,
+        location="p. 999",
+        excerpt_text="Changed live excerpt",
+    )
+    sources.save_source(replace(source, title="Edited live catalogue title"))
+
+    reread = service.get_revision(revision.revision_id)
+    assert reread is not None
+    assert reread.bibliography[0].title == "Bridge handbook"
+    reread_evidence = reread.sections[0].citations[0].evidence[0]
+    assert reread_evidence.relationship == "supports"
+    assert reread_evidence.location == ""
+    assert reread_evidence.excerpt_text is None
+
