@@ -695,6 +695,7 @@ def test_schema_v5_migrates_to_v10_and_preserves_existing_data(tmp_path: Path) -
             )
             """
         )
+        connection.execute("DROP TABLE research_intakes")
         connection.execute("PRAGMA user_version = 5")
 
     initialize_database(database_path)
@@ -759,6 +760,7 @@ def test_schema_v6_to_v7_failure_rolls_back_all_ddl(tmp_path, monkeypatch):
             )
             """
         )
+        connection.execute("DROP TABLE research_intakes")
         connection.execute("PRAGMA user_version = 6")
 
     original_migration = storage._migrate_v6_to_v7
@@ -1088,6 +1090,7 @@ def test_schema_v6_migrates_to_v7_and_preserves_document_data(
             )
             """
         )
+        connection.execute("DROP TABLE research_intakes")
         connection.execute("PRAGMA user_version = 6")
 
     initialize_database(database_path)
@@ -1167,6 +1170,7 @@ def test_schema_v7_migrates_evidence_rows_to_deterministic_passages(
             VALUES ('claim-1', 'source-1', 'supports', 'p. 10', 'legacy note',
                     '2026-01-02T03:04:05+00:00')"""
         )
+        connection.execute("DROP TABLE research_intakes")
         connection.execute("PRAGMA user_version = 7")
 
     initialize_database(database_path)
@@ -1244,6 +1248,7 @@ def test_schema_v7_to_v8_failure_rolls_back_table_and_version(
             VALUES ('rollback-claim', 'rollback-source', 'supports', 'p. 1',
                     'must survive rollback', '2026-01-01T00:00:00+00:00')"""
         )
+        connection.execute("DROP TABLE research_intakes")
         connection.execute("PRAGMA user_version = 7")
 
     original = storage._migrate_v7_to_v8
@@ -1287,6 +1292,7 @@ def test_schema_v8_to_v9_failure_rolls_back_snapshot_ddl(
         connection.execute(
             "ALTER TABLE document_revisions DROP COLUMN evidence_snapshot_version"
         )
+        connection.execute("DROP TABLE research_intakes")
         connection.execute("PRAGMA user_version = 8")
 
     original = storage._migrate_v8_to_v9
