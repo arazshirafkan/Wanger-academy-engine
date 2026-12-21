@@ -1,8 +1,7 @@
 """SQLite persistence for claims, evidence, and project-claim associations."""
 
 import sqlite3
-from datetime import timedelta
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID
 
@@ -191,7 +190,10 @@ class ClaimRepository:
             raise TypeError("location must be a string or None")
         next_excerpt = existing.excerpt_text if excerpt_text is _UNSET else excerpt_text
         next_notes = existing.notes if notes is _UNSET else notes
-        updated_at = max(datetime.now(UTC), existing.updated_at + timedelta(microseconds=1))
+        updated_at = max(
+            datetime.now(UTC),
+            existing.updated_at + timedelta(microseconds=1),
+        )
         updated = EvidencePassage(
             evidence_id=existing.evidence_id,
             claim_id=existing.claim_id,
@@ -291,12 +293,15 @@ class ClaimRepository:
         return tuple(_evidence_from_row(row) for row in rows)
 
     # Compatibility wrappers. New callers should use passage-specific methods.
-    def attach_evidence(self, claim_id: UUID, source_id: UUID, **kwargs) -> EvidencePassage:
+    def attach_evidence(
+        self, claim_id: UUID, source_id: UUID, **kwargs
+    ) -> EvidencePassage:
         return self.add_evidence_passage(claim_id, source_id, **kwargs)
 
     def detach_evidence(self, claim_id: UUID, source_id: UUID) -> bool:
         raise ValueError(
-            "Pair-based evidence deletion is ambiguous; use detach_evidence_passage(evidence_id)."
+            "Pair-based evidence deletion is ambiguous; "
+            "use detach_evidence_passage(evidence_id)."
         )
 
     def list_evidence(self, claim_id: UUID) -> tuple[EvidencePassage, ...]:
