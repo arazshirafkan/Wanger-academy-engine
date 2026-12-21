@@ -664,6 +664,7 @@ class ResearchSourceRepository:
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(source_id) DO UPDATE SET
                         title=excluded.title, source_type=excluded.source_type,
+                        created_at=excluded.created_at,
                         authors_json=excluded.authors_json,
                         publisher=excluded.publisher,
                         publication_date=excluded.publication_date, doi=excluded.doi,
