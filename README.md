@@ -129,7 +129,9 @@ separate layers. SQLite schema changes are versioned and migrated
 transactionally.
 
 See `docs/architecture/research-management.md` for the Research Management
-domain and persistence contract.
+domain and persistence contract, `docs/architecture/claim-management.md` for
+Claim Management, and `docs/architecture/citation-management.md` for the
+Milestone 7 Citation Management design baseline.
 
 ## Current limitations
 
