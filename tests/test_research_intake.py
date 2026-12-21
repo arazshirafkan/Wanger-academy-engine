@@ -414,6 +414,8 @@ def test_intake_review_state_and_cli_commands(tmp_path, capsys):
         == 0
     )
     assert "Review status: accepted" in capsys.readouterr().out
+
+
 def test_intake_review_requires_an_explicit_decision(tmp_path):
     path = tmp_path / "review.sqlite3"
     intake = make_service(path).import_url(
