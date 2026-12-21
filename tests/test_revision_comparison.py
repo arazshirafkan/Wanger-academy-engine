@@ -49,9 +49,7 @@ def test_revision_comparison_reports_metadata_sections_and_citations(tmp_path):
     first = service.create_revision(document.document_id)
 
     service.update_document(document.document_id, title="Revised draft", language="fa")
-    service.update_section(
-        section.section_id, title="مقدمه", body="متن بازبینی‌شده"
-    )
+    service.update_section(section.section_id, title="مقدمه", body="متن بازبینی‌شده")
     service.add_section(document.document_id, "conclusion", "Conclusion", position=1)
     claims.save_claim(
         Claim(
@@ -65,9 +63,7 @@ def test_revision_comparison_reports_metadata_sections_and_citations(tmp_path):
     second = service.create_revision(document.document_id)
 
     changes = service.compare_revisions(first.revision_id, second.revision_id)
-    assert [
-        (item.entity, item.action, item.section_key) for item in changes
-    ] == [
+    assert [(item.entity, item.action, item.section_key) for item in changes] == [
         ("document", "changed", None),
         ("section", "changed", "intro"),
         ("citation", "changed", "intro"),
@@ -81,9 +77,7 @@ def test_revision_comparison_reports_metadata_sections_and_citations(tmp_path):
     service.detach(citation.citation_id)
     third = service.create_revision(document.document_id)
     removed = service.compare_revisions(second.revision_id, third.revision_id)
-    assert [(item.entity, item.action) for item in removed] == [
-        ("citation", "removed")
-    ]
+    assert [(item.entity, item.action) for item in removed] == [("citation", "removed")]
     assert removed[0].item_key == str(citation.citation_id)
 
 
@@ -111,9 +105,7 @@ def test_revision_comparison_rejects_different_documents(tmp_path):
 
 def _identifier(output, label):
     value = next(
-        line.split(": ", 1)[1]
-        for line in output.splitlines()
-        if line.startswith(label)
+        line.split(": ", 1)[1] for line in output.splitlines() if line.startswith(label)
     )
     return UUID(value)
 
