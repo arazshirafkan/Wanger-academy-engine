@@ -4,6 +4,7 @@ import pytest
 
 from wanger_academy_engine.citation_models import (
     ContentDocument,
+    DocumentSection,
     DocumentType,
 )
 from wanger_academy_engine.citation_repositories import CitationRepository
@@ -137,10 +138,7 @@ def test_non_script_document_section_cannot_be_edited(tmp_path):
         )
     )
     section = service._documents.add_section(
-        __import__(
-            "wanger_academy_engine.citation_models",
-            fromlist=["DocumentSection"],
-        ).DocumentSection(
+        DocumentSection(
             document_id=document.document_id,
             section_key="notes",
             title="Notes",
