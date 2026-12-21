@@ -1,4 +1,5 @@
 import sqlite3
+from datetime import date
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from uuid import UUID
@@ -250,6 +251,17 @@ def test_revision_preserves_evidence_and_bibliography_after_live_edits(tmp_path)
     project, claim, claims, service = _service(database)
     sources = ResearchSourceRepository(database)
     source = sources.search_sources("Bridge handbook")[0]
+    source = replace(
+        source,
+        authors=("نویسنده اول", "Second Author"),
+        publisher="ناشر",
+        publication_date=date(2024, 5, 1),
+        doi="10.1234/snapshot",
+        url="https://example.org/source",
+        language="fa",
+        abstract="چکیده فارسی",
+    )
+    sources.save_source(source)
     passage = next(
         item
         for item in claims.list_evidence_passages(claim.claim_id)
@@ -284,6 +296,16 @@ def test_revision_preserves_evidence_and_bibliography_after_live_edits(tmp_path)
 
     assert revision.evidence_snapshot_version == 1
     assert len(revision.bibliography) == 2
+    frozen_source = next(
+        item for item in revision.bibliography if item.source_id == source.source_id
+    )
+    assert frozen_source.authors == ("نویسنده اول", "Second Author")
+    assert frozen_source.publisher == "ناشر"
+    assert frozen_source.publication_date == "2024-05-01"
+    assert frozen_source.doi == "10.1234/snapshot"
+    assert frozen_source.url == "https://example.org/source"
+    assert frozen_source.language == "fa"
+    assert frozen_source.abstract == "چکیده فارسی"
     assert {item.source_id for item in revision.bibliography} == {
         source.source_id,
         second_source.source_id,
@@ -324,6 +346,8 @@ def test_revision_preserves_evidence_and_bibliography_after_live_edits(tmp_path)
         ).title
         == "Bridge handbook"
     )
+    assert frozen_source.authors == ("نویسنده اول", "Second Author")
+    assert frozen_source.abstract == "چکیده فارسی"
     reread_first = reread.sections[0].citations[0].evidence
     reread_second = reread.sections[1].citations[0].evidence
     assert len(reread_first) == 3
