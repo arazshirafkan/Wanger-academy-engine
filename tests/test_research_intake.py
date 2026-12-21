@@ -41,6 +41,8 @@ def test_schema_v9_migrates_to_v12_without_losing_catalogue_data(tmp_path):
     source = ResearchSource(title="Existing source", source_type=SourceType.BOOK)
     sources.save_source(source)
     with sqlite3.connect(path) as connection:
+        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
+        connection.execute("DROP TABLE IF EXISTS script_generations")
         connection.execute("DROP TABLE research_intakes")
         connection.execute("DROP TABLE IF EXISTS plan_chapter_claims")
         connection.execute("DROP TABLE IF EXISTS plan_chapters")
@@ -77,7 +79,7 @@ def test_schema_v9_migrates_to_v12_without_losing_catalogue_data(tmp_path):
             (str(source.source_id),),
         ).fetchone()
         violations = connection.execute("PRAGMA foreign_key_check").fetchall()
-    assert version == SCHEMA_VERSION == 13
+    assert version == SCHEMA_VERSION == 14
     assert intake_table == ("research_intakes",)
     assert stored_source == ("Existing source",)
     assert violations == []
@@ -89,6 +91,8 @@ def test_schema_v9_to_v10_migration_rolls_back_on_failure(tmp_path, monkeypatch)
     path = tmp_path / "rollback-v10.sqlite3"
     initialize_database(path)
     with sqlite3.connect(path) as connection:
+        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
+        connection.execute("DROP TABLE IF EXISTS script_generations")
         connection.execute("DROP TABLE research_intakes")
         connection.execute("DROP TABLE IF EXISTS plan_chapter_claims")
         connection.execute("DROP TABLE IF EXISTS plan_chapters")

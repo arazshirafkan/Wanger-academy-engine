@@ -210,10 +210,12 @@ def test_approval_rejects_citation_without_evidence(tmp_path):
         repository.set_status(draft.script_id, ScriptDraftStatus.APPROVED)
 
 
-def test_v12_to_v13_migration_preserves_existing_project(tmp_path):
+def test_v12_to_v14_migration_preserves_existing_project(tmp_path):
     database = tmp_path / "migration.sqlite3"
     initialize_database(database)
     with database_connection(database) as connection:
+        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
+        connection.execute("DROP TABLE IF EXISTS script_generations")
         connection.execute(
             """
             INSERT INTO projects (
@@ -253,6 +255,6 @@ def test_v12_to_v13_migration_preserves_existing_project(tmp_path):
             )
         }
 
-    assert version == 13
+    assert version == 14
     assert title == "Legacy"
     assert {"script_drafts", "script_draft_events"} <= names

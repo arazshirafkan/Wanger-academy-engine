@@ -403,6 +403,8 @@ def test_legacy_revision_remains_marked_unavailable_after_v10_migration(tmp_path
     revision = service.create_revision(document.document_id)
 
     with sqlite3.connect(database) as connection:
+        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
+        connection.execute("DROP TABLE IF EXISTS script_generations")
         connection.execute("DROP TABLE IF EXISTS research_intakes")
         connection.execute("DROP TABLE revision_citation_evidence")
         connection.execute("DROP TABLE revision_bibliography_sources")

@@ -43,7 +43,7 @@ def test_fresh_schema_is_v12_and_creates_workflow_tables(tmp_path):
                 "SELECT name FROM sqlite_master WHERE type = 'table'"
             )
         }
-    assert version == SCHEMA_VERSION == 13
+    assert version == SCHEMA_VERSION == 14
     assert {
         "workflow_tasks",
         "workflow_task_dependencies",
@@ -69,6 +69,8 @@ def test_v11_migration_preserves_project_and_adds_workflow_tables(tmp_path):
         target_duration_minutes=10,
     )
     with sqlite3.connect(path) as connection:
+        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
+        connection.execute("DROP TABLE IF EXISTS script_generations")
         for table in (
             "workflow_events",
             "workflow_blockers",
@@ -96,7 +98,7 @@ def test_v11_migration_preserves_project_and_adds_workflow_tables(tmp_path):
     with sqlite3.connect(path) as connection:
         version = connection.execute("PRAGMA user_version").fetchone()[0]
         violations = connection.execute("PRAGMA foreign_key_check").fetchall()
-    assert version == 13
+    assert version == 14
     assert stored == project
     assert stored_plan == plan
     assert violations == []
@@ -108,6 +110,8 @@ def test_v11_migration_rolls_back_all_workflow_ddl_on_failure(tmp_path, monkeypa
     path = tmp_path / "rollback-v11.sqlite3"
     initialize_database(path)
     with sqlite3.connect(path) as connection:
+        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
+        connection.execute("DROP TABLE IF EXISTS script_generations")
         for table in (
             "workflow_events",
             "workflow_blockers",
