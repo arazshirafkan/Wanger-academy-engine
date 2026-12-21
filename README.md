@@ -94,16 +94,30 @@ wanger-academy claim add "Concrete reaches 30 MPa at 28 days" --context "Specifi
 wanger-academy claim search "concrete"
 wanger-academy claim show <claim-uuid>
 wanger-academy claim update <claim-uuid> --context "Standard laboratory curing"
-wanger-academy claim evidence attach <claim-uuid> <source-uuid> --relationship supports --location "p. 14, Table 3"
+wanger-academy claim evidence add <claim-uuid> <source-uuid> --relationship supports --location "p. 14, Table 3" --excerpt "Short user-entered excerpt"
 wanger-academy claim evidence list <claim-uuid>
+wanger-academy claim evidence show <evidence-uuid>
+wanger-academy claim evidence update <evidence-uuid> --relationship contradicts
+wanger-academy claim evidence detach <evidence-uuid>
+wanger-academy claim evidence source-list <source-uuid>
+wanger-academy claim evidence summary <claim-uuid>
 wanger-academy claim project attach <project-uuid> <claim-uuid> --notes "Used in episode 2"
 wanger-academy claim project list <project-uuid>
 ```
 
 Evidence relationships: `supports`, `contradicts`, and `contextualizes`.
+Each evidence passage has its own UUID, so multiple passages from the same
+source can be recorded and managed independently. The older pair-based
+`claim evidence attach` command remains a compatibility alias for `add`;
+each invocation creates a new passage. Pair-based detach is replaced by
+passage-ID detach.
+
 Derived summaries: `supported`, `contradicted`, `mixed`, and
 `insufficient`. These summaries describe recorded evidence polarity only;
-they do not authenticate sources or establish objective truth.
+they do not authenticate sources or establish objective truth. Passage counts
+and distinct source counts are reported separately because several passages
+from one source are not independent corroboration. Optional excerpts are
+user-entered notes limited to 500 characters.
 
 
 Create documents for a project, organize them into stable sections, and cite
@@ -154,7 +168,8 @@ transactionally.
 See `docs/architecture/research-management.md` for the Research Management
 domain and persistence contract, `docs/architecture/claim-management.md` for
 Claim Management, and `docs/architecture/citation-management.md` for document
-and citation contracts.
+and citation contracts, `docs/architecture/evidence-passage-management.md`
+for the Milestone 9 evidence-passage design and implementation contract.
 
 ## Current limitations
 
