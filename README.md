@@ -190,8 +190,8 @@ and citation contracts, `docs/architecture/evidence-passage-management.md`
 for the Milestone 9 evidence-passage design and implementation contract, and
 see `docs/architecture/revision-evidence-snapshots.md` for Milestone 10's
 immutable revision evidence and bibliography snapshot contract, and
-`docs/architecture/revision-export-package.md` for the proposed Milestone 11
-deterministic revision export package design.
+`docs/architecture/revision-export-package.md` for the implemented Milestone 11
+deterministic revision export package contract.
 
 ## Current limitations
 
