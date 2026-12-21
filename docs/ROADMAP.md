@@ -2,7 +2,7 @@
 
 **Roadmap status:** Phases 0–6 completed  
 **Current schema:** v14  
-**Feature branch baseline:** phase-7/audio-narration, based on main after Phase 6  
+**Current implementation baseline:** main after Phase 7 Audio and Narration  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
 
@@ -171,7 +171,7 @@ source files, and the relationship between visual assets and script claims.
 
 ## 10. Phase 7: Audio and Narration
 
-**Status: completed and implemented on the Phase 7 feature branch.**
+**Status: completed and merged in PR #44.**
 
 - Create narration tracks only from currently approved immutable script revisions.
 - Snapshot paragraph-level narration text and project/language pronunciation entries.
