@@ -619,7 +619,7 @@ class NarrationRepository:
             db.row_factory = sqlite3.Row
             snapshots = db.execute(
                 """
-                SELECT snapshot_id, entry_id, term, pronunciation, review_status
+                SELECT snapshot_id, source_entry_id AS entry_id, term, pronunciation, review_status
                 FROM narration_pronunciation_snapshots
                 WHERE track_id = ?
                 ORDER BY normalized_term, snapshot_id
