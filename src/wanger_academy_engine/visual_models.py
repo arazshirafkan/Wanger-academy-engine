@@ -1,4 +1,5 @@
 """Domain contracts for storyboard planning and visual asset rights."""
+
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
