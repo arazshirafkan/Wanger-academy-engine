@@ -1,3 +1,5 @@
+import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 from uuid import UUID
 
 import pytest
@@ -194,3 +196,48 @@ def test_revision_cli_create_list_show_compare_and_updates(tmp_path, capsys):
     ]
     assert main(compare_args) == 0
     assert capsys.readouterr().out == "No structural changes.\n"
+
+
+def test_concurrent_revision_creation_allocates_unique_monotonic_numbers(tmp_path):
+    database = tmp_path / "concurrent-revisions.sqlite3"
+    project, _, _, service = _service(database)
+    document = service.create_document(project.project_id, "Draft", language="en")
+
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        revisions = list(
+            executor.map(
+                lambda _: service.create_revision(document.document_id), range(8)
+            )
+        )
+
+    assert sorted(item.revision_number for item in revisions) == list(range(1, 9))
+    assert len({item.revision_id for item in revisions}) == 8
+
+
+def test_failed_revision_snapshot_rolls_back_header_and_number(tmp_path):
+    database = tmp_path / "atomic-revision.sqlite3"
+    project, _, _, service = _service(database)
+    document = service.create_document(project.project_id, "Draft", language="en")
+    service.add_section(document.document_id, "intro", "Introduction", position=0)
+
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            """CREATE TRIGGER reject_revision_section
+            BEFORE INSERT ON document_revision_sections
+            BEGIN
+                SELECT RAISE(ABORT, 'forced snapshot failure');
+            END"""
+        )
+
+    with pytest.raises(sqlite3.IntegrityError, match="forced snapshot failure"):
+        service.create_revision(document.document_id)
+
+    with sqlite3.connect(database) as connection:
+        assert connection.execute(
+            "SELECT count(*) FROM document_revisions"
+        ).fetchone()[0] == 0
+        connection.execute("DROP TRIGGER reject_revision_section")
+
+    revision = service.create_revision(document.document_id)
+    assert revision.revision_number == 1
+    assert len(revision.sections) == 1
