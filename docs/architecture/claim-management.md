@@ -202,9 +202,11 @@ and project attach/list/detach.
 ## 11. Evidence model evolution
 
 The original pair-keyed `ClaimEvidence` model described in this milestone
-was superseded by Milestone 9. Current databases use schema v8 and the
+was superseded by Milestone 9. Current databases use schema v9 and the
 individually identified `EvidencePassage` model, allowing multiple passages
-from one claim/source pair. The current schema, migration, repository,
+from one claim/source pair. Milestone 10 subsequently added immutable
+revision-scoped evidence and bibliography snapshots. The current schema,
+migration, repository,
 service, CLI, and evidence-summary contract are documented in
 `docs/architecture/evidence-passage-management.md`. The original sections
 above remain as the historical design and implementation record for Milestone 6.
