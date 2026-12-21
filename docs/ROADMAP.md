@@ -1,8 +1,8 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–5 completed  
-**Current schema:** v13  
-**Current implementation baseline:** main after Phase 5 Editorial and Technical Quality Control  
+**Roadmap status:** Phases 0–6 completed  
+**Current schema:** v14  
+**Current implementation baseline:** main after Phase 6 Visual Planning and Asset Management  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
 
@@ -158,6 +158,17 @@ Introduce storyboards, scenes, diagrams, animation briefs, and an asset
 registry. Track provenance, ownership, licenses, attribution requirements,
 source files, and the relationship between visual assets and script claims.
 
+**Status: completed in Phase 6 PR.**
+
+- Added project-scoped visual asset metadata with optional source URI/local path and SHA-256.
+- Recorded creator, rights holder, license, attribution, rights status, and notes.
+- Added append-only rights-status audit events.
+- Added storyboards from approved scripts, scenes tied to exact script sections, shot/animation briefs, narration cues, and ordering.
+- Restricted scene-to-claim links to claims already cited by the linked script section.
+- Added same-project asset attachment and readiness checks for missing assets, uncleared rights, and missing attribution.
+- Added CLI, migration, tests, and architecture documentation.
+- No media files are copied, downloaded, generated, rendered, or uploaded.
+
 ## 10. Phase 7: Audio and Narration
 
 Plan narration text, pronunciation dictionaries, timing, subtitles, and
@@ -198,9 +209,9 @@ without allowing engagement metrics to override factual quality.
 
 ## 15. Next priorities
 
-1. Specify visual-planning and asset-provenance interfaces for Phase 6.
-2. Define rights, license, attribution, and source-file requirements before asset ingestion.
-3. Keep every planned visual connected to its script section and relevant claims.
+1. Design narration timing, pronunciation dictionaries, and subtitle contracts for Phase 7.
+2. Keep audio providers optional and replaceable.
+3. Preserve human review for pronunciation and technical terms.
 
 ## 16. Definition of done for future phases
 
