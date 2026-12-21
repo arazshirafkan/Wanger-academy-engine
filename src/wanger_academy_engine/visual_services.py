@@ -1,4 +1,5 @@
 """Use cases and validation for visual planning."""
+
 from uuid import UUID
 from wanger_academy_engine.visual_models import RightsStatus
 from wanger_academy_engine.visual_repositories import VisualRepository
