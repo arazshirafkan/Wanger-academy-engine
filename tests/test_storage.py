@@ -669,6 +669,25 @@ def test_schema_v5_migrates_to_v7_and_preserves_existing_data(tmp_path: Path) ->
         connection.execute("DROP TABLE citations")
         connection.execute("DROP TABLE document_sections")
         connection.execute("DROP TABLE content_documents")
+        connection.execute("DROP TABLE claim_evidence_passages")
+        connection.execute(
+            """
+            CREATE TABLE claim_evidence (
+                claim_id TEXT NOT NULL,
+                source_id TEXT NOT NULL,
+                relationship TEXT NOT NULL CHECK (
+                    relationship IN ('supports', 'contradicts', 'contextualizes')
+                ),
+                location TEXT,
+                notes TEXT,
+                added_at TEXT NOT NULL,
+                PRIMARY KEY (claim_id, source_id),
+                FOREIGN KEY (claim_id) REFERENCES claims(claim_id) ON DELETE CASCADE,
+                FOREIGN KEY (source_id) REFERENCES research_sources(source_id)
+                    ON DELETE CASCADE
+            )
+            """
+        )
         connection.execute("PRAGMA user_version = 5")
 
     initialize_database(database_path)
@@ -708,6 +727,25 @@ def test_schema_v6_to_v7_failure_rolls_back_all_ddl(tmp_path, monkeypatch):
         connection.execute("DROP TABLE document_revision_sections")
         connection.execute("DROP TABLE document_revisions")
         connection.execute("ALTER TABLE document_sections DROP COLUMN body")
+        connection.execute("DROP TABLE claim_evidence_passages")
+        connection.execute(
+            """
+            CREATE TABLE claim_evidence (
+                claim_id TEXT NOT NULL,
+                source_id TEXT NOT NULL,
+                relationship TEXT NOT NULL CHECK (
+                    relationship IN ('supports', 'contradicts', 'contextualizes')
+                ),
+                location TEXT,
+                notes TEXT,
+                added_at TEXT NOT NULL,
+                PRIMARY KEY (claim_id, source_id),
+                FOREIGN KEY (claim_id) REFERENCES claims(claim_id) ON DELETE CASCADE,
+                FOREIGN KEY (source_id) REFERENCES research_sources(source_id)
+                    ON DELETE CASCADE
+            )
+            """
+        )
         connection.execute("PRAGMA user_version = 6")
 
     original_migration = storage._migrate_v6_to_v7
