@@ -1740,7 +1740,8 @@ def test_schema_v14_to_v15_migration_rolls_back_on_failure(
     with database_connection(database_path) as connection:
         version = connection.execute("PRAGMA user_version").fetchone()[0]
         partial = connection.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='narration_partial'"
+            "SELECT 1 FROM sqlite_master "
+            "WHERE type='table' AND name='narration_partial'"
         ).fetchone()
         tracks = connection.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='narration_tracks'"
