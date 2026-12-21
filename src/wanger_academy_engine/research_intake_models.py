@@ -102,7 +102,8 @@ class ResearchIntake:
                 or self.original_filename is None
             ):
                 raise ValueError(
-                    "PDF intake requires a stored file, filename, SHA-256, and page count"
+                    "PDF intake requires a stored file, filename, SHA-256, "
+                    "and page count"
                 )
             if (
                 self.extraction_status is ExtractionStatus.COMPLETE
