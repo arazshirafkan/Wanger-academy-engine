@@ -153,8 +153,10 @@ transactionally.
 
 See `docs/architecture/research-management.md` for the Research Management
 domain and persistence contract, `docs/architecture/claim-management.md` for
-Claim Management, and `docs/architecture/citation-management.md` for document
-and citation contracts.
+Claim Management, `docs/architecture/citation-management.md` for document
+and citation contracts, `docs/architecture/document-revision-versioning.md`
+for document revisions, and `docs/architecture/evidence-passage-management.md`
+for the proposed Evidence Passage Management milestone.
 
 ## Current limitations
 
