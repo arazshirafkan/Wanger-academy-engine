@@ -9,6 +9,7 @@ from wanger_academy_engine.citation_models import (
     DocumentSection,
     DocumentType,
     IntegrityFinding,
+    DocumentRevision,
 )
 from wanger_academy_engine.citation_repositories import (
     CitationRepository,
@@ -147,6 +148,19 @@ class CitationService:
 
     def detach(self, citation_id: UUID) -> bool:
         return self._repository.detach_citation(citation_id)
+
+    def create_revision(
+        self, document_id: UUID, *, change_note: str | None = None
+    ) -> DocumentRevision:
+        return self._repository.create_revision(document_id, change_note=change_note)
+
+    def get_revision(self, revision_id: UUID) -> DocumentRevision | None:
+        return self._repository.get_revision(revision_id)
+
+    def list_revisions(self, document_id: UUID) -> tuple[DocumentRevision, ...]:
+        if self._repository.get_document(document_id) is None:
+            raise MissingDocumentError(f"Document {document_id} was not found.")
+        return self._repository.list_revisions(document_id)
 
     def bibliography(self, document_id: UUID):
         if self._repository.get_document(document_id) is None:
