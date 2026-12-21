@@ -187,7 +187,6 @@ def test_generation_requires_plan_origin_and_citations(tmp_path):
     assert provider.requests == []
 
 
-
 def test_generation_refuses_to_overwrite_existing_narration_by_default(tmp_path):
     path = tmp_path / "overwrite.db"
     development, plan, _, _ = setup(path)

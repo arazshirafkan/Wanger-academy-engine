@@ -1240,7 +1240,6 @@ def _migrate_v11_to_v12(connection: sqlite3.Connection) -> None:
         )
 
 
-
 def _migrate_v12_to_v13(connection: sqlite3.Connection) -> None:
     """Add script-plan provenance and auditable AI generation records."""
     connection.execute(

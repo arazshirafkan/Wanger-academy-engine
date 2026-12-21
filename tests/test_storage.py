@@ -1401,7 +1401,6 @@ def test_schema_v8_to_v9_failure_rolls_back_snapshot_ddl(
     assert indexes == set()
 
 
-
 def test_v12_database_migrates_script_generation_provenance(tmp_path: Path) -> None:
     from wanger_academy_engine.citation_models import ContentDocument, DocumentType
     from wanger_academy_engine.citation_repositories import CitationRepository
