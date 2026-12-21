@@ -21,6 +21,7 @@ from wanger_academy_engine.repositories import (
     ProjectRepository,
     ResearchSourceRepository,
 )
+from wanger_academy_engine.script_models import ScriptDraftStatus
 from wanger_academy_engine.script_repositories import ScriptDevelopmentRepository
 from wanger_academy_engine.script_services import ScriptDevelopmentService
 from wanger_academy_engine.services import ProjectService, ResearchService
@@ -75,12 +76,8 @@ def _approved_script(database):
                 str(draft.document_id),
             ),
         )
-    scripts.set_status(draft.script_id, __import__(
-        "wanger_academy_engine.script_models", fromlist=["ScriptDraftStatus"]
-    ).ScriptDraftStatus.IN_REVIEW)
-    scripts.set_status(draft.script_id, __import__(
-        "wanger_academy_engine.script_models", fromlist=["ScriptDraftStatus"]
-    ).ScriptDraftStatus.APPROVED)
+    scripts.set_status(draft.script_id, ScriptDraftStatus.IN_REVIEW)
+    scripts.set_status(draft.script_id, ScriptDraftStatus.APPROVED)
     revision = CitationRepository(database).create_revision(
         draft.document_id, change_note="Approved narration source"
     )
@@ -135,16 +132,16 @@ def test_track_is_immutable_snapshot_of_revision_text(tmp_path):
     _, draft, revision = _approved_script(database)
     service = NarrationService(NarrationRepository(database))
     track = service.create_track(revision.revision_id)
+    assert service.list_segments(track.track_id)[0].text == "Bridge supports transfer loads."
+    with pytest.raises(ValueError, match="already exists"):
+        service.create_track(revision.revision_id)
     with database_connection(database) as connection:
         connection.execute(
             "UPDATE document_sections SET body = 'Changed after revision.' "
             "WHERE document_id = ?",
             (str(draft.document_id),),
         )
-
     assert service.list_segments(track.track_id)[0].text == "Bridge supports transfer loads."
-    with pytest.raises(ValueError, match="already exists"):
-        service.create_track(revision.revision_id)
 
 
 def test_track_requires_currently_approved_script_revision(tmp_path):
