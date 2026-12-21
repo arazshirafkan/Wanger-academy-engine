@@ -177,7 +177,7 @@ def _render_markdown(revision: DocumentRevision) -> bytes:
         body = _markdown_body(section.body)
         if body:
             lines.append(body)
-            if not body.endswith("\\n"):
+            if not body.endswith("\n"):
                 lines.append("")
 
     cited_sections = tuple(
@@ -246,7 +246,7 @@ def _render_markdown(revision: DocumentRevision) -> bytes:
                     "",
                 )
             )
-    return ("\\n".join(lines).rstrip("\\n") + "\\n").encode("utf-8")
+    return ("\n".join(lines).rstrip("\n") + "\n").encode("utf-8")
 
 
 def _publish_directory_no_replace(source: Path, destination: Path) -> None:
