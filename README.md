@@ -7,10 +7,10 @@ documentaries.
 The current release includes project and workflow management; a reusable
 research-source catalogue; claims and evidence passages; structured documents,
 citations, and bibliographies; immutable document revisions with historical
-evidence snapshots; and deterministic offline revision export. The engine is
-designed for bilingual engineering-documentary workflows. Controlled
-research intake is implemented; script generation, automated claim verification,
-media production, and YouTube publishing remain future capabilities.
+evidence snapshots; deterministic offline revision export; controlled research
+intake; and structured educational content planning. Script generation,
+automated claim verification, media production, and YouTube publishing remain
+future capabilities.
 
 ## Requirements
 
@@ -230,3 +230,27 @@ verify scientific claims, perform OCR, generate scripts, call AI services,
 render images or video, synthesize audio, or publish to YouTube. These
 capabilities require separate design decisions and will not be introduced as
 hidden runtime dependencies.
+
+
+## Educational content planning
+
+Create a structured plan before drafting a script. Plans capture the audience,
+assumed prior knowledge, included/excluded scope, language, target runtime,
+learning objectives, ordered chapters, and links from chapters to existing
+research claims.
+
+~~~bash
+wanger-academy plan create <project-uuid> "How Bridges Work" --audience-profile "General audience" --prior-knowledge "Basic physics" --scope-in "Bridge types and load paths" --scope-out "Detailed design calculations" --language en --target-duration 18
+wanger-academy plan objective <plan-uuid> "Explain how loads travel through a bridge"
+wanger-academy plan chapter <plan-uuid> introduction "The bridge problem" --summary "Introduce the need to cross obstacles" --position 0 --minutes 3
+wanger-academy plan link-claim <chapter-uuid> <claim-uuid>
+wanger-academy plan report <plan-uuid>
+wanger-academy plan status <plan-uuid> in_review
+wanger-academy plan list <project-uuid>
+~~~
+
+The readiness report identifies chapters without claims, claims without
+recorded evidence, claims with contradicting evidence, and target-runtime
+mismatches. These are review signals, not scientific truth scores. A plan
+cannot be approved while readiness findings remain. See
+[Content Planning architecture](docs/architecture/content-planning.md).

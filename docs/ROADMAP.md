@@ -1,8 +1,8 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phase 0 and Phase 1 completed  
-**Current schema:** v10  
-**Current implementation baseline:** main branch after Phase 1 Research Intake  
+**Roadmap status:** Phase 0, Phase 1, and Phase 2 completed  
+**Current schema:** v11  
+**Current implementation baseline:** main branch after Phase 2 Content Planning  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
 
@@ -27,6 +27,7 @@ The following capabilities are in the current main branch:
 | Archive history | Separate archive/restore state using `archived_at` and event history |
 | Research catalogue | Local source records, metadata, DOI normalization, search, project associations |
 | Research intake | Public Crossref/DataCite DOI metadata, URL reference registration, local PDF text extraction, SHA-256 provenance, human review |
+| Content planning | Audience assumptions, scope boundaries, learning objectives, ordered chapters, claim links, duration and evidence-coverage report |
 | Claims | Reusable factual/technical claims and evidence relationships |
 | Evidence passages | Multiple individually identified passages per claim/source relationship |
 | Documents | Documents, ordered sections, plain-text body, citations, bibliography, structural validation |
@@ -136,7 +137,7 @@ Collect permitted channel/video metrics such as impressions, click-through
 rate, retention, and audience response. Use them to improve future planning
 without allowing engagement metrics to override factual quality.
 
-## 6. Cross-cutting architecture rules
+## 7. Cross-cutting architecture rules
 
 1. Preserve the existing domain/repository/service/CLI separation.
 2. Keep SQLite migrations transactional and backward-compatible.
@@ -150,14 +151,14 @@ without allowing engagement metrics to override factual quality.
    failure cases.
 10. Keep each milestone small enough to review independently.
 
-## 7. Next priorities
+## 8. Next priorities
 
 1. Define Content Planning domain objects and traceability to claims/evidence.
 2. Specify Script Development interfaces only after the planning model is
    stable.
 3. Design editorial quality-control requirements before automating reviews.
 
-## 8. Definition of done for future phases
+## 9. Definition of done for future phases
 
 A future phase is complete only when its scope and non-goals are documented,
 acceptance criteria are testable, implementation is merged through a reviewed

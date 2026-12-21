@@ -35,7 +35,7 @@ def make_service(path: Path, *, http_get=None):
     )
 
 
-def test_schema_v9_migrates_to_v10_without_losing_catalogue_data(tmp_path):
+def test_schema_v9_migrates_to_v11_without_losing_catalogue_data(tmp_path):
     path = tmp_path / "legacy-v9.sqlite3"
     sources = ResearchSourceRepository(path)
     source = ResearchSource(title="Existing source", source_type=SourceType.BOOK)
@@ -57,13 +57,13 @@ def test_schema_v9_migrates_to_v10_without_losing_catalogue_data(tmp_path):
             (str(source.source_id),),
         ).fetchone()
         violations = connection.execute("PRAGMA foreign_key_check").fetchall()
-    assert version == SCHEMA_VERSION == 10
+    assert version == SCHEMA_VERSION == 11
     assert intake_table == ("research_intakes",)
     assert stored_source == ("Existing source",)
     assert violations == []
 
 
-def test_schema_v9_to_v10_migration_rolls_back_on_failure(tmp_path, monkeypatch):
+def test_schema_v9_to_v11_migration_rolls_back_on_failure(tmp_path, monkeypatch):
     import wanger_academy_engine.storage as storage
 
     path = tmp_path / "rollback-v10.sqlite3"
@@ -72,13 +72,13 @@ def test_schema_v9_to_v10_migration_rolls_back_on_failure(tmp_path, monkeypatch)
         connection.execute("DROP TABLE research_intakes")
         connection.execute("PRAGMA user_version = 9")
 
-    original = storage._migrate_v9_to_v10
+    original = storage._migrate_v9_to_v11
 
     def fail_after_ddl(connection):
         original(connection)
         raise RuntimeError("forced v10 migration failure")
 
-    monkeypatch.setattr(storage, "_migrate_v9_to_v10", fail_after_ddl)
+    monkeypatch.setattr(storage, "_migrate_v9_to_v11", fail_after_ddl)
     with pytest.raises(RuntimeError, match="v10 migration failure"):
         initialize_database(path)
 

@@ -2,7 +2,7 @@
 
 **Baseline date:** 2026-12-21  
 **Default branch baseline:** `main` after Phase 1 Research Intake  
-**Current database schema:** v10  
+**Current database schema:** v11  
 **Runtime:** Python 3.11+, SQLite, and the open-source `pypdf` runtime dependency
 
 This document is the authoritative snapshot of what exists in the repository. It distinguishes implemented behavior from planned product capabilities. A design document, open pull request, or roadmap item is not an implemented feature.
@@ -20,7 +20,8 @@ The engine should remain modular and provider-independent. AI, research retrieva
 | Project management | Create, list, show, update, archive, restore projects; metadata, languages, target date | No multi-user permissions or hosted workspace |
 | Pipeline foundation | Five ordered stages persisted per project; statuses `pending`, `in_progress`, `complete`; stage notes | No dedicated workflow transition service, task board, dependency graph, or stage CLI yet |
 | Research catalogue | Reusable source records, bibliographic metadata, DOI normalization, local search, project associations | No broad academic search, arbitrary page fetching, OCR, or source verification |
-| Research intake | User-supplied DOI metadata from public Crossref/DataCite, URL reference registration, local PDF text extraction, provenance, and human metadata review | No arbitrary URL fetching, OCR, automatic claim extraction, or scientific verification |
+| Research intake | User-supplied DOI metadata from public Crossref/DataCite, URL reference registration, local PDF text extraction, provenance, and human metadata review |
+| Content planning | Educational plans, audience assumptions, scope boundaries, learning objectives, ordered chapters, claim traceability, duration and evidence coverage findings | No arbitrary URL fetching, OCR, automatic claim extraction, or scientific verification |
 | Claim management | Reusable claims, project associations, source-linked evidence relationships | Recorded evidence is not a truth verdict or automatic fact-check |
 | Evidence passages | Independently identified passages; supports/contradicts/contextualizes; multiple passages per source; summary counts | No automated evidence extraction or credibility scoring |
 | Documents and citations | Documents, ordered sections, citations to claims, bibliography derivation, structural validation | No rich editor, inline character anchors, citation-style rendering, or automatic writing |
@@ -42,7 +43,7 @@ Milestone 11 is implemented on `main` by PRs #25 and #27. The format is version 
 - `research_intake_models.py`, `research_intake_repositories.py`, `research_intake_services.py`, `research_intake_cli.py`: DOI/URL/PDF intake, provenance, review, and local artifact handling.
 - `claim_models.py`, `claim_repositories.py`, `claim_services.py`, `claim_cli.py`: claim and evidence-passage domain, persistence, use cases, and commands.
 - `citation_models.py`, `citation_repositories.py`, `citation_services.py`, `citation_cli.py`: documents, sections, citations, revisions, and immutable snapshot reads.
-- `revision_export.py`: deterministic serialization, checksums, staging, and safe package publication.
+- `planning_models.py`, `planning_repositories.py`, `planning_services.py`, `planning_cli.py`: educational plan domain, persistence, readiness reporting, and commands.\n- `revision_export.py`: deterministic serialization, checksums, staging, and safe package publication.
 - `cli.py` and `__main__.py`: command-line entry point and project/research commands.
 - `tests/`: domain, repository, service, migration, CLI, revision, and export regression coverage.
 
@@ -50,7 +51,8 @@ The current layering is adequate for the next milestones. Do not perform a broad
 
 ## 4. Persistence and compatibility
 
-- Current schema version: **10**.
+- Current schema version: **11**.
+- Migration v10 → v11 adds content plans, learning objectives, ordered chapters, and chapter-to-claim relationships without rewriting existing records.
 - Migration v9 → v10 adds `research_intakes` provenance and review records; it does not rewrite existing project, source, claim, evidence, document, or revision data.
 - PDF files and extracted text are stored as SHA-256 content-addressed local artifacts under `research-intake/` beside the selected database; the database stores relative artifact paths.
 - Migrations are sequential and transactional.
@@ -77,7 +79,7 @@ Each matrix job installs the project and development tools, runs `ruff check .`,
 - Broad automated web/academic source discovery, arbitrary URL fetching/scraping, PDF downloading, OCR, and source authenticity checks. User-supplied DOI metadata lookup and local PDF text extraction are implemented.
 - AI-assisted research, claim generation, script writing, translation, or fact-checking.
 - Full workflow orchestration: stage transition policies, tasks, owners, dependencies, blockers, progress dashboards, and audit events.
-- Documentary outline, chapter/scene/shot planning, runtime and narration budgeting, and synchronized Persian/English scripts.
+- Scene/shot planning, narration budgeting, and synchronized Persian/English scripts. Structured educational plans, chapter ordering, target duration, and claim-to-chapter traceability are implemented.
 - Editorial/scientific QA beyond current structural validation and evidence summaries.
 - Media asset library, rights/licensing records, storyboard, shot list, and asset versioning.
 - Voice recording/synthesis, subtitles, image/animation generation, editing, rendering, and transcoding.

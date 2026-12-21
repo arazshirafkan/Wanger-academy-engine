@@ -15,6 +15,7 @@ from wanger_academy_engine.citation_cli import (
 )
 from wanger_academy_engine.claim_cli import add_claim_parser, handle_claim_command
 from wanger_academy_engine.models import ProjectStatus, SourceRelevance, SourceType
+from wanger_academy_engine.planning_cli import add_planning_parser, handle_planning_command
 from wanger_academy_engine.repositories import (
     InvalidStoredProjectError,
     ProjectRepository,
@@ -163,6 +164,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     add_claim_parser(top_level_commands)
     add_document_parser(top_level_commands)
+    add_planning_parser(top_level_commands)
 
     research_parser = top_level_commands.add_parser(
         "research", help="manage research sources and project references"
@@ -261,6 +263,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return handle_claim_command(parsed_arguments)
     if parsed_arguments.command == "document":
         return handle_document_command(parsed_arguments)
+    if parsed_arguments.command == "plan":
+        return handle_planning_command(parsed_arguments)
 
     if parsed_arguments.command == "project":
         if parsed_arguments.project_command == "list":
