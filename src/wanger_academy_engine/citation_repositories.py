@@ -507,11 +507,15 @@ class CitationRepository:
             citation_items = []
             for item in citation_rows:
                 evidence_rows = connection.execute(
-                    """SELECT * FROM revision_citation_evidence
-                    WHERE revision_id = ? AND revision_section_id = ?
-                      AND original_citation_id = ?
-                    ORDER BY evidence_added_at, original_evidence_id,
-                             revision_citation_evidence_id""",
+                    """SELECT e.* FROM revision_citation_evidence e
+                    JOIN revision_bibliography_sources b
+                      ON b.revision_id = e.revision_id
+                     AND b.source_id = e.source_id
+                    WHERE e.revision_id = ? AND e.revision_section_id = ?
+                      AND e.original_citation_id = ?
+                    ORDER BY b.title COLLATE NOCASE, e.source_id,
+                             e.evidence_added_at, e.original_evidence_id,
+                             e.revision_citation_evidence_id""",
                     (
                         str(revision_id),
                         section["revision_section_id"],
