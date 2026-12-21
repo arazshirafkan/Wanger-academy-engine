@@ -43,11 +43,18 @@ class ContentDocument:
     updated_at: datetime = field(default_factory=_now)
 
     def __post_init__(self) -> None:
-        if not isinstance(self.project_id, UUID) or not isinstance(self.document_id, UUID):
+        if not isinstance(self.project_id, UUID) or not isinstance(
+            self.document_id, UUID
+        ):
             raise TypeError("project_id and document_id must be UUID values")
         object.__setattr__(self, "title", _text("title", self.title))
         language = _text("language", self.language)
-        if len(language) != 2 or not language.isascii() or not language.islower() or not language.isalpha():
+        if (
+            len(language) != 2
+            or not language.isascii()
+            or not language.islower()
+            or not language.isalpha()
+        ):
             raise ValueError("language must be a two-letter lowercase code")
         object.__setattr__(self, "language", language)
         if not isinstance(self.document_type, DocumentType):
@@ -71,7 +78,9 @@ class DocumentSection:
     updated_at: datetime = field(default_factory=_now)
 
     def __post_init__(self) -> None:
-        if not isinstance(self.document_id, UUID) or not isinstance(self.section_id, UUID):
+        if not isinstance(self.document_id, UUID) or not isinstance(
+            self.section_id, UUID
+        ):
             raise TypeError("document_id and section_id must be UUID values")
         object.__setattr__(self, "section_key", _text("section_key", self.section_key))
         object.__setattr__(self, "title", _text("title", self.title))
@@ -96,14 +105,23 @@ class Citation:
     created_at: datetime = field(default_factory=_now)
 
     def __post_init__(self) -> None:
-        if not all(isinstance(item, UUID) for item in (self.section_id, self.claim_id, self.citation_id)):
+        if not all(
+            isinstance(item, UUID)
+            for item in (self.section_id, self.claim_id, self.citation_id)
+        ):
             raise TypeError("citation identifiers must be UUID values")
-        object.__setattr__(self, "locator", _text("locator", self.locator, required=False))
+        object.__setattr__(
+            self, "locator", _text("locator", self.locator, required=False)
+        )
         if self.note is not None:
-            object.__setattr__(self, "note", _text("note", self.note, required=False) or None)
+            object.__setattr__(
+                self, "note", _text("note", self.note, required=False) or None
+            )
         if type(self.position) is not int or self.position < 0:
             raise ValueError("position must be a non-negative integer")
-        object.__setattr__(self, "created_at", _timestamp("created_at", self.created_at))
+        object.__setattr__(
+            self, "created_at", _timestamp("created_at", self.created_at)
+        )
 
 
 @dataclass(frozen=True, slots=True)

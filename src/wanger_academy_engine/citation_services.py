@@ -15,13 +15,30 @@ from wanger_academy_engine.repositories import ResearchSourceRepository
 
 
 class CitationService:
-    def __init__(self, repository: CitationRepository, claims: ClaimRepository, sources: ResearchSourceRepository) -> None:
+    def __init__(
+        self,
+        repository: CitationRepository,
+        claims: ClaimRepository,
+        sources: ResearchSourceRepository,
+    ) -> None:
         self._repository = repository
         self._claims = claims
         self._sources = sources
 
-    def create_document(self, project_id: UUID, title: str, *, language: str, document_type: DocumentType = DocumentType.SCRIPT) -> ContentDocument:
-        document = ContentDocument(project_id=project_id, title=title, language=language, document_type=document_type)
+    def create_document(
+        self,
+        project_id: UUID,
+        title: str,
+        *,
+        language: str,
+        document_type: DocumentType = DocumentType.SCRIPT,
+    ) -> ContentDocument:
+        document = ContentDocument(
+            project_id=project_id,
+            title=title,
+            language=language,
+            document_type=document_type,
+        )
         return self._repository.create_document(document)
 
     def list_documents(self, project_id: UUID) -> tuple[ContentDocument, ...]:
@@ -30,14 +47,39 @@ class CitationService:
     def get_document(self, document_id: UUID) -> ContentDocument | None:
         return self._repository.get_document(document_id)
 
-    def add_section(self, document_id: UUID, section_key: str, title: str, *, position: int) -> DocumentSection:
-        return self._repository.add_section(DocumentSection(document_id=document_id, section_key=section_key, title=title, position=position))
+    def add_section(
+        self, document_id: UUID, section_key: str, title: str, *, position: int
+    ) -> DocumentSection:
+        return self._repository.add_section(
+            DocumentSection(
+                document_id=document_id,
+                section_key=section_key,
+                title=title,
+                position=position,
+            )
+        )
 
     def list_sections(self, document_id: UUID) -> tuple[DocumentSection, ...]:
         return self._repository.list_sections(document_id)
 
-    def attach(self, section_id: UUID, claim_id: UUID, *, locator: str = "", note: str | None = None, position: int = 0) -> Citation:
-        return self._repository.attach_citation(Citation(section_id=section_id, claim_id=claim_id, locator=locator, note=note, position=position))
+    def attach(
+        self,
+        section_id: UUID,
+        claim_id: UUID,
+        *,
+        locator: str = "",
+        note: str | None = None,
+        position: int = 0,
+    ) -> Citation:
+        return self._repository.attach_citation(
+            Citation(
+                section_id=section_id,
+                claim_id=claim_id,
+                locator=locator,
+                note=note,
+                position=position,
+            )
+        )
 
     def list_citations(self, section_id: UUID) -> tuple[Citation, ...]:
         return self._repository.list_citations(section_id)
@@ -53,7 +95,12 @@ class CitationService:
             for evidence in self._claims.list_evidence(citation.claim_id):
                 source_ids.add(evidence.source_id)
         sources = [self._sources.get_source(source_id) for source_id in source_ids]
-        return tuple(sorted((source for source in sources if source is not None), key=lambda source: (source.title.casefold(), str(source.source_id))))
+        return tuple(
+            sorted(
+                (source for source in sources if source is not None),
+                key=lambda source: (source.title.casefold(), str(source.source_id)),
+            )
+        )
 
     def validate(self, document_id: UUID) -> tuple[IntegrityFinding, ...] | None:
         document = self._repository.get_document(document_id)
@@ -62,13 +109,32 @@ class CitationService:
         sections = self._repository.list_sections(document_id)
         findings: list[IntegrityFinding] = []
         if not sections:
-            findings.append(IntegrityFinding("empty_document", "warning", "Document has no sections."))
+            findings.append(
+                IntegrityFinding(
+                    "empty_document", "warning", "Document has no sections."
+                )
+            )
         for section in sections:
             items = self._repository.list_citations(section.section_id)
             if not items:
-                findings.append(IntegrityFinding("empty_section", "info", f"Section '{section.title}' has no citations.", section.section_id))
+                findings.append(
+                    IntegrityFinding(
+                        "empty_section",
+                        "info",
+                        f"Section '{section.title}' has no citations.",
+                        section.section_id,
+                    )
+                )
             for citation in items:
                 evidence = self._claims.list_evidence(citation.claim_id)
                 if not evidence:
-                    findings.append(IntegrityFinding("cited_claim_without_evidence", "warning", "Cited claim has no linked evidence.", section.section_id, citation.citation_id))
+                    findings.append(
+                        IntegrityFinding(
+                            "cited_claim_without_evidence",
+                            "warning",
+                            "Cited claim has no linked evidence.",
+                            section.section_id,
+                            citation.citation_id,
+                        )
+                    )
         return tuple(findings)
