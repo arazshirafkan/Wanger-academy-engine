@@ -410,3 +410,70 @@ def test_intake_review_requires_an_explicit_decision(tmp_path):
     assert accepted is not None
     assert accepted.reviewed_at is not None
     assert accepted.review_status is ResearchReviewStatus.ACCEPTED
+
+
+def test_real_pypdf_reader_handles_a_local_blank_pdf(tmp_path):
+    from pypdf import PdfWriter
+
+    path = tmp_path / "real-pdf.sqlite3"
+    pdf_path = tmp_path / "blank.pdf"
+    writer = PdfWriter()
+    writer.add_blank_page(width=72, height=72)
+    with pdf_path.open("wb") as stream:
+        writer.write(stream)
+
+    intake = make_service(path).import_pdf(pdf_path)
+    assert intake.page_count == 1
+    assert intake.extraction_status is ExtractionStatus.EMPTY
+    assert intake.file_path == f"research-intake/{intake.sha256}.pdf"
+
+
+def test_url_intake_cli_registers_user_supplied_metadata(tmp_path, capsys):
+    database = tmp_path / "url-cli.sqlite3"
+    result = main(
+        [
+            "--database",
+            str(database),
+            "research",
+            "intake",
+            "url",
+            "https://example.org/bridge",
+            "--title",
+            "Bridge Reference",
+            "--author",
+            "A. Engineer",
+        ]
+    )
+    assert result == 0
+    output = capsys.readouterr().out
+    assert "URL reference registered" in output
+    assert "remote page was not fetched" in output
+    assert "Bridge Reference" in output
+
+
+def test_pdf_intake_cli_accepts_a_local_file(tmp_path, monkeypatch, capsys):
+    import wanger_academy_engine.research_intake_services as intake_module
+
+    monkeypatch.setattr(intake_module, "PdfReader", FakeReader)
+    database = tmp_path / "pdf-cli.sqlite3"
+    pdf_path = tmp_path / "cli.pdf"
+    pdf_path.write_bytes(b"%PDF-1.4\\ncli fixture")
+    result = main(
+        [
+            "--database",
+            str(database),
+            "research",
+            "intake",
+            "pdf",
+            str(pdf_path),
+            "--title",
+            "CLI PDF",
+            "--type",
+            "technical_report",
+        ]
+    )
+    assert result == 0
+    output = capsys.readouterr().out
+    assert "Local PDF intake completed" in output
+    assert "CLI PDF" in output
+    assert "Extraction status: complete" in output
