@@ -168,6 +168,8 @@ def initialize_database(database_path: str | Path | None = None) -> None:
             connection.execute("PRAGMA user_version = 13")
             _migrate_v13_to_v14(connection)
             connection.execute("PRAGMA user_version = 14")
+            _migrate_v14_to_v15(connection)
+            connection.execute("PRAGMA user_version = 15")
             return
 
         if current_version == 1:
