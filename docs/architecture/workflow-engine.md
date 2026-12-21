@@ -1,6 +1,6 @@
 # Workflow Engine
 
-**Status:** Phase 3 implementation  
+**Status:** Implemented on main (Phase 3, PR #35)  
 **Schema:** v12  
 **Runtime:** Python 3.11+, SQLite, standard library only
 
