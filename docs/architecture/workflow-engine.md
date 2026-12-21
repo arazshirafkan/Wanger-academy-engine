@@ -16,7 +16,7 @@ The workflow engine turns the five persisted project stages into an auditable, t
 - A task may depend on another task in the same project and the same or an earlier stage. Self-dependencies, duplicate edges, later-stage dependencies, cross-project edges, and dependency cycles are rejected.
 - Blockers may apply to an entire stage or one task. Resolution requires a non-empty explanation.
 - Stage transitions are pending -> in_progress -> complete. A completed stage can be reopened to in_progress only with a reason.
-- Completed or cancelled tasks can be reopened only with a reason. Other invalid status transitions are rejected.
+- Completed or cancelled tasks can be reopened only with a reason, and only after their stage has been reopened. Other invalid status transitions are rejected.
 
 ## Completion rules
 

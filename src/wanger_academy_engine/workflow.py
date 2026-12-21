@@ -273,6 +273,19 @@ class WorkflowRepository:
                 raise WorkflowConflictError(
                     f"Task transition {current.value} -> {status.value} is not allowed."
                 )
+            if (
+                current in (TaskStatus.COMPLETED, TaskStatus.CANCELLED)
+                and status in (TaskStatus.PENDING, TaskStatus.IN_PROGRESS)
+            ):
+                stage = connection.execute(
+                    """SELECT status FROM project_stages
+                    WHERE project_id = ? AND stage_type = ?""",
+                    (str(project_id), row["stage_type"]),
+                ).fetchone()
+                if stage["status"] == StageStatus.COMPLETE.value:
+                    raise WorkflowConflictError(
+                        "reopen the stage before reopening one of its tasks"
+                    )
             if current in (
                 TaskStatus.COMPLETED,
                 TaskStatus.CANCELLED,
@@ -367,6 +380,13 @@ class WorkflowRepository:
         with database_connection(self._database_path, immediate=True) as connection:
             task = _require_task(connection, task_id)
             _require_active_project(connection, UUID(task["project_id"]))
+            if task["status"] in (
+                TaskStatus.COMPLETED.value,
+                TaskStatus.CANCELLED.value,
+            ):
+                raise WorkflowConflictError(
+                    "reopen the task before changing its dependencies"
+                )
             cursor = connection.execute(
                 """DELETE FROM workflow_task_dependencies
                 WHERE task_id = ? AND depends_on_task_id = ?""",

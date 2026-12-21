@@ -414,3 +414,49 @@ def test_cli_rejects_invalid_date_before_database_access(tmp_path):
               str(uuid4()), "research", "Task", "--due-date", "2027-02-30"])
     assert result.value.code == 2
     assert not path.exists()
+
+
+def test_completed_stage_must_be_reopened_before_reopening_task(tmp_path):
+    project, _, service = setup_workflow(tmp_path / "reopen-stage.sqlite3")
+    task = service.create_task(
+        project.project_id, StageType.RESEARCH, "Complete research task"
+    )
+    service.transition_stage(
+        project.project_id, StageType.RESEARCH, StageStatus.IN_PROGRESS
+    )
+    service.set_task_status(task.task_id, TaskStatus.IN_PROGRESS)
+    service.set_task_status(task.task_id, TaskStatus.COMPLETED)
+    service.transition_stage(
+        project.project_id, StageType.RESEARCH, StageStatus.COMPLETE
+    )
+    with pytest.raises(WorkflowConflictError, match="reopen the stage"):
+        service.set_task_status(
+            task.task_id, TaskStatus.IN_PROGRESS, "Need another review"
+        )
+    service.transition_stage(
+        project.project_id,
+        StageType.RESEARCH,
+        StageStatus.IN_PROGRESS,
+        "New evidence arrived",
+    )
+    reopened = service.set_task_status(
+        task.task_id, TaskStatus.IN_PROGRESS, "Review new evidence"
+    )
+    assert reopened.status is TaskStatus.IN_PROGRESS
+
+
+def test_completed_task_dependencies_cannot_be_removed(tmp_path):
+    project, _, service = setup_workflow(tmp_path / "terminal-dependency.sqlite3")
+    prerequisite = service.create_task(
+        project.project_id, StageType.RESEARCH, "Collect evidence"
+    )
+    task = service.create_task(
+        project.project_id, StageType.RESEARCH, "Synthesize evidence"
+    )
+    service.add_dependency(task.task_id, prerequisite.task_id)
+    service.set_task_status(prerequisite.task_id, TaskStatus.IN_PROGRESS)
+    service.set_task_status(prerequisite.task_id, TaskStatus.COMPLETED)
+    service.set_task_status(task.task_id, TaskStatus.IN_PROGRESS)
+    service.set_task_status(task.task_id, TaskStatus.COMPLETED)
+    with pytest.raises(WorkflowConflictError, match="reopen the task"):
+        service.remove_dependency(task.task_id, prerequisite.task_id)
