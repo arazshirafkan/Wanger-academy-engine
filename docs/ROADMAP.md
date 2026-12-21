@@ -1,8 +1,8 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–4 completed  
+**Roadmap status:** Phases 0–5 completed  
 **Current schema:** v13  
-**Current implementation baseline:** main after Phase 4 Script Development  
+**Current implementation baseline:** main after Phase 5 Editorial and Technical Quality Control  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
 
@@ -35,6 +35,7 @@ The following capabilities are in the current main branch:
 | Revision evidence | Schema-v9 snapshots of evidence passages and bibliographic metadata |
 | Revision export | Offline `document.md`, `revision.json`, and SHA-256 `manifest.json` package |
 | Script development | Offline outline-derived drafts from approved bilingual plans; chapter order becomes empty editable sections and linked claims become citations |
+| Editorial quality review | Deterministic checks over immutable revisions for evidence gaps, contradictions, traceability, repetition, editor-supplied term variants, bilingual structure/claim parity, and approximate pacing |
 | Quality gates | pytest, Ruff lint/format, GitHub Actions on Python 3.11 and 3.14; M11 also covers Ubuntu and Windows |
 
 The five project stages now have a local task workflow in main, including validated transitions, dependencies, blockers, derived progress, and audit history. This workflow does not trigger external production actions.
@@ -127,14 +128,29 @@ provider/model/prompt metadata.
 
 ## 8. Phase 5: Editorial and Technical Quality Control
 
-Build deterministic checks and human-review reports for:
-- Unsupported statements and missing evidence.
-- Contradictory or low-confidence evidence.
-- Terminology consistency and bilingual quality.
-- Repetition, structure, pacing, and estimated narration duration.
-- Citation completeness and source traceability.
+**Status: completed and merged to main.**
 
-Automated checks should identify review needs, not claim to prove truth.
+Added deterministic, offline review reports over immutable document revisions:
+- Flag empty documents/sections and cited claims without evidence snapshots.
+- Surface contradicting passages, absence of supporting passages, missing citation
+  locators, missing evidence locations, and bibliography traceability gaps.
+- Flag populated sections without claim citations, duplicate section titles,
+  repeated paragraphs, and repeated long sentences.
+- Report whitespace-delimited word counts and configurable approximate narration
+  duration, with language-specific defaults.
+- Accept editor-supplied terminology variant groups and flag multiple variants
+  found in one revision.
+- Compare two different-language revisions in the same project for section-key
+  parity, claim-citation parity, and large word-count outliers.
+- Keep reports read-only and reproducible by using immutable revision snapshots.
+
+The checks do not infer missing facts from prose, score source credibility,
+prove scientific truth, judge translation accuracy, or automatically approve
+scripts. Terminology checks only know variants supplied by an editor. Bilingual
+comparison is structural, not semantic. No schema migration, runtime
+dependency, external API, or paid service was added.
+
+See [Editorial and Technical Quality Control](architecture/editorial-quality-control.md).
 
 ## 9. Phase 6: Visual Planning and Asset Management
 
@@ -182,9 +198,9 @@ without allowing engagement metrics to override factual quality.
 
 ## 15. Next priorities
 
-1. Specify Script Development interfaces and acceptance criteria.
-2. Preserve claim and evidence traceability through script drafts.
-3. Design editorial quality-control requirements before automating reviews.
+1. Specify visual-planning and asset-provenance interfaces for Phase 6.
+2. Define rights, license, attribution, and source-file requirements before asset ingestion.
+3. Keep every planned visual connected to its script section and relevant claims.
 
 ## 16. Definition of done for future phases
 

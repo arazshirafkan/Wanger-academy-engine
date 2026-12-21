@@ -1,7 +1,7 @@
 # Wanger Academy Engine: Current Architecture and Capability Baseline
 
-**Baseline date:** 2026-12-21  
-**Default branch baseline:** `main` after Phase 4 Script Development  
+**Baseline date:** 2026-12-22  
+**Default branch baseline:** `main` after Phase 5 Editorial and Technical Quality Control  
 **Current database schema:** v13  
 **Runtime:** Python 3.11+, SQLite, and the open-source `pypdf` runtime dependency
 
@@ -30,7 +30,8 @@ The engine should remain modular and provider-independent. AI, research retrieva
 | Revisions | Immutable saved document revisions, stable revision IDs, comparison, historical section/citation/claim wording | No restore/branching workflow or editorial approval system |
 | Revision snapshots | Immutable evidence-passage and bibliography snapshots; legacy-vs-complete marker | Only revision-scoped research evidence is snapshotted |
 | Revision export | Deterministic offline package with Markdown, canonical JSON, SHA-256 manifest, atomic no-replace publication on supported Windows/Linux paths | Export is not media production or YouTube publishing |
-| Quality automation | Ruff lint/format and pytest in GitHub Actions | No full documentary editorial/scientific QA engine |
+| Editorial quality review | Deterministic, read-only checks over immutable revisions for evidence gaps, contradictions, traceability, repetition, supplied term variants, bilingual structure/claim parity, and approximate pacing | No truth verdict, source credibility score, semantic translation assessment, or automatic approval |
+| Quality automation | Ruff lint/format and pytest in GitHub Actions | No automated scientific fact-checking or grammar correction |
 
 ### Revision export package
 
@@ -48,6 +49,7 @@ Milestone 11 is implemented on `main` by PRs #25 and #27. The format is version 
 - `citation_models.py`, `citation_repositories.py`, `citation_services.py`, `citation_cli.py`: documents, sections, citations, revisions, and immutable snapshot reads.
 - `planning_models.py`, `planning_repositories.py`, `planning_services.py`, `planning_cli.py`: educational plan domain, persistence, readiness reporting, and commands.
 - `script_models.py`, `script_repositories.py`, `script_services.py`, `script_cli.py`: plan-backed script identity, document creation, citations, lifecycle, and event history.
+- `quality_models.py`, `quality_services.py`, `quality_cli.py`: deterministic editorial review over immutable revisions, evidence traceability, repetition, editor-supplied term variants, bilingual structure comparison, and pacing estimates.
 - `revision_export.py`: deterministic serialization, checksums, staging, and safe package publication.
 - `cli.py` and `__main__.py`: command-line entry point and project/research commands.
 - `tests/`: domain, repository, service, migration, CLI, revision, and export regression coverage.
@@ -87,14 +89,26 @@ Each matrix job installs the project and development tools, runs `ruff check .`,
 - AI-assisted research, claim generation, script writing, translation, or fact-checking.
 - Multi-user workflow ownership, assignments, notifications, hosted progress dashboards, and distributed workflow execution. Local stage/task orchestration, dependencies, blockers, progress, and audit events are implemented.
 - Scene/shot planning, narration budgeting, and synchronized Persian/English scripts. Structured educational plans, chapter ordering, target duration, and claim-to-chapter traceability are implemented.
-- Editorial/scientific QA beyond current structural validation and evidence summaries.
+- Automated scientific verification, source credibility scoring, semantic translation assessment, AI editorial review, and grammar correction. Deterministic revision-based editorial checks are implemented.
 - Media asset library, rights/licensing records, storyboard, shot list, and asset versioning.
 - Voice recording/synthesis, subtitles, image/animation generation, editing, rendering, and transcoding.
 - YouTube authentication, upload, scheduling, channel analytics, and publication retry management.
 - Hosted API, web dashboard, user authentication, multi-user permissions, and Telegram integration.
 - Production job queues, distributed processing, observability, and operational backup/restore tooling.
 
-## 7. Change policy
+## 7. Editorial quality review
+
+Phase 5 reviews immutable document revisions without mutating their text,
+citations, evidence, or bibliography. It flags empty sections, cited claims
+without evidence, contradicting or non-supporting passages, missing citation
+locators/evidence locations, bibliography gaps, unreferenced populated sections,
+repetition, duplicate titles, and editor-supplied terminology variants. It reports
+word count and approximate narration duration and can compare bilingual revision
+structure and claim-citation coverage. These are review signals only; they do
+not prove truth or translation quality. See
+[editorial-quality-control.md](editorial-quality-control.md).
+
+## 8. Change policy
 
 When a capability is added, update this baseline and the relevant milestone contract in the same pull request. Mark it implemented only after the code is on `main` and the required CI matrix has passed.
 
