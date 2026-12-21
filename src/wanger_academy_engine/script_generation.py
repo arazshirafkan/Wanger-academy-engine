@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from wanger_academy_engine.citation_models import DocumentType
+from wanger_academy_engine.citation_repositories import CitationRepository
 from wanger_academy_engine.claim_repositories import ClaimRepository
 from wanger_academy_engine.planning_models import ContentPlanStatus
 from wanger_academy_engine.planning_repositories import ContentPlanningRepository
@@ -43,20 +44,20 @@ class ScriptGenerationService:
         self,
         plans: ContentPlanningRepository,
         claims: ClaimRepository,
+        documents: CitationRepository,
         generations: ScriptGenerationRepository,
         provider: TextGenerationProvider,
     ) -> None:
         self._plans = plans
         self._claims = claims
+        self._documents = documents
         self._generations = generations
         self._provider = provider
 
     def generate_document(
         self, document_id: UUID, *, max_output_tokens: int = 1200
     ) -> ScriptGenerationResult:
-        from wanger_academy_engine.citation_repositories import CitationRepository
-
-        documents = CitationRepository(self._generations._database_path)
+        documents = self._documents
         document = documents.get_document(document_id)
         if document is None:
             raise ScriptGenerationError(f"Document {document_id} was not found.")

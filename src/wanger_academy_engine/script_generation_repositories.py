@@ -216,13 +216,17 @@ class ScriptGenerationRepository:
         now = datetime.now(UTC)
         with database_connection(self._database_path, immediate=True) as connection:
             row = connection.execute(
-                """SELECT section.body, section.document_id, section.document_id
+                """SELECT section.body, document.document_type
                 FROM document_sections AS section
+                JOIN content_documents AS document
+                  ON document.document_id = section.document_id
                 WHERE section.section_id = ?""",
                 (str(section_id),),
             ).fetchone()
             if row is None:
                 raise LookupError(f"Section {section_id} was not found.")
+            if row[1] != "script":
+                raise ValueError("AI generation review is allowed only for script sections")
             latest = connection.execute(
                 """
                 SELECT generated.generation_id

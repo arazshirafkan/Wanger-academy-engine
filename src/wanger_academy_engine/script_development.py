@@ -1,5 +1,6 @@
 """Traceable human-authored script scaffolds from approved content plans."""
 
+import hashlib
 from dataclasses import replace
 from datetime import UTC, datetime
 from uuid import UUID
@@ -14,6 +15,9 @@ from wanger_academy_engine.citation_repositories import CitationRepository
 from wanger_academy_engine.planning_models import ContentPlanStatus
 from wanger_academy_engine.planning_repositories import ContentPlanningRepository
 from wanger_academy_engine.repositories import ProjectRepository
+from wanger_academy_engine.script_generation_repositories import (
+    ScriptGenerationRepository,
+)
 from wanger_academy_engine.storage import database_connection
 
 
@@ -35,6 +39,7 @@ class ScriptDevelopmentService:
         self._documents = documents
         self._projects = projects
         self._database_path = database_path
+        self._generations = ScriptGenerationRepository(database_path)
 
     def create_draft(
         self, plan_id: UUID, *, title: str | None = None
@@ -142,6 +147,18 @@ class ScriptDevelopmentService:
             citation_count += len(citations)
             if not citations:
                 findings.append(f"Section {section.section_key} has no linked claims.")
+        review_states = self._generations.latest_review_states(document_id)
+        for section in sections:
+            review = review_states.get(section.section_id)
+            if review is None:
+                continue
+            review_status, reviewed_hash = review
+            current_hash = hashlib.sha256(section.body.encode("utf-8")).hexdigest()
+            if review_status != "accepted" or reviewed_hash != current_hash:
+                findings.append(
+                    f"Section {section.section_key} has AI-generated narration "
+                    "that still requires human review."
+                )
         return {
             "document": document,
             "sections": sections,
@@ -149,6 +166,16 @@ class ScriptDevelopmentService:
             "section_count": len(sections),
             "citation_count": citation_count,
         }
+
+    def review_section(
+        self, section_id: UUID, *, decision: str, note: str | None = None
+    ) -> str:
+        return self._generations.review_section(
+            section_id, decision=decision, note=note
+        )
+
+    def list_generations(self, document_id: UUID):
+        return self._generations.list_for_document(document_id)
 
     def create_revision(self, document_id: UUID, *, note: str | None = None):
         return self._documents.create_revision(document_id, change_note=note)
