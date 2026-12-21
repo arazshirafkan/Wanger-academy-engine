@@ -76,6 +76,13 @@ class NarrationService:
     def review_pronunciation(self, entry_id: UUID, *, note: str):
         return self._repository.review_pronunciation(entry_id, note=note)
 
+    def review_track_pronunciation(
+        self, track_id: UUID, entry_id: UUID, *, note: str
+    ) -> None:
+        self._repository.review_track_pronunciation(
+            track_id, entry_id, note=note
+        )
+
     def list_pronunciations(self, project_id: UUID, *, language: str | None = None):
         return self._repository.list_pronunciations(project_id, language=language)
 
