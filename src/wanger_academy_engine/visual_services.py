@@ -41,9 +41,7 @@ class VisualPlanningService:
         role: str = "primary",
         notes: str | None = None,
     ):
-        return self._repository.attach_asset(
-            scene_id, asset_id, role=role, notes=notes
-        )
+        return self._repository.attach_asset(scene_id, asset_id, role=role, notes=notes)
 
     def link_claim(self, scene_id: UUID, claim_id: UUID):
         return self._repository.link_claim(scene_id, claim_id)
