@@ -101,6 +101,25 @@ def test_schema_v4_repository_round_trip_and_doi_uniqueness(tmp_path):
         repository.save_source(make_source(source_id=uuid4(), doi="10.1234/ABC.1"))
 
 
+def test_repository_update_preserves_original_creation_timestamp(tmp_path):
+    repository = ResearchSourceRepository(tmp_path / "source-update.sqlite3")
+    original = make_source()
+    repository.save_source(original)
+    replacement = ResearchSource(
+        source_id=original.source_id,
+        title="Updated title",
+        source_type=original.source_type,
+        created_at=original.created_at.replace(year=original.created_at.year - 1),
+    )
+
+    repository.save_source(replacement)
+
+    stored = repository.get_source(original.source_id)
+    assert stored is not None
+    assert stored.title == "Updated title"
+    assert stored.created_at == original.created_at
+
+
 def test_research_search_matches_title_author_doi_and_url(tmp_path):
     repository = ResearchSourceRepository(tmp_path / "search.sqlite3")
     source = make_source()
