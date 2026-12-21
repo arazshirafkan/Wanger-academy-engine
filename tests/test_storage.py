@@ -468,7 +468,7 @@ def test_migration_preflight_rejects_user_trigger_before_any_ddl(
     assert status == "archived"
 
 
-def test_v2_migration_preserves_data_through_v5(
+def test_v2_migration_preserves_data_through_v6(
     tmp_path: Path,
 ) -> None:
     database_path = tmp_path / "v2-to-v3.sqlite3"
@@ -549,7 +549,7 @@ def test_v2_migration_preserves_data_through_v5(
         ("restore", "2026-04-05T06:07:08+00:00"),
         ("archive", archived_at),
     ]
-    assert version == 5
+    assert version == 6
     assert "custom_project_title_idx" in index_names
     assert violations == []
 
@@ -625,7 +625,7 @@ def test_v1_migration_rolls_back_after_success_before_commit(
             assert "archived_at" in columns
             assert project == ("active", "2026-03-04T10:06:07+00:00")
             assert event_count == 1
-            assert version == 5
+            assert version == 6
             raise RuntimeError("forced failure after migration before commit")
 
     monkeypatch.setattr(storage, "database_connection", fail_before_commit)
