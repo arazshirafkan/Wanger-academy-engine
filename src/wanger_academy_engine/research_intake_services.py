@@ -16,7 +16,7 @@ from uuid import UUID
 
 from pypdf import PdfReader
 
-from wanger_academy_engine.models import ResearchSource, SourceType, normalize_doi
+from wanger_academy_engine.models import normalize_doi, ResearchSource, SourceType
 from wanger_academy_engine.repositories import (
     DuplicateDOIError,
     ResearchSourceRepository,
