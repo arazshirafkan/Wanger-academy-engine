@@ -188,7 +188,12 @@ def test_v13_to_v14_migration_preserves_existing_project(tmp_path):
             "SELECT title FROM projects WHERE project_id='keep'"
         ).fetchone()[0]
         assert title == "Keep"
-        names={r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        names = {
+            row[0]
+            for row in con.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
     assert {"visual_assets","visual_storyboards","visual_scenes",
         "visual_scene_assets","visual_scene_claims",
             "visual_asset_rights_events"} <= names
