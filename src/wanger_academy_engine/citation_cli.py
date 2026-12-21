@@ -203,8 +203,16 @@ def handle_document_command(args: argparse.Namespace) -> int:
                     )
                 else:
                     print("Evidence/bibliography snapshot: complete")
-                    print(f"Distinct bibliography sources: {len(item.bibliography_sources)}")
-                    print(f"Evidence passage occurrences: {sum(len(c.evidence) for s in item.sections for c in s.citations)}")
+                    print(
+                        "Distinct bibliography sources: "
+                        f"{len(item.bibliography_sources)}"
+                    )
+                    passage_count = sum(
+                        len(citation.evidence)
+                        for section in item.sections
+                        for citation in section.citations
+                    )
+                    print(f"Evidence passage occurrences: {passage_count}")
                     for source in item.bibliography_sources:
                         authors = ", ".join(source.authors) or "Unknown author"
                         print(f"  Source {source.source_id}: {authors}. {source.title}")
