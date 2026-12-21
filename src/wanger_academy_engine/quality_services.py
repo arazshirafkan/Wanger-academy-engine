@@ -49,10 +49,13 @@ class EditorialQualityService:
         section_titles = Counter(item.title.casefold() for item in revision.sections)
 
         if not revision.sections:
-            findings.append(QualityFinding(
-                "document_has_no_sections", "blocker",
-                "The revision contains no sections."
-            ))
+            findings.append(
+                QualityFinding(
+                    "document_has_no_sections",
+                    "blocker",
+                    "The revision contains no sections.",
+                )
+            )
 
         for section in revision.sections:
             words = _words(section.body)
@@ -60,25 +63,35 @@ class EditorialQualityService:
             if section.body.strip():
                 all_text.append(section.body)
             else:
-                findings.append(QualityFinding(
-                    "empty_section", "blocker",
-                    "Section has no narration text.", section.section_key
-                ))
+                findings.append(
+                    QualityFinding(
+                        "empty_section",
+                        "blocker",
+                        "Section has no narration text.",
+                        section.section_key,
+                    )
+                )
 
             if section_titles[section.title.casefold()] > 1:
-                findings.append(QualityFinding(
-                    "duplicate_section_title", "warning",
-                    f"Section title '{section.title}' is repeated.",
-                    section.section_key
-                ))
+                findings.append(
+                    QualityFinding(
+                        "duplicate_section_title",
+                        "warning",
+                        f"Section title '{section.title}' is repeated.",
+                        section.section_key,
+                    )
+                )
 
             if section.body.strip() and not section.citations:
-                findings.append(QualityFinding(
-                    "populated_section_without_citations", "warning",
-                    "Populated section has no claim citations; review whether "
-                    "factual or technical statements need traceable claims.",
-                    section.section_key
-                ))
+                findings.append(
+                    QualityFinding(
+                        "populated_section_without_citations",
+                        "warning",
+                        "Populated section has no claim citations; review whether "
+                        "factual or technical statements need traceable claims.",
+                        section.section_key,
+                    )
+                )
 
             for citation in section.citations:
                 evidence = citation.evidence
@@ -97,33 +110,49 @@ class EditorialQualityService:
 
                 relationships = {item.relationship for item in evidence}
                 if "contradicts" in relationships:
-                    findings.append(QualityFinding(
-                        "contradicting_evidence", "warning",
-                        "The cited claim has at least one contradicting evidence "
-                        "passage; editorial resolution is required.",
-                        section.section_key, citation.original_citation_id
-                    ))
+                    findings.append(
+                        QualityFinding(
+                            "contradicting_evidence",
+                            "warning",
+                            "The cited claim has at least one contradicting evidence "
+                            "passage; editorial resolution is required.",
+                            section.section_key,
+                            citation.original_citation_id,
+                        )
+                    )
                 if "supports" not in relationships:
-                    findings.append(QualityFinding(
-                        "no_supporting_passage", "warning",
-                        "The cited claim has evidence, but no passage is marked "
-                        "as supporting it.",
-                        section.section_key, citation.original_citation_id
-                    ))
+                    findings.append(
+                        QualityFinding(
+                            "no_supporting_passage",
+                            "warning",
+                            "The cited claim has evidence, but no passage is marked "
+                            "as supporting it.",
+                            section.section_key,
+                            citation.original_citation_id,
+                        )
+                    )
                 if not citation.locator.strip():
-                    findings.append(QualityFinding(
-                        "citation_locator_missing", "warning",
-                        "Citation has no locator to the relevant source passage.",
-                        section.section_key, citation.original_citation_id
-                    ))
+                    findings.append(
+                        QualityFinding(
+                            "citation_locator_missing",
+                            "warning",
+                            "Citation has no locator to the relevant source passage.",
+                            section.section_key,
+                            citation.original_citation_id,
+                        )
+                    )
                 for passage in evidence:
                     if not passage.location.strip():
-                        findings.append(QualityFinding(
-                            "evidence_location_missing", "warning",
-                            "An evidence passage has no page, section, timestamp, "
-                            "or other source location.",
-                            section.section_key, citation.original_citation_id
-                        ))
+                        findings.append(
+                            QualityFinding(
+                                "evidence_location_missing",
+                                "warning",
+                                "An evidence passage has no page, section, timestamp, "
+                                "or other source location.",
+                                section.section_key,
+                                citation.original_citation_id,
+                            )
+                        )
                     if passage.source_id not in bibliography_ids:
                         findings.append(
                             QualityFinding(
@@ -141,16 +170,22 @@ class EditorialQualityService:
 
         estimated_minutes = word_count / words_per_minute
         if word_count:
-            findings.append(QualityFinding(
-                "narration_duration_estimate", "info",
-                f"Approximately {estimated_minutes:.1f} minutes at "
-                f"{words_per_minute} whitespace-delimited words per minute."
-            ))
+            findings.append(
+                QualityFinding(
+                    "narration_duration_estimate",
+                    "info",
+                    f"Approximately {estimated_minutes:.1f} minutes at "
+                    f"{words_per_minute} whitespace-delimited words per minute.",
+                )
+            )
         else:
-            findings.append(QualityFinding(
-                "narration_duration_unavailable", "warning",
-                "Duration cannot be estimated because the revision has no narration."
-            ))
+            findings.append(
+                QualityFinding(
+                    "narration_duration_unavailable",
+                    "warning",
+                    "Duration cannot be estimated because the revision has no narration.",
+                )
+            )
 
         if compared_revision_id is not None:
             if compared_revision_id == revision_id:
@@ -235,12 +270,15 @@ def _terminology_findings(
             raise ValueError("each term-variant group must contain at least two terms")
         present = [term for term in variants if _contains_term(combined, term)]
         if len(present) > 1:
-            findings.append(QualityFinding(
-                "terminology_inconsistent", "warning",
-                "Multiple supplied variants occur in the same revision: "
-                + ", ".join(present)
-                + ". Review against the project's approved glossary."
-            ))
+            findings.append(
+                QualityFinding(
+                    "terminology_inconsistent",
+                    "warning",
+                    "Multiple supplied variants occur in the same revision: "
+                    + ", ".join(present)
+                    + ". Review against the project's approved glossary.",
+                )
+            )
     return findings
 
 
@@ -256,17 +294,23 @@ def _bilingual_structure_findings(first, second) -> list[QualityFinding]:
     first_sections = {item.section_key: item for item in first.sections}
     second_sections = {item.section_key: item for item in second.sections}
     for key in sorted(first_sections.keys() - second_sections.keys()):
-        findings.append(QualityFinding(
-            "bilingual_section_missing", "warning",
-            f"Section '{key}' exists in {first.language} but not {second.language}.",
-            key
-        ))
+        findings.append(
+            QualityFinding(
+                "bilingual_section_missing",
+                "warning",
+                f"Section '{key}' exists in {first.language} but not {second.language}.",
+                key,
+            )
+        )
     for key in sorted(second_sections.keys() - first_sections.keys()):
-        findings.append(QualityFinding(
-            "bilingual_section_missing", "warning",
-            f"Section '{key}' exists in {second.language} but not {first.language}.",
-            key
-        ))
+        findings.append(
+            QualityFinding(
+                "bilingual_section_missing",
+                "warning",
+                f"Section '{key}' exists in {second.language} but not {first.language}.",
+                key,
+            )
+        )
     for key in sorted(first_sections.keys() & second_sections.keys()):
         left = first_sections[key]
         right = second_sections[key]
@@ -287,12 +331,15 @@ def _bilingual_structure_findings(first, second) -> list[QualityFinding]:
         if left_words and right_words:
             ratio = max(left_words, right_words) / min(left_words, right_words)
             if ratio > 2.5:
-                findings.append(QualityFinding(
-                    "bilingual_length_outlier", "info",
-                    "Section word counts differ by more than 2.5x; this is a "
-                    "pacing-review signal, not a translation-quality verdict.",
-                    key
-                ))
+                findings.append(
+                    QualityFinding(
+                        "bilingual_length_outlier",
+                        "info",
+                        "Section word counts differ by more than 2.5x; this is a "
+                        "pacing-review signal, not a translation-quality verdict.",
+                        key,
+                    )
+                )
     return findings
 
 
