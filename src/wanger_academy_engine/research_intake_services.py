@@ -30,7 +30,6 @@ from wanger_academy_engine.research_intake_models import (
 from wanger_academy_engine.research_intake_repositories import ResearchIntakeRepository
 from wanger_academy_engine.storage import default_database_path
 
-
 MAX_PDF_BYTES = 50 * 1024 * 1024
 MAX_PDF_PAGES = 1000
 MAX_EXTRACTED_CHARACTERS = 10_000_000
