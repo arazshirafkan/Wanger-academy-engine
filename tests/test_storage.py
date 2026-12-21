@@ -1042,7 +1042,9 @@ def test_schema_v6_migrates_to_v7_and_preserves_document_data(
     assert violations == []
 
 
-def test_schema_v7_migrates_evidence_rows_to_deterministic_passages(tmp_path: Path) -> None:
+def test_schema_v7_migrates_evidence_rows_to_deterministic_passages(
+    tmp_path: Path,
+) -> None:
     database_path = tmp_path / "v7-to-v8.sqlite3"
     initialize_database(database_path)
     with database_connection(database_path) as connection:
