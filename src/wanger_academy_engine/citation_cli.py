@@ -196,6 +196,18 @@ def handle_document_command(args: argparse.Namespace) -> int:
                 print(f"Type: {item.document_type.value}")
                 print(f"Change note: {item.change_note or '-'}")
                 print(f"Created At: {item.created_at.isoformat()}")
+                if item.evidence_snapshot_version == 0:
+                    print(
+                        "Evidence/bibliography snapshot: unavailable "
+                        "(revision predates snapshot support)"
+                    )
+                else:
+                    print("Evidence/bibliography snapshot: complete")
+                    print(f"Distinct bibliography sources: {len(item.bibliography_sources)}")
+                    print(f"Evidence passage occurrences: {sum(len(c.evidence) for s in item.sections for c in s.citations)}")
+                    for source in item.bibliography_sources:
+                        authors = ", ".join(source.authors) or "Unknown author"
+                        print(f"  Source {source.source_id}: {authors}. {source.title}")
                 for section in item.sections:
                     print(
                         f"\n[{section.position}] {section.title} "
@@ -209,6 +221,15 @@ def handle_document_command(args: argparse.Namespace) -> int:
                             f"Locator: {citation.locator or '-'} | "
                             f"Note: {citation.note or '-'}"
                         )
+                        for evidence in citation.evidence:
+                            print(
+                                f"    Evidence {evidence.original_evidence_id}: "
+                                f"{evidence.relationship} | {evidence.location or '-'}"
+                            )
+                            if evidence.excerpt_text:
+                                print(f"      Excerpt: {evidence.excerpt_text}")
+                            if evidence.notes:
+                                print(f"      Notes: {evidence.notes}")
                 return 0
             changes = service.compare_revisions(args.revision_a_id, args.revision_b_id)
             if not changes:
