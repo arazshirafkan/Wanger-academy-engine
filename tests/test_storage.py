@@ -970,6 +970,9 @@ def test_schema_v6_migrates_to_v7_and_preserves_document_data(
              created_at, updated_at)
             VALUES ('section-v6', 'doc-v6', 'intro', 'Introduction', 0, 'now', 'now')"""
         )
+        connection.execute("DROP TABLE document_revision_citations")
+        connection.execute("DROP TABLE document_revision_sections")
+        connection.execute("DROP TABLE document_revisions")
         connection.execute("ALTER TABLE document_sections DROP COLUMN body")
         connection.execute("PRAGMA user_version = 6")
 
