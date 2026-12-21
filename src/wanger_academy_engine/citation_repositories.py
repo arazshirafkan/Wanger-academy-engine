@@ -67,6 +67,31 @@ class CitationRepository:
             ).fetchone()
         return _document(row) if row else None
 
+    def update_document(self, document: ContentDocument) -> ContentDocument:
+        """Update editable document metadata without changing its identity."""
+        with database_connection(self._database_path) as connection:
+            cursor = connection.execute(
+                """UPDATE content_documents
+                SET title = ?, language = ?, document_type = ?, updated_at = ?
+                WHERE document_id = ?""",
+                (
+                    document.title,
+                    document.language,
+                    document.document_type.value,
+                    _datetime_to_text(document.updated_at),
+                    str(document.document_id),
+                ),
+            )
+            if cursor.rowcount == 0:
+                raise MissingDocumentError(
+                    f"Document {document.document_id} was not found."
+                )
+            row = connection.execute(
+                "SELECT * FROM content_documents WHERE document_id = ?",
+                (str(document.document_id),),
+            ).fetchone()
+        return _document(row)
+
     def list_documents(self, project_id: UUID) -> tuple[ContentDocument, ...]:
         with database_connection(self._database_path) as connection:
             connection.row_factory = sqlite3.Row
@@ -93,14 +118,15 @@ class CitationRepository:
                 )
             connection.execute(
                 """INSERT INTO document_sections
-                (section_id, document_id, section_key, title, position,
+                (section_id, document_id, section_key, title, body, position,
                  created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     str(section.section_id),
                     str(section.document_id),
                     section.section_key,
                     section.title,
+                    section.body,
                     section.position,
                     _datetime_to_text(section.created_at),
                     _datetime_to_text(section.updated_at),
@@ -115,6 +141,60 @@ class CitationRepository:
                 "SELECT * FROM document_sections WHERE section_id=?", (str(section_id),)
             ).fetchone()
         return _section(row) if row else None
+
+    def update_section(self, section: DocumentSection) -> DocumentSection:
+        """Update section content and reorder siblings without unique-key collisions."""
+        with database_connection(self._database_path) as connection:
+            row = connection.execute(
+                "SELECT document_id FROM document_sections WHERE section_id = ?",
+                (str(section.section_id),),
+            ).fetchone()
+            if row is None:
+                raise MissingSectionError(f"Section {section.section_id} was not found.")
+            document_id = row[0]
+            rows = connection.execute(
+                """SELECT section_id FROM document_sections
+                WHERE document_id = ? ORDER BY position, section_id""",
+                (document_id,),
+            ).fetchall()
+            ordered_ids = [item[0] for item in rows]
+            ordered_ids.remove(str(section.section_id))
+            ordered_ids.insert(section.position, str(section.section_id))
+            offset = len(ordered_ids) + max(
+                (
+                    item[0]
+                    for item in connection.execute(
+                        "SELECT position FROM document_sections WHERE document_id = ?",
+                        (document_id,),
+                    ).fetchall()
+                ),
+                default=0,
+            ) + 1
+            connection.execute(
+                "UPDATE document_sections SET position = position + ? "
+                "WHERE document_id = ?",
+                (offset, document_id),
+            )
+            connection.executemany(
+                "UPDATE document_sections SET position = ? WHERE section_id = ?",
+                [(position, section_id) for position, section_id in enumerate(ordered_ids)],
+            )
+            connection.execute(
+                """UPDATE document_sections
+                SET title = ?, body = ?, updated_at = ?
+                WHERE section_id = ?""",
+                (
+                    section.title,
+                    section.body,
+                    _datetime_to_text(section.updated_at),
+                    str(section.section_id),
+                ),
+            )
+            updated = connection.execute(
+                "SELECT * FROM document_sections WHERE section_id = ?",
+                (str(section.section_id),),
+            ).fetchone()
+        return _section(updated)
 
     def list_sections(self, document_id: UUID) -> tuple[DocumentSection, ...]:
         with database_connection(self._database_path) as connection:
@@ -230,6 +310,7 @@ def _section(row: sqlite3.Row) -> DocumentSection:
             section_key=row["section_key"],
             title=row["title"],
             position=row["position"],
+            body=row["body"],
             created_at=_parse_dt(row["created_at"]),
             updated_at=_parse_dt(row["updated_at"]),
         )
