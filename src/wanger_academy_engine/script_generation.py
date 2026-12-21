@@ -1,5 +1,7 @@
 """AI-assisted script narration from approved plans and evidence-backed claims."""
 
+from __future__ import annotations
+
 import hashlib
 import json
 from dataclasses import dataclass
@@ -11,10 +13,6 @@ from wanger_academy_engine.claim_models import EvidenceRelationship
 from wanger_academy_engine.claim_repositories import ClaimRepository
 from wanger_academy_engine.planning_models import ContentPlanStatus
 from wanger_academy_engine.planning_repositories import ContentPlanningRepository
-from wanger_academy_engine.script_generation_repositories import (
-    GeneratedSectionRecord,
-    ScriptGenerationRepository,
-)
 from wanger_academy_engine.script_providers import (
     ProviderRequestError,
     TextGenerationProvider,
@@ -67,6 +65,10 @@ class ScriptGenerationService:
         max_output_tokens: int = 1200,
         overwrite: bool = False,
     ) -> ScriptGenerationResult:
+        from wanger_academy_engine.script_generation_repositories import (
+            GeneratedSectionRecord,
+        )
+
         script = self._scripts.get(script_id)
         if script is None:
             raise ScriptGenerationError(f"Script draft {script_id} was not found.")
