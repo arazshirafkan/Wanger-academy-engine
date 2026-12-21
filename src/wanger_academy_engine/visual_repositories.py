@@ -46,8 +46,11 @@ class VisualRepository:
             """, (str(asset_id), str(project_id), _required(title, "title"), asset_type.value,
                   _optional(source_uri), _optional(local_path), sha256, _optional(creator),
                   _optional(rights_holder), _optional(license_name), _optional(license_url),
-                  _optional(attribution_text), rights_status.value, _optional(notes),
+                  _optional(attribution_text), RightsStatus.PENDING.value, _optional(notes),
                   _datetime_to_text(now), _datetime_to_text(now)))
+            if rights_status is not RightsStatus.PENDING:
+                db.execute("UPDATE visual_assets SET rights_status=? WHERE asset_id=?",
+                           (rights_status.value, str(asset_id)))
         return self.get_asset(asset_id)
 
     def get_asset(self, asset_id: UUID) -> VisualAsset | None:
