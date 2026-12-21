@@ -1,7 +1,7 @@
 # Wanger Academy Engine: Current Architecture and Capability Baseline
 
 **Baseline date:** 2026-12-22  
-**Feature branch candidate:** `phase-7/audio-narration`, based on `main` after Phase 6  
+**Default branch baseline:** `main` after Phase 7 Audio and Narration  
 **Current database schema:** v15  
 **Runtime:** Python 3.11+, SQLite, and the open-source `pypdf` runtime dependency
 
@@ -139,7 +139,7 @@ editorial/scientific review remain unimplemented.
 
 ## Audio and narration
 
-Phase 7 is implemented on the Phase 7 feature branch. Narration tracks are
+Phase 7 is implemented on `main` by PR #44. Narration tracks are
 created only from currently approved immutable script revisions. They preserve
 paragraph text and the matching project pronunciation dictionary as snapshots.
 Pronunciation matches are literal and human-reviewed. Timing begins as an
