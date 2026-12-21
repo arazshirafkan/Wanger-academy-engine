@@ -71,14 +71,25 @@ def handle_document_command(args: argparse.Namespace) -> int:
             if not items:
                 print("No documents found.")
             for item in items:
-                print(f"Title: {item.title}\nDocument ID: {item.document_id}\nLanguage: {item.language}\nType: {item.document_type.value}\n")
+                print((
+                    f"Title: {item.title}\n"
+                    f"Document ID: {item.document_id}\n"
+                    f"Language: {item.language}\n"
+                    f"Type: {item.document_type.value}\n"
+                ))
             return 0
         if action == "show":
             item = service.get_document(args.document_id)
             if item is None:
                 print("Document not found.", file=sys.stderr)
                 return 1
-            print(f"Title: {item.title}\nDocument ID: {item.document_id}\nProject ID: {item.project_id}\nLanguage: {item.language}\nType: {item.document_type.value}")
+            print((
+                    f"Title: {item.title}\n"
+                    f"Document ID: {item.document_id}\n"
+                    f"Project ID: {item.project_id}\n"
+                    f"Language: {item.language}\n"
+                    f"Type: {item.document_type.value}"
+                ))
             return 0
         if action == "section":
             if args.section_command == "add":
@@ -87,7 +98,10 @@ def handle_document_command(args: argparse.Namespace) -> int:
                 return 0
             items = service.list_sections(args.document_id)
             for item in items:
-                print(f"{item.position}: {item.title} [{item.section_key}] ({item.section_id})")
+                print((
+                    f"{item.position}: {item.title} "
+                    f"[{item.section_key}] ({item.section_id})"
+                ))
             if not items:
                 print("No sections found.")
             return 0
@@ -104,7 +118,11 @@ def handle_document_command(args: argparse.Namespace) -> int:
                 return 1
             items = service.list_citations(args.section_id)
             for item in items:
-                print(f"{item.position}: Claim {item.claim_id} | Locator: {item.locator or '-'} | Citation ID: {item.citation_id}")
+                print((
+                    f"{item.position}: Claim {item.claim_id} | "
+                    f"Locator: {item.locator or '-'} | "
+                    f"Citation ID: {item.citation_id}"
+                ))
             if not items:
                 print("No citations found.")
             return 0
@@ -115,7 +133,11 @@ def handle_document_command(args: argparse.Namespace) -> int:
                 return 1
             for index, source in enumerate(sources, start=1):
                 authors = ", ".join(source.authors) or "Unknown author"
-                print(f"{index}. {authors}. {source.title}. {source.publisher or source.source_type.value}. {source.publication_date or ''}".strip())
+                print((
+                        f"{index}. {authors}. {source.title}. "
+                        f"{source.publisher or source.source_type.value}. "
+                        f"{source.publication_date or '' }"
+                    ).strip())
             if not sources:
                 print("No bibliography sources found.")
             return 0
