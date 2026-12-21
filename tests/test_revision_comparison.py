@@ -7,10 +7,13 @@ from wanger_academy_engine.citation_services import CitationService
 from wanger_academy_engine.claim_models import Claim, EvidenceRelationship
 from wanger_academy_engine.claim_repositories import ClaimRepository
 from wanger_academy_engine.claim_services import ClaimService
-from wanger_academy_engine.models import SourceType
-from wanger_academy_engine.repositories import ProjectRepository, ResearchSourceRepository
-from wanger_academy_engine.services import ProjectService, ResearchService
 from wanger_academy_engine.cli import main
+from wanger_academy_engine.models import SourceType
+from wanger_academy_engine.repositories import (
+    ProjectRepository,
+    ResearchSourceRepository,
+)
+from wanger_academy_engine.services import ProjectService, ResearchService
 
 
 def _service(database):
@@ -36,13 +39,19 @@ def test_revision_comparison_reports_metadata_sections_and_citations(tmp_path):
     project, claim, claims, service = _service(database)
     document = service.create_document(project.project_id, "Draft", language="en")
     section = service.add_section(
-        document.document_id, "intro", "Introduction", position=0, body="First body"
+        document.document_id,
+        "intro",
+        "Introduction",
+        position=0,
+        body="First body",
     )
     citation = service.attach(section.section_id, claim.claim_id, locator="p. 1")
     first = service.create_revision(document.document_id)
 
     service.update_document(document.document_id, title="Revised draft", language="fa")
-    service.update_section(section.section_id, title="مقدمه", body="متن بازبینی‌شده")
+    service.update_section(
+        section.section_id, title="مقدمه", body="متن بازبینی‌شده"
+    )
     service.add_section(document.document_id, "conclusion", "Conclusion", position=1)
     claims.save_claim(
         Claim(
@@ -56,7 +65,9 @@ def test_revision_comparison_reports_metadata_sections_and_citations(tmp_path):
     second = service.create_revision(document.document_id)
 
     changes = service.compare_revisions(first.revision_id, second.revision_id)
-    assert [(item.entity, item.action, item.section_key) for item in changes] == [
+    assert [
+        (item.entity, item.action, item.section_key) for item in changes
+    ] == [
         ("document", "changed", None),
         ("section", "changed", "intro"),
         ("citation", "changed", "intro"),
@@ -70,7 +81,9 @@ def test_revision_comparison_reports_metadata_sections_and_citations(tmp_path):
     service.detach(citation.citation_id)
     third = service.create_revision(document.document_id)
     removed = service.compare_revisions(second.revision_id, third.revision_id)
-    assert [(item.entity, item.action) for item in removed] == [("citation", "removed")]
+    assert [(item.entity, item.action) for item in removed] == [
+        ("citation", "removed")
+    ]
     assert removed[0].item_key == str(citation.citation_id)
 
 
@@ -96,36 +109,67 @@ def test_revision_comparison_rejects_different_documents(tmp_path):
         service.compare_revisions(first.revision_id, second.revision_id)
 
 
+def _identifier(output, label):
+    value = next(
+        line.split(": ", 1)[1]
+        for line in output.splitlines()
+        if line.startswith(label)
+    )
+    return UUID(value)
+
+
 def test_revision_cli_create_list_show_compare_and_updates(tmp_path, capsys):
     database = tmp_path / "revision-cli.sqlite3"
     project = ProjectService(ProjectRepository(database)).create_project("CLI film")
     common = ["--database", str(database)]
 
-    assert main(common + ["document", "add", str(project.project_id), "Draft", "--language", "en"]) == 0
-    document_output = capsys.readouterr().out
-    document_id = UUID(next(line.split(": ", 1)[1] for line in document_output.splitlines() if line.startswith("Document ID:")))
+    document_args = common + [
+        "document", "add", str(project.project_id), "Draft", "--language", "en"
+    ]
+    assert main(document_args) == 0
+    document_id = _identifier(capsys.readouterr().out, "Document ID:")
 
-    assert main(common + ["document", "section", "add", str(document_id), "intro", "Introduction", "--position", "0"]) == 0
-    section_output = capsys.readouterr().out
-    section_id = UUID(next(line.split(": ", 1)[1] for line in section_output.splitlines() if line.startswith("Section ID:")))
+    section_args = common + [
+        "document", "section", "add", str(document_id), "intro", "Introduction",
+        "--position", "0",
+    ]
+    assert main(section_args) == 0
+    section_id = _identifier(capsys.readouterr().out, "Section ID:")
 
-    assert main(common + ["document", "section", "update", str(section_id), "--body", "متن فارسی"]) == 0
+    update_section_args = common + [
+        "document", "section", "update", str(section_id), "--body", "متن فارسی"
+    ]
+    assert main(update_section_args) == 0
     assert "Section updated successfully." in capsys.readouterr().out
-    assert main(common + ["document", "update", str(document_id), "--title", "Revised"]) == 0
+
+    update_document_args = common + [
+        "document", "update", str(document_id), "--title", "Revised"
+    ]
+    assert main(update_document_args) == 0
     assert "Document updated successfully." in capsys.readouterr().out
 
-    assert main(common + ["document", "revision", "create", str(document_id), "--note", "First save"]) == 0
-    first_output = capsys.readouterr().out
-    first_id = UUID(next(line.split(": ", 1)[1] for line in first_output.splitlines() if line.startswith("Revision ID:")))
-    assert main(common + ["document", "revision", "create", str(document_id)]) == 0
-    second_output = capsys.readouterr().out
-    second_id = UUID(next(line.split(": ", 1)[1] for line in second_output.splitlines() if line.startswith("Revision ID:")))
+    first_args = common + [
+        "document", "revision", "create", str(document_id), "--note", "First save"
+    ]
+    assert main(first_args) == 0
+    first_id = _identifier(capsys.readouterr().out, "Revision ID:")
 
-    assert main(common + ["document", "revision", "list", str(document_id)]) == 0
+    second_args = common + ["document", "revision", "create", str(document_id)]
+    assert main(second_args) == 0
+    second_id = _identifier(capsys.readouterr().out, "Revision ID:")
+
+    list_args = common + ["document", "revision", "list", str(document_id)]
+    assert main(list_args) == 0
     assert "Revision 1:" in capsys.readouterr().out
-    assert main(common + ["document", "revision", "show", str(first_id)]) == 0
+
+    show_args = common + ["document", "revision", "show", str(first_id)]
+    assert main(show_args) == 0
     shown = capsys.readouterr().out
     assert "First save" in shown
     assert "متن فارسی" in shown
-    assert main(common + ["document", "revision", "compare", str(first_id), str(second_id)]) == 0
+
+    compare_args = common + [
+        "document", "revision", "compare", str(first_id), str(second_id)
+    ]
+    assert main(compare_args) == 0
     assert capsys.readouterr().out == "No structural changes.\\n"
