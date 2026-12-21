@@ -144,7 +144,10 @@ def test_document_and_section_updates_preserve_stable_identity(tmp_path):
     assert updated_second.created_at == second.created_at
     assert updated_second.body == "این بخش شامل متن فارسی و English است."
     assert updated_second.position == 0
-    assert [item.section_id for item in service.list_sections(document.document_id)] == [
+    section_ids = [
+        item.section_id for item in service.list_sections(document.document_id)
+    ]
+    assert section_ids == [
         second.section_id,
         first.section_id,
     ]
