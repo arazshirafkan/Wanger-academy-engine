@@ -6,6 +6,7 @@ from uuid import UUID
 
 from wanger_academy_engine.citation_models import DocumentType
 from wanger_academy_engine.citation_repositories import CitationRepository
+from wanger_academy_engine.claim_models import EvidenceRelationship
 from wanger_academy_engine.claim_repositories import ClaimRepository
 from wanger_academy_engine.planning_models import ContentPlanStatus
 from wanger_academy_engine.planning_repositories import ContentPlanningRepository
@@ -154,6 +155,23 @@ class ScriptGenerationService:
                         f"linked claim {citation.claim_id} no longer exists"
                     )
                 evidence = self._claims.list_evidence(citation.claim_id)
+                supporting = [
+                    item
+                    for item in evidence
+                    if item.relationship is EvidenceRelationship.SUPPORTS
+                    and item.excerpt_text
+                ]
+                if not supporting:
+                    raise ScriptGenerationError(
+                        f"claim {claim.claim_id} has no supporting evidence excerpt"
+                    )
+                if any(
+                    item.relationship is EvidenceRelationship.CONTRADICTS
+                    for item in evidence
+                ):
+                    raise ScriptGenerationError(
+                        f"claim {claim.claim_id} has contradicting evidence to resolve"
+                    )
                 claim_context.append(
                     {
                         "claim_id": str(claim.claim_id),

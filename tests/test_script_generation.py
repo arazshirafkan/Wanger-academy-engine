@@ -4,12 +4,16 @@ import pytest
 
 from wanger_academy_engine.citation_models import ContentDocument, DocumentType
 from wanger_academy_engine.citation_repositories import CitationRepository
-from wanger_academy_engine.claim_models import Claim
+from wanger_academy_engine.claim_models import Claim, EvidenceRelationship
 from wanger_academy_engine.claim_repositories import ClaimRepository
 from wanger_academy_engine.models import DocumentaryProject
 from wanger_academy_engine.planning_repositories import ContentPlanningRepository
 from wanger_academy_engine.planning_services import ContentPlanningService
-from wanger_academy_engine.repositories import ProjectRepository
+from wanger_academy_engine.repositories import (
+    ProjectRepository,
+    ResearchSourceRepository,
+)
+from wanger_academy_engine.models import ResearchSource, SourceType
 from wanger_academy_engine.script_development import ScriptDevelopmentService
 from wanger_academy_engine.script_generation import (
     ScriptGenerationError,
@@ -50,7 +54,22 @@ def setup(path):
         estimated_minutes=3,
     )
     claim = Claim("Foundations transfer structural loads to the ground.")
-    ClaimRepository(path).save(claim)
+    claim_repository = ClaimRepository(path)
+    claim_repository.save(claim)
+    source = ResearchSource(
+        "Foundation engineering handbook",
+        SourceType.BOOK,
+        authors=("Engineering Editor",),
+        publisher="Technical Press",
+    )
+    ResearchSourceRepository(path).save_source(source)
+    claim_repository.add_evidence_passage(
+        claim.claim_id,
+        source.source_id,
+        relationship=EvidenceRelationship.SUPPORTS,
+        location="Chapter 2",
+        excerpt_text="Foundations transfer structural loads into the supporting soil.",
+    )
     planning.link_claim(chapter.chapter_id, claim.claim_id)
     with database_connection(path) as connection:
         connection.execute(
@@ -220,7 +239,22 @@ def test_later_section_provider_failure_never_applies_partial_output(tmp_path):
         estimated_minutes=4,
     )
     second_claim = Claim("Construction proceeds through planned work stages.")
-    ClaimRepository(path).save(second_claim)
+    claim_repository = ClaimRepository(path)
+    claim_repository.save(second_claim)
+    source = ResearchSource(
+        "Construction management handbook",
+        SourceType.BOOK,
+        authors=("Project Engineer",),
+        publisher="Technical Press",
+    )
+    ResearchSourceRepository(path).save_source(source)
+    claim_repository.add_evidence_passage(
+        second_claim.claim_id,
+        source.source_id,
+        relationship=EvidenceRelationship.SUPPORTS,
+        location="Chapter 1",
+        excerpt_text="Construction work is organized into planned work stages.",
+    )
     planning.link_claim(second.chapter_id, second_claim.claim_id)
     document = development.create_draft(plan.plan_id)
     provider = FakeProvider(fail_on_call=2)
