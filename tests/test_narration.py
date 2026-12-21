@@ -122,7 +122,7 @@ def test_track_snapshots_approved_revision_and_exports_subtitles(tmp_path):
     assert srt.startswith("1\n")
     assert "00:00:" in srt
     assert service.history(track.track_id)[-1]["to_status"] == "approved"
-    assert service._repository.pronunciation_hints(track.track_id) == (
+    assert service.pronunciation_hints(track.track_id) == (
         ("reinforced concrete", "/ˌriːɪnˈfɔːrst ˈkɑːnkriːt/", "ipa"),
     )
 
