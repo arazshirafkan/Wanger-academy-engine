@@ -129,13 +129,20 @@ class ClaimRepository:
             updated_at=added_at or datetime.now(UTC),
         )
         with database_connection(self._database_path) as connection:
-            if connection.execute(
-                "SELECT 1 FROM claims WHERE claim_id = ?", (str(claim_id),)
-            ).fetchone() is None:
+            if (
+                connection.execute(
+                    "SELECT 1 FROM claims WHERE claim_id = ?", (str(claim_id),)
+                ).fetchone()
+                is None
+            ):
                 raise MissingClaimError(f"Claim {claim_id} was not found.")
-            if connection.execute(
-                "SELECT 1 FROM research_sources WHERE source_id = ?", (str(source_id),)
-            ).fetchone() is None:
+            if (
+                connection.execute(
+                    "SELECT 1 FROM research_sources WHERE source_id = ?",
+                    (str(source_id),),
+                ).fetchone()
+                is None
+            ):
                 raise MissingClaimSourceError(
                     f"Research source {source_id} was not found."
                 )
@@ -147,9 +154,14 @@ class ClaimRepository:
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
-                    str(passage.evidence_id), str(claim_id), str(source_id),
-                    relationship.value, passage.location, passage.excerpt_text,
-                    passage.notes, _datetime_to_text(passage.added_at),
+                    str(passage.evidence_id),
+                    str(claim_id),
+                    str(source_id),
+                    relationship.value,
+                    passage.location,
+                    passage.excerpt_text,
+                    passage.notes,
+                    _datetime_to_text(passage.added_at),
                     _datetime_to_text(passage.updated_at),
                 ),
             )
@@ -214,9 +226,12 @@ class ClaimRepository:
                 WHERE evidence_id = ?
                 """,
                 (
-                    updated.relationship.value, updated.location,
-                    updated.excerpt_text, updated.notes,
-                    _datetime_to_text(updated.updated_at), str(evidence_id),
+                    updated.relationship.value,
+                    updated.location,
+                    updated.excerpt_text,
+                    updated.notes,
+                    _datetime_to_text(updated.updated_at),
+                    str(evidence_id),
                 ),
             )
             if cursor.rowcount != 1:
