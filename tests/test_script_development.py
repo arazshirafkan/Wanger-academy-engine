@@ -100,6 +100,11 @@ def test_approval_rejects_citation_without_evidence(tmp_path):
                            (str(plan.plan_id),))
     repo = ScriptDevelopmentRepository(database)
     draft = repo.create_from_approved_plan(plan.plan_id)
+    with database_connection(database) as connection:
+        connection.execute(
+            "UPDATE document_sections SET body = ? WHERE document_id = ?",
+            ("Human-written narration.", str(draft.document_id)),
+        )
     repo.set_status(draft.script_id, ScriptDraftStatus.IN_REVIEW)
     with pytest.raises(ValueError, match="evidence passage"):
         repo.set_status(draft.script_id, ScriptDraftStatus.APPROVED)
