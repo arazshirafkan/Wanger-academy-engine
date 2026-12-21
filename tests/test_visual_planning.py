@@ -223,7 +223,7 @@ def test_asset_metadata_validation_and_rights_history(tmp_path):
     assert tuple(event) == ("pending", "cleared", "Permission documented")
 
 
-def test_v13_to_v14_migration_preserves_existing_project(tmp_path):
+def test_v13_to_v15_migration_preserves_existing_project(tmp_path):
     db = tmp_path / "migration.db"
     initialize_database(db)
     with database_connection(db) as connection:
@@ -247,7 +247,7 @@ def test_v13_to_v14_migration_preserves_existing_project(tmp_path):
         connection.execute("PRAGMA user_version=13")
     initialize_database(db)
     with database_connection(db) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 14
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 15
         title = connection.execute(
             "SELECT title FROM projects WHERE project_id='keep'"
         ).fetchone()[0]
