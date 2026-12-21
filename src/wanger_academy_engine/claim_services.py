@@ -147,7 +147,17 @@ class ClaimService:
     def evidence_summary(self, claim_id: UUID) -> EvidenceSummary:
         if self._repository.get(claim_id) is None:
             raise ClaimNotFoundError(f"Claim {claim_id} was not found.")
-        return summarize_evidence(self._repository.list_evidence_passages(claim_id, limit=500))
+        passages = []
+        offset = 0
+        while True:
+            batch = self._repository.list_evidence_passages(
+                claim_id, limit=500, offset=offset
+            )
+            passages.extend(batch)
+            if len(batch) < 500:
+                break
+            offset += len(batch)
+        return summarize_evidence(passages)
 
     def attach_to_project(
         self, project_id: UUID, claim_id: UUID, *, notes: str | None = None
