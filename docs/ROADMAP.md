@@ -112,16 +112,17 @@ dashboard are not part of this phase.
 
 **Status: implementation in this phase pull request**
 
-Add a script workflow that:
-- Produces drafts from approved outlines and traceable claims.
-- Supports Persian and English with explicit language and terminology rules.
-- Keeps model/provider integrations behind replaceable interfaces.
-- Stores prompts, model/provider metadata, and human revisions where
-  appropriate.
-- Never silently invents citations or presents generated prose as verified.
-
-Any AI provider must be optional and replaceable. Free-tier limits, regional
-availability, data handling, and terms must be checked before adoption.
+The first implementation connects approved plans to the existing editable
+document system. It creates a script document only from an approved fa or en
+plan, transfers ordered chapter titles and summaries into editable sections,
+and carries chapter-linked claims into document citations. It reuses immutable
+revisions, evidence snapshots, bibliography, and offline export. Draft, review,
+and approval states have append-only event history. Approval requires non-empty
+sections and evidence passages for cited claims. The initial outline-v1 transfer
+is deterministic and offline, with no AI provider, network request, API key, or
+new runtime dependency. This is a traceable working scaffold, not finished
+narration. Future AI providers must remain optional and record only real
+provider/model/prompt metadata.
 
 ## 8. Phase 5: Editorial and Technical Quality Control
 
