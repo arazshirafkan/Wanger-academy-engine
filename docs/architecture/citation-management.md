@@ -1,6 +1,8 @@
 # Milestone 7: Citation Management
 
-**Target schema:** v6  
+**Status:** Implemented as the schema-v6 document/citation foundation; later
+milestones extend its historical and export behavior.  
+**Target schema at introduction:** v6  
 **Runtime policy:** Python standard library and SQLite only
 
 ## Purpose and boundaries
@@ -31,9 +33,9 @@ Included:
 - Validate basic structural integrity and report warnings/information.
 
 Excluded:
-- Rich-text editor, collaboration, revision history, Telegram/web integration.
+- Rich-text editor, collaboration, Telegram/web integration.
 - AI-generated claims or citations, network access, DOI resolution, URL checks.
-- PDF parsing, OCR, document import/export, citation-style rendering.
+- PDF parsing, OCR, DOCX/PDF/HTML document import/export, citation-style rendering.
 - Truth verification, source credibility scores, or scientific-quality ratings.
 
 ## Domain and persistence
@@ -93,3 +95,17 @@ wanger-academy document validate <document-id>
 - Validation never describes its output as a truth verdict.
 - CLI behavior is scriptable and covered by tests.
 - Ruff and the complete pytest suite pass in CI on Python 3.11 and 3.14.
+
+## Evolution after Milestone 7
+
+This document preserves the original schema-v6 design contract. The current
+implementation evolved through:
+- Milestone 8 (schema v7): editable document sections and immutable revisions.
+- Milestone 9 (schema v8): independently identified evidence passages.
+- Milestone 10 (schema v9): immutable evidence and bibliography snapshots.
+- Milestone 11: deterministic offline export of a persisted revision as
+  Markdown, canonical JSON, and a SHA-256 manifest.
+
+For current behavior, read the corresponding milestone documents linked from
+the repository README and `docs/ROADMAP.md`. The original exclusions above
+remain applicable where not superseded by these explicit later milestones.

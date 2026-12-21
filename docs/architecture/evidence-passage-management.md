@@ -316,13 +316,19 @@ Where useful, report distinct supporting_source_count and contradicting_source_c
 
 ### 15.8 Revision and bibliography boundary
 
-Bibliography remains deduplicated by source UUID and continues to resolve current source metadata. A document revision does not freeze evidence passages or bibliographic metadata in this milestone. CLI and architecture documentation must state that historical revisions are not, by themselves, a reproducible snapshot of the complete research trail. Any archival export or publication workflow must first define and implement that separate snapshot contract.
+This section records the Milestone 9 boundary only. It was superseded by
+Milestone 10: schema v9 revisions now freeze evidence passages and bibliographic
+metadata at revision creation. The current historical-snapshot contract is
+specified in `revision-evidence-snapshots.md`. Milestone 11 then added an
+offline export of that immutable revision snapshot; it does not consult live
+catalogue records.
 
 
 ## 16. Implementation status
 
-Implemented in PR #19 on schema v8. The implementation includes the migration,
-immutable domain model, repository and service operations, passage-oriented
-CLI, bibliography source deduplication, and migration/domain/CLI regression
-tests. GitHub Actions on Python 3.11 and 3.14 remains the required final
-validation gate before merge.
+Implemented in PR #19 on schema v8 and merged into main. The implementation
+includes the migration, immutable domain model, repository and service
+operations, passage-oriented CLI, bibliography source deduplication, and
+migration/domain/CLI regression tests. The original pre-merge CI gate has been
+satisfied; later schema-v9 and revision-export behavior is documented in the
+subsequent milestone documents.
