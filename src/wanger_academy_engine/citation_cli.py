@@ -217,7 +217,8 @@ def handle_document_command(args: argparse.Namespace) -> int:
                 print("No structural changes.")
                 return 0
             for change in changes:
-                location = f" section={change.section_key}" if change.section_key else ""
+                section_key = change.section_key
+                location = f" section={section_key}" if section_key else ""
                 item_key = f" item={change.item_key}" if change.item_key else ""
                 fields = f" fields={','.join(change.fields)}" if change.fields else ""
                 print(f"{change.entity} {change.action}{location}{item_key}{fields}")
