@@ -119,6 +119,14 @@ class CitationRepository:
                     ),
                 )
             for citation in citations:
+                claim_exists = connection.execute(
+                    "SELECT 1 FROM claims WHERE claim_id=?",
+                    (str(citation.claim_id),),
+                ).fetchone()
+                if claim_exists is None:
+                    raise MissingCitationClaimError(
+                        f"Claim {citation.claim_id} was not found."
+                    )
                 connection.execute(
                     """INSERT INTO citations
                     (citation_id, section_id, claim_id, locator, note, position,
