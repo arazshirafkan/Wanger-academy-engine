@@ -8,9 +8,10 @@ The current release includes project and workflow management; a reusable
 research-source catalogue; claims and evidence passages; structured documents,
 citations, and bibliographies; immutable document revisions with historical
 evidence snapshots; deterministic offline revision export; controlled research
-intake; and structured educational content planning. Script generation,
-automated claim verification, media production, and YouTube publishing remain
-future capabilities.
+intake; structured educational content planning; offline outline-derived script
+scaffolds; and deterministic editorial quality review over immutable revisions.
+Finished narration generation, automated claim verification, media production,
+and YouTube publishing remain future capabilities.
 
 ## Requirements
 
