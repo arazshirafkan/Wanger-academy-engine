@@ -239,6 +239,7 @@ def _build_parser() -> argparse.ArgumentParser:
     detach.add_argument("source_id", type=UUID)
     project_list = project_commands.add_parser("list", help="list a project's sources")
     project_list.add_argument("project_id", type=UUID)
+    add_research_intake_parser(research_commands)
     return parser
 
 
