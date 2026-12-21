@@ -1,8 +1,8 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phase 0, Phase 1, and Phase 2 completed; Phase 3 in progress  
-**Current schema:** v12 on the Phase 3 branch (main remains v11 until merge)  
-**Current implementation baseline:** Phase 3 workflow-engine branch, based on main after Phase 2 Content Planning  
+**Roadmap status:** Phase 0 through Phase 3 completed  
+**Current schema:** v12  
+**Current implementation baseline:** main after Phase 3 Workflow Engine  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
 
@@ -28,6 +28,7 @@ The following capabilities are in the current main branch:
 | Research catalogue | Local source records, metadata, DOI normalization, search, project associations |
 | Research intake | Public Crossref/DataCite DOI metadata, URL reference registration, local PDF text extraction, SHA-256 provenance, human review |
 | Content planning | Audience assumptions, scope boundaries, learning objectives, ordered chapters, claim links, duration and evidence-coverage report |
+| Workflow engine | Validated stage transitions, stage-scoped tasks, dependencies, blockers, derived progress, and transactional audit history | Local single-user workflow; no assignments, notifications, hosted dashboard, or custom milestones independent of the five fixed stages |
 | Claims | Reusable factual/technical claims and evidence relationships |
 | Evidence passages | Multiple individually identified passages per claim/source relationship |
 | Documents | Documents, ordered sections, plain-text body, citations, bibliography, structural validation |
@@ -36,7 +37,7 @@ The following capabilities are in the current main branch:
 | Revision export | Offline `document.md`, `revision.json`, and SHA-256 `manifest.json` package |
 | Quality gates | pytest, Ruff lint/format, GitHub Actions on Python 3.11 and 3.14; M11 also covers Ubuntu and Windows |
 
-The five project stages on main remain status records. Phase 3 adds a local task workflow, validated stage transitions, dependencies, blockers, derived progress, and audit history on its feature branch.
+The five project stages are now managed through a local task workflow with validated transitions, dependencies, blockers, derived progress, and audit history. They serve as the fixed project milestones; arbitrary custom milestones are not yet modeled.
 
 ## 3. Phase 0: Stabilization and architecture documentation
 
@@ -85,7 +86,7 @@ The URL no-fetch boundary is intentional. General web-page fetching requires a s
 
 ## 6. Phase 3: Workflow Engine
 
-**Status: implementation in progress on branch phase-3/workflow-engine; PR pending review**
+**Status: completed and merged in PR #35**
 
 Turn the five persisted project stages into an auditable task workflow:
 - Explicit, validated stage transitions and reopening with a reason.
@@ -177,9 +178,9 @@ without allowing engagement metrics to override factual quality.
 
 ## 15. Next priorities
 
-1. Complete and merge Phase 3 Workflow Engine.
-2. Specify Script Development interfaces only after the planning model is stable.
-3. Design editorial quality-control requirements before automating reviews.
+1. Specify Script Development interfaces only after the planning model is stable.
+2. Design editorial quality-control requirements before automating reviews.
+3. Define the media asset and licensing model before visual production.
 
 ## 16. Definition of done for future phases
 

@@ -1,6 +1,6 @@
 # Workflow Engine
 
-**Status:** Phase 3 implementation  
+**Status:** Implemented in PR #35  
 **Schema:** v12  
 **Runtime:** Python 3.11+, SQLite, standard library only
 
@@ -53,6 +53,7 @@ Schema v11 -> v12 adds workflow_tasks, workflow_task_dependencies, workflow_bloc
 ## Non-goals
 
 - User accounts, task ownership, multi-user collaboration, notifications.
+- Custom milestone records independent of the five fixed project stages; the five stage transitions are the current milestone structure.
 - Automatic stage advancement or external production actions.
 - Recurring tasks, scheduling engines, job queues, and distributed execution.
 - Web dashboards, API endpoints, or Telegram integration.
