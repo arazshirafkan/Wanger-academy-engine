@@ -214,6 +214,14 @@ def test_v12_to_v14_migration_preserves_existing_project(tmp_path):
     database = tmp_path / "migration.sqlite3"
     initialize_database(database)
     with database_connection(database) as connection:
+        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_section_edit")
+        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_citation_insert")
+        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_citation_update")
+        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_citation_delete")
+        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_evidence_insert")
+        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_evidence_update")
+        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_evidence_delete")
+        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_claim_update")
         connection.execute("DROP TABLE IF EXISTS script_generation_sections")
         connection.execute("DROP TABLE IF EXISTS script_generations")
         connection.execute(
