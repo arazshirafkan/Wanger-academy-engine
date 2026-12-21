@@ -256,7 +256,9 @@ class VisualRepository:
                 "SELECT 1 FROM visual_storyboards WHERE storyboard_id=?",
                 (str(storyboard_id),),
             ).fetchone() is None:
-                raise MissingVisualRecordError(f"Storyboard {storyboard_id} was not found.")
+                raise MissingVisualRecordError(
+                    f"Storyboard {storyboard_id} was not found."
+                )
             rows = db.execute("""
                 SELECT s.scene_key, COUNT(DISTINCT sa.asset_id) AS asset_count,
                        SUM(CASE WHEN a.rights_status !=
