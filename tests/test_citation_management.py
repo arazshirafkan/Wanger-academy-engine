@@ -150,6 +150,36 @@ def test_document_and_section_updates_preserve_stable_identity(tmp_path):
     ]
 
 
+def test_content_only_section_update_preserves_sparse_positions(tmp_path):
+    database = tmp_path / "sparse-section-positions.sqlite3"
+    project, _, _, service = _setup(database)
+    document = service.create_document(project.project_id, "Draft", language="en")
+    first = service.add_section(
+        document.document_id, "first", "First", position=5
+    )
+    second = service.add_section(
+        document.document_id, "second", "Second", position=10
+    )
+
+    updated = service.update_section(first.section_id, body="Updated body")
+
+    assert updated.body == "Updated body"
+    sections = service.list_sections(document.document_id)
+    assert [(item.section_id, item.position) for item in sections] == [
+        (first.section_id, 5),
+        (second.section_id, 10),
+    ]
+
+    service.update_section(second.section_id, position=0)
+    reordered = service.list_sections(document.document_id)
+    assert [(item.section_id, item.position) for item in reordered] == [
+        (second.section_id, 0),
+        (first.section_id, 1),
+    ]
+    moved_first = next(item for item in reordered if item.section_id == first.section_id)
+    assert moved_first.updated_at > first.updated_at
+
+
 def test_section_update_rejects_position_outside_existing_slots(tmp_path):
     database = tmp_path / "invalid-section-position.sqlite3"
     project, _, _, service = _setup(database)
