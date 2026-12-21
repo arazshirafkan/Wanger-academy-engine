@@ -163,7 +163,9 @@ def test_section_update_rejects_position_outside_existing_slots(tmp_path):
 
 
 
-def test_revision_snapshots_empty_document_and_allocates_monotonic_numbers(\n    tmp_path,\n):
+def test_revision_snapshots_empty_document_and_allocates_monotonic_numbers(
+    tmp_path,
+):
     database = tmp_path / "empty-revisions.sqlite3"
     project, _, _, service = _setup(database)
     document = service.create_document(project.project_id, "Draft", language="en")
