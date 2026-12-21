@@ -370,10 +370,14 @@ class CitationRepository:
                          claim_statement_snapshot, locator, note, position)
                         VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
                         (
-                            str(uuid4()), str(revision_section_id),
-                            citation["citation_id"], citation["claim_id"],
-                            citation["claim_statement"], citation["locator"],
-                            citation["note"], citation["position"],
+                            str(uuid4()),
+                            str(revision_section_id),
+                            citation["citation_id"],
+                            citation["claim_id"],
+                            citation["claim_statement"],
+                            citation["locator"],
+                            citation["note"],
+                            citation["position"],
                         ),
                     )
             return self._get_revision(connection, revision_id)
