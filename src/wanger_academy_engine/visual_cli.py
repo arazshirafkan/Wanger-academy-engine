@@ -1,4 +1,5 @@
 """CLI for storyboards and visual asset provenance."""
+
 import argparse
 from uuid import UUID
 from wanger_academy_engine.visual_models import RightsStatus, VisualAssetType
