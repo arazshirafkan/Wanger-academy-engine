@@ -279,13 +279,15 @@ def test_multiple_evidence_passages_same_source_are_independent(tmp_path):
     claims = ClaimService(ClaimRepository(path))
     claim = claims.create_claim("A proposition with mixed evidence")
     first = claims.add_evidence_passage(
-        claim.claim_id, source.source_id,
+        claim.claim_id,
+        source.source_id,
         relationship=EvidenceRelationship.SUPPORTS,
         location="p. 10",
         excerpt_text="A short supporting excerpt",
     )
     second = claims.add_evidence_passage(
-        claim.claim_id, source.source_id,
+        claim.claim_id,
+        source.source_id,
         relationship=EvidenceRelationship.CONTRADICTS,
         location="p. 22",
         notes="A contradictory observation",
