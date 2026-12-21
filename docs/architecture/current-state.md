@@ -32,7 +32,7 @@ The engine should remain modular and provider-independent. AI, research retrieva
 | Revision export | Deterministic offline package with Markdown, canonical JSON, SHA-256 manifest, atomic no-replace publication on supported Windows/Linux paths | Export is not media production or YouTube publishing |
 | Visual planning and asset management | Storyboards from approved scripts; ordered scenes linked to script sections; scene-to-claim traceability; project-scoped asset metadata, rights/attribution, and readiness checks | No file ingestion, license interpretation, media generation, or publishing |
 | Audio and narration | Narration tracks snapshotted from approved immutable script revisions; paragraph-level segments; project/language pronunciation dictionaries with human review; estimated and manually editable cue timing; deterministic SRT/WebVTT export after approval | No audio generation/storage, transcription, waveform synchronization, automatic pronunciation inference, or bundled TTS provider |
-| Video rendering | Canonical SHA-256 manifests and optional local FFmpeg rendering of existing images/diagrams/video clips, one narration recording, and SRT subtitles to MP4 | No generated media, animation/motion graphics, transitions, music/effects, remote downloads, or publishing |
+| Video rendering (Phase 8 branch candidate) | Canonical SHA-256 manifests and optional local FFmpeg rendering of existing images/diagrams/video clips, one narration recording, and SRT subtitles to MP4 | Implemented on `phase-8/video-rendering` only; not yet part of `main` |
 | Editorial quality review | Deterministic, read-only checks over immutable revisions for evidence gaps, contradictions, traceability, repetition, supplied term variants, bilingual structure/claim parity, and approximate pacing | No truth verdict, source credibility score, semantic translation assessment, or automatic approval |
 | Quality automation | Ruff lint/format and pytest in GitHub Actions | No automated scientific fact-checking or grammar correction |
 
@@ -54,7 +54,7 @@ Milestone 11 is implemented on `main` by PRs #25 and #27. The format is version 
 - `script_models.py`, `script_repositories.py`, `script_services.py`, `script_cli.py`: plan-backed script identity, document creation, citations, lifecycle, and event history.
 - `quality_models.py`, `quality_services.py`, `quality_cli.py`: deterministic editorial review over immutable revisions, evidence traceability, repetition, editor-supplied term variants, bilingual structure comparison, and pacing estimates.
 - `narration_models.py`, `narration_repositories.py`, `narration_services.py`, `narration_cli.py`, `narration_providers.py`: immutable narration snapshots, pronunciation review, subtitle timing/export, and an optional speech-synthesis adapter contract.
-- `rendering.py`, `render_cli.py`: validated render-manifest creation, source hashing, resource-bounded local FFmpeg execution, and CLI commands.
+- `rendering.py`, `render_cli.py`: Phase 8 branch candidate for validated render-manifest creation, source hashing, resource-bounded local FFmpeg execution, and CLI commands; not yet part of `main`.
 - `revision_export.py`: deterministic serialization, checksums, staging, and safe package publication.
 - `cli.py` and `__main__.py`: command-line entry point and project/research commands.
 - `tests/`: domain, repository, service, migration, CLI, revision, and export regression coverage.
@@ -99,7 +99,7 @@ Each matrix job installs the project and development tools, runs `ruff check .`,
 - Scene/shot planning, narration budgeting, and synchronized Persian/English scripts. Structured educational plans, chapter ordering, target duration, and claim-to-chapter traceability are implemented.
 - Automated scientific verification, source credibility scoring, semantic translation assessment, AI editorial review, and grammar correction. Deterministic revision-based editorial checks are implemented.
 - Media file ingestion, file copying/storage, asset binary versioning, license interpretation, automated rights verification, and stock-provider integration.
-- Voice synthesis/transcription, image/animation generation, motion graphics, transitions, music/effects, and graphical editing. Local MP4 rendering from existing approved assets is implemented in Phase 8.
+- Voice synthesis/transcription, image/animation generation, motion graphics, transitions, music/effects, and graphical editing. Local MP4 rendering from existing approved assets is proposed on the Phase 8 feature branch and is not yet in `main`.
 - YouTube authentication, upload, scheduling, channel analytics, and publication retry management.
 - Hosted API, web dashboard, user authentication, multi-user permissions, and Telegram integration.
 - Production job queues, distributed processing, observability, and operational backup/restore tooling.
@@ -155,9 +155,9 @@ bundled or called. No audio is generated or stored. See
 [Audio and Narration](audio-and-narration.md).
 
 
-## 10. Video rendering
+## 10. Phase 8 video-rendering candidate (feature branch only)
 
-Phase 8 adds canonical SHA-256 render manifests and an optional local FFmpeg
+The `phase-8/video-rendering` branch adds canonical SHA-256 render manifests and an optional local FFmpeg
 adapter. A plan binds an approved storyboard to an approved narration track
 from the exact same script document and project, and to one rights-cleared
 local narration audio asset. Every narration cue must be manually timed,
