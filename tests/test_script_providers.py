@@ -81,9 +81,7 @@ def test_local_http_endpoint_is_allowed_without_api_key(monkeypatch):
         base_url="http://localhost:11434/v1",
         model_id="local-model",
     )
-    result = provider.generate(
-        TextGenerationRequest("System", "User", "local-model")
-    )
+    result = provider.generate(TextGenerationRequest("System", "User", "local-model"))
     assert result.text == "Local draft"
 
 
@@ -163,5 +161,5 @@ def test_api_key_with_header_injection_characters_is_rejected():
             provider_id="provider",
             base_url="https://api.example.test/v1",
             model_id="model",
-            api_key="token\\nInjected: value",
+            api_key="token" + chr(10) + "Injected: value",
         )

@@ -91,8 +91,8 @@ class OpenAICompatibleProvider:
         if api_key is not None and (
             not isinstance(api_key, str)
             or not api_key.strip()
-            or "\\r" in api_key
-            or "\\n" in api_key
+            or chr(13) in api_key
+            or chr(10) in api_key
         ):
             raise ProviderConfigurationError(
                 "api_key must be non-empty and contain no line breaks"
@@ -109,9 +109,8 @@ class OpenAICompatibleProvider:
         normalized = base_url.strip().rstrip("/")
         parsed = urlsplit(normalized)
         local_hosts = {"localhost", "127.0.0.1", "::1"}
-        if (
-            parsed.scheme != "https"
-            and not (parsed.scheme == "http" and parsed.hostname in local_hosts)
+        if parsed.scheme != "https" and not (
+            parsed.scheme == "http" and parsed.hostname in local_hosts
         ):
             raise ProviderConfigurationError(
                 "base_url must use HTTPS; HTTP is allowed only for localhost"

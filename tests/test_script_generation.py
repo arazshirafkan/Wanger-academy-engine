@@ -57,9 +57,7 @@ def setup(path):
             "UPDATE content_plans SET status='approved' WHERE plan_id=?",
             (str(plan.plan_id),),
         )
-    service = ScriptDevelopmentService(
-        plans, CitationRepository(path), projects, path
-    )
+    service = ScriptDevelopmentService(plans, CitationRepository(path), projects, path)
     return service, plan, chapter, claim
 
 

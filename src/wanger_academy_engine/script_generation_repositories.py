@@ -203,10 +203,7 @@ class ScriptGenerationRepository:
                 """,
                 (str(document_id),),
             ).fetchall()
-        return {
-            UUID(row[0]): (row[1], row[2])
-            for row in rows
-        }
+        return {UUID(row[0]): (row[1], row[2]) for row in rows}
 
     def review_section(
         self, section_id: UUID, *, decision: str, note: str | None = None

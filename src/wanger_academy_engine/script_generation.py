@@ -105,9 +105,7 @@ class ScriptGenerationService:
             "scope_in": plan.scope_in,
             "scope_out": plan.scope_out,
             "target_duration_minutes": plan.target_duration_minutes,
-            "learning_objectives": [
-                item.statement for item in objectives
-            ],
+            "learning_objectives": [item.statement for item in objectives],
             "chapters": [
                 {
                     "chapter_key": item.chapter_key,
