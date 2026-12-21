@@ -1,6 +1,6 @@
 # Milestone 8: Document Revision & Versioning
 
-**Status:** Implemented incrementally in PR #8  
+**Status:** Implemented on main; merged in PR #8; schema v7  
 **Target schema:** v7  
 **Runtime policy:** Python standard library and SQLite only
 
