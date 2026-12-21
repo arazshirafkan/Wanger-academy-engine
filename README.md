@@ -86,6 +86,32 @@ Supported source types: `journal_article`, `book`, `book_chapter`,
 or DOI URLs; uniqueness is enforced on the normalized DOI. Detaching a source
 does not delete its reusable catalogue record.
 
+Import DOI metadata, register a URL reference, or extract selectable text from
+a local PDF while retaining intake provenance and a human-review status:
+
+```bash
+wanger-academy research intake doi 10.1234/bridge.2024
+wanger-academy research intake url https://example.org/bridge --title "Bridge Engineering Reference" --author "A. Author"
+wanger-academy research intake pdf ./references/bridge-study.pdf --type technical_report
+wanger-academy research intake list --review-status pending
+wanger-academy research intake show <intake-uuid>
+wanger-academy research intake review <intake-uuid> --decision accept
+wanger-academy research intake text <intake-uuid>
+```
+
+DOI metadata is retrieved from the public Crossref API, with DataCite as a
+fallback. No API key or paid tier is required. DOI metadata is cached in the
+local catalogue. URL intake records the supplied reference but does not fetch
+or scrape the remote page. PDF files are stored locally beside the selected
+SQLite database and text is extracted locally with the open-source `pypdf`
+library. PDF intake is limited to 50 MiB and 1,000 pages; encrypted PDFs are
+rejected. Empty selectable text is recorded as empty, not silently OCR'd.
+
+Every intake starts as `pending`. Accept/reject records a human metadata
+review only; it does not certify scientific truth, peer review, or publication
+readiness. Abstracts are not imported automatically. Extracted PDF text is
+never silently promoted to claims or evidence.
+
 Record reusable factual or technical claims separately from their sources. Link
 each claim to sources as supporting, contradicting, or contextualizing evidence.
 The displayed evidence summary is derived from those relationships and is not
@@ -186,7 +212,8 @@ transactionally.
 Architecture and product planning:
 - `docs/architecture/project-management.md`: project metadata, lifecycle,
   archive semantics, and the five-stage workflow.
-- `docs/architecture/research-management.md`: research-source catalogue.
+- `docs/architecture/research-management.md`: reusable research-source catalogue.
+- `docs/architecture/research-intake.md`: DOI/URL/PDF intake, provenance, review, and security boundaries.
 - `docs/architecture/claim-management.md`: claims and evidence relationships.
 - `docs/architecture/evidence-passage-management.md`: independently
   identifiable evidence passages.
@@ -200,7 +227,9 @@ Architecture and product planning:
 
 ## Current limitations
 
-The engine does not currently retrieve or verify sources over the network,
-generate scripts, call AI services, render images or video, synthesize audio,
-or publish to YouTube. These capabilities require separate design decisions
-and will not be introduced as hidden runtime dependencies.
+The engine retrieves bibliographic metadata for user-supplied DOIs from the
+public Crossref and DataCite APIs. It does not fetch arbitrary web pages,
+verify scientific claims, perform OCR, generate scripts, call AI services,
+render images or video, synthesize audio, or publish to YouTube. These
+capabilities require separate design decisions and will not be introduced as
+hidden runtime dependencies.
