@@ -9,7 +9,7 @@ This document is the authoritative snapshot of what exists in the repository. It
 
 ## 1. Product boundary
 
-Wanger Academy Engine is the backend foundation for organizing bilingual architecture and civil-engineering documentary projects. The current repository is a local Python application with a command-line interface and SQLite persistence. It is not yet an automated video-production platform or a hosted multi-user service.
+Wanger Academy Engine is the backend foundation for organizing bilingual architecture and civil-engineering documentary projects. The current repository is a local Python application with a command-line interface and SQLite persistence. It includes a local, manifest-driven video-rendering path, but it is not an end-to-end automated or hosted multi-user production platform.
 
 The engine should remain modular and provider-independent. AI, research retrieval, media processing, storage, and publishing must be optional adapters rather than hidden requirements of the domain core.
 
@@ -95,7 +95,7 @@ Each matrix job installs the project and development tools, runs `ruff check .`,
 - Scene/shot planning, narration budgeting, and synchronized Persian/English scripts. Structured educational plans, chapter ordering, target duration, and claim-to-chapter traceability are implemented.
 - Automated scientific verification, source credibility scoring, semantic translation assessment, AI editorial review, and grammar correction. Deterministic revision-based editorial checks are implemented.
 - Media file ingestion, file copying/storage, asset binary versioning, license interpretation, automated rights verification, and stock-provider integration.
-- Voice recording/synthesis, subtitles, image/animation generation, editing, rendering, and transcoding.
+- Voice synthesis/transcription, image/animation generation, motion graphics, transitions, music/effects, and graphical editing. Local MP4 rendering from existing approved assets is implemented in Phase 8.
 - YouTube authentication, upload, scheduling, channel analytics, and publication retry management.
 - Hosted API, web dashboard, user authentication, multi-user permissions, and Telegram integration.
 - Production job queues, distributed processing, observability, and operational backup/restore tooling.
@@ -149,3 +149,28 @@ overlapping ranges. Approved tracks can export deterministic SRT and WebVTT.
 A replaceable speech-synthesis adapter protocol is defined, but no provider is
 bundled or called. No audio is generated or stored. See
 [Audio and Narration](audio-and-narration.md).
+
+
+## 10. Video rendering
+
+Phase 8 adds canonical SHA-256 render manifests and an optional local FFmpeg
+adapter. A plan binds an approved storyboard to an approved narration track
+from the exact same script document and project, and to one rights-cleared
+local narration audio asset. Every narration cue must be manually timed,
+contiguous, and start at zero. Every narration section must be represented by
+one or more scenes, and each scene must have exactly one primary local image,
+diagram, or video asset. Asset bytes are checked against computed and registered
+hashes; license attribution and file/resource limits are enforced.
+
+The manifest captures immutable source identifiers, scene timing and order,
+absolute local input paths, hashes, sizes, SRT content, encoding profile, and
+output path. Execution verifies the manifest and inputs before invoking
+FFmpeg without a shell, with a timeout and thread cap. It never overwrites an
+existing output and removes partial output on failure. FFmpeg is an optional
+system executable and is not a Python runtime dependency.
+
+The adapter produces H.264/AAC MP4 with SRT subtitles. It does not generate
+media, interpret animation briefs, add motion graphics/transitions/music/effects,
+download remote assets, or publish. Output is reproducible from its manifest
+and inputs, but not promised bit-identical across different FFmpeg/codec builds.
+See [video-rendering.md](video-rendering.md).
