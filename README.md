@@ -310,3 +310,24 @@ to generate finished narration or invent AI provider/model metadata. Write the
 resulting sections with document section update, then save and export immutable
 revisions with the existing document revision commands. See
 [Script Development architecture](docs/architecture/script-development.md).
+
+## Editorial quality review
+
+Run deterministic, offline quality checks against an immutable revision. The
+report flags evidence gaps and contradictions, citation/source traceability
+problems, repeated text, duplicate section titles, and inconsistent variants
+that the editor explicitly supplies. It reports word count and approximate
+narration duration. Two different-language revisions from the same project can
+be compared for section and claim-citation coverage. These checks do not prove
+scientific truth or translation accuracy and do not automatically approve a
+script.
+
+~~~bash
+wanger-academy quality check <revision-uuid>
+wanger-academy quality check <english-revision-uuid> --compare-revision <persian-revision-uuid>
+wanger-academy quality check <revision-uuid> --words-per-minute 125
+wanger-academy quality check <revision-uuid> --term-variant "reinforced concrete|reinforced-concrete"
+~~~
+
+Repeat `--term-variant` for each editor-defined terminology group. See
+[Editorial and Technical Quality Control](docs/architecture/editorial-quality-control.md).

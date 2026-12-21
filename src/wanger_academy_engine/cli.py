@@ -32,6 +32,10 @@ from wanger_academy_engine.script_cli import (
     add_script_parser,
     handle_script_command,
 )
+from wanger_academy_engine.quality_cli import (
+    add_quality_parser,
+    handle_quality_command,
+)
 from wanger_academy_engine.services import (
     ProjectNotFoundError,
     ProjectService,
@@ -178,6 +182,7 @@ def _build_parser() -> argparse.ArgumentParser:
     add_planning_parser(top_level_commands)
     add_workflow_parser(top_level_commands)
     add_script_parser(top_level_commands)
+    add_quality_parser(top_level_commands)
 
     research_parser = top_level_commands.add_parser(
         "research", help="manage research sources and project references"
@@ -282,6 +287,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return handle_workflow_command(parsed_arguments)
     if parsed_arguments.command == "script":
         return handle_script_command(parsed_arguments)
+    if parsed_arguments.command == "quality":
+        return handle_quality_command(parsed_arguments)
 
     if parsed_arguments.command == "project":
         if parsed_arguments.project_command == "list":

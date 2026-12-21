@@ -1,7 +1,7 @@
 # Wanger Academy Engine: Current Architecture and Capability Baseline
 
-**Baseline date:** 2026-12-21  
-**Default branch baseline:** `main` after Phase 4 Script Development  
+**Baseline date:** 2026-12-22  
+**Default branch baseline:** `main` after Phase 5 Editorial and Technical Quality Control  
 **Current database schema:** v13  
 **Runtime:** Python 3.11+, SQLite, and the open-source `pypdf` runtime dependency
 
@@ -30,7 +30,7 @@ The engine should remain modular and provider-independent. AI, research retrieva
 | Revisions | Immutable saved document revisions, stable revision IDs, comparison, historical section/citation/claim wording | No restore/branching workflow or editorial approval system |
 | Revision snapshots | Immutable evidence-passage and bibliography snapshots; legacy-vs-complete marker | Only revision-scoped research evidence is snapshotted |
 | Revision export | Deterministic offline package with Markdown, canonical JSON, SHA-256 manifest, atomic no-replace publication on supported Windows/Linux paths | Export is not media production or YouTube publishing |
-| Quality automation | Ruff lint/format and pytest in GitHub Actions | No full documentary editorial/scientific QA engine |
+| Editorial quality review | Deterministic, read-only checks over immutable revisions for evidence gaps, contradictions, traceability, repetition, supplied term variants, bilingual structure/claim parity, and approximate pacing | No truth verdict, source credibility score, semantic translation assessment, or automatic approval |\n| Quality automation | Ruff lint/format and pytest in GitHub Actions | No automated scientific fact-checking or grammar correction |
 
 ### Revision export package
 
@@ -87,14 +87,14 @@ Each matrix job installs the project and development tools, runs `ruff check .`,
 - AI-assisted research, claim generation, script writing, translation, or fact-checking.
 - Multi-user workflow ownership, assignments, notifications, hosted progress dashboards, and distributed workflow execution. Local stage/task orchestration, dependencies, blockers, progress, and audit events are implemented.
 - Scene/shot planning, narration budgeting, and synchronized Persian/English scripts. Structured educational plans, chapter ordering, target duration, and claim-to-chapter traceability are implemented.
-- Editorial/scientific QA beyond current structural validation and evidence summaries.
+- Automated scientific verification, source credibility scoring, semantic translation assessment, AI editorial review, and grammar correction. Deterministic revision-based editorial checks are implemented.
 - Media asset library, rights/licensing records, storyboard, shot list, and asset versioning.
 - Voice recording/synthesis, subtitles, image/animation generation, editing, rendering, and transcoding.
 - YouTube authentication, upload, scheduling, channel analytics, and publication retry management.
 - Hosted API, web dashboard, user authentication, multi-user permissions, and Telegram integration.
 - Production job queues, distributed processing, observability, and operational backup/restore tooling.
 
-## 7. Change policy
+## 7. Editorial quality review\n\nPhase 5 reviews immutable document revisions without mutating their text,\ncitations, evidence, or bibliography. It flags empty sections, cited claims\nwithout evidence, contradicting or non-supporting passages, missing citation\nlocators/evidence locations, bibliography gaps, unreferenced populated sections,\nrepetition, duplicate titles, and editor-supplied terminology variants. It reports\nword count and approximate narration duration and can compare bilingual revision\nstructure and claim-citation coverage. These are review signals only; they do\nnot prove truth or translation quality. See\n[editorial-quality-control.md](editorial-quality-control.md).\n\n## 8. Change policy
 
 When a capability is added, update this baseline and the relevant milestone contract in the same pull request. Mark it implemented only after the code is on `main` and the required CI matrix has passed.
 

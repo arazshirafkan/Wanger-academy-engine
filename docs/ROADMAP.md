@@ -182,9 +182,9 @@ without allowing engagement metrics to override factual quality.
 
 ## 15. Next priorities
 
-1. Specify Script Development interfaces and acceptance criteria.
-2. Preserve claim and evidence traceability through script drafts.
-3. Design editorial quality-control requirements before automating reviews.
+1. Specify visual-planning and asset-provenance interfaces for Phase 6.
+2. Define rights, license, attribution, and source-file requirements before asset ingestion.
+3. Keep every planned visual connected to its script section and relevant claims.
 
 ## 16. Definition of done for future phases
 
