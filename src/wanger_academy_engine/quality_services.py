@@ -183,7 +183,8 @@ class EditorialQualityService:
                 QualityFinding(
                     "narration_duration_unavailable",
                     "warning",
-                    "Duration cannot be estimated because the revision has no narration.",
+                    "Duration cannot be estimated because the revision has "
+                    "no narration.",
                 )
             )
 
@@ -298,7 +299,8 @@ def _bilingual_structure_findings(first, second) -> list[QualityFinding]:
             QualityFinding(
                 "bilingual_section_missing",
                 "warning",
-                f"Section '{key}' exists in {first.language} but not {second.language}.",
+                f"Section '{key}' exists in {first.language} "
+                f"but not {second.language}."
                 key,
             )
         )
@@ -307,7 +309,8 @@ def _bilingual_structure_findings(first, second) -> list[QualityFinding]:
             QualityFinding(
                 "bilingual_section_missing",
                 "warning",
-                f"Section '{key}' exists in {second.language} but not {first.language}.",
+                f"Section '{key}' exists in {second.language} "
+                f"but not {first.language}."
                 key,
             )
         )
