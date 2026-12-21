@@ -150,9 +150,10 @@ def test_generation_persists_prompts_outputs_and_requires_human_review(tmp_path)
     assert any("requires human review" in item for item in report["findings"])
     development.review_section(section.section_id, decision="accepted", note="Reviewed")
     assert development.validate(document.document_id)["findings"] == ()
-    assert generations.list_for_document(document.document_id)[0][
-        "accepted_sections"
-    ] == 1
+    assert (
+        generations.list_for_document(document.document_id)[0]["accepted_sections"]
+        == 1
+    )
 
     development.update_section(section.section_id, "A revised narration draft.")
     assert any(
