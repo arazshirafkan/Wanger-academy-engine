@@ -21,8 +21,11 @@ from wanger_academy_engine.claim_services import (
     ClaimSourceNotFoundError,
 )
 from wanger_academy_engine.cli import main
-from wanger_academy_engine.models import DocumentaryProject, ResearchSource, SourceType
-from wanger_academy_engine.repositories import ProjectRepository, ResearchSourceRepository
+from wanger_academy_engine.models import ResearchSource, SourceType
+from wanger_academy_engine.repositories import (
+    ProjectRepository,
+    ResearchSourceRepository,
+)
 from wanger_academy_engine.services import ProjectService, ResearchService
 from wanger_academy_engine.storage import SCHEMA_VERSION, initialize_database
 
@@ -106,10 +109,12 @@ def test_schema_v4_migrates_to_v5_and_preserves_existing_records(tmp_path):
     with sqlite3.connect(path) as connection:
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 5
         assert connection.execute(
-            "SELECT title FROM projects WHERE project_id = ?", (str(project.project_id),)
+            "SELECT title FROM projects WHERE project_id = ?",
+            (str(project.project_id),),
         ).fetchone()[0] == "Existing project"
         assert connection.execute(
-            "SELECT title FROM research_sources WHERE source_id = ?", (str(source.source_id),)
+            "SELECT title FROM research_sources WHERE source_id = ?",
+            (str(source.source_id),),
         ).fetchone()[0] == "Evidence source"
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
     assert SCHEMA_VERSION == 5
@@ -182,7 +187,15 @@ def test_missing_claim_source_and_project_are_reported(tmp_path):
 def test_cli_creates_claim_and_displays_derived_summary(tmp_path, capsys):
     database = tmp_path / "cli.sqlite3"
     assert main(
-        ["--database", str(database), "claim", "add", "A testable claim", "--context", "Bounded context"]
+        [
+            "--database",
+            str(database),
+            "claim",
+            "add",
+            "A testable claim",
+            "--context",
+            "Bounded context",
+        ]
     ) == 0
     output = capsys.readouterr().out
     claim_id = output.split("Claim ID: ", 1)[1].splitlines()[0]
@@ -221,7 +234,10 @@ def test_deleting_project_preserves_claim_and_source_records(tmp_path):
     )
     with sqlite3.connect(path) as connection:
         connection.execute("PRAGMA foreign_keys = ON")
-        connection.execute("DELETE FROM projects WHERE project_id = ?", (str(project.project_id),))
+        connection.execute(
+            "DELETE FROM projects WHERE project_id = ?",
+            (str(project.project_id),),
+        )
     assert claim_repository.get(claim.claim_id) is not None
     assert source_repository.get_source(source.source_id) is not None
     assert claim_repository.list_for_project(project.project_id) == ()
