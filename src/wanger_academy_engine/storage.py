@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
 
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 
 
 class UnsupportedSchemaVersionError(RuntimeError):
@@ -108,7 +108,7 @@ def database_connection(
 
 
 def initialize_database(database_path: str | Path | None = None) -> None:
-    """Create schema version 10 or atomically upgrade a supported older database.
+    """Create schema version 11 or atomically upgrade a supported older database.
 
     Raises:
         DatabaseMigrationError: A legacy database cannot be migrated safely.
@@ -160,6 +160,8 @@ def initialize_database(database_path: str | Path | None = None) -> None:
             connection.execute("PRAGMA user_version = 9")
             _migrate_v9_to_v10(connection)
             connection.execute("PRAGMA user_version = 10")
+            _migrate_v10_to_v11(connection)
+            connection.execute("PRAGMA user_version = 11")
             return
 
         if current_version == 1:
@@ -205,6 +207,11 @@ def initialize_database(database_path: str | Path | None = None) -> None:
         if current_version == 9:
             _migrate_v9_to_v10(connection)
             connection.execute("PRAGMA user_version = 10")
+            current_version = 10
+
+        if current_version == 10:
+            _migrate_v10_to_v11(connection)
+            connection.execute("PRAGMA user_version = 11")
 
 
 def _migrate_v2_to_v3(connection: sqlite3.Connection) -> None:
@@ -1024,5 +1031,77 @@ def _migrate_v9_to_v10(connection: sqlite3.Connection) -> None:
     if violations:
         raise DatabaseMigrationError(
             "Foreign-key integrity check failed during schema v10 migration: "
+            f"{violations!r}"
+        )
+
+
+def _migrate_v10_to_v11(connection: sqlite3.Connection) -> None:
+    """Add structured educational content plans and claim traceability."""
+    connection.execute("""
+        CREATE TABLE content_plans (
+            plan_id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL,
+            title TEXT NOT NULL CHECK (length(trim(title)) > 0),
+            audience_profile TEXT NOT NULL CHECK (length(trim(audience_profile)) > 0),
+            prior_knowledge TEXT NOT NULL CHECK (length(trim(prior_knowledge)) > 0),
+            scope_in TEXT NOT NULL CHECK (length(trim(scope_in)) > 0),
+            scope_out TEXT NOT NULL CHECK (length(trim(scope_out)) > 0),
+            language TEXT NOT NULL CHECK (language GLOB '[a-z][a-z]'),
+            target_duration_minutes INTEGER CHECK (
+                target_duration_minutes IS NULL OR target_duration_minutes > 0
+            ),
+            status TEXT NOT NULL CHECK (status IN ('draft', 'in_review', 'approved')),
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            FOREIGN KEY (project_id) REFERENCES projects(project_id) ON DELETE CASCADE
+        )
+    """)
+    connection.execute(
+        """CREATE INDEX idx_content_plans_project
+        ON content_plans(project_id, created_at, plan_id)"""
+    )
+    connection.execute("""
+        CREATE TABLE plan_learning_objectives (
+            objective_id TEXT PRIMARY KEY,
+            plan_id TEXT NOT NULL,
+            statement TEXT NOT NULL CHECK (length(trim(statement)) > 0),
+            position INTEGER NOT NULL CHECK (position >= 0),
+            FOREIGN KEY (plan_id) REFERENCES content_plans(plan_id) ON DELETE CASCADE,
+            UNIQUE (plan_id, position)
+        )
+    """)
+    connection.execute("""
+        CREATE TABLE plan_chapters (
+            chapter_id TEXT PRIMARY KEY,
+            plan_id TEXT NOT NULL,
+            chapter_key TEXT NOT NULL CHECK (length(trim(chapter_key)) > 0),
+            title TEXT NOT NULL CHECK (length(trim(title)) > 0),
+            summary TEXT NOT NULL CHECK (length(trim(summary)) > 0),
+            position INTEGER NOT NULL CHECK (position >= 0),
+            estimated_minutes INTEGER NOT NULL CHECK (estimated_minutes > 0),
+            FOREIGN KEY (plan_id) REFERENCES content_plans(plan_id) ON DELETE CASCADE,
+            UNIQUE (plan_id, chapter_key),
+            UNIQUE (plan_id, position)
+        )
+    """)
+    connection.execute("""
+        CREATE TABLE plan_chapter_claims (
+            chapter_id TEXT NOT NULL,
+            claim_id TEXT NOT NULL,
+            PRIMARY KEY (chapter_id, claim_id),
+            FOREIGN KEY (chapter_id) REFERENCES plan_chapters(chapter_id)
+                ON DELETE CASCADE,
+            FOREIGN KEY (claim_id) REFERENCES claims(claim_id)
+                ON DELETE RESTRICT
+        )
+    """)
+    connection.execute(
+        """CREATE INDEX idx_plan_chapter_claims_claim
+        ON plan_chapter_claims(claim_id, chapter_id)"""
+    )
+    violations = connection.execute("PRAGMA foreign_key_check").fetchall()
+    if violations:
+        raise DatabaseMigrationError(
+            "Foreign-key integrity check failed during schema v11 migration: "
             f"{violations!r}"
         )

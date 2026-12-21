@@ -73,7 +73,7 @@ def test_research_source_normalizes_blank_optional_metadata():
     assert source.language is None
 
 
-def test_schema_v3_migrates_to_v10_without_changing_existing_project(tmp_path):
+def test_schema_v3_migrates_to_v11_without_changing_existing_project(tmp_path):
     path = tmp_path / "legacy.sqlite3"
     initialize_database(path)
     project = DocumentaryProject(title="Existing project")
@@ -95,6 +95,10 @@ def test_schema_v3_migrates_to_v10_without_changing_existing_project(tmp_path):
         connection.execute("DROP TABLE claim_evidence_passages")
         connection.execute("DROP TABLE project_claims")
         connection.execute("DROP TABLE claims")
+        connection.execute("DROP TABLE IF EXISTS plan_chapter_claims")
+        connection.execute("DROP TABLE IF EXISTS plan_chapters")
+        connection.execute("DROP TABLE IF EXISTS plan_learning_objectives")
+        connection.execute("DROP TABLE IF EXISTS content_plans")
         connection.execute("PRAGMA user_version = 3")
         connection.execute("DROP TABLE research_sources")
         connection.execute("DROP TABLE project_sources")
@@ -103,7 +107,7 @@ def test_schema_v3_migrates_to_v10_without_changing_existing_project(tmp_path):
         connection.execute("DROP INDEX IF EXISTS idx_research_sources_type")
         connection.execute("DROP INDEX IF EXISTS idx_project_sources_source")
     initialize_database(path)
-    assert sqlite3.connect(path).execute("PRAGMA user_version").fetchone()[0] == 10
+    assert sqlite3.connect(path).execute("PRAGMA user_version").fetchone()[0] == 11
     assert ProjectRepository(path).get_by_id(project.project_id) == project
 
 

@@ -96,7 +96,7 @@ def test_evidence_summary_truth_table(relationships, expected):
     assert summarize_evidence(items) is expected
 
 
-def test_schema_v4_migrates_to_v10_and_preserves_existing_records(tmp_path):
+def test_schema_v4_migrates_to_v11_and_preserves_existing_records(tmp_path):
     path = tmp_path / "legacy-v4.sqlite3"
     project_repository = ProjectRepository(path)
     project = ProjectService(project_repository).create_project("Existing project")
@@ -120,10 +120,14 @@ def test_schema_v4_migrates_to_v10_and_preserves_existing_records(tmp_path):
         connection.execute("DROP TABLE claim_evidence_passages")
         connection.execute("DROP TABLE project_claims")
         connection.execute("DROP TABLE claims")
+        connection.execute("DROP TABLE IF EXISTS plan_chapter_claims")
+        connection.execute("DROP TABLE IF EXISTS plan_chapters")
+        connection.execute("DROP TABLE IF EXISTS plan_learning_objectives")
+        connection.execute("DROP TABLE IF EXISTS content_plans")
         connection.execute("PRAGMA user_version = 4")
     initialize_database(path)
     with sqlite3.connect(path) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 10
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 11
         assert (
             connection.execute(
                 "SELECT title FROM projects WHERE project_id = ?",
@@ -139,7 +143,7 @@ def test_schema_v4_migrates_to_v10_and_preserves_existing_records(tmp_path):
             == "Evidence source"
         )
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
-    assert SCHEMA_VERSION == 10
+    assert SCHEMA_VERSION == 11
 
 
 def test_claim_repository_round_trip_search_and_timestamp_preservation(tmp_path):

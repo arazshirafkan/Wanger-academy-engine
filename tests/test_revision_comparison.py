@@ -410,6 +410,10 @@ def test_legacy_revision_remains_marked_unavailable_after_v10_migration(tmp_path
         connection.execute(
             "ALTER TABLE document_revisions DROP COLUMN evidence_snapshot_version"
         )
+        connection.execute("DROP TABLE IF EXISTS plan_chapter_claims")
+        connection.execute("DROP TABLE IF EXISTS plan_chapters")
+        connection.execute("DROP TABLE IF EXISTS plan_learning_objectives")
+        connection.execute("DROP TABLE IF EXISTS content_plans")
         connection.execute("PRAGMA user_version = 8")
 
     from wanger_academy_engine.storage import initialize_database
