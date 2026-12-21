@@ -41,9 +41,7 @@ class ScriptDevelopmentService:
     ) -> ContentDocument:
         plan = self._plans.get_plan(plan_id)
         if plan is None:
-            raise ScriptDevelopmentError(
-                f"Content plan {plan_id} was not found."
-            )
+            raise ScriptDevelopmentError(f"Content plan {plan_id} was not found.)
         if plan.status is not ContentPlanStatus.APPROVED:
             raise ScriptDevelopmentError(
                 "script drafts require an approved content plan"
@@ -52,9 +50,7 @@ class ScriptDevelopmentService:
         if not chapters:
             raise ScriptDevelopmentError("approved plan has no chapters")
         if self._projects.get_by_id(plan.project_id) is None:
-            raise ScriptDevelopmentError(
-                f"Project {plan.project_id} was not found."
-            )
+            raise ScriptDevelopmentError(f"Project {plan.project_id} was not found.)
 
         chapter_claims = {}
         with database_connection(self._database_path) as connection:
@@ -75,9 +71,7 @@ class ScriptDevelopmentService:
 
         document = ContentDocument(
             project_id=plan.project_id,
-            title=(
-                title or f"{plan.title} - {plan.language.upper()} Script"
-            ).strip(),
+            title=(title or f"{plan.title} - {plan.language.upper()} Script").strip(),
             language=plan.language,
             document_type=DocumentType.SCRIPT,
         )
@@ -91,9 +85,7 @@ class ScriptDevelopmentService:
                 body="",
             )
             self._documents.add_section(section)
-            for position, claim_id in enumerate(
-                chapter_claims[chapter.chapter_id]
-            ):
+            for position, claim_id in enumerate(chapter_claims[chapter.chapter_id]):
                 self._documents.attach_citation(
                     Citation(
                         section_id=section.section_id,
@@ -105,16 +97,12 @@ class ScriptDevelopmentService:
                 )
         return document
 
-    def update_section(
-        self, section_id: UUID, body: str
-    ) -> DocumentSection:
+    def update_section(self, section_id: UUID, body: str) -> DocumentSection:
         if not isinstance(body, str):
             raise TypeError("body must be a string")
         section = self._documents.get_section(section_id)
         if section is None:
-            raise ScriptDevelopmentError(
-                f"Script section {section_id} was not found."
-            )
+            raise ScriptDevelopmentError(f"Script section {section_id} was not found.)
         updated_at = max(datetime.now(UTC), section.updated_at)
         updated = replace(section, body=body, updated_at=updated_at)
         return self._documents.update_section(updated)
@@ -122,9 +110,7 @@ class ScriptDevelopmentService:
     def validate(self, document_id: UUID) -> dict[str, object]:
         document = self._documents.get_document(document_id)
         if document is None:
-            raise ScriptDevelopmentError(
-                f"Document {document_id} was not found."
-            )
+            raise ScriptDevelopmentError(f"Document {document_id} was not found.)
         if document.document_type is not DocumentType.SCRIPT:
             raise ScriptDevelopmentError("document is not a script")
 
@@ -141,9 +127,7 @@ class ScriptDevelopmentService:
             citations = self._documents.list_citations(section.section_id)
             citation_count += len(citations)
             if not citations:
-                findings.append(
-                    f"Section {section.section_key} has no linked claims."
-                )
+                findings.append(f"Section {section.section_key} has no linked claims.)
         return {
             "document": document,
             "sections": sections,
@@ -153,6 +137,4 @@ class ScriptDevelopmentService:
         }
 
     def create_revision(self, document_id: UUID, *, note: str | None = None):
-        return self._documents.create_revision(
-            document_id, change_note=note
-        )
+        return self._documents.create_revision(document_id, change_note=note)

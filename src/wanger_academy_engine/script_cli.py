@@ -11,14 +11,10 @@ from wanger_academy_engine.script_development import ScriptDevelopmentService
 
 
 def add_script_parser(commands: argparse._SubParsersAction) -> None:
-    parser = commands.add_parser(
-        "script", help="develop traceable documentary scripts"
-    )
+    parser = commands.add_parser("script", help="develop traceable documentary scripts")
     actions = parser.add_subparsers(dest="script_command", required=True)
 
-    draft = actions.add_parser(
-        "draft", help="create a scaffold from an approved plan"
-    )
+    draft = actions.add_parser("draft", help="create a scaffold from an approved plan")
     draft.add_argument("plan_id", type=UUID)
     draft.add_argument("--title")
 
@@ -59,9 +55,7 @@ def handle_script_command(args: argparse.Namespace) -> int:
             return 0
 
         if args.script_command == "revision":
-            revision = service.create_revision(
-                args.document_id, note=args.note
-            )
+            revision = service.create_revision(args.document_id, note=args.note)
             print(f"Immutable script revision created: {revision.revision_id}")
             print(f"Revision number: {revision.revision_number}")
             return 0
@@ -78,10 +72,7 @@ def handle_script_command(args: argparse.Namespace) -> int:
         if report["findings"]:
             print("Script validation: needs work")
             return 1
-        print(
-            "Script validation: structurally complete; "
-            "factual truth is not certified."
-        )
+        print("Script validation: structurally complete; factual truth is not certified.")
         return 0
     except (LookupError, TypeError, ValueError) as exc:
         print(f"Script development error: {exc}", file=sys.stderr)

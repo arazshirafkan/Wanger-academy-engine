@@ -44,9 +44,7 @@ def setup(path):
         position=0,
         estimated_minutes=3,
     )
-    claim = Claim(
-        "Foundations transfer structural loads to the ground."
-    )
+    claim = Claim("Foundations transfer structural loads to the ground.")
     ClaimRepository(path).save(claim)
     planning.link_claim(chapter.chapter_id, claim.claim_id)
     with database_connection(path) as connection:
@@ -54,9 +52,7 @@ def setup(path):
             "UPDATE content_plans SET status='approved' WHERE plan_id=?",
             (str(plan.plan_id),),
         )
-    service = ScriptDevelopmentService(
-        plans, CitationRepository(path), projects, path
-    )
+    service = ScriptDevelopmentService(plans, CitationRepository(path), projects, path)
     return service, plan, chapter, claim
 
 
