@@ -246,7 +246,7 @@ def _terminology_findings(
 
 def _contains_term(text: str, term: str) -> bool:
     if term.isascii() and any(char.isalnum() for char in term):
-        pattern = r"(?<![\\w])" + re.escape(term) + r"(?![\\w])"
+        pattern = r"(?<![\w])" + re.escape(term) + r"(?![\w])"
         return re.search(pattern, text, re.I) is not None
     return term.casefold() in text.casefold()
 
