@@ -11,7 +11,7 @@ import urllib.parse
 import urllib.request
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Callable
+from collections.abc import Callable
 
 from pypdf import PdfReader
 
@@ -176,6 +176,8 @@ def _crossref_source(message: dict[str, object], doi: str) -> ResearchSource:
         "standard": SourceType.STANDARD,
     }
     raw_type = message.get("type")
+    if not isinstance(raw_type, str):
+        raw_type = ""
     source_type = type_map.get(raw_type, SourceType.OTHER)
     language = message.get("language")
     language = language[:2].lower() if isinstance(language, str) and len(language) >= 2 else None
@@ -229,10 +231,14 @@ def _datacite_source(data: dict[str, object], doi: str) -> ResearchSource:
                 authors.append(name.strip())
     types = attributes.get("types")
     raw_type = types.get("resourceTypeGeneral") if isinstance(types, dict) else None
+    if not isinstance(raw_type, str):
+        raw_type = ""
     type_map = {
         "Dataset": SourceType.DATASET,
         "Book": SourceType.BOOK,
         "BookChapter": SourceType.BOOK_CHAPTER,
+        "JournalArticle": SourceType.JOURNAL_ARTICLE,
+        "ConferencePaper": SourceType.CONFERENCE_PAPER,
         "Standard": SourceType.STANDARD,
         "Dissertation": SourceType.THESIS,
         "Report": SourceType.TECHNICAL_REPORT,
@@ -287,7 +293,7 @@ class ResearchIntakeService:
         existing_source = self._sources.find_by_doi(doi)
         provider = "existing_catalogue"
         if existing_source is None:
-            encoded = urllib.parse.quote(doi, safe="")
+            encoded = urllib.parse.quote(doi, safe="/")
             crossref_payload = self._http_get(
                 f"https://api.crossref.org/works/{encoded}"
             )
@@ -395,6 +401,8 @@ class ResearchIntakeService:
             if size <= 0 or size > MAX_PDF_BYTES:
                 raise PDFIntakeError("PDF size must be between 1 byte and 50 MiB")
             payload = original.read_bytes()
+            if len(payload) > MAX_PDF_BYTES:
+                raise PDFIntakeError("PDF size must not exceed 50 MiB")
         except OSError as exc:
             raise PDFIntakeError(f"Could not read PDF file: {exc}") from exc
         if b"%PDF-" not in payload[:1024]:
