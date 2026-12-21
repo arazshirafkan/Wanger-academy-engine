@@ -223,10 +223,23 @@ def test_asset_metadata_validation_and_rights_history(tmp_path):
     assert tuple(event) == ("pending", "cleared", "Permission documented")
 
 
-def test_v13_to_v14_migration_preserves_existing_project(tmp_path):
+def test_v13_to_v15_migration_preserves_existing_project(tmp_path):
     db = tmp_path / "migration.db"
     initialize_database(db)
     with database_connection(db) as connection:
+        for trigger in (
+            "script_generation_review_reset_on_section_edit",
+            "script_generation_review_reset_on_citation_insert",
+            "script_generation_review_reset_on_citation_update",
+            "script_generation_review_reset_on_citation_delete",
+            "script_generation_review_reset_on_evidence_insert",
+            "script_generation_review_reset_on_evidence_update",
+            "script_generation_review_reset_on_evidence_delete",
+            "script_generation_review_reset_on_claim_update",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
+        connection.execute("DROP TABLE IF EXISTS script_generations")
         connection.execute(
             "INSERT INTO projects "
             "(project_id, title, status, created_at, updated_at) "
@@ -247,7 +260,7 @@ def test_v13_to_v14_migration_preserves_existing_project(tmp_path):
         connection.execute("PRAGMA user_version=13")
     initialize_database(db)
     with database_connection(db) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 14
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 15
         title = connection.execute(
             "SELECT title FROM projects WHERE project_id='keep'"
         ).fetchone()[0]
