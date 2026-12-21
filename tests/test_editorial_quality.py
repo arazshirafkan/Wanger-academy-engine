@@ -22,12 +22,15 @@ def _document(database, language="en", body="A bridge transfers loads safely."):
     claims = ClaimService(ClaimRepository(database))
     claim = claims.create_claim("A bridge transfers loads to its supports.")
     claims.attach_evidence(
-        claim.claim_id, source.source_id,
-        relationship=EvidenceRelationship.SUPPORTS, location="page 12"
+        claim.claim_id,
+        source.source_id,
+        relationship=EvidenceRelationship.SUPPORTS,
+        location="page 12",
     )
     citations = CitationService(
-        CitationRepository(database), ClaimRepository(database),
-        ResearchSourceRepository(database)
+        CitationRepository(database),
+        ClaimRepository(database),
+        ResearchSourceRepository(database),
     )
     document = citations.create_document(
         project.project_id, f"Bridge script {language}", language=language
