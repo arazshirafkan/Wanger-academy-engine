@@ -101,19 +101,13 @@ def test_section_edit_validation_and_revision(tmp_path):
     section = service._documents.list_sections(document.document_id)[0]
 
     report = service.validate(document.document_id)
-    assert any(
-        "no narration draft" in item for item in report["findings"]
-    )
-    service.update_section(
-        section.section_id, "A foundation transfers loads to soil."
-    )
+    assert any("no narration draft" in item for item in report["findings"])
+    service.update_section(section.section_id, "A foundation transfers loads to soil.")
     report = service.validate(document.document_id)
     assert report["findings"] == ()
     assert report["citation_count"] == 1
 
-    revision = service.create_revision(
-        document.document_id, note="First draft"
-    )
+    revision = service.create_revision(document.document_id, note="First draft")
     assert revision.document_id == document.document_id
     assert revision.revision_number == 1
 
