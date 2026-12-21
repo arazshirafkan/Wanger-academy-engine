@@ -29,7 +29,9 @@ publishing, paid APIs, new hosted services, or changing document semantics.
 Schema v13 binds script, plan, and document; records status, template version,
 timestamps, and append-only lifecycle events. Draft creation is one transaction.
 The status path is draft to in_review to approved; in_review may return to draft.
-Approval requires non-empty sections and evidence for every cited claim.
+Approval requires non-empty sections, at least one linked claim per section,
+and evidence for every cited claim. Changes to reviewed content reset status
+to draft and append a content-changed event.
 
 ## Implementation calls
 Use standard-library SQLite and existing model/repository/service/CLI layers.

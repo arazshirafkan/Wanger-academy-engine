@@ -117,8 +117,9 @@ document system. It creates a script document only from an approved fa or en
 plan, creates ordered editable sections without copying planning summaries into narration,
 and carries chapter-linked claims into document citations. It reuses immutable
 revisions, evidence snapshots, bibliography, and offline export. Draft, review,
-and approval states have append-only event history. Approval requires non-empty
-sections and evidence passages for cited claims. The initial outline-v1 transfer
+and approval states have append-only event history. Approval requires non-empty sections, at least one linked claim per section,
+and evidence passages for cited claims. Editing a reviewed or approved script
+resets its status to draft and records an audit event. The initial outline-v1 transfer
 is deterministic and offline, with no AI provider, network request, API key, or
 new runtime dependency. This is a traceable working scaffold, not finished
 narration. Future AI providers must remain optional and record only real
