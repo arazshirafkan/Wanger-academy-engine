@@ -28,9 +28,7 @@ STAMP = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
 def _revision(*, snapshot_version: int = 1) -> DocumentRevision:
     source_id = UUID("10000000-0000-4000-8000-000000000001")
     evidence = RevisionEvidence(
-        revision_citation_evidence_id=UUID(
-            "20000000-0000-4000-8000-000000000001"
-        ),
+        revision_citation_evidence_id=UUID("20000000-0000-4000-8000-000000000001"),
         original_evidence_id=UUID("30000000-0000-4000-8000-000000000001"),
         source_id=source_id,
         relationship="supports",
@@ -60,22 +58,26 @@ def _revision(*, snapshot_version: int = 1) -> DocumentRevision:
         citations=(citation,),
     )
     bibliography = (
-        RevisionBibliographySource(
-            source_id=source_id,
-            title="Engineering history",
-            source_type="book",
-            authors=("A. Author", "B. Author"),
-            publisher="Example Press",
-            publication_date="2020-05-06",
-            doi="10.1234/example",
-            url="https://example.com/book",
-            language="en",
-            abstract="A short abstract.",
-            accessed_at=STAMP,
-            source_created_at=STAMP,
-            source_updated_at=STAMP,
-        ),
-    ) if snapshot_version == 1 else ()
+        (
+            RevisionBibliographySource(
+                source_id=source_id,
+                title="Engineering history",
+                source_type="book",
+                authors=("A. Author", "B. Author"),
+                publisher="Example Press",
+                publication_date="2020-05-06",
+                doi="10.1234/example",
+                url="https://example.com/book",
+                language="en",
+                abstract="A short abstract.",
+                accessed_at=STAMP,
+                source_created_at=STAMP,
+                source_updated_at=STAMP,
+            ),
+        )
+        if snapshot_version == 1
+        else ()
+    )
     return DocumentRevision(
         revision_id=UUID("90000000-0000-4000-8000-000000000001"),
         document_id=UUID("a0000000-0000-4000-8000-000000000001"),
@@ -121,15 +123,15 @@ def test_export_creates_exact_package_and_valid_checksums(tmp_path: Path) -> Non
     assert manifest["format_id"] == "wanger-academy-revision-export"
     assert manifest["format_version"] == 1
     assert manifest["evidence_snapshot_version"] == 1
-    assert manifest["checksums"]["revision.json"] == hashlib.sha256(
-        revision_bytes
-    ).hexdigest()
-    assert manifest["checksums"]["document.md"] == hashlib.sha256(
-        document_bytes
-    ).hexdigest()
-    assert json.loads(revision_bytes)["sections"][0]["body"] == (
-        "متن اصلی\r\nخط دوم\r"
+    assert (
+        manifest["checksums"]["revision.json"]
+        == hashlib.sha256(revision_bytes).hexdigest()
     )
+    assert (
+        manifest["checksums"]["document.md"]
+        == hashlib.sha256(document_bytes).hexdigest()
+    )
+    assert json.loads(revision_bytes)["sections"][0]["body"] == ("متن اصلی\r\nخط دوم\r")
     markdown = document_bytes.decode("utf-8")
     assert "پل تاریخی" in markdown
     assert "متن اصلی\nخط دوم\n" in markdown
