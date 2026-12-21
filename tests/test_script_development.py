@@ -143,6 +143,32 @@ def test_script_status_lifecycle_and_audit_history(tmp_path):
     ] == ["created_from_plan", "status_changed", "status_changed"]
 
 
+def test_content_edit_resets_script_approval(tmp_path):
+    database = tmp_path / "approval-reset.sqlite3"
+    _, plan, plans, _ = _setup(database)
+    plans.set_status(plan.plan_id, ContentPlanStatus.APPROVED)
+    repository = ScriptDevelopmentRepository(database)
+    draft = repository.create_from_approved_plan(plan.plan_id)
+    with database_connection(database) as connection:
+        connection.execute(
+            "UPDATE document_sections SET body = ? WHERE document_id = ?",
+            ("Initial human narration.", str(draft.document_id)),
+        )
+    repository.set_status(draft.script_id, ScriptDraftStatus.IN_REVIEW)
+    repository.set_status(draft.script_id, ScriptDraftStatus.APPROVED)
+
+    with database_connection(database) as connection:
+        connection.execute(
+            "UPDATE document_sections SET body = ? WHERE document_id = ?",
+            ("Revised narration.", str(draft.document_id)),
+        )
+
+    updated = repository.get(draft.script_id)
+    assert updated is not None
+    assert updated.status is ScriptDraftStatus.DRAFT
+    assert repository.history(draft.script_id)[-1]["event_type"] == "content_changed"
+
+
 def test_approval_rejects_citation_without_evidence(tmp_path):
     database = tmp_path / "no-evidence.sqlite3"
     projects = ProjectRepository(database)
@@ -201,6 +227,10 @@ def test_v12_to_v13_migration_preserves_existing_project(tmp_path):
             ) VALUES ('legacy', 'Legacy', 'active', 'now', 'now')
             """
         )
+        connection.execute("DROP TRIGGER IF EXISTS script_section_update_resets_review")
+        connection.execute("DROP TRIGGER IF EXISTS script_citation_insert_resets_review")
+        connection.execute("DROP TRIGGER IF EXISTS script_citation_update_resets_review")
+        connection.execute("DROP TRIGGER IF EXISTS script_citation_delete_resets_review")
         connection.execute("DROP TABLE IF EXISTS script_draft_events")
         connection.execute("DROP TABLE IF EXISTS script_drafts")
         connection.execute("PRAGMA user_version = 12")
