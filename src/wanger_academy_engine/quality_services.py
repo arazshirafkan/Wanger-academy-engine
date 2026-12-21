@@ -300,7 +300,7 @@ def _bilingual_structure_findings(first, second) -> list[QualityFinding]:
                 "bilingual_section_missing",
                 "warning",
                 f"Section '{key}' exists in {first.language} "
-                f"but not {second.language}."
+                f"but not {second.language}.",
                 key,
             )
         )
@@ -310,7 +310,7 @@ def _bilingual_structure_findings(first, second) -> list[QualityFinding]:
                 "bilingual_section_missing",
                 "warning",
                 f"Section '{key}' exists in {second.language} "
-                f"but not {first.language}."
+                f"but not {first.language}.",
                 key,
             )
         )
