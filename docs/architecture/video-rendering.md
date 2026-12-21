@@ -2,8 +2,8 @@
 
 ## Status
 
-Phase 8 is implemented on the `phase-8/video-rendering` feature branch. It adds
-a deterministic render manifest and an optional local FFmpeg execution path.
+Phase 8 is implemented and merged into `main` by PR #45. It adds a
+deterministic render manifest and an optional local FFmpeg execution path.
 The manifest is the reproducible record of the selected inputs and encoding
 profile; output bytes are not guaranteed to be bit-for-bit identical across
 FFmpeg versions, operating systems, or codec builds.
