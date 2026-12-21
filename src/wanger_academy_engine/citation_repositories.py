@@ -8,9 +8,9 @@ from uuid import UUID, uuid4
 from wanger_academy_engine.citation_models import (
     Citation,
     ContentDocument,
+    DocumentRevision,
     DocumentSection,
     DocumentType,
-    DocumentRevision,
     RevisionCitation,
     RevisionSection,
 )
