@@ -41,7 +41,7 @@ class ScriptDevelopmentService:
     ) -> ContentDocument:
         plan = self._plans.get_plan(plan_id)
         if plan is None:
-            raise ScriptDevelopmentError(f"Content plan {plan_id} was not found.)
+            raise ScriptDevelopmentError(f"Content plan {plan_id} was not found.")
         if plan.status is not ContentPlanStatus.APPROVED:
             raise ScriptDevelopmentError(
                 "script drafts require an approved content plan"
@@ -127,7 +127,7 @@ class ScriptDevelopmentService:
             citations = self._documents.list_citations(section.section_id)
             citation_count += len(citations)
             if not citations:
-                findings.append(f"Section {section.section_key} has no linked claims.)
+                findings.append(f"Section {section.section_key} has no linked claims.")
         return {
             "document": document,
             "sections": sections,
