@@ -103,10 +103,15 @@ def test_track_snapshots_approved_revision_and_exports_subtitles(tmp_path):
     assert segments[0].text == "Bridge supports transfer loads."
     assert segments[1].text == "Reinforced concrete is a common structural material."
     assert segments[0].timing_source == "estimated"
-    assert any(item.code == "pronunciation_pending" for item in service.readiness(track.track_id))
+    assert any(
+        item.code == "pronunciation_pending"
+        for item in service.readiness(track.track_id)
+    )
 
     service.review_track_pronunciation(
-        track.track_id, entry.entry_id, note="Checked against the approved pronunciation guide."
+        track.track_id,
+        entry.entry_id,
+        note="Checked against the approved pronunciation guide.",
     )
     service.set_status(track.track_id, NarrationStatus.IN_REVIEW)
     approved = service.set_status(
@@ -132,7 +137,10 @@ def test_track_is_immutable_snapshot_of_revision_text(tmp_path):
     _, draft, revision = _approved_script(database)
     service = NarrationService(NarrationRepository(database))
     track = service.create_track(revision.revision_id)
-    assert service.list_segments(track.track_id)[0].text == "Bridge supports transfer loads."
+    assert (
+        service.list_segments(track.track_id)[0].text
+        == "Bridge supports transfer loads."
+    )
     with pytest.raises(ValueError, match="already exists"):
         service.create_track(revision.revision_id)
     with database_connection(database) as connection:
