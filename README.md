@@ -8,9 +8,9 @@ The current release includes project and workflow management; a reusable
 research-source catalogue; claims and evidence passages; structured documents,
 citations, and bibliographies; immutable document revisions with historical
 evidence snapshots; and deterministic offline revision export. The engine is
-designed for bilingual engineering-documentary workflows. Script generation,
-automated source intake, media production, and YouTube publishing remain future
-capabilities.
+designed for bilingual engineering-documentary workflows. Controlled
+research intake is implemented; script generation, automated claim verification,
+media production, and YouTube publishing remain future capabilities.
 
 ## Requirements
 
