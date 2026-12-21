@@ -86,7 +86,10 @@ same-volume hard links; unsupported filesystems fail safely.
 ## Supported media and limits
 
 - Scene visuals: existing local still images, diagrams, video clips, and pre-rendered animations.
-- Audio: one existing local narration recording.
+- Audio: one existing local narration recording. Longer recordings are
+  trimmed to the declared timeline; shorter recordings are padded with
+  silence at the end. No speech time-stretching or waveform synchronization
+  is performed.
 - Subtitles: SRT generated from the approved narration track and muxed as an
   MP4 subtitle stream.
 - Output: MP4, H.264 video, AAC audio, yuv420p.
