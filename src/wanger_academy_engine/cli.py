@@ -19,6 +19,10 @@ from wanger_academy_engine.planning_cli import (
     add_planning_parser,
     handle_planning_command,
 )
+from wanger_academy_engine.quality_cli import (
+    add_quality_parser,
+    handle_quality_command,
+)
 from wanger_academy_engine.repositories import (
     InvalidStoredProjectError,
     ProjectRepository,
@@ -31,10 +35,6 @@ from wanger_academy_engine.research_intake_cli import (
 from wanger_academy_engine.script_cli import (
     add_script_parser,
     handle_script_command,
-)
-from wanger_academy_engine.quality_cli import (
-    add_quality_parser,
-    handle_quality_command,
 )
 from wanger_academy_engine.services import (
     ProjectNotFoundError,
