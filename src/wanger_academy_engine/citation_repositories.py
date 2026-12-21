@@ -292,7 +292,6 @@ class CitationRepository:
             )
         return cursor.rowcount > 0
 
-
     def create_revision(
         self, document_id: UUID, *, change_note: str | None = None
     ) -> DocumentRevision:
