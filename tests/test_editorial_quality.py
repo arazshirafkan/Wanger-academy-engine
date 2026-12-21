@@ -80,6 +80,7 @@ def test_quality_review_detects_repetition_and_supplied_term_variants(tmp_path):
     database = tmp_path / "repetition.sqlite3"
     body = (
         "Reinforced concrete carries loads through its connected structural members. "
+        "Reinforced concrete carries loads through its connected structural members. "
         "Reinforced-concrete carries loads through its connected structural members."
     )
     _, _, _, revision = _document(database, body=body)
@@ -89,6 +90,7 @@ def test_quality_review_detects_repetition_and_supplied_term_variants(tmp_path):
     )
     codes = {item.code for item in report.findings}
     assert "terminology_inconsistent" in codes
+    assert "repeated_sentence" in codes
 
 
 def test_bilingual_comparison_checks_section_parity(tmp_path):
@@ -133,3 +135,29 @@ def test_quality_review_rejects_invalid_term_variant_group(tmp_path):
         EditorialQualityService(CitationRepository(database)).review(
             revision.revision_id, term_variant_groups=(("only-one",),)
         )
+
+
+
+def test_quality_review_uses_revision_evidence_snapshot(tmp_path):
+    database = tmp_path / "snapshot.sqlite3"
+    _, claim, citations, original_revision = _document(database)
+    claims = ClaimRepository(database)
+    passage = claims.list_evidence(claim.claim_id)[0]
+    claims.update_evidence_passage(
+        passage.evidence_id, relationship=EvidenceRelationship.CONTRADICTS
+    )
+    changed_revision = citations.create_revision(original_revision.document_id)
+    service = EditorialQualityService(CitationRepository(database))
+
+    original_report = service.review(original_revision.revision_id)
+    changed_report = service.review(changed_revision.revision_id)
+
+    assert "contradicting_evidence" not in {
+        item.code for item in original_report.findings
+    }
+    assert "contradicting_evidence" in {
+        item.code for item in changed_report.findings
+    }
+    assert "no_supporting_passage" in {
+        item.code for item in changed_report.findings
+    }
