@@ -1,5 +1,6 @@
 """SQLite persistence for plan-backed script drafts and audit events."""
 
+import hashlib
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
@@ -258,6 +259,49 @@ class ScriptDevelopmentRepository:
                         "every cited claim must have at least one "
                         "linked evidence passage"
                     )
+                generated_reviews = connection.execute(
+                    """
+                    SELECT latest.section_id, latest.review_status,
+                           latest.reviewed_content_sha256
+                    FROM script_generation_sections AS latest
+                    JOIN script_generations AS generation
+                      ON generation.generation_id = latest.generation_id
+                    WHERE generation.script_id = ?
+                      AND latest.generation_id = (
+                        SELECT candidate.generation_id
+                        FROM script_generation_sections AS candidate
+                        JOIN script_generations AS candidate_generation
+                          ON candidate_generation.generation_id =
+                             candidate.generation_id
+                        WHERE candidate.section_id = latest.section_id
+                        ORDER BY candidate_generation.created_at DESC,
+                                 candidate_generation.generation_id DESC
+                        LIMIT 1
+                      )
+                    """,
+                    (str(script_id),),
+                ).fetchall()
+                section_bodies = {
+                    item["section_id"]: item["body"]
+                    for item in connection.execute(
+                        """
+                        SELECT section_id, body FROM document_sections
+                        WHERE document_id = ?
+                        """,
+                        (document_id,),
+                    ).fetchall()
+                }
+                for generated in generated_reviews:
+                    body = section_bodies.get(generated["section_id"], "")
+                    body_hash = hashlib.sha256(body.encode("utf-8")).hexdigest()
+                    if (
+                        generated["review_status"] != "accepted"
+                        or generated["reviewed_content_sha256"] != body_hash
+                    ):
+                        raise ValueError(
+                            "every AI-generated section must be accepted in human "
+                            "review after its final text is fixed"
+                        )
             connection.execute(
                 """
                 UPDATE script_drafts
