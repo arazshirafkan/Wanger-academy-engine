@@ -79,6 +79,7 @@ Bibliographic source metadata is not copied in this milestone. The snapshot pres
 - The snapshot copies document metadata, sections, bodies, ordering, and citations as one consistent point-in-time state.
 - Empty documents may be revisioned; validation warnings do not block saving.
 - Revisions are append-only through the application API. There is no edit, overwrite, or delete revision command.
+- A document with saved revisions cannot be deleted through a cascading project deletion; the revision-to-document foreign key uses `ON DELETE RESTRICT` to protect its history.
 - The first explicit save creates revision 1. There is no automatic revision on every field edit.
 - Repeated saves are allowed and create distinct revision numbers, even if content is identical. Deduplication is deferred.
 - Listing revisions is ordered by revision number. Showing a revision reads only snapshot tables and never joins mutable working content for displayed historical values.
