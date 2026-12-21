@@ -187,11 +187,15 @@ def handle_research_intake_command(arguments: argparse.Namespace) -> int:
             )
             intake = service.review_intake(arguments.intake_id, decision)
             if intake is None:
-                print(f"Research intake {arguments.intake_id} not found.", file=sys.stderr)
+                print(
+                    f"Research intake {arguments.intake_id} not found.",
+                    file=sys.stderr,
+                )
                 return 1
             print(f"Research intake marked {intake.review_status.value}.")
             print(
-                "This records metadata review only; it does not verify scientific truth."
+                "This records metadata review only; it does not verify "
+                "scientific truth."
             )
             return 0
 
