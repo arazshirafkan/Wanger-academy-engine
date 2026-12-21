@@ -16,9 +16,7 @@ from wanger_academy_engine.claim_services import (
 
 
 def add_claim_parser(commands: argparse._SubParsersAction) -> None:
-    claim = commands.add_parser(
-        "claim", help="manage factual and technical claims"
-    )
+    claim = commands.add_parser("claim", help="manage factual and technical claims")
     actions = claim.add_subparsers(dest="claim_command", required=True)
 
     add = actions.add_parser("add", help="record a claim")
@@ -40,12 +38,8 @@ def add_claim_parser(commands: argparse._SubParsersAction) -> None:
     search.add_argument("--offset", type=int, default=0)
 
     evidence = actions.add_parser("evidence", help="manage claim evidence")
-    evidence_actions = evidence.add_subparsers(
-        dest="evidence_command", required=True
-    )
-    attach = evidence_actions.add_parser(
-        "attach", help="attach a source to a claim"
-    )
+    evidence_actions = evidence.add_subparsers(dest="evidence_command", required=True)
+    attach = evidence_actions.add_parser("attach", help="attach a source to a claim")
     attach.add_argument("claim_id", type=UUID)
     attach.add_argument("source_id", type=UUID)
     attach.add_argument(
@@ -60,14 +54,10 @@ def add_claim_parser(commands: argparse._SubParsersAction) -> None:
     )
     detach.add_argument("claim_id", type=UUID)
     detach.add_argument("source_id", type=UUID)
-    listing = evidence_actions.add_parser(
-        "list", help="list a claim's evidence"
-    )
+    listing = evidence_actions.add_parser("list", help="list a claim's evidence")
     listing.add_argument("claim_id", type=UUID)
 
-    project = actions.add_parser(
-        "project", help="manage claims attached to projects"
-    )
+    project = actions.add_parser("project", help="manage claims attached to projects")
     project_actions = project.add_subparsers(
         dest="claim_project_command", required=True
     )
@@ -94,9 +84,7 @@ def handle_claim_command(arguments: argparse.Namespace) -> int:
 
     if action == "add":
         try:
-            claim = service.create_claim(
-                arguments.statement, context=arguments.context
-            )
+            claim = service.create_claim(arguments.statement, context=arguments.context)
         except (TypeError, ValueError) as exc:
             print(f"Error creating claim: {exc}", file=sys.stderr)
             return 2
@@ -141,10 +129,7 @@ def handle_claim_command(arguments: argparse.Namespace) -> int:
         print(f"Claim ID: {claim.claim_id}")
         print(f"Statement: {claim.statement}")
         print(f"Context: {claim.context or '-'}")
-        print(
-            "Evidence Summary: "
-            f"{service.evidence_summary(claim.claim_id).value}"
-        )
+        print(f"Evidence Summary: {service.evidence_summary(claim.claim_id).value}")
         print(f"Created At: {claim.created_at.isoformat()}")
         print(f"Updated At: {claim.updated_at.isoformat()}")
         return 0
@@ -192,9 +177,7 @@ def handle_claim_command(arguments: argparse.Namespace) -> int:
             print(f"Relationship: {item.relationship.value}")
             return 0
         if arguments.evidence_command == "detach":
-            if service.detach_evidence(
-                arguments.claim_id, arguments.source_id
-            ):
+            if service.detach_evidence(arguments.claim_id, arguments.source_id):
                 print("Claim evidence detached successfully.")
                 return 0
             print("Claim evidence relationship not found.", file=sys.stderr)
@@ -213,10 +196,7 @@ def handle_claim_command(arguments: argparse.Namespace) -> int:
             print(f"Location: {item.location or '-'}")
             print(f"Notes: {item.notes or '-'}")
             print()
-        print(
-            "Evidence Summary: "
-            f"{service.evidence_summary(arguments.claim_id).value}"
-        )
+        print(f"Evidence Summary: {service.evidence_summary(arguments.claim_id).value}")
         return 0
 
     if arguments.claim_project_command == "attach":
@@ -239,9 +219,7 @@ def handle_claim_command(arguments: argparse.Namespace) -> int:
         print(f"Claim ID: {item.claim_id}")
         return 0
     if arguments.claim_project_command == "detach":
-        if service.detach_from_project(
-            arguments.project_id, arguments.claim_id
-        ):
+        if service.detach_from_project(arguments.project_id, arguments.claim_id):
             print("Claim detached from project successfully.")
             return 0
         print("Project-claim association not found.", file=sys.stderr)
