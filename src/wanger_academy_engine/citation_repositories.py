@@ -414,13 +414,19 @@ class CitationRepository:
                                 source_updated_at
                             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                             (
-                                str(revision_id), passage["source_id"],
-                                passage["source_title"], passage["source_type"],
-                                passage["authors_json"], passage["publisher"],
-                                passage["publication_date"], passage["doi"],
-                                passage["url"], passage["language"],
+                                str(revision_id),
+                                passage["source_id"],
+                                passage["source_title"],
+                                passage["source_type"],
+                                passage["authors_json"],
+                                passage["publisher"],
+                                passage["publication_date"],
+                                passage["doi"],
+                                passage["url"],
+                                passage["language"],
                                 passage["abstract"],
-                                passage["accessed_at"], passage["source_created_at"],
+                                passage["accessed_at"],
+                                passage["source_created_at"],
                                 passage["source_updated_at"],
                             ),
                         )
@@ -433,12 +439,18 @@ class CitationRepository:
                                 evidence_added_at, evidence_updated_at
                             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                             (
-                                str(uuid4()), str(revision_id),
-                                str(revision_section_id), citation["citation_id"],
-                                citation["claim_id"], passage["evidence_id"],
-                                passage["source_id"], passage["relationship"],
-                                passage["location"], passage["excerpt_text"],
-                                passage["notes"], passage["added_at"],
+                                str(uuid4()),
+                                str(revision_id),
+                                str(revision_section_id),
+                                citation["citation_id"],
+                                citation["claim_id"],
+                                passage["evidence_id"],
+                                passage["source_id"],
+                                passage["relationship"],
+                                passage["location"],
+                                passage["excerpt_text"],
+                                passage["notes"],
+                                passage["added_at"],
                                 passage["updated_at"],
                             ),
                         )
@@ -561,8 +573,11 @@ class CitationRepository:
                 url=source["url"],
                 language=source["language"],
                 abstract=source["abstract"],
-                accessed_at=_parse_dt(source["accessed_at"])
-                if source["accessed_at"] else None,
+                accessed_at=(
+                    _parse_dt(source["accessed_at"])
+                    if source["accessed_at"]
+                    else None
+                ),
                 created_at=_parse_dt(source["source_created_at"]),
                 updated_at=_parse_dt(source["source_updated_at"]),
             )
