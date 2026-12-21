@@ -183,7 +183,9 @@ class CitationService:
             if getattr(revision_a, name) != getattr(revision_b, name)
         )
         if document_fields:
-            changes.append(\n                RevisionChange("document", "changed", fields=document_fields)\n            )
+            changes.append(
+                RevisionChange("document", "changed", fields=document_fields)
+            )
 
         sections_a = {item.section_key: item for item in revision_a.sections}
         sections_b = {item.section_key: item for item in revision_b.sections}
@@ -203,11 +205,17 @@ class CitationService:
             )
             if section_fields:
                 changes.append(
-                    RevisionChange(\n                        "section", "changed", section_key, fields=section_fields\n                    )
+                    RevisionChange(
+                        "section", "changed", section_key, fields=section_fields
+                    )
                 )
 
-            citations_a = {\n                str(item.original_citation_id): item for item in before.citations\n            }
-            citations_b = {\n                str(item.original_citation_id): item for item in after.citations\n            }
+            citations_a = {
+                str(item.original_citation_id): item for item in before.citations
+            }
+            citations_b = {
+                str(item.original_citation_id): item for item in after.citations
+            }
             for citation_key in sorted(citations_a.keys() | citations_b.keys()):
                 citation_before = citations_a.get(citation_key)
                 citation_after = citations_b.get(citation_key)
@@ -223,7 +231,8 @@ class CitationService:
                     citation_fields = tuple(
                         name
                         for name in ("claim_statement", "locator", "note", "position")
-                        if getattr(citation_before, name)\n                        != getattr(citation_after, name)
+                        if getattr(citation_before, name)
+                        != getattr(citation_after, name)
                     )
                     if citation_fields:
                         changes.append(
