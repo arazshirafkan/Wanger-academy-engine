@@ -11,7 +11,6 @@ from uuid import UUID, uuid4
 from wanger_academy_engine.models import StageStatus, StageType
 from wanger_academy_engine.storage import database_connection, initialize_database
 
-
 @contextmanager
 def _workflow_connection(database_path: str | Path | None, *, immediate: bool = False):
     """Open a workflow transaction with named SQLite row access."""
