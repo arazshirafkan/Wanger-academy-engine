@@ -83,11 +83,15 @@ class EditorialQualityService:
             for citation in section.citations:
                 evidence = citation.evidence
                 if not evidence:
-                    findings.append(QualityFinding(
-                        "cited_claim_without_evidence", "blocker",
-                        "Cited claim has no evidence passage in this revision snapshot.",
-                        section.section_key, citation.original_citation_id
-                    ))
+                    findings.append(
+                        QualityFinding(
+                            "cited_claim_without_evidence",
+                            "blocker",
+                            "Cited claim has no evidence passage in this revision snapshot.",
+                            section.section_key,
+                            citation.original_citation_id,
+                        )
+                    )
                     continue
 
                 relationships = {item.relationship for item in evidence}
@@ -120,11 +124,15 @@ class EditorialQualityService:
                             section.section_key, citation.original_citation_id
                         ))
                     if passage.source_id not in bibliography_ids:
-                        findings.append(QualityFinding(
-                            "bibliography_source_missing", "blocker",
-                            "An evidence source is absent from the revision bibliography.",
-                            section.section_key, citation.original_citation_id
-                        ))
+                        findings.append(
+                            QualityFinding(
+                                "bibliography_source_missing",
+                                "blocker",
+                                "An evidence source is absent from the revision bibliography.",
+                                section.section_key,
+                                citation.original_citation_id,
+                            )
+                        )
 
         findings.extend(_repetition_findings(revision.sections))
         findings.extend(_terminology_findings(all_text, term_variant_groups))
@@ -185,22 +193,30 @@ def _repetition_findings(sections) -> list[QualityFinding]:
             normalized = " ".join(paragraph.casefold().split())
             if len(_words(normalized)) >= 8:
                 if normalized in paragraphs:
-                    findings.append(QualityFinding(
-                        "repeated_paragraph", "warning",
-                        f"Paragraph repeats content from section '{paragraphs[normalized]}'.",
-                        section.section_key
-                    ))
+                    findings.append(
+                        QualityFinding(
+                            "repeated_paragraph",
+                            "warning",
+                            "Paragraph repeats content from section "
+                            f"'{paragraphs[normalized]}'.",
+                            section.section_key,
+                        )
+                    )
                 else:
                     paragraphs[normalized] = section.section_key
         for sentence in _SENTENCE_SPLIT.split(section.body):
             normalized = " ".join(sentence.casefold().split())
             if len(_words(normalized)) >= 8:
                 if normalized in sentences:
-                    findings.append(QualityFinding(
-                        "repeated_sentence", "warning",
-                        f"Sentence repeats content from section '{sentences[normalized]}'.",
-                        section.section_key
-                    ))
+                    findings.append(
+                        QualityFinding(
+                            "repeated_sentence",
+                            "warning",
+                            "Sentence repeats content from section "
+                            f"'{sentences[normalized]}'.",
+                            section.section_key,
+                        )
+                    )
                 else:
                     sentences[normalized] = section.section_key
     return findings
@@ -254,11 +270,15 @@ def _bilingual_structure_findings(first, second) -> list[QualityFinding]:
         left_claims = {item.original_claim_id for item in left.citations}
         right_claims = {item.original_claim_id for item in right.citations}
         if left_claims != right_claims:
-            findings.append(QualityFinding(
-                "bilingual_claim_coverage_differs", "warning",
-                "The two language revisions cite different claim sets for this section.",
-                key
-            ))
+            findings.append(
+                QualityFinding(
+                    "bilingual_claim_coverage_differs",
+                    "warning",
+                    "The two language revisions cite different claim sets "
+                    "for this section.",
+                    key,
+                )
+            )
         left_words = len(_words(left.body))
         right_words = len(_words(right.body))
         if left_words and right_words:
