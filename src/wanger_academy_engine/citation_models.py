@@ -138,6 +138,7 @@ class IntegrityFinding:
 
 @dataclass(frozen=True, slots=True)
 class RevisionEvidence:
+    revision_citation_evidence_id: UUID
     original_evidence_id: UUID
     source_id: UUID
     relationship: str
@@ -153,7 +154,7 @@ class RevisionBibliographySource:
     source_id: UUID
     title: str
     source_type: str
-    authors_json: str
+    authors: tuple[str, ...]
     publisher: str | None
     publication_date: str | None
     doi: str | None
@@ -161,8 +162,8 @@ class RevisionBibliographySource:
     language: str | None
     abstract: str | None
     accessed_at: datetime | None
-    created_at: datetime
-    updated_at: datetime
+    source_created_at: datetime
+    source_updated_at: datetime
 
 
 @dataclass(frozen=True, slots=True)
