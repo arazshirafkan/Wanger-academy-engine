@@ -208,7 +208,7 @@ def handle_claim_command(arguments: argparse.Namespace) -> int:
                 ClaimNotFoundError,
                 ClaimSourceNotFoundError,
                 TypeError,
-                ValueError
+                ValueError,
             ) as exc:
                 print(f"Error adding evidence passage: {exc}", file=sys.stderr)
                 return 1
