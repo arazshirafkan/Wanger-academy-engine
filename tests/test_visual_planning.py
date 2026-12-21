@@ -177,7 +177,10 @@ def test_scene_claim_must_be_cited_by_linked_section(tmp_path):
     repo = VisualRepository(db)
     board = repo.create_storyboard(draft.script_id, "Board")
     scene = repo.add_scene(
-        board.storyboard_id, section, scene_key="shot", title="Shot",
+        board.storyboard_id,
+        section,
+        scene_key="shot",
+        title="Shot",
         visual_brief="Brief",
     )
     other = ClaimService(ClaimRepository(db)).create_claim("Uncited statement")
