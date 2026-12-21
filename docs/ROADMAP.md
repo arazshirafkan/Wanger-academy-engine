@@ -114,7 +114,7 @@ dashboard are not part of this phase.
 
 The first implementation connects approved plans to the existing editable
 document system. It creates a script document only from an approved fa or en
-plan, transfers ordered chapter titles and summaries into editable sections,
+plan, creates ordered editable sections without copying planning summaries into narration,
 and carries chapter-linked claims into document citations. It reuses immutable
 revisions, evidence snapshots, bibliography, and offline export. Draft, review,
 and approval states have append-only event history. Approval requires non-empty
