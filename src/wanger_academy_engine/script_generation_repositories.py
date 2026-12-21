@@ -104,7 +104,9 @@ class ScriptGenerationRepository:
                 document["project_id"] != plan["project_id"]
                 or document["language"] != plan["language"]
             ):
-                raise ValueError("script project and language must match its source plan")
+                raise ValueError(
+                    "script project and language must match its source plan"
+                )
             origin = connection.execute(
                 """SELECT plan_id FROM script_document_origins
                 WHERE document_id = ?""",
