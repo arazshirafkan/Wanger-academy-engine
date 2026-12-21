@@ -1,5 +1,7 @@
 name: Validate Milestone 7 branch
 
+# Strict validation without relaxing the repository's Ruff rules.
+
 on:
   push:
     branches:
