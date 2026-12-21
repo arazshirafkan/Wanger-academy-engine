@@ -2,7 +2,8 @@
 
 **Baseline date:** 2026-12-22  
 **Default branch baseline:** `main` after Phase 5 Editorial and Technical Quality Control  
-**Current database schema:** v13  
+**Main database schema:** v13  
+**AI generation review-branch schema:** v14  
 **Runtime:** Python 3.11+, SQLite, and the open-source `pypdf` runtime dependency
 
 This document is the authoritative snapshot of what exists in the repository. It distinguishes implemented behavior from planned product capabilities. A design document, open pull request, or roadmap item is not an implemented feature.
@@ -23,7 +24,7 @@ The engine should remain modular and provider-independent. AI, research retrieva
 | Research intake | User-supplied DOI metadata from public Crossref/DataCite, URL reference registration, local PDF text extraction, provenance, and human metadata review | No arbitrary URL fetching, OCR, automatic claim extraction, or scientific verification |
 | Content planning | Educational plans, audience assumptions, scope boundaries, learning objectives, ordered chapters, claim traceability, duration and evidence-coverage findings | No script generation, automated truth verdicts, or media production |
 | Workflow engine | Stage-scoped tasks, dependencies, blockers, deterministic progress, validated transitions, and transactional audit history | Local single-user only; no task ownership, notifications, hosted dashboard, or distributed execution |
-| Script development | Offline script working documents from approved bilingual plans; chapter order becomes empty editable sections and linked claims become citations | Outline-derived scaffold only; no finished narration, AI provider, translation, fact-check, or publishing |
+| Script development | Main: offline script working documents from approved plans, lifecycle and audit history. Review branch: optional AI narration drafts, prompt/output provenance, evidence gates, and per-section human review | AI generation extension is not yet merged; no default provider, automatic translation, sentence-level citation mapping, scientific fact-check, or publishing |
 | Claim management | Reusable claims, project associations, source-linked evidence relationships | Recorded evidence is not a truth verdict or automatic fact-check |
 | Evidence passages | Independently identified passages; supports/contradicts/contextualizes; multiple passages per source; summary counts | No automated evidence extraction or credibility scoring |
 | Documents and citations | Documents, ordered sections, citations to claims, bibliography derivation, structural validation | No rich editor, inline character anchors, citation-style rendering, or automatic writing |
@@ -49,6 +50,7 @@ Milestone 11 is implemented on `main` by PRs #25 and #27. The format is version 
 - `citation_models.py`, `citation_repositories.py`, `citation_services.py`, `citation_cli.py`: documents, sections, citations, revisions, and immutable snapshot reads.
 - `planning_models.py`, `planning_repositories.py`, `planning_services.py`, `planning_cli.py`: educational plan domain, persistence, readiness reporting, and commands.
 - `script_models.py`, `script_repositories.py`, `script_services.py`, `script_cli.py`: plan-backed script identity, document creation, citations, lifecycle, and event history.
+- AI-generation review branch only: `script_generation.py`, `script_generation_repositories.py`, and `script_providers.py` add optional provider-backed narration, exact prompt/output provenance, and per-section human review.
 - `quality_models.py`, `quality_services.py`, `quality_cli.py`: deterministic editorial review over immutable revisions, evidence traceability, repetition, editor-supplied term variants, bilingual structure comparison, and pacing estimates.
 - `revision_export.py`: deterministic serialization, checksums, staging, and safe package publication.
 - `cli.py` and `__main__.py`: command-line entry point and project/research commands.
@@ -58,8 +60,9 @@ The current layering is adequate for the next milestones. Do not perform a broad
 
 ## 4. Persistence and compatibility
 
-- Current schema version: **13**.
+- Main schema version: **13**; AI-generation review branch: **14**.
 - Migration v12 → v13 adds script draft/plan/document associations and append-only lifecycle events without rewriting existing records.
+- Review-branch migration v13 → v14 adds provider-generation records, exact prompts/outputs, token metadata, and human review state without rewriting existing scripts or revisions.
 - Migration v10 → v11 adds content plans, learning objectives, ordered chapters, and chapter-to-claim relationships without rewriting existing records.
 - Migration v11 → v12 adds workflow tasks, dependencies, blockers, and events without rewriting existing projects, content plans, research, evidence, documents, or revisions.
 - Migration v9 → v10 adds `research_intakes` provenance and review records; it does not rewrite existing project, source, claim, evidence, document, or revision data.
@@ -86,7 +89,7 @@ Each matrix job installs the project and development tools, runs `ruff check .`,
 ## 6. Explicitly not implemented
 
 - Broad automated web/academic source discovery, arbitrary URL fetching/scraping, PDF downloading, OCR, and source authenticity checks. User-supplied DOI metadata lookup and local PDF text extraction are implemented.
-- AI-assisted research, claim generation, script writing, translation, or fact-checking.
+- AI-assisted research and claim generation, automatic translation, sentence-level citation mapping, or scientific fact-checking. Provider-neutral AI narration drafts are implemented on the separate schema-v14 review branch, not yet on main.
 - Multi-user workflow ownership, assignments, notifications, hosted progress dashboards, and distributed workflow execution. Local stage/task orchestration, dependencies, blockers, progress, and audit events are implemented.
 - Scene/shot planning, narration budgeting, and synchronized Persian/English scripts. Structured educational plans, chapter ordering, target duration, and claim-to-chapter traceability are implemented.
 - Automated scientific verification, source credibility scoring, semantic translation assessment, AI editorial review, and grammar correction. Deterministic revision-based editorial checks are implemented.

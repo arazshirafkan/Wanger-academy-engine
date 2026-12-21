@@ -9,9 +9,10 @@ research-source catalogue; claims and evidence passages; structured documents,
 citations, and bibliographies; immutable document revisions with historical
 evidence snapshots; deterministic offline revision export; controlled research
 intake; structured educational content planning; offline outline-derived script
-scaffolds; and deterministic editorial quality review over immutable revisions.
-Finished narration generation, automated claim verification, media production,
-and YouTube publishing remain future capabilities.
+scaffolds; optional provider-neutral AI narration drafts with prompt provenance
+and mandatory human review; and deterministic editorial quality review over
+immutable revisions. Automated scientific verification, automatic translation,
+media production, and YouTube publishing remain future capabilities.
 
 ## Requirements
 
@@ -290,26 +291,53 @@ production actions are not included. See
 Create an editable script working document from an approved Persian or English
 content plan. Each ordered chapter becomes an empty narration section, and every
 linked claim is carried into the section as a citation. Planning summaries remain
-planning briefs and are not copied into narration. The workflow reuses document
-editing, immutable revisions, evidence snapshots, bibliography, and offline export.
+planning briefs and are not copied into narration.
+
+Optional AI-assisted narration uses an OpenAI-compatible chat-completions
+endpoint. The engine has no default provider, model, API key, or network endpoint.
+For a local Ollama-compatible endpoint (no API key required), configure:
+
+~~~bash
+export WANGER_AI_BASE_URL="http://localhost:11434/v1"
+export WANGER_AI_MODEL="your-local-model"
+~~~
+
+PowerShell equivalent:
+
+~~~powershell
+$env:WANGER_AI_BASE_URL = "http://localhost:11434/v1"
+$env:WANGER_AI_MODEL = "your-local-model"
+~~~
+
+For hosted endpoints, use HTTPS and store the provider key in
+`WANGER_AI_API_KEY`; the key is read from the environment and never persisted.
+Remote HTTP endpoints are rejected; HTTP is accepted only for localhost. Check
+provider pricing, free-tier limits, privacy, and geographic availability before
+configuring a hosted service.
 
 ~~~bash
 wanger-academy script create <approved-plan-uuid>
-wanger-academy script list <project-uuid>
-wanger-academy script show <script-uuid>
+wanger-academy script generate <script-uuid>
+wanger-academy script generations <script-uuid>
 wanger-academy script status <script-uuid> in_review
+wanger-academy script review <section-uuid> --decision accept --note "Checked against sources"
 wanger-academy script status <script-uuid> approved
 ~~~
 
-A script can only be created from an approved plan. Editorial approval requires
-non-empty section text, at least one linked claim per section, and an evidence
-passage for every cited claim. Editing approved script content resets its status
-to draft so it must pass review again.
-This is an evidence-presence gate, not a scientific truth verdict. The initial
-outline-v1 chapter scaffold is deterministic and offline; it does not pretend
-to generate finished narration or invent AI provider/model metadata. Write the
-resulting sections with document section update, then save and export immutable
-revisions with the existing document revision commands. See
+Generation requires the source plan to remain approved, each section to retain
+claim citations, each claim to have a supporting evidence excerpt, and no
+unresolved contradicting passage. Generated text is stored as a draft with the
+exact prompts, prompt/output hashes, provider/model/endpoint, request IDs, token
+usage, and plan snapshot. Every AI-generated section must be explicitly
+accepted during the in-review stage before the script can be approved. Changes
+to section text, citations, claims, or evidence invalidate the corresponding
+AI review. Existing human narration is never overwritten unless `--overwrite`
+is explicitly supplied.
+
+This remains an editorial workflow, not an automatic fact-check. AI output can
+be wrong; claim citations are inherited at chapter level, not sentence level.
+Automatic translation, bilingual semantic alignment, sentence-level citation
+mapping, and scientific truth verification remain future capabilities. See
 [Script Development architecture](docs/architecture/script-development.md).
 
 ## Editorial quality review
