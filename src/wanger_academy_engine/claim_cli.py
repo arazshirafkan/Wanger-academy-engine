@@ -156,6 +156,9 @@ def handle_claim_command(arguments: argparse.Namespace) -> int:
             return 1
         try:
             items = service.list_evidence(arguments.claim_id)
+        except ClaimNotFoundError as exc:
+            print(f"Error listing evidence: {exc}", file=sys.stderr)
+            return 1
         except (TypeError, ValueError) as exc:
             print(f"Error listing evidence: {exc}", file=sys.stderr)
             return 2
