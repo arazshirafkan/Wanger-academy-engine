@@ -364,14 +364,6 @@ def test_v13_to_v14_migration_preserves_existing_script_draft(tmp_path):
     database = tmp_path / "v13-to-v14.sqlite3"
     draft, _, _, generations, _, _ = prepare(database)
     with database_connection(database) as connection:
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_section_edit")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_citation_insert")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_citation_update")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_citation_delete")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_evidence_insert")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_evidence_update")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_evidence_delete")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_claim_update")
         connection.execute("DROP TABLE script_generation_sections")
         connection.execute("DROP TABLE script_generations")
         connection.execute("PRAGMA user_version = 13")

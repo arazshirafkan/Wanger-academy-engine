@@ -12,8 +12,8 @@ from wanger_academy_engine.script_generation_repositories import (
     ScriptGenerationRepository,
 )
 from wanger_academy_engine.script_models import ScriptDraftStatus
-from wanger_academy_engine.script_repositories import ScriptDevelopmentRepository
 from wanger_academy_engine.script_providers import OpenAICompatibleProvider
+from wanger_academy_engine.script_repositories import ScriptDevelopmentRepository
 from wanger_academy_engine.script_services import ScriptDevelopmentService
 
 

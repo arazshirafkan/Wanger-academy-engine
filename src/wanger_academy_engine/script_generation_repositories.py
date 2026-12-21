@@ -95,9 +95,13 @@ class ScriptGenerationRepository:
             if script is None:
                 raise LookupError(f"Script draft {script_id} was not found.")
             if script["status"] != "draft":
-                raise ValueError("AI generation is allowed only while the script is a draft")
+                raise ValueError(
+                    "AI generation is allowed only while the script is a draft"
+                )
             if script["document_id"] != str(document_id):
-                raise ValueError("document does not belong to the supplied script draft")
+                raise ValueError(
+                    "document does not belong to the supplied script draft"
+                )
             if script["plan_id"] != str(plan_id) or script["plan_status"] != "approved":
                 raise ValueError("source content plan must remain approved")
             if script["document_type"] != "script":
@@ -106,7 +110,9 @@ class ScriptGenerationRepository:
                 script["project_id"] != script["plan_project_id"]
                 or script["language"] != script["plan_language"]
             ):
-                raise ValueError("script project and language must match its source plan")
+                raise ValueError(
+                    "script project and language must match its source plan"
+                )
 
             section_rows = connection.execute(
                 """
@@ -208,7 +214,8 @@ class ScriptGenerationRepository:
                 """,
                 (
                     str(script_id),
-                    f"AI generation {generation_id} created {len(outputs)} section drafts.",
+                    f"AI generation {generation_id} created "
+                    f"{len(outputs)} section drafts.",
                     timestamp,
                 ),
             )
@@ -239,7 +246,8 @@ class ScriptGenerationRepository:
                 raise LookupError(f"Section {section_id} was not found.")
             if row[2] != "in_review":
                 raise ValueError(
-                    "AI section decisions can be recorded only while the script is in review"
+                    "AI section decisions can be recorded only while the script "
+                    "is in review"
                 )
             latest = connection.execute(
                 """
