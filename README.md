@@ -171,7 +171,7 @@ Claim Management, and `docs/architecture/citation-management.md` for document
 and citation contracts, `docs/architecture/evidence-passage-management.md`
 for the Milestone 9 evidence-passage design and implementation contract, and
 see `docs/architecture/revision-evidence-snapshots.md` for Milestone 10's
-immutable revision evidence and bibliography snapshot contract.
+immutable revision evidence and bibliography snapshot contract. The proposed Milestone 11 revision export package is documented in `docs/architecture/revision-export-package.md`.
 
 ## Current limitations
 
