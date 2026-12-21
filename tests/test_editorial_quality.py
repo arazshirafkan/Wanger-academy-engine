@@ -137,7 +137,6 @@ def test_quality_review_rejects_invalid_term_variant_group(tmp_path):
         )
 
 
-
 def test_quality_review_uses_revision_evidence_snapshot(tmp_path):
     database = tmp_path / "snapshot.sqlite3"
     _, claim, citations, original_revision = _document(database)
@@ -155,9 +154,5 @@ def test_quality_review_uses_revision_evidence_snapshot(tmp_path):
     assert "contradicting_evidence" not in {
         item.code for item in original_report.findings
     }
-    assert "contradicting_evidence" in {
-        item.code for item in changed_report.findings
-    }
-    assert "no_supporting_passage" in {
-        item.code for item in changed_report.findings
-    }
+    assert "contradicting_evidence" in {item.code for item in changed_report.findings}
+    assert "no_supporting_passage" in {item.code for item in changed_report.findings}
