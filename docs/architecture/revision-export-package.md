@@ -24,7 +24,7 @@ document revision. It does not publish to YouTube or generate media.
 - The revision object is read once and treated as the complete input snapshot
   for the operation. The exporter must not mutate the revision or database.
 
-##  3. Package layout
+## 3. Package layout
 
 A successful export contains exactly three regular files:
 
