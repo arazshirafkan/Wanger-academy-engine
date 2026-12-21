@@ -285,9 +285,9 @@ class WorkflowRepository:
                 raise WorkflowConflictError(
                     f"Task transition {current.value} -> {status.value} is not allowed."
                 )
-            if (
-                current in (TaskStatus.COMPLETED, TaskStatus.CANCELLED)
-                and status in (TaskStatus.PENDING, TaskStatus.IN_PROGRESS)
+            if current in (TaskStatus.COMPLETED, TaskStatus.CANCELLED) and status in (
+                TaskStatus.PENDING,
+                TaskStatus.IN_PROGRESS,
             ):
                 stage = connection.execute(
                     """SELECT status FROM project_stages
