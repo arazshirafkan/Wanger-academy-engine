@@ -85,14 +85,26 @@ class ScriptGenerationRepository:
         with database_connection(self._database_path, immediate=True) as connection:
             connection.row_factory = sqlite3.Row
             document = connection.execute(
-                """SELECT document_type FROM content_documents
-                WHERE document_id = ?""",
+                """SELECT document_type, project_id, language
+                FROM content_documents WHERE document_id = ?""",
                 (str(document_id),),
             ).fetchone()
             if document is None:
                 raise LookupError(f"Document {document_id} was not found.")
             if document["document_type"] != "script":
                 raise ValueError("AI generation is allowed only for script documents")
+            plan = connection.execute(
+                """SELECT project_id, language, status FROM content_plans
+                WHERE plan_id = ?""",
+                (str(plan_id),),
+            ).fetchone()
+            if plan is None or plan["status"] != "approved":
+                raise ValueError("source content plan must remain approved")
+            if (
+                document["project_id"] != plan["project_id"]
+                or document["language"] != plan["language"]
+            ):
+                raise ValueError("script project and language must match its source plan")
             origin = connection.execute(
                 """SELECT plan_id FROM script_document_origins
                 WHERE document_id = ?""",

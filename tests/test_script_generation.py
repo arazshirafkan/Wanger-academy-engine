@@ -84,12 +84,15 @@ class FakeProvider:
     model_id = "fake-model"
     endpoint_url = "https://fake.example.test/v1/chat/completions"
 
-    def __init__(self, *, fail_on_call=None):
+    def __init__(self, *, fail_on_call=None, on_generate=None):
         self.requests = []
         self.fail_on_call = fail_on_call
+        self.on_generate = on_generate
 
     def generate(self, request):
         self.requests.append(request)
+        if self.on_generate is not None:
+            self.on_generate(request)
         if self.fail_on_call == len(self.requests):
             raise ProviderRequestError("rate_limited", "rate limited")
         return TextGenerationResult(
@@ -270,4 +273,43 @@ def test_later_section_provider_failure_never_applies_partial_output(tmp_path):
         not section.body
         for section in development._documents.list_sections(document.document_id)
     )
+    assert generations.list_for_document(document.document_id) == ()
+
+
+
+def test_concurrent_section_edit_is_not_overwritten_by_generation(tmp_path):
+    path = tmp_path / "concurrent-edit.db"
+    development, plan, _, _ = setup(path)
+    document = development.create_draft(plan.plan_id)
+    section = development._documents.list_sections(document.document_id)[0]
+
+    def edit_during_provider_call(_request):
+        development.update_section(section.section_id, "Concurrent human edit.")
+
+    provider = FakeProvider(on_generate=edit_during_provider_call)
+    generator, generations = build_generator(path, provider)
+
+    with pytest.raises(ScriptGenerationError, match="changed while generation"):
+        generator.generate_document(document.document_id)
+
+    assert development._documents.get_section(section.section_id).body == (
+        "Concurrent human edit."
+    )
+    assert generations.list_for_document(document.document_id) == ()
+
+
+def test_generation_rejects_claim_without_supporting_excerpt(tmp_path):
+    path = tmp_path / "no-evidence.db"
+    development, plan, _, claim = setup(path)
+    document = development.create_draft(plan.plan_id)
+    claim_repository = ClaimRepository(path)
+    for passage in claim_repository.list_evidence(claim.claim_id):
+        claim_repository.detach_evidence_passage(passage.evidence_id)
+    provider = FakeProvider()
+    generator, generations = build_generator(path, provider)
+
+    with pytest.raises(ScriptGenerationError, match="no supporting evidence excerpt"):
+        generator.generate_document(document.document_id)
+
+    assert provider.requests == []
     assert generations.list_for_document(document.document_id) == ()
