@@ -644,7 +644,7 @@ def _migrate_v6_to_v7(connection: sqlite3.Connection) -> None:
             change_note TEXT,
             created_at TEXT NOT NULL,
             FOREIGN KEY (document_id) REFERENCES content_documents(document_id)
-                ON DELETE CASCADE,
+                ON DELETE RESTRICT,
             UNIQUE (document_id, revision_number)
         )
     """)
