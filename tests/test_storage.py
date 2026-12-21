@@ -80,13 +80,16 @@ def _create_v1_database(database_path: Path) -> None:
         connection.execute("DROP TABLE IF EXISTS workflow_blockers")
         connection.execute("DROP TABLE IF EXISTS workflow_task_dependencies")
         connection.execute("DROP TABLE IF EXISTS workflow_tasks")
-        connection.execute("DROP TRIGGER IF EXISTS script_section_insert_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_section_delete_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_document_update_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_section_update_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_citation_insert_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_citation_update_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_citation_delete_resets_review")
+        for trigger in (
+        "script_section_insert_resets_review",
+        "script_section_delete_resets_review",
+        "script_document_update_resets_review",
+        "script_section_update_resets_review",
+        "script_citation_insert_resets_review",
+        "script_citation_update_resets_review",
+        "script_citation_delete_resets_review",
+        ):
+        connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE IF EXISTS script_draft_events")
         connection.execute("DROP TABLE IF EXISTS script_drafts")
         connection.execute("PRAGMA user_version = 1")
@@ -121,13 +124,16 @@ def _create_v2_database(database_path: Path) -> None:
         connection.execute("DROP TABLE IF EXISTS workflow_blockers")
         connection.execute("DROP TABLE IF EXISTS workflow_task_dependencies")
         connection.execute("DROP TABLE IF EXISTS workflow_tasks")
-        connection.execute("DROP TRIGGER IF EXISTS script_section_insert_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_section_delete_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_document_update_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_section_update_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_citation_insert_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_citation_update_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_citation_delete_resets_review")
+        for trigger in (
+        "script_section_insert_resets_review",
+        "script_section_delete_resets_review",
+        "script_document_update_resets_review",
+        "script_section_update_resets_review",
+        "script_citation_insert_resets_review",
+        "script_citation_update_resets_review",
+        "script_citation_delete_resets_review",
+        ):
+        connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE IF EXISTS script_draft_events")
         connection.execute("DROP TABLE IF EXISTS script_drafts")
         connection.execute("PRAGMA user_version = 2")
@@ -738,13 +744,16 @@ def test_schema_v5_migrates_to_v12_and_preserves_existing_data(tmp_path: Path) -
         connection.execute("DROP TABLE IF EXISTS workflow_blockers")
         connection.execute("DROP TABLE IF EXISTS workflow_task_dependencies")
         connection.execute("DROP TABLE IF EXISTS workflow_tasks")
-        connection.execute("DROP TRIGGER IF EXISTS script_section_insert_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_section_delete_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_document_update_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_section_update_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_citation_insert_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_citation_update_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_citation_delete_resets_review")
+        for trigger in (
+        "script_section_insert_resets_review",
+        "script_section_delete_resets_review",
+        "script_document_update_resets_review",
+        "script_section_update_resets_review",
+        "script_citation_insert_resets_review",
+        "script_citation_update_resets_review",
+        "script_citation_delete_resets_review",
+        ):
+        connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE IF EXISTS script_draft_events")
         connection.execute("DROP TABLE IF EXISTS script_drafts")
         connection.execute("PRAGMA user_version = 5")
@@ -820,13 +829,16 @@ def test_schema_v6_to_v7_failure_rolls_back_all_ddl(tmp_path, monkeypatch):
         connection.execute("DROP TABLE IF EXISTS workflow_blockers")
         connection.execute("DROP TABLE IF EXISTS workflow_task_dependencies")
         connection.execute("DROP TABLE IF EXISTS workflow_tasks")
-        connection.execute("DROP TRIGGER IF EXISTS script_section_insert_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_section_delete_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_document_update_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_section_update_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_citation_insert_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_citation_update_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_citation_delete_resets_review")
+        for trigger in (
+        "script_section_insert_resets_review",
+        "script_section_delete_resets_review",
+        "script_document_update_resets_review",
+        "script_section_update_resets_review",
+        "script_citation_insert_resets_review",
+        "script_citation_update_resets_review",
+        "script_citation_delete_resets_review",
+        ):
+        connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE IF EXISTS script_draft_events")
         connection.execute("DROP TABLE IF EXISTS script_drafts")
         connection.execute("PRAGMA user_version = 6")
@@ -884,13 +896,16 @@ def test_negative_schema_version_is_rejected(tmp_path: Path) -> None:
         connection.execute("DROP TABLE IF EXISTS plan_chapters")
         connection.execute("DROP TABLE IF EXISTS plan_learning_objectives")
         connection.execute("DROP TABLE IF EXISTS content_plans")
-        connection.execute("DROP TRIGGER IF EXISTS script_section_insert_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_section_delete_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_document_update_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_section_update_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_citation_insert_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_citation_update_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_citation_delete_resets_review")
+        for trigger in (
+        "script_section_insert_resets_review",
+        "script_section_delete_resets_review",
+        "script_document_update_resets_review",
+        "script_section_update_resets_review",
+        "script_citation_insert_resets_review",
+        "script_citation_update_resets_review",
+        "script_citation_delete_resets_review",
+        ):
+        connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE IF EXISTS script_draft_events")
         connection.execute("DROP TABLE IF EXISTS script_drafts")
         connection.execute("PRAGMA user_version = -1")
@@ -1180,13 +1195,16 @@ def test_schema_v6_migrates_to_v7_and_preserves_document_data(
         connection.execute("DROP TABLE IF EXISTS workflow_blockers")
         connection.execute("DROP TABLE IF EXISTS workflow_task_dependencies")
         connection.execute("DROP TABLE IF EXISTS workflow_tasks")
-        connection.execute("DROP TRIGGER IF EXISTS script_section_insert_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_section_delete_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_document_update_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_section_update_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_citation_insert_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_citation_update_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_citation_delete_resets_review")
+        for trigger in (
+        "script_section_insert_resets_review",
+        "script_section_delete_resets_review",
+        "script_document_update_resets_review",
+        "script_section_update_resets_review",
+        "script_citation_insert_resets_review",
+        "script_citation_update_resets_review",
+        "script_citation_delete_resets_review",
+        ):
+        connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE IF EXISTS script_draft_events")
         connection.execute("DROP TABLE IF EXISTS script_drafts")
         connection.execute("PRAGMA user_version = 6")
@@ -1277,13 +1295,16 @@ def test_schema_v7_migrates_evidence_rows_to_deterministic_passages(
         connection.execute("DROP TABLE IF EXISTS workflow_blockers")
         connection.execute("DROP TABLE IF EXISTS workflow_task_dependencies")
         connection.execute("DROP TABLE IF EXISTS workflow_tasks")
-        connection.execute("DROP TRIGGER IF EXISTS script_section_insert_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_section_delete_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_document_update_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_section_update_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_citation_insert_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_citation_update_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_citation_delete_resets_review")
+        for trigger in (
+        "script_section_insert_resets_review",
+        "script_section_delete_resets_review",
+        "script_document_update_resets_review",
+        "script_section_update_resets_review",
+        "script_citation_insert_resets_review",
+        "script_citation_update_resets_review",
+        "script_citation_delete_resets_review",
+        ):
+        connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE IF EXISTS script_draft_events")
         connection.execute("DROP TABLE IF EXISTS script_drafts")
         connection.execute("PRAGMA user_version = 7")
@@ -1372,13 +1393,16 @@ def test_schema_v7_to_v8_failure_rolls_back_table_and_version(
         connection.execute("DROP TABLE IF EXISTS workflow_blockers")
         connection.execute("DROP TABLE IF EXISTS workflow_task_dependencies")
         connection.execute("DROP TABLE IF EXISTS workflow_tasks")
-        connection.execute("DROP TRIGGER IF EXISTS script_section_insert_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_section_delete_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_document_update_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_section_update_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_citation_insert_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_citation_update_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_citation_delete_resets_review")
+        for trigger in (
+        "script_section_insert_resets_review",
+        "script_section_delete_resets_review",
+        "script_document_update_resets_review",
+        "script_section_update_resets_review",
+        "script_citation_insert_resets_review",
+        "script_citation_update_resets_review",
+        "script_citation_delete_resets_review",
+        ):
+        connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE IF EXISTS script_draft_events")
         connection.execute("DROP TABLE IF EXISTS script_drafts")
         connection.execute("PRAGMA user_version = 7")
@@ -1433,13 +1457,16 @@ def test_schema_v8_to_v9_failure_rolls_back_snapshot_ddl(
         connection.execute("DROP TABLE IF EXISTS workflow_blockers")
         connection.execute("DROP TABLE IF EXISTS workflow_task_dependencies")
         connection.execute("DROP TABLE IF EXISTS workflow_tasks")
-        connection.execute("DROP TRIGGER IF EXISTS script_section_insert_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_section_delete_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_document_update_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_section_update_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_citation_insert_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_citation_update_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_citation_delete_resets_review")
+        for trigger in (
+        "script_section_insert_resets_review",
+        "script_section_delete_resets_review",
+        "script_document_update_resets_review",
+        "script_section_update_resets_review",
+        "script_citation_insert_resets_review",
+        "script_citation_update_resets_review",
+        "script_citation_delete_resets_review",
+        ):
+        connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE IF EXISTS script_draft_events")
         connection.execute("DROP TABLE IF EXISTS script_drafts")
         connection.execute("PRAGMA user_version = 8")
