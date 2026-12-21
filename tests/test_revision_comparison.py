@@ -116,32 +116,57 @@ def test_revision_cli_create_list_show_compare_and_updates(tmp_path, capsys):
     common = ["--database", str(database)]
 
     document_args = common + [
-        "document", "add", str(project.project_id), "Draft", "--language", "en"
+        "document",
+        "add",
+        str(project.project_id),
+        "Draft",
+        "--language",
+        "en",
     ]
     assert main(document_args) == 0
     document_id = _identifier(capsys.readouterr().out, "Document ID:")
 
     section_args = common + [
-        "document", "section", "add", str(document_id), "intro", "Introduction",
-        "--position", "0",
+        "document",
+        "section",
+        "add",
+        str(document_id),
+        "intro",
+        "Introduction",
+        "--position",
+        "0",
     ]
     assert main(section_args) == 0
     section_id = _identifier(capsys.readouterr().out, "Section ID:")
 
     update_section_args = common + [
-        "document", "section", "update", str(section_id), "--body", "متن فارسی"
+        "document",
+        "section",
+        "update",
+        str(section_id),
+        "--body",
+        "متن فارسی",
     ]
     assert main(update_section_args) == 0
     assert "Section updated successfully." in capsys.readouterr().out
 
     update_document_args = common + [
-        "document", "update", str(document_id), "--title", "Revised"
+        "document",
+        "update",
+        str(document_id),
+        "--title",
+        "Revised",
     ]
     assert main(update_document_args) == 0
     assert "Document updated successfully." in capsys.readouterr().out
 
     first_args = common + [
-        "document", "revision", "create", str(document_id), "--note", "First save"
+        "document",
+        "revision",
+        "create",
+        str(document_id),
+        "--note",
+        "First save",
     ]
     assert main(first_args) == 0
     first_id = _identifier(capsys.readouterr().out, "Revision ID:")
@@ -161,7 +186,11 @@ def test_revision_cli_create_list_show_compare_and_updates(tmp_path, capsys):
     assert "متن فارسی" in shown
 
     compare_args = common + [
-        "document", "revision", "compare", str(first_id), str(second_id)
+        "document",
+        "revision",
+        "compare",
+        str(first_id),
+        str(second_id),
     ]
     assert main(compare_args) == 0
     assert capsys.readouterr().out == "No structural changes.\n"
