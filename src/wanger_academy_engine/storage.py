@@ -1475,7 +1475,6 @@ def _migrate_v12_to_v13(connection: sqlite3.Connection) -> None:
         )
 
 
-
 def _migrate_v13_to_v14(connection: sqlite3.Connection) -> None:
     """Add provider-neutral AI script generation and per-section review records."""
     connection.execute(

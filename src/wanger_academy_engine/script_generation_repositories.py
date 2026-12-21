@@ -324,10 +324,7 @@ class ScriptGenerationRepository:
                 """,
                 (str(script_id),),
             ).fetchall()
-        return {
-            UUID(row[0]): (row[1], row[2])
-            for row in rows
-        }
+        return {UUID(row[0]): (row[1], row[2]) for row in rows}
 
     def list_for_script(self, script_id: UUID) -> tuple[dict[str, object], ...]:
         with database_connection(self._database_path) as connection:

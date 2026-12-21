@@ -82,9 +82,7 @@ def test_local_http_endpoint_is_allowed_without_api_key(monkeypatch):
         base_url="http://localhost:11434/v1",
         model_id="local-model",
     )
-    result = provider.generate(
-        TextGenerationRequest("System", "User", "local-model")
-    )
+    result = provider.generate(TextGenerationRequest("System", "User", "local-model"))
     assert result.text == "Local draft"
 
 

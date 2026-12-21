@@ -47,9 +47,7 @@ def _setup(database):
         source.source_id,
         relationship=EvidenceRelationship.SUPPORTS,
     )
-    planning = ContentPlanningService(
-        ContentPlanningRepository(database), projects
-    )
+    planning = ContentPlanningService(ContentPlanningRepository(database), projects)
     plan = planning.create_plan(
         project.project_id,
         "Bridge structure",
