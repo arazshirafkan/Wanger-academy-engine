@@ -10,7 +10,9 @@ def _utc_now() -> datetime:
     return datetime.now(UTC)
 
 
-def _normalize_text(name: str, value: str | None, *, required: bool = False) -> str | None:
+def _normalize_text(
+    name: str, value: str | None, *, required: bool = False
+) -> str | None:
     if value is None:
         if required:
             raise TypeError(f"{name} must be a string")
@@ -61,8 +63,14 @@ class Claim:
     updated_at: datetime = field(default_factory=_utc_now)
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "statement", _normalize_text("statement", self.statement, required=True))
-        object.__setattr__(self, "context", _normalize_text("context", self.context))
+        object.__setattr__(
+            self,
+            "statement",
+            _normalize_text("statement", self.statement, required=True),
+        )
+        object.__setattr__(
+            self, "context", _normalize_text("context", self.context)
+        )
         if not isinstance(self.claim_id, UUID):
             raise TypeError("claim_id must be a UUID")
         created = _as_utc("created_at", self.created_at)
@@ -85,11 +93,15 @@ class ClaimEvidence:
     added_at: datetime = field(default_factory=_utc_now)
 
     def __post_init__(self) -> None:
-        if not isinstance(self.claim_id, UUID) or not isinstance(self.source_id, UUID):
+        if not isinstance(self.claim_id, UUID) or not isinstance(
+            self.source_id, UUID
+        ):
             raise TypeError("claim_id and source_id must be UUID values")
         if not isinstance(self.relationship, EvidenceRelationship):
             raise TypeError("relationship must be an EvidenceRelationship")
-        object.__setattr__(self, "location", _normalize_text("location", self.location))
+        object.__setattr__(
+            self, "location", _normalize_text("location", self.location)
+        )
         object.__setattr__(self, "notes", _normalize_text("notes", self.notes))
         object.__setattr__(self, "added_at", _as_utc("added_at", self.added_at))
 
@@ -104,7 +116,9 @@ class ProjectClaim:
     added_at: datetime = field(default_factory=_utc_now)
 
     def __post_init__(self) -> None:
-        if not isinstance(self.project_id, UUID) or not isinstance(self.claim_id, UUID):
+        if not isinstance(self.project_id, UUID) or not isinstance(
+            self.claim_id, UUID
+        ):
             raise TypeError("project_id and claim_id must be UUID values")
         object.__setattr__(self, "notes", _normalize_text("notes", self.notes))
         object.__setattr__(self, "added_at", _as_utc("added_at", self.added_at))
@@ -116,8 +130,12 @@ def summarize_evidence(
     """Derive a descriptive summary from evidence polarity, not source truth."""
     if any(not isinstance(item, ClaimEvidence) for item in evidence):
         raise TypeError("evidence must contain ClaimEvidence values")
-    supports = any(item.relationship is EvidenceRelationship.SUPPORTS for item in evidence)
-    contradicts = any(item.relationship is EvidenceRelationship.CONTRADICTS for item in evidence)
+    supports = any(
+        item.relationship is EvidenceRelationship.SUPPORTS for item in evidence
+    )
+    contradicts = any(
+        item.relationship is EvidenceRelationship.CONTRADICTS for item in evidence
+    )
     if supports and contradicts:
         return EvidenceSummary.MIXED
     if supports:
