@@ -10,13 +10,9 @@ from wanger_academy_engine.script_services import ScriptDevelopmentService
 
 
 def add_script_parser(commands: argparse._SubParsersAction) -> None:
-    script = commands.add_parser(
-        "script", help="develop traceable documentary scripts"
-    )
+    script = commands.add_parser("script", help="develop traceable documentary scripts")
     actions = script.add_subparsers(dest="script_command", required=True)
-    create = actions.add_parser(
-        "create", help="create a draft from an approved plan"
-    )
+    create = actions.add_parser("create", help="create a draft from an approved plan")
     create.add_argument("plan_id", type=UUID)
     listing = actions.add_parser("list", help="list scripts for a project")
     listing.add_argument("project_id", type=UUID)
@@ -24,9 +20,7 @@ def add_script_parser(commands: argparse._SubParsersAction) -> None:
     show.add_argument("script_id", type=UUID)
     status = actions.add_parser("status", help="change a script review status")
     status.add_argument("script_id", type=UUID)
-    status.add_argument(
-        "status", choices=[item.value for item in ScriptDraftStatus]
-    )
+    status.add_argument("status", choices=[item.value for item in ScriptDraftStatus])
     status.add_argument("--note")
 
 
@@ -71,9 +65,7 @@ def handle_script_command(args: argparse.Namespace) -> int:
         for event in service.history(item.script_id):
             from_status = event["from_status"] or "-"
             to_status = event["to_status"] or "-"
-            print(
-                f"{event['event_type']}: {from_status} -> {to_status}"
-            )
+            print(f"{event['event_type']}: {from_status} -> {to_status}")
         print("Edit sections and citations with the document commands.")
         return 0
     if args.script_command == "status":
