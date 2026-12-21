@@ -1105,8 +1105,14 @@ def test_schema_v7_migrates_evidence_rows_to_deterministic_passages(
     assert version == 8
     assert old_table is None
     assert row == (
-        "claim-1", "source-1", "supports", "p. 10", None, "legacy note",
-        "2026-01-02T03:04:05+00:00", "2026-01-02T03:04:05+00:00",
+        "claim-1",
+        "source-1",
+        "supports",
+        "p. 10",
+        None,
+        "legacy note",
+        "2026-01-02T03:04:05+00:00",
+        "2026-01-02T03:04:05+00:00",
     )
     assert violations == []
 
