@@ -95,9 +95,14 @@ class ResearchIntake:
         ):
             raise ValueError("page_count must be a positive integer or None")
         if self.kind is ResearchIntakeKind.PDF:
-            if self.sha256 is None or self.file_path is None or self.page_count is None:
+            if (
+                self.sha256 is None
+                or self.file_path is None
+                or self.page_count is None
+                or self.original_filename is None
+            ):
                 raise ValueError(
-                    "PDF intake requires a stored file, SHA-256, and page count"
+                    "PDF intake requires a stored file, filename, SHA-256, and page count"
                 )
             if (
                 self.extraction_status is ExtractionStatus.COMPLETE
