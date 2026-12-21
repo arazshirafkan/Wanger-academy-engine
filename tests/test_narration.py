@@ -107,6 +107,10 @@ def test_track_snapshots_approved_revision_and_exports_subtitles(tmp_path):
         item.code == "pronunciation_pending"
         for item in service.readiness(track.track_id)
     )
+    snapshots = service.list_track_pronunciations(track.track_id)
+    assert len(snapshots) == 1
+    assert snapshots[0].source_entry_id == entry.entry_id
+    assert snapshots[0].review_status is PronunciationReviewStatus.PENDING
 
     service.review_track_pronunciation(
         track.track_id,
