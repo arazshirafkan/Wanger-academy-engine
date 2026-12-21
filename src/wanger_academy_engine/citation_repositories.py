@@ -504,28 +504,40 @@ class CitationRepository:
                     WHERE revision_id = ? AND revision_section_id = ?
                       AND original_citation_id = ? AND original_claim_id = ?
                     ORDER BY evidence_added_at, original_evidence_id""",
-                    (str(revision_id), section["revision_section_id"],
-                     item["original_citation_id"], item["original_claim_id"]),
+                    (
+                        str(revision_id),
+                        section["revision_section_id"],
+                        item["original_citation_id"],
+                        item["original_claim_id"],
+                    ),
                 ).fetchall()
                 evidence = tuple(
                     RevisionEvidence(
-                        revision_citation_evidence_id=UUID(e["revision_citation_evidence_id"]),
+                        revision_citation_evidence_id=UUID(
+                            e["revision_citation_evidence_id"]
+                        ),
                         original_evidence_id=UUID(e["original_evidence_id"]),
                         source_id=UUID(e["source_id"]),
-                        relationship=e["relationship"], location=e["location"],
+                        relationship=e["relationship"],
+                        location=e["location"],
                         excerpt_text=e["excerpt_text"], notes=e["notes"],
                         added_at=_parse_dt(e["evidence_added_at"]),
                         updated_at=_parse_dt(e["evidence_updated_at"]),
-                    ) for e in evidence_rows
+                    )
+                    for e in evidence_rows
                 )
-                citations_list.append(RevisionCitation(
+                citations_list.append(
+                    RevisionCitation(
                     revision_citation_id=UUID(item["revision_citation_id"]),
                     original_citation_id=UUID(item["original_citation_id"]),
                     original_claim_id=UUID(item["original_claim_id"]),
                     claim_statement=item["claim_statement_snapshot"],
-                    locator=item["locator"], note=item["note"],
-                    position=item["position"], evidence=evidence,
-                ))
+                    locator=item["locator"],
+                    note=item["note"],
+                    position=item["position"],
+                    evidence=evidence,
+                    )
+                )
             citations = tuple(citations_list)
             sections.append(
                 RevisionSection(
@@ -544,30 +556,34 @@ class CitationRepository:
         ).fetchall()
         bibliography = tuple(
             RevisionBibliographySource(
-                source_id=UUID(source["source_id"]), title=source["title"],
+                source_id=UUID(source["source_id"]),
+                title=source["title"],
                 source_type=source["source_type"],
                 authors=tuple(json.loads(source["authors_json"])),
                 publisher=source["publisher"],
-                publication_date=source["publication_date"], doi=source["doi"],
-                url=source["url"], language=source["language"],
+                publication_date=source["publication_date"],
+                doi=source["doi"],
+                url=source["url"],
+                language=source["language"],
                 abstract=source["abstract"],
                 accessed_at=(
-                    _parse_dt(source["accessed_at"])
-                    if source["accessed_at"]
-                    else None
+                    _parse_dt(source["accessed_at"]) if source["accessed_at"] else None
                 ),
                 source_created_at=_parse_dt(source["source_created_at"]),
                 source_updated_at=_parse_dt(source["source_updated_at"]),
-            ) for source in bibliography_rows
+            )
+            for source in bibliography_rows
         )
         return DocumentRevision(
             revision_id=UUID(row["revision_id"]),
             document_id=UUID(row["document_id"]),
             revision_number=row["revision_number"],
-            title=row["title"], language=row["language"],
+            title=row["title"],
+            language=row["language"],
             document_type=DocumentType(row["document_type"]),
             change_note=row["change_note"],
-            created_at=_parse_dt(row["created_at"]), sections=tuple(sections),
+            created_at=_parse_dt(row["created_at"]),
+            sections=tuple(sections),
             evidence_snapshot_version=row["evidence_snapshot_version"],
             bibliography_sources=bibliography,
         )
