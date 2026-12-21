@@ -1040,3 +1040,115 @@ def test_schema_v6_migrates_to_v7_and_preserves_document_data(
         "document_revision_citations",
     } <= revision_tables
     assert violations == []
+
+
+def test_schema_v7_migrates_evidence_rows_to_deterministic_passages(tmp_path: Path) -> None:
+    database_path = tmp_path / "v7-to-v8.sqlite3"
+    initialize_database(database_path)
+    with database_connection(database_path) as connection:
+        connection.execute("DROP TABLE claim_evidence_passages")
+        connection.execute(
+            """
+            CREATE TABLE claim_evidence (
+                claim_id TEXT NOT NULL,
+                source_id TEXT NOT NULL,
+                relationship TEXT NOT NULL CHECK (
+                    relationship IN ('supports', 'contradicts', 'contextualizes')
+                ),
+                location TEXT,
+                notes TEXT,
+                added_at TEXT NOT NULL,
+                PRIMARY KEY (claim_id, source_id),
+                FOREIGN KEY (claim_id) REFERENCES claims(claim_id) ON DELETE CASCADE,
+                FOREIGN KEY (source_id) REFERENCES research_sources(source_id)
+                    ON DELETE CASCADE
+            )
+            """
+        )
+        connection.execute(
+            """INSERT INTO claims
+            (claim_id, statement, context, created_at, updated_at)
+            VALUES ('claim-1', 'A proposition', NULL, '2026-01-01T00:00:00+00:00',
+                    '2026-01-01T00:00:00+00:00')"""
+        )
+        connection.execute(
+            """INSERT INTO research_sources
+            (source_id, title, source_type, authors_json, created_at, updated_at)
+            VALUES ('source-1', 'A source', 'book', '[]',
+                    '2026-01-01T00:00:00+00:00', '2026-01-01T00:00:00+00:00')"""
+        )
+        connection.execute(
+            """INSERT INTO claim_evidence
+            (claim_id, source_id, relationship, location, notes, added_at)
+            VALUES ('claim-1', 'source-1', 'supports', 'p. 10', 'legacy note',
+                    '2026-01-02T03:04:05+00:00')"""
+        )
+        connection.execute("PRAGMA user_version = 7")
+
+    initialize_database(database_path)
+    initialize_database(database_path)
+
+    with database_connection(database_path) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        old_table = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='claim_evidence'"
+        ).fetchone()
+        row = connection.execute(
+            """SELECT claim_id, source_id, relationship, location, excerpt_text,
+                      notes, added_at, updated_at
+               FROM claim_evidence_passages"""
+        ).fetchone()
+        violations = connection.execute("PRAGMA foreign_key_check").fetchall()
+
+    assert version == 8
+    assert old_table is None
+    assert row == (
+        "claim-1", "source-1", "supports", "p. 10", None, "legacy note",
+        "2026-01-02T03:04:05+00:00", "2026-01-02T03:04:05+00:00",
+    )
+    assert violations == []
+
+
+def test_schema_v7_to_v8_failure_rolls_back_table_and_version(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database_path = tmp_path / "v8-rollback.sqlite3"
+    initialize_database(database_path)
+    with database_connection(database_path) as connection:
+        connection.execute("DROP TABLE claim_evidence_passages")
+        connection.execute(
+            """CREATE TABLE claim_evidence (
+                claim_id TEXT NOT NULL,
+                source_id TEXT NOT NULL,
+                relationship TEXT NOT NULL,
+                location TEXT,
+                notes TEXT,
+                added_at TEXT NOT NULL,
+                PRIMARY KEY (claim_id, source_id)
+            )"""
+        )
+        connection.execute("PRAGMA user_version = 7")
+
+    original = storage._migrate_v7_to_v8
+
+    def fail_after_copy(connection):
+        original(connection)
+        raise RuntimeError("forced failure after v8 migration")
+
+    monkeypatch.setattr(storage, "_migrate_v7_to_v8", fail_after_copy)
+    with pytest.raises(RuntimeError, match="after v8 migration"):
+        initialize_database(database_path)
+
+    with database_connection(database_path) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        old_exists = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='claim_evidence'"
+        ).fetchone()
+        new_exists = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' "
+            "AND name='claim_evidence_passages'"
+        ).fetchone()
+
+    assert version == 7
+    assert old_exists is not None
+    assert new_exists is None
