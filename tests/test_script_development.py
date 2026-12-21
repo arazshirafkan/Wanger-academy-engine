@@ -31,9 +31,7 @@ def _setup(database, language="en"):
         source.source_id,
         relationship=EvidenceRelationship.SUPPORTS,
     )
-    plans = ContentPlanningService(
-        ContentPlanningRepository(database), projects
-    )
+    plans = ContentPlanningService(ContentPlanningRepository(database), projects)
     plan = plans.create_plan(
         project.project_id,
         "Bridge structure",
@@ -130,17 +128,15 @@ def test_script_status_lifecycle_and_audit_history(tmp_path):
             "UPDATE document_sections SET body = ? WHERE document_id = ?",
             ("Human-written narration.", str(draft.document_id)),
         )
-    reviewed = repository.set_status(
-        draft.script_id, ScriptDraftStatus.IN_REVIEW
-    )
-    approved = repository.set_status(
-        reviewed.script_id, ScriptDraftStatus.APPROVED
-    )
+    reviewed = repository.set_status(draft.script_id, ScriptDraftStatus.IN_REVIEW)
+    approved = repository.set_status(reviewed.script_id, ScriptDraftStatus.APPROVED)
 
     assert approved.status is ScriptDraftStatus.APPROVED
-    assert [
-        event["event_type"] for event in repository.history(draft.script_id)
-    ] == ["created_from_plan", "status_changed", "status_changed"]
+    assert [event["event_type"] for event in repository.history(draft.script_id)] == [
+        "created_from_plan",
+        "status_changed",
+        "status_changed",
+    ]
 
 
 def test_content_edit_resets_script_approval(tmp_path):
