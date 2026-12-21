@@ -50,7 +50,7 @@ Milestone 11 is implemented on `main` by PRs #25 and #27. The format is version 
 - `cli.py` and `__main__.py`: command-line entry point for project, research, content-planning, and workflow commands.
 - `tests/`: domain, repository, service, migration, CLI, revision, and export regression coverage.
 
-The current layering is adequate for the next milestones. Do not perform a broad rewrite without a concrete defect or a demonstrated boundary problem.
+The workflow implementation currently co-locates domain records, SQLite repository methods, and service policies in `workflow.py`. Split these into the established model/repository/service module pattern before adding substantial workflow features; avoid a broader rewrite beyond that demonstrated boundary.
 
 ## 4. Persistence and compatibility
 
@@ -76,7 +76,7 @@ GitHub Actions is the required merge gate:
 | Windows | 3.11 |
 | Windows | 3.14 |
 
-Each matrix job installs the project and development tools, runs `ruff check .`, `ruff format --check .`, and the full `pytest` suite. A passing result in one environment is not a substitute for the full matrix.
+Each matrix job installs the project and development tools, runs `ruff check .`, `ruff format --check .`, and the full `pytest` suite. The post-merge run 50891142372 on merge commit `308beea87b0c932973429d9c884a7dbd20678cfe` passed all four jobs with 384 tests per job. A passing result in one environment is not a substitute for the full matrix.
 
 ## 6. Explicitly not implemented
 
