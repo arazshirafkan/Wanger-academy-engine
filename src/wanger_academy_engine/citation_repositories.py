@@ -1,12 +1,16 @@
 """SQLite persistence for documents, sections, and claim citations."""
 
-import json
 import sqlite3
 from datetime import datetime
 from pathlib import Path
 from uuid import UUID
 
-from wanger_academy_engine.citation_models import Citation, ContentDocument, DocumentSection, DocumentType
+from wanger_academy_engine.citation_models import (
+    Citation,
+    ContentDocument,
+    DocumentSection,
+    DocumentType,
+)
 from wanger_academy_engine.repositories import _datetime_to_text
 from wanger_academy_engine.storage import database_connection, initialize_database
 
