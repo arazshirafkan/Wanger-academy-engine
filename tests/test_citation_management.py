@@ -176,7 +176,9 @@ def test_content_only_section_update_preserves_sparse_positions(tmp_path):
         (second.section_id, 0),
         (first.section_id, 1),
     ]
-    moved_first = next(item for item in reordered if item.section_id == first.section_id)
+    moved_first = next(
+        item for item in reordered if item.section_id == first.section_id
+    )
     assert moved_first.updated_at > first.updated_at
 
 
