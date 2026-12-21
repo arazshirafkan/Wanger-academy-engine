@@ -1563,7 +1563,7 @@ def _migrate_v13_to_v14(connection: sqlite3.Connection) -> None:
     )
     connection.execute(
         """
-        CREATE TRIGGER script_generation_review_reset_on_section_edit
+        CREATE TRIGGER IF NOT EXISTS script_generation_review_reset_on_section_edit
         AFTER UPDATE OF body ON document_sections
         WHEN NEW.body != OLD.body
         BEGIN
@@ -1576,7 +1576,7 @@ def _migrate_v13_to_v14(connection: sqlite3.Connection) -> None:
     )
     connection.execute(
         """
-        CREATE TRIGGER script_generation_review_reset_on_citation_insert
+        CREATE TRIGGER IF NOT EXISTS script_generation_review_reset_on_citation_insert
         AFTER INSERT ON citations
         BEGIN
             UPDATE script_generation_sections
@@ -1588,7 +1588,7 @@ def _migrate_v13_to_v14(connection: sqlite3.Connection) -> None:
     )
     connection.execute(
         """
-        CREATE TRIGGER script_generation_review_reset_on_citation_update
+        CREATE TRIGGER IF NOT EXISTS script_generation_review_reset_on_citation_update
         AFTER UPDATE ON citations
         BEGIN
             UPDATE script_generation_sections
@@ -1600,7 +1600,7 @@ def _migrate_v13_to_v14(connection: sqlite3.Connection) -> None:
     )
     connection.execute(
         """
-        CREATE TRIGGER script_generation_review_reset_on_citation_delete
+        CREATE TRIGGER IF NOT EXISTS script_generation_review_reset_on_citation_delete
         AFTER DELETE ON citations
         BEGIN
             UPDATE script_generation_sections
@@ -1612,7 +1612,7 @@ def _migrate_v13_to_v14(connection: sqlite3.Connection) -> None:
     )
     connection.execute(
         """
-        CREATE TRIGGER script_generation_review_reset_on_evidence_insert
+        CREATE TRIGGER IF NOT EXISTS script_generation_review_reset_on_evidence_insert
         AFTER INSERT ON claim_evidence_passages
         BEGIN
             UPDATE script_generation_sections
@@ -1626,7 +1626,7 @@ def _migrate_v13_to_v14(connection: sqlite3.Connection) -> None:
     )
     connection.execute(
         """
-        CREATE TRIGGER script_generation_review_reset_on_evidence_update
+        CREATE TRIGGER IF NOT EXISTS script_generation_review_reset_on_evidence_update
         AFTER UPDATE ON claim_evidence_passages
         BEGIN
             UPDATE script_generation_sections
@@ -1641,7 +1641,7 @@ def _migrate_v13_to_v14(connection: sqlite3.Connection) -> None:
     )
     connection.execute(
         """
-        CREATE TRIGGER script_generation_review_reset_on_evidence_delete
+        CREATE TRIGGER IF NOT EXISTS script_generation_review_reset_on_evidence_delete
         AFTER DELETE ON claim_evidence_passages
         BEGIN
             UPDATE script_generation_sections
@@ -1655,7 +1655,7 @@ def _migrate_v13_to_v14(connection: sqlite3.Connection) -> None:
     )
     connection.execute(
         """
-        CREATE TRIGGER script_generation_review_reset_on_claim_update
+        CREATE TRIGGER IF NOT EXISTS script_generation_review_reset_on_claim_update
         AFTER UPDATE OF statement, context ON claims
         BEGIN
             UPDATE script_generation_sections
