@@ -664,12 +664,20 @@ def test_schema_v5_migrates_to_v7_and_preserves_existing_data(tmp_path: Path) ->
             "(project_id, title, status, created_at, updated_at) "
             "VALUES ('legacy-v5', 'Existing v5 project', 'active', 'now', 'now')"
         )
+        connection.execute("DROP TABLE revision_citation_evidence")
+        connection.execute("DROP TABLE revision_bibliography_sources")
+        connection.execute("DROP INDEX idx_revision_sections_revision_identity")
+        connection.execute("ALTER TABLE document_revisions DROP COLUMN evidence_snapshot_version")
         connection.execute("DROP TABLE document_revision_citations")
         connection.execute("DROP TABLE document_revision_sections")
         connection.execute("DROP TABLE document_revisions")
         connection.execute("DROP TABLE citations")
         connection.execute("DROP TABLE document_sections")
         connection.execute("DROP TABLE content_documents")
+        connection.execute("DROP TABLE revision_citation_evidence")
+        connection.execute("DROP TABLE revision_bibliography_sources")
+        connection.execute("DROP INDEX idx_revision_sections_revision_identity")
+        connection.execute("ALTER TABLE document_revisions DROP COLUMN evidence_snapshot_version")
         connection.execute("DROP TABLE claim_evidence_passages")
         connection.execute(
             """
@@ -724,6 +732,10 @@ def test_schema_v6_to_v7_failure_rolls_back_all_ddl(tmp_path, monkeypatch):
     database_path = tmp_path / "v6-migration-rollback.sqlite3"
     initialize_database(database_path)
     with database_connection(database_path) as connection:
+        connection.execute("DROP TABLE revision_citation_evidence")
+        connection.execute("DROP TABLE revision_bibliography_sources")
+        connection.execute("DROP INDEX idx_revision_sections_revision_identity")
+        connection.execute("ALTER TABLE document_revisions DROP COLUMN evidence_snapshot_version")
         connection.execute("DROP TABLE document_revision_citations")
         connection.execute("DROP TABLE document_revision_sections")
         connection.execute("DROP TABLE document_revisions")
@@ -1047,6 +1059,10 @@ def test_schema_v6_migrates_to_v7_and_preserves_document_data(
              created_at, updated_at)
             VALUES ('section-v6', 'doc-v6', 'intro', 'Introduction', 0, 'now', 'now')"""
         )
+        connection.execute("DROP TABLE revision_citation_evidence")
+        connection.execute("DROP TABLE revision_bibliography_sources")
+        connection.execute("DROP INDEX idx_revision_sections_revision_identity")
+        connection.execute("ALTER TABLE document_revisions DROP COLUMN evidence_snapshot_version")
         connection.execute("DROP TABLE document_revision_citations")
         connection.execute("DROP TABLE document_revision_sections")
         connection.execute("DROP TABLE document_revisions")
@@ -1180,12 +1196,16 @@ def test_schema_v7_migrates_evidence_rows_to_deterministic_passages(
     assert violations == []
 
 
-def test_schema_v7_to_v8_failure_rolls_back_table_and_version(
+def test_schema_v7_to_v9_failure_rolls_back_table_and_version(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     database_path = tmp_path / "v8-rollback.sqlite3"
     initialize_database(database_path)
     with database_connection(database_path) as connection:
+        connection.execute("DROP TABLE revision_citation_evidence")
+        connection.execute("DROP TABLE revision_bibliography_sources")
+        connection.execute("DROP INDEX idx_revision_sections_revision_identity")
+        connection.execute("ALTER TABLE document_revisions DROP COLUMN evidence_snapshot_version")
         connection.execute("DROP TABLE claim_evidence_passages")
         connection.execute(
             """CREATE TABLE claim_evidence (
@@ -1216,13 +1236,13 @@ def test_schema_v7_to_v8_failure_rolls_back_table_and_version(
         )
         connection.execute("PRAGMA user_version = 7")
 
-    original = storage._migrate_v7_to_v8
+    original = storage._migrate_v7_to_v9
 
     def fail_after_copy(connection):
         original(connection)
         raise RuntimeError("forced failure after v8 migration")
 
-    monkeypatch.setattr(storage, "_migrate_v7_to_v8", fail_after_copy)
+    monkeypatch.setattr(storage, "_migrate_v7_to_v9", fail_after_copy)
     with pytest.raises(RuntimeError, match="after v8 migration"):
         initialize_database(database_path)
 
