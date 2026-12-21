@@ -1,0 +1,695 @@
+"""Reproducible, local-first video render planning and FFmpeg execution."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+import sqlite3
+import subprocess
+import tempfile
+from pathlib import Path
+from typing import Any
+from uuid import UUID, uuid4
+
+from wanger_academy_engine.narration_models import NarrationStatus
+from wanger_academy_engine.narration_repositories import NarrationRepository
+from wanger_academy_engine.storage import database_connection, initialize_database
+
+MAX_MEDIA_FILE_BYTES = 2 * 1024 * 1024 * 1024
+MAX_SUBTITLE_BYTES = 50 * 1024 * 1024
+MAX_TOTAL_MEDIA_BYTES = 8 * 1024 * 1024 * 1024
+MAX_RENDER_DURATION_MS = 2 * 60 * 60 * 1000
+MAX_DIMENSION = 3840
+MAX_FPS = 60
+
+
+class RenderPlanningError(ValueError):
+    """The selected storyboard or media inputs cannot be rendered safely."""
+
+
+class RenderExecutionError(RuntimeError):
+    """The local rendering process failed or produced an invalid output."""
+
+
+def _canonical_json(value: dict[str, Any]) -> str:
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+def _sha256_file(path: Path, *, limit: int) -> tuple[str, int]:
+    if not path.is_file():
+        raise RenderPlanningError(f"media input is not a regular file: {path}")
+    size = path.stat().st_size
+    if size <= 0:
+        raise RenderPlanningError(f"media input is empty: {path}")
+    if size > limit:
+        raise RenderPlanningError(f"media input exceeds the {limit}-byte limit: {path}")
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest(), size
+
+
+def _verified_asset(row: Any, *, expected_type: str | None = None) -> dict[str, Any]:
+    if row["rights_status"] != "cleared":
+        raise RenderPlanningError(
+            f"asset {row['title']!r} does not have human-cleared usage rights"
+        )
+    if row["license_name"] and not row["attribution_text"]:
+        raise RenderPlanningError(
+            f"asset {row['title']!r} has a license but no attribution text"
+        )
+    if expected_type and row["asset_type"] != expected_type:
+        raise RenderPlanningError(
+            f"asset {row['title']!r} must have type {expected_type!r}"
+        )
+    if not row["local_path"]:
+        raise RenderPlanningError(
+            f"asset {row['title']!r} has no local file; remote URIs are never fetched"
+        )
+    path = Path(row["local_path"]).expanduser().resolve(strict=True)
+    digest, size = _sha256_file(path, limit=MAX_MEDIA_FILE_BYTES)
+    if row["sha256"] and row["sha256"] != digest:
+        raise RenderPlanningError(
+            f"asset {row['title']!r} does not match its registered SHA-256"
+        )
+    return {
+        "asset_id": row["asset_id"],
+        "title": row["title"],
+        "asset_type": row["asset_type"],
+        "path": str(path),
+        "sha256": digest,
+        "size_bytes": size,
+        "license": row["license_name"],
+        "attribution": row["attribution_text"],
+    }
+
+
+def build_render_manifest(
+    database_path: str | Path | None,
+    storyboard_id: UUID,
+    narration_track_id: UUID,
+    audio_asset_id: UUID,
+    output_path: str | Path,
+    *,
+    width: int = 1920,
+    height: int = 1080,
+    fps: int = 30,
+) -> dict[str, Any]:
+    """Build a canonical render manifest from approved, traceable project inputs."""
+    initialize_database(database_path)
+    if (
+        type(width) is not int
+        or type(height) is not int
+        or width < 640
+        or height < 360
+        or width > MAX_DIMENSION
+        or height > MAX_DIMENSION
+        or width % 2
+        or height % 2
+    ):
+        raise RenderPlanningError(
+            "width and height must be even integers between 640x360 and 3840x3840"
+        )
+    if type(fps) is not int or not 1 <= fps <= MAX_FPS:
+        raise RenderPlanningError(f"fps must be an integer between 1 and {MAX_FPS}")
+
+    destination = Path(output_path).expanduser()
+    if destination.suffix.lower() != ".mp4":
+        raise RenderPlanningError("render output must use the .mp4 extension")
+    parent = destination.parent.resolve(strict=True)
+    destination = parent / destination.name
+    if destination.exists():
+        raise RenderPlanningError(f"render output already exists: {destination}")
+
+    with database_connection(database_path) as db:
+        db.row_factory = sqlite3.Row
+        board = db.execute(
+            """
+            SELECT board.storyboard_id, board.project_id, board.script_id,
+                   board.document_id, board.language, script.status AS script_status
+            FROM visual_storyboards AS board
+            JOIN script_drafts AS script ON script.script_id = board.script_id
+            WHERE board.storyboard_id = ?
+            """,
+            (str(storyboard_id),),
+        ).fetchone()
+        if board is None:
+            raise RenderPlanningError(f"storyboard {storyboard_id} was not found")
+        if board["script_status"] != "approved":
+            raise RenderPlanningError(
+                "the storyboard's source script is no longer approved"
+            )
+
+        track = db.execute(
+            """
+            SELECT track_id, project_id, revision_id, language, status
+            FROM narration_tracks WHERE track_id = ?
+            """,
+            (str(narration_track_id),),
+        ).fetchone()
+        if track is None:
+            raise RenderPlanningError(
+                f"narration track {narration_track_id} was not found"
+            )
+        if track["status"] != NarrationStatus.APPROVED.value:
+            raise RenderPlanningError("rendering requires an approved narration track")
+        if (
+            track["project_id"] != board["project_id"]
+            or track["language"] != board["language"]
+        ):
+            raise RenderPlanningError(
+                "storyboard and narration must belong to the same project and language"
+            )
+        revision = db.execute(
+            """
+            SELECT document_id FROM document_revisions WHERE revision_id = ?
+            """,
+            (track["revision_id"],),
+        ).fetchone()
+        if revision is None or revision["document_id"] != board["document_id"]:
+            raise RenderPlanningError(
+                "narration must be based on the storyboard's exact script document"
+            )
+
+        segments = db.execute(
+            """
+            SELECT section_key, position, start_ms, end_ms, timing_source
+            FROM narration_segments
+            WHERE track_id = ?
+            ORDER BY position, segment_id
+            """,
+            (str(narration_track_id),),
+        ).fetchall()
+        if not segments:
+            raise RenderPlanningError("narration track has no timed segments")
+        previous_end = 0
+        section_ranges: dict[str, dict[str, int]] = {}
+        for segment in segments:
+            if segment["timing_source"] != "manual":
+                raise RenderPlanningError(
+                    "all narration cues need manually reviewed audio timing "
+                    "before rendering"
+                )
+            if segment["start_ms"] != previous_end:
+                raise RenderPlanningError(
+                    "narration cues must be contiguous and start at 0 ms "
+                    "for video rendering"
+                )
+            if segment["end_ms"] <= segment["start_ms"]:
+                raise RenderPlanningError("narration contains an invalid cue range")
+            key = segment["section_key"]
+            if key not in section_ranges:
+                section_ranges[key] = {
+                    "start_ms": segment["start_ms"],
+                    "end_ms": segment["end_ms"],
+                    "first_position": segment["position"],
+                }
+            else:
+                section_ranges[key]["end_ms"] = segment["end_ms"]
+            previous_end = segment["end_ms"]
+
+        total_duration = previous_end
+        if total_duration > MAX_RENDER_DURATION_MS:
+            raise RenderPlanningError("render duration exceeds the two-hour limit")
+
+        scenes = db.execute(
+            """
+            SELECT scene.scene_id, scene.section_id, section.section_key,
+                   scene.scene_key, scene.title, scene.position
+            FROM visual_scenes AS scene
+            JOIN visual_storyboards AS board
+                ON board.storyboard_id = scene.storyboard_id
+            JOIN document_sections AS section
+                ON section.section_id = scene.section_id
+            WHERE scene.storyboard_id = ?
+            ORDER BY scene.position, scene.scene_id
+            """,
+            (str(storyboard_id),),
+        ).fetchall()
+        if not scenes:
+            raise RenderPlanningError("storyboard has no scenes")
+        scene_keys = {scene["section_key"] for scene in scenes}
+        if scene_keys != set(section_ranges):
+            missing = sorted(set(section_ranges) - scene_keys)
+            extra = sorted(scene_keys - set(section_ranges))
+            raise RenderPlanningError(
+                f"storyboard scenes must cover exactly the narration sections; "
+                f"missing={missing}, without narration={extra}"
+            )
+
+        audio_row = db.execute(
+            """
+            SELECT asset_id, title, asset_type, local_path, sha256,
+                   rights_status, license_name, attribution_text
+            FROM visual_assets WHERE asset_id = ? AND project_id = ?
+            """,
+            (str(audio_asset_id), board["project_id"]),
+        ).fetchone()
+        if audio_row is None:
+            raise RenderPlanningError(
+                "narration audio asset was not found in the storyboard project"
+            )
+        audio_asset = _verified_asset(audio_row, expected_type="audio")
+
+        scene_groups: dict[str, list[Any]] = {}
+        for scene in scenes:
+            scene_groups.setdefault(scene["section_key"], []).append(scene)
+
+        render_scenes = []
+        total_media_bytes = audio_asset["size_bytes"]
+        timeline_start = 0
+        ordered_sections = sorted(
+            section_ranges.items(), key=lambda item: item[1]["first_position"]
+        )
+        for section_key, bounds in ordered_sections:
+            group = scene_groups[section_key]
+            duration = bounds["end_ms"] - timeline_start
+            if duration <= 0:
+                raise RenderPlanningError("narration section has no positive duration")
+            base, remainder = divmod(duration, len(group))
+            scene_start = timeline_start
+            for index, scene in enumerate(group):
+                scene_duration = base + (1 if index < remainder else 0)
+                if scene_duration <= 0:
+                    raise RenderPlanningError(
+                        f"section {section_key!r} has too little time for its scenes"
+                    )
+                asset_rows = db.execute(
+                    """
+                    SELECT asset.asset_id, asset.title, asset.asset_type,
+                           asset.local_path, asset.sha256, asset.rights_status,
+                           asset.license_name, asset.attribution_text
+                    FROM visual_scene_assets AS link
+                    JOIN visual_assets AS asset ON asset.asset_id = link.asset_id
+                    WHERE link.scene_id = ? AND link.role = 'primary'
+                    ORDER BY asset.asset_id
+                    """,
+                    (scene["scene_id"],),
+                ).fetchall()
+                if len(asset_rows) != 1:
+                    raise RenderPlanningError(
+                        f"scene {scene['scene_key']!r} needs exactly one primary asset"
+                    )
+                asset = _verified_asset(asset_rows[0])
+                if asset["asset_type"] not in (
+                    "image",
+                    "diagram",
+                    "video",
+                    "animation",
+                ):
+                    raise RenderPlanningError(
+                        f"scene {scene['scene_key']!r} uses unsupported render asset "
+                        f"type {asset['asset_type']!r}; use image, diagram, or video"
+                    )
+                total_media_bytes += asset["size_bytes"]
+                if total_media_bytes > MAX_TOTAL_MEDIA_BYTES:
+                    raise RenderPlanningError(
+                        "combined render inputs exceed the eight-GiB limit"
+                    )
+                render_scenes.append(
+                    {
+                        "scene_id": scene["scene_id"],
+                        "scene_key": scene["scene_key"],
+                        "title": scene["title"],
+                        "section_key": section_key,
+                        "start_ms": scene_start,
+                        "end_ms": scene_start + scene_duration,
+                        "duration_ms": scene_duration,
+                        "asset": asset,
+                    }
+                )
+                scene_start += scene_duration
+            timeline_start = bounds["end_ms"]
+
+    narration_repository = NarrationRepository(database_path)
+    blockers = [
+        finding
+        for finding in narration_repository.readiness(narration_track_id)
+        if finding.severity == "blocker"
+    ]
+    if blockers:
+        raise RenderPlanningError(
+            "narration readiness has unresolved blockers: "
+            + "; ".join(finding.code for finding in blockers)
+        )
+    subtitles = narration_repository.export_subtitles(
+        narration_track_id, subtitle_format="srt"
+    )
+    manifest: dict[str, Any] = {
+        "manifest_version": 1,
+        "project_id": board["project_id"],
+        "storyboard_id": str(storyboard_id),
+        "narration_track_id": str(narration_track_id),
+        "script_id": board["script_id"],
+        "script_document_id": board["document_id"],
+        "script_revision_id": track["revision_id"],
+        "language": board["language"],
+        "profile": {
+            "width": width,
+            "height": height,
+            "fps": fps,
+            "video_codec": "libx264",
+            "audio_codec": "aac",
+            "pixel_format": "yuv420p",
+        },
+        "duration_ms": total_duration,
+        "scenes": render_scenes,
+        "narration_audio": audio_asset,
+        "subtitles": {"format": "srt", "content": subtitles},
+        "output_path": str(destination),
+        "limits": {
+            "max_media_file_bytes": MAX_MEDIA_FILE_BYTES,
+            "max_total_media_bytes": MAX_TOTAL_MEDIA_BYTES,
+            "max_duration_ms": MAX_RENDER_DURATION_MS,
+        },
+    }
+    manifest["manifest_sha256"] = hashlib.sha256(
+        _canonical_json(manifest).encode("utf-8")
+    ).hexdigest()
+    return manifest
+
+
+def save_render_manifest(manifest: dict[str, Any], path: str | Path) -> Path:
+    """Write a manifest without replacing an existing file."""
+    destination = Path(path).expanduser()
+    parent = destination.parent.resolve(strict=True)
+    destination = parent / destination.name
+    payload = _canonical_json(manifest) + "\n"
+    try:
+        with destination.open("x", encoding="utf-8", newline="\n") as stream:
+            stream.write(payload)
+    except FileExistsError as exc:
+        raise RenderPlanningError(
+            f"manifest destination already exists: {destination}"
+        ) from exc
+    return destination
+
+
+def _load_verified_manifest(path: str | Path) -> dict[str, Any]:
+    manifest_path = Path(path).expanduser().resolve(strict=True)
+    try:
+        if manifest_path.stat().st_size > MAX_SUBTITLE_BYTES + 5_000_000:
+            raise RenderExecutionError("render manifest exceeds the size limit")
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise RenderExecutionError(f"cannot read render manifest: {exc}") from exc
+    if not isinstance(manifest, dict) or manifest.get("manifest_version") != 1:
+        raise RenderExecutionError("unsupported render manifest version")
+    supplied_digest = manifest.get("manifest_sha256")
+    unsigned = {
+        key: value for key, value in manifest.items() if key != "manifest_sha256"
+    }
+    expected_digest = hashlib.sha256(
+        _canonical_json(unsigned).encode("utf-8")
+    ).hexdigest()
+    if supplied_digest != expected_digest:
+        raise RenderExecutionError("render manifest SHA-256 verification failed")
+    _validate_manifest(manifest)
+    return manifest
+
+
+def _validate_manifest(manifest: dict[str, Any]) -> None:
+    profile = manifest.get("profile")
+    if not isinstance(profile, dict):
+        raise RenderExecutionError("manifest profile is invalid")
+    width, height, fps = profile.get("width"), profile.get("height"), profile.get("fps")
+    if (
+        type(width) is not int
+        or type(height) is not int
+        or width < 640
+        or height < 360
+        or width > MAX_DIMENSION
+        or height > MAX_DIMENSION
+        or width % 2
+        or height % 2
+        or type(fps) is not int
+        or not 1 <= fps <= MAX_FPS
+        or profile.get("pixel_format") != "yuv420p"
+        or profile.get("video_codec") != "libx264"
+        or profile.get("audio_codec") != "aac"
+    ):
+        raise RenderExecutionError("manifest render profile is outside safe limits")
+    duration = manifest.get("duration_ms")
+    scenes = manifest.get("scenes")
+    if (
+        type(duration) is not int
+        or not 1 <= duration <= MAX_RENDER_DURATION_MS
+        or not isinstance(scenes, list)
+        or not 1 <= len(scenes) <= 500
+    ):
+        raise RenderExecutionError("manifest duration or scene count is invalid")
+    cursor = 0
+    total_bytes = 0
+    input_paths: set[Path] = set()
+    for scene in scenes:
+        if not isinstance(scene, dict):
+            raise RenderExecutionError("manifest contains an invalid scene")
+        start, end = scene.get("start_ms"), scene.get("end_ms")
+        scene_duration = scene.get("duration_ms")
+        if (
+            type(start) is not int
+            or type(end) is not int
+            or type(scene_duration) is not int
+            or start != cursor
+            or end - start != scene_duration
+            or scene_duration <= 0
+        ):
+            raise RenderExecutionError("manifest scene timing is invalid")
+        asset = scene.get("asset")
+        if not isinstance(asset, dict) or asset.get("asset_type") not in (
+            "image",
+            "diagram",
+            "video",
+            "animation",
+        ):
+            raise RenderExecutionError("manifest scene asset type is invalid")
+        _validate_manifest_asset(asset, input_paths)
+        total_bytes += asset["size_bytes"]
+        cursor = end
+    if cursor != duration:
+        raise RenderExecutionError(
+            "manifest scene durations do not match total duration"
+        )
+    audio = manifest.get("narration_audio")
+    if not isinstance(audio, dict) or audio.get("asset_type") != "audio":
+        raise RenderExecutionError("manifest narration audio is invalid")
+    _validate_manifest_asset(audio, input_paths)
+    total_bytes += audio["size_bytes"]
+    if total_bytes > MAX_TOTAL_MEDIA_BYTES:
+        raise RenderExecutionError("manifest media inputs exceed the eight-GiB limit")
+    output = manifest.get("output_path")
+    if not isinstance(output, str):
+        raise RenderExecutionError("manifest output path is invalid")
+    output_path = Path(output)
+    if not output_path.is_absolute() or output_path.suffix.lower() != ".mp4":
+        raise RenderExecutionError("manifest output must be an absolute .mp4 path")
+    if output_path.resolve(strict=False) in input_paths:
+        raise RenderExecutionError("render output cannot replace a source media file")
+    subtitles = manifest.get("subtitles")
+    if (
+        not isinstance(subtitles, dict)
+        or subtitles.get("format") != "srt"
+        or not isinstance(subtitles.get("content"), str)
+        or len(subtitles["content"].encode("utf-8")) > MAX_SUBTITLE_BYTES
+    ):
+        raise RenderExecutionError("manifest subtitle payload is invalid")
+
+
+def _validate_manifest_asset(asset: dict[str, Any], paths: set[Path]) -> None:
+    path_value = asset.get("path")
+    digest = asset.get("sha256")
+    size = asset.get("size_bytes")
+    if (
+        not isinstance(path_value, str)
+        or not Path(path_value).is_absolute()
+        or not isinstance(digest, str)
+        or len(digest) != 64
+        or any(character not in "0123456789abcdef" for character in digest)
+        or type(size) is not int
+        or not 1 <= size <= MAX_MEDIA_FILE_BYTES
+    ):
+        raise RenderExecutionError("manifest media asset metadata is invalid")
+    paths.add(Path(path_value).resolve(strict=False))
+
+
+def execute_render_manifest(
+    manifest_path: str | Path,
+    *,
+    ffmpeg_executable: str = "ffmpeg",
+    timeout_seconds: int = 3600,
+    threads: int = 2,
+) -> Path:
+    """Execute a verified manifest with a local FFmpeg binary and bounded resources."""
+    if type(timeout_seconds) is not int or not 1 <= timeout_seconds <= 86_400:
+        raise RenderExecutionError("timeout must be between 1 and 86400 seconds")
+    if type(threads) is not int or not 1 <= threads <= 16:
+        raise RenderExecutionError("threads must be between 1 and 16")
+    manifest = _load_verified_manifest(manifest_path)
+    executable = shutil.which(ffmpeg_executable)
+    if executable is None:
+        raise RenderExecutionError(
+            f"FFmpeg executable {ffmpeg_executable!r} was not found on PATH"
+        )
+    output = Path(manifest["output_path"]).expanduser()
+    if output.exists():
+        raise RenderExecutionError(f"render output already exists: {output}")
+    if not output.parent.is_dir():
+        raise RenderExecutionError("render output directory does not exist")
+    profile = manifest["profile"]
+    width, height, fps = profile["width"], profile["height"], profile["fps"]
+    scenes = manifest["scenes"]
+    if not scenes or not isinstance(scenes, list):
+        raise RenderExecutionError("manifest must contain at least one scene")
+    input_args: list[str] = []
+    filters: list[str] = []
+    for index, scene in enumerate(scenes):
+        asset = scene["asset"]
+        source = Path(asset["path"])
+        digest, size = _sha256_file(source, limit=MAX_MEDIA_FILE_BYTES)
+        if digest != asset["sha256"] or size != asset["size_bytes"]:
+            raise RenderExecutionError(f"scene media changed since planning: {source}")
+        duration_seconds = scene["duration_ms"] / 1000
+        if asset["asset_type"] in ("video", "animation"):
+            input_args.extend(["-stream_loop", "-1", "-i", str(source)])
+        else:
+            input_args.extend(
+                [
+                    "-loop",
+                    "1",
+                    "-framerate",
+                    str(fps),
+                    "-t",
+                    f"{duration_seconds:.3f}",
+                    "-i",
+                    str(source),
+                ]
+            )
+        filters.append(
+            f"[{index}:v:0]scale={width}:{height}:"
+            f"force_original_aspect_ratio=decrease,"
+            f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,"
+            f"setsar=1,fps={fps},trim=duration={duration_seconds:.3f},"
+            f"setpts=PTS-STARTPTS[v{index}]"
+        )
+    concat_inputs = "".join(f"[v{index}]" for index in range(len(scenes)))
+    filters.append(f"{concat_inputs}concat=n={len(scenes)}:v=1:a=0[vout]")
+
+    audio = manifest["narration_audio"]
+    audio_path = Path(audio["path"])
+    digest, size = _sha256_file(audio_path, limit=MAX_MEDIA_FILE_BYTES)
+    if digest != audio["sha256"] or size != audio["size_bytes"]:
+        raise RenderExecutionError(
+            f"narration audio changed since planning: {audio_path}"
+        )
+    audio_index = len(scenes)
+    input_args.extend(["-i", str(audio_path)])
+
+    temporary_output = output.with_name(f".{output.stem}.{uuid4().hex}.partial.mp4")
+    try:
+        temporary_output.touch(exist_ok=False)
+    except OSError as exc:
+        raise RenderExecutionError(
+            f"could not reserve a temporary output file: {exc}"
+        ) from exc
+
+    subtitle_file: str | None = None
+    subtitle_index: int | None = None
+    try:
+        subtitle = manifest.get("subtitles")
+        if subtitle:
+            if subtitle.get("format") != "srt" or not isinstance(
+                subtitle.get("content"), str
+            ):
+                raise RenderExecutionError("manifest subtitle payload is invalid")
+            subtitle_bytes = subtitle["content"].encode("utf-8")
+            if len(subtitle_bytes) > MAX_SUBTITLE_BYTES:
+                raise RenderExecutionError("subtitle payload exceeds the size limit")
+            with tempfile.NamedTemporaryFile(
+                mode="wb", suffix=".srt", delete=False, dir=output.parent
+            ) as stream:
+                stream.write(subtitle_bytes)
+                subtitle_file = stream.name
+            subtitle_index = audio_index + 1
+            input_args.extend(["-i", subtitle_file])
+
+        command = [
+            executable,
+            "-nostdin",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            *input_args,
+            "-filter_complex",
+            ";".join(filters),
+            "-map",
+            "[vout]",
+            "-map",
+            f"{audio_index}:a:0",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "medium",
+            "-crf",
+            "20",
+            "-pix_fmt",
+            profile["pixel_format"],
+            "-c:a",
+            "aac",
+            "-b:a",
+            "192k",
+            "-af",
+            "apad",
+            "-t",
+            f"{manifest['duration_ms'] / 1000:.3f}",
+            "-threads",
+            str(threads),
+            "-movflags",
+            "+faststart",
+        ]
+        if subtitle_index is not None:
+            command.extend(["-map", f"{subtitle_index}:s:0", "-c:s", "mov_text"])
+        command.append(str(temporary_output))
+        try:
+            result = subprocess.run(
+                command,
+                capture_output=True,
+                text=True,
+                timeout=timeout_seconds,
+                check=False,
+                shell=False,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise RenderExecutionError(
+                f"FFmpeg exceeded the {timeout_seconds}-second timeout"
+            ) from exc
+        except OSError as exc:
+            raise RenderExecutionError(f"could not start FFmpeg: {exc}") from exc
+        if result.returncode != 0:
+            detail = (result.stderr or result.stdout or "no diagnostic output").strip()
+            raise RenderExecutionError(
+                f"FFmpeg failed with exit code {result.returncode}: {detail[-4000:]}"
+            )
+        if not temporary_output.is_file() or temporary_output.stat().st_size == 0:
+            raise RenderExecutionError(
+                "FFmpeg reported success but produced no video file"
+            )
+        try:
+            os.link(temporary_output, output)
+        except FileExistsError as exc:
+            raise RenderExecutionError(
+                "render output appeared before publication; refusing overwrite: "
+                f"{output}"
+            ) from exc
+        except OSError as exc:
+            raise RenderExecutionError(
+                f"could not publish output atomically without replacement: {exc}"
+            ) from exc
+        return output
+    finally:
+        if subtitle_file:
+            Path(subtitle_file).unlink(missing_ok=True)
+        temporary_output.unlink(missing_ok=True)

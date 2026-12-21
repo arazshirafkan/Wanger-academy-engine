@@ -9,7 +9,7 @@ This document is the authoritative snapshot of what exists in the repository. It
 
 ## 1. Product boundary
 
-Wanger Academy Engine is the backend foundation for organizing bilingual architecture and civil-engineering documentary projects. The current repository is a local Python application with a command-line interface and SQLite persistence. It is not yet an automated video-production platform or a hosted multi-user service.
+Wanger Academy Engine is the backend foundation for organizing bilingual architecture and civil-engineering documentary projects. The released `main` branch is a local Python application with a command-line interface and SQLite persistence. The Phase 8 feature branch adds a candidate local, manifest-driven video-rendering path that is not yet part of `main`. The project is not an end-to-end automated or hosted multi-user production platform.
 
 The engine should remain modular and provider-independent. AI, research retrieval, media processing, storage, and publishing must be optional adapters rather than hidden requirements of the domain core.
 
@@ -30,8 +30,9 @@ The engine should remain modular and provider-independent. AI, research retrieva
 | Revisions | Immutable saved document revisions, stable revision IDs, comparison, historical section/citation/claim wording | No restore/branching workflow or editorial approval system |
 | Revision snapshots | Immutable evidence-passage and bibliography snapshots; legacy-vs-complete marker | Only revision-scoped research evidence is snapshotted |
 | Revision export | Deterministic offline package with Markdown, canonical JSON, SHA-256 manifest, atomic no-replace publication on supported Windows/Linux paths | Export is not media production or YouTube publishing |
-| Visual planning and asset management | Storyboards from approved scripts; ordered scenes linked to script sections; scene-to-claim traceability; project-scoped asset metadata, rights/attribution, and readiness checks | No file ingestion, license interpretation, media generation, rendering, or publishing |
+| Visual planning and asset management | Storyboards from approved scripts; ordered scenes linked to script sections; scene-to-claim traceability; project-scoped asset metadata, rights/attribution, and readiness checks | No file ingestion, license interpretation, media generation, or publishing |
 | Audio and narration | Narration tracks snapshotted from approved immutable script revisions; paragraph-level segments; project/language pronunciation dictionaries with human review; estimated and manually editable cue timing; deterministic SRT/WebVTT export after approval | No audio generation/storage, transcription, waveform synchronization, automatic pronunciation inference, or bundled TTS provider |
+| Video rendering (Phase 8 branch candidate) | Canonical SHA-256 manifests and optional local FFmpeg rendering of existing images/diagrams/video clips/pre-rendered animations, one narration recording, and SRT subtitles to MP4 | Implemented on `phase-8/video-rendering` only; not yet part of `main` |
 | Editorial quality review | Deterministic, read-only checks over immutable revisions for evidence gaps, contradictions, traceability, repetition, supplied term variants, bilingual structure/claim parity, and approximate pacing | No truth verdict, source credibility score, semantic translation assessment, or automatic approval |
 | Quality automation | Ruff lint/format and pytest in GitHub Actions | No automated scientific fact-checking or grammar correction |
 
@@ -53,6 +54,7 @@ Milestone 11 is implemented on `main` by PRs #25 and #27. The format is version 
 - `script_models.py`, `script_repositories.py`, `script_services.py`, `script_cli.py`: plan-backed script identity, document creation, citations, lifecycle, and event history.
 - `quality_models.py`, `quality_services.py`, `quality_cli.py`: deterministic editorial review over immutable revisions, evidence traceability, repetition, editor-supplied term variants, bilingual structure comparison, and pacing estimates.
 - `narration_models.py`, `narration_repositories.py`, `narration_services.py`, `narration_cli.py`, `narration_providers.py`: immutable narration snapshots, pronunciation review, subtitle timing/export, and an optional speech-synthesis adapter contract.
+- `rendering.py`, `render_cli.py`: Phase 8 branch candidate for validated render-manifest creation, source hashing, resource-bounded local FFmpeg execution, and CLI commands; not yet part of `main`.
 - `revision_export.py`: deterministic serialization, checksums, staging, and safe package publication.
 - `cli.py` and `__main__.py`: command-line entry point and project/research commands.
 - `tests/`: domain, repository, service, migration, CLI, revision, and export regression coverage.
@@ -61,8 +63,10 @@ The current layering is adequate for the next milestones. Do not perform a broad
 
 ## 4. Persistence and compatibility
 
-- Current schema version: **14**.
+- Current schema version: **15**.
 - Migration v13 → v14 adds visual asset, storyboard, scene, scene-asset, scene-claim, and rights audit tables without rewriting existing records.
+- Migration v14 → v15 adds narration tracks, segments, pronunciation snapshots, and append-only narration events without rewriting existing records.
+- Phase 8 adds no schema migration; render manifests are standalone canonical JSON files.
 - Migration v12 → v13 adds script draft/plan/document associations and append-only lifecycle events without rewriting existing records.
 - Migration v10 → v11 adds content plans, learning objectives, ordered chapters, and chapter-to-claim relationships without rewriting existing records.
 - Migration v11 → v12 adds workflow tasks, dependencies, blockers, and events without rewriting existing projects, content plans, research, evidence, documents, or revisions.
@@ -95,7 +99,7 @@ Each matrix job installs the project and development tools, runs `ruff check .`,
 - Scene/shot planning, narration budgeting, and synchronized Persian/English scripts. Structured educational plans, chapter ordering, target duration, and claim-to-chapter traceability are implemented.
 - Automated scientific verification, source credibility scoring, semantic translation assessment, AI editorial review, and grammar correction. Deterministic revision-based editorial checks are implemented.
 - Media file ingestion, file copying/storage, asset binary versioning, license interpretation, automated rights verification, and stock-provider integration.
-- Voice recording/synthesis, subtitles, image/animation generation, editing, rendering, and transcoding.
+- Voice synthesis/transcription, image/animation generation, motion graphics, transitions, music/effects, and graphical editing. Local MP4 rendering from existing approved assets is proposed on the Phase 8 feature branch and is not yet in `main`.
 - YouTube authentication, upload, scheduling, channel analytics, and publication retry management.
 - Hosted API, web dashboard, user authentication, multi-user permissions, and Telegram integration.
 - Production job queues, distributed processing, observability, and operational backup/restore tooling.
@@ -149,3 +153,28 @@ overlapping ranges. Approved tracks can export deterministic SRT and WebVTT.
 A replaceable speech-synthesis adapter protocol is defined, but no provider is
 bundled or called. No audio is generated or stored. See
 [Audio and Narration](audio-and-narration.md).
+
+
+## 10. Phase 8 video-rendering candidate (feature branch only)
+
+The `phase-8/video-rendering` branch adds canonical SHA-256 render manifests and an optional local FFmpeg
+adapter. A plan binds an approved storyboard to an approved narration track
+from the exact same script document and project, and to one rights-cleared
+local narration audio asset. Every narration cue must be manually timed,
+contiguous, and start at zero. Every narration section must be represented by
+one or more scenes, and each scene must have exactly one primary local image,
+diagram, or video asset. Asset bytes are checked against computed and registered
+hashes; license attribution and file/resource limits are enforced.
+
+The manifest captures immutable source identifiers, scene timing and order,
+absolute local input paths, hashes, sizes, SRT content, encoding profile, and
+output path. Execution verifies the manifest and inputs before invoking
+FFmpeg without a shell, with a timeout and thread cap. It never overwrites an
+existing output and removes partial output on failure. FFmpeg is an optional
+system executable and is not a Python runtime dependency.
+
+The adapter produces H.264/AAC MP4 with SRT subtitles. It does not generate
+media, interpret animation briefs, add motion graphics/transitions/music/effects,
+download remote assets, or publish. Output is reproducible from its manifest
+and inputs, but not promised bit-identical across different FFmpeg/codec builds.
+See [video-rendering.md](video-rendering.md).

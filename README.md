@@ -9,10 +9,15 @@ research-source catalogue; claims and evidence passages; structured documents,
 citations, and bibliographies; immutable document revisions with historical
 evidence snapshots; deterministic offline revision export; controlled research
 intake; structured educational content planning; offline outline-derived script
-scaffolds; deterministic editorial quality review over immutable revisions; offline storyboards with visual-asset provenance and rights tracking; and
+scaffolds; deterministic editorial quality review over immutable revisions;
+offline storyboards with visual-asset provenance and rights tracking; and
 revision-bound narration planning, pronunciation review, subtitle timing, and
-deterministic SRT/WebVTT export. Audio generation, automated claim verification,
-media rendering, and YouTube publishing remain future capabilities.
+deterministic SRT/WebVTT export.
+
+The Phase 8 feature branch adds manifest-driven local MP4 rendering from
+rights-cleared existing visual assets and a recorded narration track. Audio
+generation, media generation, motion graphics, and YouTube publishing remain
+future capabilities.
 
 ## Requirements
 
@@ -196,6 +201,32 @@ wanger-academy --database ./data/dev.sqlite3 project list
 
 The CLI also supports `project unarchive` as an alias for `project restore`.
 
+
+## Video rendering
+
+Build a reproducible render manifest from an approved storyboard, the
+corresponding approved narration track, and a rights-cleared local audio asset.
+The plan checks that every narration cue has manually reviewed, contiguous
+timing, each narration section is represented by scenes, and each scene has
+exactly one primary local image, diagram, or video asset. Input files are
+checked for existence, size, and SHA-256 integrity. The manifest captures all
+source IDs, input paths and hashes, scene timing, SRT subtitle content, render
+profile, output path, and its own SHA-256 digest.
+
+~~~bash
+wanger-academy render plan <storyboard-uuid> <narration-track-uuid> <audio-asset-uuid> --output ./exports/bridge.mp4
+wanger-academy render run ./exports/bridge.render.json --ffmpeg ffmpeg --threads 2 --timeout-seconds 3600
+~~~
+
+Planning does not render or modify media. The run command uses a locally
+installed FFmpeg executable, never invokes a shell, applies resource limits,
+and never overwrites an existing output. FFmpeg is optional and is not a
+Python runtime dependency. The initial adapter renders existing images,
+diagrams, and video clips with one recorded narration asset and SRT subtitles
+to H.264/AAC MP4. It does not generate images, animation, speech, music, or
+effects, and does not download remote assets. See
+[Video Rendering architecture](docs/architecture/video-rendering.md).
+
 ## Development checks
 
 ```bash
@@ -223,16 +254,19 @@ Architecture and product planning:
 - [Document revision and versioning](docs/architecture/document-revision-versioning.md)
 - [Revision evidence snapshots](docs/architecture/revision-evidence-snapshots.md)
 - [Revision export package](docs/architecture/revision-export-package.md)
+- [Video Rendering](docs/architecture/video-rendering.md)
 - [Development roadmap](docs/ROADMAP.md)
 
 ## Current limitations
 
 The engine retrieves bibliographic metadata for user-supplied DOIs from the
 public Crossref and DataCite APIs. It does not fetch arbitrary web pages,
-verify scientific claims, perform OCR, generate finished narration, call AI services,
-copy or ingest media files, render images or video, synthesize audio, or publish to YouTube. These
-capabilities require separate design decisions and will not be introduced as
-hidden runtime dependencies.
+verify scientific claims, perform OCR, generate finished narration, call AI
+services, generate imagery or animation, synthesize audio, create motion
+graphics or transitions, download remote media, or publish to YouTube. The
+Phase 8 feature branch adds optional local FFmpeg rendering of existing local
+still images, diagrams, video clips, a recorded narration asset, and generated
+SRT subtitles to MP4. FFmpeg is not a hidden runtime dependency.
 
 
 ## Educational content planning
