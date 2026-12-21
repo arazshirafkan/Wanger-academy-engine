@@ -30,7 +30,8 @@ The engine should remain modular and provider-independent. AI, research retrieva
 | Revisions | Immutable saved document revisions, stable revision IDs, comparison, historical section/citation/claim wording | No restore/branching workflow or editorial approval system |
 | Revision snapshots | Immutable evidence-passage and bibliography snapshots; legacy-vs-complete marker | Only revision-scoped research evidence is snapshotted |
 | Revision export | Deterministic offline package with Markdown, canonical JSON, SHA-256 manifest, atomic no-replace publication on supported Windows/Linux paths | Export is not media production or YouTube publishing |
-| Editorial quality review | Deterministic, read-only checks over immutable revisions for evidence gaps, contradictions, traceability, repetition, supplied term variants, bilingual structure/claim parity, and approximate pacing | No truth verdict, source credibility score, semantic translation assessment, or automatic approval |\n| Quality automation | Ruff lint/format and pytest in GitHub Actions | No automated scientific fact-checking or grammar correction |
+| Editorial quality review | Deterministic, read-only checks over immutable revisions for evidence gaps, contradictions, traceability, repetition, supplied term variants, bilingual structure/claim parity, and approximate pacing | No truth verdict, source credibility score, semantic translation assessment, or automatic approval |
+| Quality automation | Ruff lint/format and pytest in GitHub Actions | No automated scientific fact-checking or grammar correction |
 
 ### Revision export package
 
@@ -48,6 +49,7 @@ Milestone 11 is implemented on `main` by PRs #25 and #27. The format is version 
 - `citation_models.py`, `citation_repositories.py`, `citation_services.py`, `citation_cli.py`: documents, sections, citations, revisions, and immutable snapshot reads.
 - `planning_models.py`, `planning_repositories.py`, `planning_services.py`, `planning_cli.py`: educational plan domain, persistence, readiness reporting, and commands.
 - `script_models.py`, `script_repositories.py`, `script_services.py`, `script_cli.py`: plan-backed script identity, document creation, citations, lifecycle, and event history.
+- `quality_models.py`, `quality_services.py`, `quality_cli.py`: deterministic editorial review over immutable revisions, evidence traceability, repetition, editor-supplied term variants, bilingual structure comparison, and pacing estimates.
 - `revision_export.py`: deterministic serialization, checksums, staging, and safe package publication.
 - `cli.py` and `__main__.py`: command-line entry point and project/research commands.
 - `tests/`: domain, repository, service, migration, CLI, revision, and export regression coverage.
@@ -94,7 +96,19 @@ Each matrix job installs the project and development tools, runs `ruff check .`,
 - Hosted API, web dashboard, user authentication, multi-user permissions, and Telegram integration.
 - Production job queues, distributed processing, observability, and operational backup/restore tooling.
 
-## 7. Editorial quality review\n\nPhase 5 reviews immutable document revisions without mutating their text,\ncitations, evidence, or bibliography. It flags empty sections, cited claims\nwithout evidence, contradicting or non-supporting passages, missing citation\nlocators/evidence locations, bibliography gaps, unreferenced populated sections,\nrepetition, duplicate titles, and editor-supplied terminology variants. It reports\nword count and approximate narration duration and can compare bilingual revision\nstructure and claim-citation coverage. These are review signals only; they do\nnot prove truth or translation quality. See\n[editorial-quality-control.md](editorial-quality-control.md).\n\n## 8. Change policy
+## 7. Editorial quality review
+
+Phase 5 reviews immutable document revisions without mutating their text,
+citations, evidence, or bibliography. It flags empty sections, cited claims
+without evidence, contradicting or non-supporting passages, missing citation
+locators/evidence locations, bibliography gaps, unreferenced populated sections,
+repetition, duplicate titles, and editor-supplied terminology variants. It reports
+word count and approximate narration duration and can compare bilingual revision
+structure and claim-citation coverage. These are review signals only; they do
+not prove truth or translation quality. See
+[editorial-quality-control.md](editorial-quality-control.md).
+
+## 8. Change policy
 
 When a capability is added, update this baseline and the relevant milestone contract in the same pull request. Mark it implemented only after the code is on `main` and the required CI matrix has passed.
 
