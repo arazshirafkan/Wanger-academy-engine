@@ -1,9 +1,6 @@
 import hashlib
 import json
-import os
-import sys
 from datetime import UTC, datetime
-from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -16,16 +13,16 @@ from wanger_academy_engine.citation_models import (
     RevisionEvidence,
     RevisionSection,
 )
+from wanger_academy_engine.citation_repositories import CitationRepository
+from wanger_academy_engine.citation_services import CitationService
+from wanger_academy_engine.claim_repositories import ClaimRepository
+from wanger_academy_engine.cli import main
+from wanger_academy_engine.repositories import ProjectRepository, ResearchSourceRepository
 from wanger_academy_engine.revision_export import (
     RevisionExportError,
     RevisionExportService,
     _publish,
 )
-from wanger_academy_engine.cli import main
-from wanger_academy_engine.citation_repositories import CitationRepository
-from wanger_academy_engine.citation_services import CitationService
-from wanger_academy_engine.claim_repositories import ClaimRepository
-from wanger_academy_engine.repositories import ProjectRepository, ResearchSourceRepository
 from wanger_academy_engine.services import ProjectService
 
 
@@ -59,7 +56,7 @@ def _revision(*, snapshot_version=1, with_evidence=True):
             added_at=now,
             updated_at=now,
         ),
-    ) if with_evidence else ()
+    ) if with_evidence and snapshot_version == 1 else ()
     citation = RevisionCitation(
         revision_citation_id=uuid4(),
         original_citation_id=uuid4(),
@@ -90,7 +87,7 @@ def _revision(*, snapshot_version=1, with_evidence=True):
         created_at=now,
         sections=(section,),
         evidence_snapshot_version=snapshot_version,
-        bibliography=(source,) if snapshot_version == 1 and with_evidence else (),
+        bibliography=(source,) if with_evidence and snapshot_version == 1 else (),
     )
 
 
@@ -121,10 +118,29 @@ def test_export_writes_exact_package_schema_and_verified_checksums(tmp_path):
     assert snapshot["created_at"] == "2026-12-21T12:30:15.123456Z"
     section = snapshot["sections"][0]
     assert section["body"] == "خط اول\r\nخط دوم"
+    assert set(section) == {
+        "revision_section_id", "original_section_id", "section_key", "title",
+        "body", "position", "citations",
+    }
     citation = section["citations"][0]
+    assert set(citation) == {
+        "revision_citation_id", "original_citation_id", "original_claim_id",
+        "claim_statement", "locator", "note", "position", "evidence",
+    }
+    evidence = citation["evidence"][0]
+    assert set(evidence) == {
+        "revision_citation_evidence_id", "original_evidence_id", "source_id",
+        "relationship", "location", "excerpt_text", "notes", "added_at", "updated_at",
+    }
     assert citation["claim_statement"] == "The bridge uses a steel truss."
-    assert citation["evidence"][0]["excerpt_text"] == "عبارت نقل‌شده"
-    assert snapshot["bibliography"][0]["authors"] == ["نویسنده اول", "Second Author"]
+    assert evidence["excerpt_text"] == "عبارت نقل‌شده"
+    source = snapshot["bibliography"][0]
+    assert set(source) == {
+        "source_id", "title", "source_type", "authors", "publisher",
+        "publication_date", "doi", "url", "language", "abstract", "accessed_at",
+        "source_created_at", "source_updated_at",
+    }
+    assert source["authors"] == ["نویسنده اول", "Second Author"]
 
     manifest = json.loads((destination / "manifest.json").read_bytes())
     assert set(manifest) == {
