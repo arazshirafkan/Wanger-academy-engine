@@ -502,7 +502,7 @@ class CitationRepository:
                     WHERE revision_id = ? AND revision_section_id = ?
                       AND original_citation_id = ? AND original_claim_id = ?
                     ORDER BY evidence_added_at, original_evidence_id""",
-                    (revision_id, section["revision_section_id"],
+                    (str(revision_id), section["revision_section_id"],
                      item["original_citation_id"], item["original_claim_id"]),
                 ).fetchall()
                 evidence = tuple(
