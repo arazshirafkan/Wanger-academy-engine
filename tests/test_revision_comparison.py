@@ -414,6 +414,10 @@ def test_legacy_revision_remains_marked_unavailable_after_v10_migration(tmp_path
         connection.execute("DROP TABLE IF EXISTS plan_chapters")
         connection.execute("DROP TABLE IF EXISTS plan_learning_objectives")
         connection.execute("DROP TABLE IF EXISTS content_plans")
+        connection.execute("DROP TABLE IF EXISTS workflow_events")
+        connection.execute("DROP TABLE IF EXISTS workflow_blockers")
+        connection.execute("DROP TABLE IF EXISTS workflow_task_dependencies")
+        connection.execute("DROP TABLE IF EXISTS workflow_tasks")
         connection.execute("PRAGMA user_version = 8")
 
     from wanger_academy_engine.storage import initialize_database

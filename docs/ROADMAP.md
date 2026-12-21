@@ -1,8 +1,8 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phase 0, Phase 1, and Phase 2 completed  
-**Current schema:** v11  
-**Current implementation baseline:** main branch after Phase 2 Content Planning  
+**Roadmap status:** Phase 0, Phase 1, and Phase 2 completed; Phase 3 in progress  
+**Current schema:** v12 on the Phase 3 branch (main remains v11 until merge)  
+**Current implementation baseline:** Phase 3 workflow-engine branch, based on main after Phase 2 Content Planning  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
 
@@ -28,7 +28,6 @@ The following capabilities are in the current main branch:
 | Research catalogue | Local source records, metadata, DOI normalization, search, project associations |
 | Research intake | Public Crossref/DataCite DOI metadata, URL reference registration, local PDF text extraction, SHA-256 provenance, human review |
 | Content planning | Audience assumptions, scope boundaries, learning objectives, ordered chapters, claim links, duration and evidence-coverage report |
-| Content planning | Audience assumptions, scope boundaries, learning objectives, ordered chapters, claim links, duration and evidence-coverage report |
 | Claims | Reusable factual/technical claims and evidence relationships |
 | Evidence passages | Multiple individually identified passages per claim/source relationship |
 | Documents | Documents, ordered sections, plain-text body, citations, bibliography, structural validation |
@@ -37,8 +36,7 @@ The following capabilities are in the current main branch:
 | Revision export | Offline `document.md`, `revision.json`, and SHA-256 `manifest.json` package |
 | Quality gates | pytest, Ruff lint/format, GitHub Actions on Python 3.11 and 3.14; M11 also covers Ubuntu and Windows |
 
-The five project stages are currently status records. They do not execute
-automated workflows or trigger production actions.
+The five project stages on main remain status records. Phase 3 adds a local task workflow, validated stage transitions, dependencies, blockers, derived progress, and audit history on its feature branch.
 
 ## 3. Phase 0: Stabilization and architecture documentation
 
@@ -85,13 +83,31 @@ The URL no-fetch boundary is intentional. General web-page fetching requires a s
 - Kept script generation, automated fact-checking, and AI integrations out of
   scope.
 
-## 6. Proposed next phases
+## 6. Phase 3: Workflow Engine
 
-These are proposed product phases, not yet implemented milestones. Each phase
-must receive its own design review, acceptance criteria, implementation PR,
-and successful GitHub Actions run before it is considered complete.
+**Status: implementation in progress on branch phase-3/workflow-engine; PR pending review**
 
-### Phase 3: Script Development
+Turn the five persisted project stages into an auditable task workflow:
+- Explicit, validated stage transitions and reopening with a reason.
+- Tasks scoped to one project stage, with priority, due date, and status.
+- Task dependencies restricted to the same project and same/earlier stages;
+  reject cycles and dependencies on later stages.
+- Stage-level and task-level blockers with resolution notes.
+- Completion guards: dependencies and blockers must be resolved before task
+  completion; all non-cancelled tasks and blockers must be resolved before a
+  stage can complete.
+- Deterministic stage/project progress derived from persisted tasks.
+- Append-only workflow event history for task, dependency, blocker, and stage
+  changes.
+- CLI commands for task, dependency, blocker, stage, progress, and history.
+- Transactional schema v11 to v12 migration; preserve all existing records,
+  including Phase 2 content plans and chapter-to-claim links.
+
+The first implementation is intentionally single-user and local. Ownership,
+assignments, notifications, recurring tasks, distributed workers, and a hosted
+dashboard are not part of this phase.
+
+## 7. Phase 4: Script Development
 
 Add a script workflow that:
 - Produces drafts from approved outlines and traceable claims.
@@ -104,7 +120,7 @@ Add a script workflow that:
 Any AI provider must be optional and replaceable. Free-tier limits, regional
 availability, data handling, and terms must be checked before adoption.
 
-### Phase 4: Editorial and Technical Quality Control
+## 8. Phase 5: Editorial and Technical Quality Control
 
 Build deterministic checks and human-review reports for:
 - Unsupported statements and missing evidence.
@@ -115,37 +131,37 @@ Build deterministic checks and human-review reports for:
 
 Automated checks should identify review needs, not claim to prove truth.
 
-### Phase 5: Visual Planning and Asset Management
+## 9. Phase 6: Visual Planning and Asset Management
 
 Introduce storyboards, scenes, diagrams, animation briefs, and an asset
 registry. Track provenance, ownership, licenses, attribution requirements,
 source files, and the relationship between visual assets and script claims.
 
-### Phase 6: Audio and Narration
+## 10. Phase 7: Audio and Narration
 
 Plan narration text, pronunciation dictionaries, timing, subtitles, and
 optional text-to-speech adapters. Preserve human review of pronunciation and
 technical terminology. Keep SRT/VTT generation deterministic where possible.
 
-### Phase 7: Video Rendering
+## 11. Phase 8: Video Rendering
 
 Build a reproducible rendering pipeline for images, diagrams, animation,
 narration, subtitles, and sound. Use replaceable local/open-source tooling
 where practical, with explicit resource requirements and render manifests.
 
-### Phase 8: YouTube Packaging and Publishing
+## 12. Phase 9: YouTube Packaging and Publishing
 
 Prepare titles, descriptions, chapters, thumbnails, language metadata, and
 upload artifacts. Add upload/scheduling only after authentication, quotas,
 retry behavior, idempotency, and explicit human approval are designed.
 
-### Phase 9: Analytics and Improvement
+## 13. Phase 10: Analytics and Improvement
 
 Collect permitted channel/video metrics such as impressions, click-through
 rate, retention, and audience response. Use them to improve future planning
 without allowing engagement metrics to override factual quality.
 
-## 7. Cross-cutting architecture rules
+## 14. Cross-cutting architecture rules
 
 1. Preserve the existing domain/repository/service/CLI separation.
 2. Keep SQLite migrations transactional and backward-compatible.
@@ -159,13 +175,13 @@ without allowing engagement metrics to override factual quality.
    failure cases.
 10. Keep each milestone small enough to review independently.
 
-## 8. Next priorities
+## 15. Next priorities
 
-1. Specify Script Development interfaces only after the planning model is stable.
-2. Design editorial quality-control requirements before automating reviews.
-3. Preserve traceability from planned chapters through claims and source evidence.
+1. Complete and merge Phase 3 Workflow Engine.
+2. Specify Script Development interfaces only after the planning model is stable.
+3. Design editorial quality-control requirements before automating reviews.
 
-## 9. Definition of done for future phases
+## 16. Definition of done for future phases
 
 A future phase is complete only when its scope and non-goals are documented,
 acceptance criteria are testable, implementation is merged through a reviewed

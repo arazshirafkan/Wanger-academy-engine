@@ -1,8 +1,8 @@
 # Wanger Academy Engine: Current Architecture and Capability Baseline
 
 **Baseline date:** 2026-12-21  
-**Default branch baseline:** `main` after Phase 2 Content Planning  
-**Current database schema:** v11  
+**Default branch baseline:** `main` after Phase 2 Content Planning; Phase 3 workflow engine pending PR review  
+**Current database schema:** v12 on the Phase 3 branch (main remains v11 until merge)  
 **Runtime:** Python 3.11+, SQLite, and the open-source `pypdf` runtime dependency
 
 This document is the authoritative snapshot of what exists in the repository. It distinguishes implemented behavior from planned product capabilities. A design document, open pull request, or roadmap item is not an implemented feature.
@@ -18,10 +18,11 @@ The engine should remain modular and provider-independent. AI, research retrieva
 | Area | Implemented behavior | Boundary / not implied |
 |---|---|---|
 | Project management | Create, list, show, update, archive, restore projects; metadata, languages, target date | No multi-user permissions or hosted workspace |
-| Pipeline foundation | Five ordered stages persisted per project; statuses `pending`, `in_progress`, `complete`; stage notes | No dedicated workflow transition service, task board, dependency graph, or stage CLI yet |
+| Pipeline foundation | Five ordered stages persisted per project; statuses `pending`, `in_progress`, `complete`; stage notes | The main branch has no workflow orchestration yet; see the Phase 3 branch below |
 | Research catalogue | Reusable source records, bibliographic metadata, DOI normalization, local search, project associations | No broad academic search, arbitrary page fetching, OCR, or source verification |
 | Research intake | User-supplied DOI metadata from public Crossref/DataCite, URL reference registration, local PDF text extraction, provenance, and human metadata review | No arbitrary URL fetching, OCR, automatic claim extraction, or scientific verification |
 | Content planning | Educational plans, audience assumptions, scope boundaries, learning objectives, ordered chapters, claim traceability, duration and evidence-coverage findings | No script generation, automated truth verdicts, or media production |
+| Workflow engine (Phase 3 branch) | Validated stage transitions, stage-scoped tasks, dependencies, blockers, deterministic progress, and workflow audit events | PR #35 pending review; not yet part of main; local single-user only |
 | Claim management | Reusable claims, project associations, source-linked evidence relationships | Recorded evidence is not a truth verdict or automatic fact-check |
 | Evidence passages | Independently identified passages; supports/contradicts/contextualizes; multiple passages per source; summary counts | No automated evidence extraction or credibility scoring |
 | Documents and citations | Documents, ordered sections, citations to claims, bibliography derivation, structural validation | No rich editor, inline character anchors, citation-style rendering, or automatic writing |
@@ -38,6 +39,7 @@ Milestone 11 is implemented on `main` by PRs #25 and #27. The format is version 
 
 - `models.py`: project, project status, five-stage pipeline records, and core domain validation.
 - `storage.py`: SQLite connections, schema versioning, sequential migrations, and database initialization.
+- `workflow.py` and `workflow_cli.py` (Phase 3 branch): task and blocker domain records, transition policies, SQLite workflow persistence, progress calculations, audit history, and CLI commands.
 - `repositories.py`: project and research-source persistence.
 - `services.py`: project and research use cases.
 - `research_intake_models.py`, `research_intake_repositories.py`, `research_intake_services.py`, `research_intake_cli.py`: DOI/URL/PDF intake, provenance, review, and local artifact handling.
@@ -52,8 +54,9 @@ The current layering is adequate for the next milestones. Do not perform a broad
 
 ## 4. Persistence and compatibility
 
-- Current schema version: **11**.
+- Current main-branch schema version: **11**. The Phase 3 branch adds schema v12.
 - Migration v10 → v11 adds content plans, learning objectives, ordered chapters, and chapter-to-claim relationships without rewriting existing records.
+- Migration v11 → v12 adds workflow tasks, dependencies, blockers, and events without rewriting existing projects, content plans, research, evidence, documents, or revisions.
 - Migration v9 → v10 adds `research_intakes` provenance and review records; it does not rewrite existing project, source, claim, evidence, document, or revision data.
 - PDF files and extracted text are stored as SHA-256 content-addressed local artifacts under `research-intake/` beside the selected database; the database stores relative artifact paths.
 - Migrations are sequential and transactional.
@@ -79,7 +82,7 @@ Each matrix job installs the project and development tools, runs `ruff check .`,
 
 - Broad automated web/academic source discovery, arbitrary URL fetching/scraping, PDF downloading, OCR, and source authenticity checks. User-supplied DOI metadata lookup and local PDF text extraction are implemented.
 - AI-assisted research, claim generation, script writing, translation, or fact-checking.
-- Full workflow orchestration: stage transition policies, tasks, owners, dependencies, blockers, progress dashboards, and audit events.
+- Multi-user workflow ownership, assignments, notifications, hosted progress dashboards, and distributed workflow execution. The Phase 3 branch implements local stage/task orchestration, dependencies, blockers, progress, and audit events.
 - Scene/shot planning, narration budgeting, and synchronized Persian/English scripts. Structured educational plans, chapter ordering, target duration, and claim-to-chapter traceability are implemented.
 - Editorial/scientific QA beyond current structural validation and evidence summaries.
 - Media asset library, rights/licensing records, storyboard, shot list, and asset versioning.
