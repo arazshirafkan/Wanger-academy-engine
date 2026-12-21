@@ -468,7 +468,7 @@ def test_migration_preflight_rejects_user_trigger_before_any_ddl(
     assert status == "archived"
 
 
-def test_v2_migration_preserves_data_through_v4(
+def test_v2_migration_preserves_data_through_v5(
     tmp_path: Path,
 ) -> None:
     database_path = tmp_path / "v2-to-v3.sqlite3"
@@ -549,7 +549,7 @@ def test_v2_migration_preserves_data_through_v4(
         ("restore", "2026-04-05T06:07:08+00:00"),
         ("archive", archived_at),
     ]
-    assert version == 4
+    assert version == 5
     assert "custom_project_title_idx" in index_names
     assert violations == []
 
