@@ -158,6 +158,21 @@ def test_v10_to_v12_migration_preserves_planning_data_and_adds_workflow(tmp_path
             connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE IF EXISTS script_draft_events")
         connection.execute("DROP TABLE IF EXISTS script_drafts")
+        for trigger in (
+            "visual_asset_rights_audit",
+            "visual_asset_rights_events_no_update",
+            "visual_asset_rights_events_no_delete",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        for table in (
+            "visual_asset_rights_events",
+            "visual_scene_claims",
+            "visual_scene_assets",
+            "visual_scenes",
+            "visual_storyboards",
+            "visual_assets",
+        ):
+            connection.execute(f"DROP TABLE IF EXISTS {table}")
         connection.execute("PRAGMA user_version = 10")
         connection.execute(
             "INSERT INTO projects (project_id, title, status, created_at, updated_at) "
