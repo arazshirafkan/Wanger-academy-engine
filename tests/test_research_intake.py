@@ -41,14 +41,17 @@ def test_schema_v9_migrates_to_v12_without_losing_catalogue_data(tmp_path):
     source = ResearchSource(title="Existing source", source_type=SourceType.BOOK)
     sources.save_source(source)
     with sqlite3.connect(path) as connection:
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_section_edit")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_citation_insert")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_citation_update")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_citation_delete")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_evidence_insert")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_evidence_update")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_evidence_delete")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_claim_update")
+        for trigger in (
+            "script_generation_review_reset_on_section_edit",
+            "script_generation_review_reset_on_citation_insert",
+            "script_generation_review_reset_on_citation_update",
+            "script_generation_review_reset_on_citation_delete",
+            "script_generation_review_reset_on_evidence_insert",
+            "script_generation_review_reset_on_evidence_update",
+            "script_generation_review_reset_on_evidence_delete",
+            "script_generation_review_reset_on_claim_update",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE IF EXISTS script_generation_sections")
         connection.execute("DROP TABLE IF EXISTS script_generations")
         connection.execute("DROP TABLE research_intakes")
@@ -99,14 +102,17 @@ def test_schema_v9_to_v10_migration_rolls_back_on_failure(tmp_path, monkeypatch)
     path = tmp_path / "rollback-v10.sqlite3"
     initialize_database(path)
     with sqlite3.connect(path) as connection:
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_section_edit")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_citation_insert")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_citation_update")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_citation_delete")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_evidence_insert")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_evidence_update")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_evidence_delete")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_claim_update")
+        for trigger in (
+            "script_generation_review_reset_on_section_edit",
+            "script_generation_review_reset_on_citation_insert",
+            "script_generation_review_reset_on_citation_update",
+            "script_generation_review_reset_on_citation_delete",
+            "script_generation_review_reset_on_evidence_insert",
+            "script_generation_review_reset_on_evidence_update",
+            "script_generation_review_reset_on_evidence_delete",
+            "script_generation_review_reset_on_claim_update",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE IF EXISTS script_generation_sections")
         connection.execute("DROP TABLE IF EXISTS script_generations")
         connection.execute("DROP TABLE research_intakes")

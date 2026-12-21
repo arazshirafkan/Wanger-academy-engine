@@ -69,14 +69,17 @@ def test_v11_migration_preserves_project_and_adds_workflow_tables(tmp_path):
         target_duration_minutes=10,
     )
     with sqlite3.connect(path) as connection:
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_section_edit")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_citation_insert")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_citation_update")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_citation_delete")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_evidence_insert")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_evidence_update")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_evidence_delete")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_claim_update")
+        for trigger in (
+            "script_generation_review_reset_on_section_edit",
+            "script_generation_review_reset_on_citation_insert",
+            "script_generation_review_reset_on_citation_update",
+            "script_generation_review_reset_on_citation_delete",
+            "script_generation_review_reset_on_evidence_insert",
+            "script_generation_review_reset_on_evidence_update",
+            "script_generation_review_reset_on_evidence_delete",
+            "script_generation_review_reset_on_claim_update",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE IF EXISTS script_generation_sections")
         connection.execute("DROP TABLE IF EXISTS script_generations")
         for table in (
@@ -118,14 +121,17 @@ def test_v11_migration_rolls_back_all_workflow_ddl_on_failure(tmp_path, monkeypa
     path = tmp_path / "rollback-v11.sqlite3"
     initialize_database(path)
     with sqlite3.connect(path) as connection:
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_section_edit")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_citation_insert")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_citation_update")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_citation_delete")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_evidence_insert")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_evidence_update")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_evidence_delete")
-        connection.execute("DROP TRIGGER IF EXISTS script_generation_review_reset_on_claim_update")
+        for trigger in (
+            "script_generation_review_reset_on_section_edit",
+            "script_generation_review_reset_on_citation_insert",
+            "script_generation_review_reset_on_citation_update",
+            "script_generation_review_reset_on_citation_delete",
+            "script_generation_review_reset_on_evidence_insert",
+            "script_generation_review_reset_on_evidence_update",
+            "script_generation_review_reset_on_evidence_delete",
+            "script_generation_review_reset_on_claim_update",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE IF EXISTS script_generation_sections")
         connection.execute("DROP TABLE IF EXISTS script_generations")
         for table in (
