@@ -60,13 +60,9 @@ def test_visual_storyboard_asset_and_claim_links(tmp_path):
 
 def test_storyboard_requires_approved_script(tmp_path):
     db=tmp_path/"not-approved.db"
-    project=ProjectService(ProjectRepository(db)).create_project("Test")
-    plans=ContentPlanningRepository(db)
-    plan=plans.create_plan(project.project_id,"Plan",audience_profile="Public",prior_knowledge="None",
-        scope_in="A",scope_out="B",language="en")
-    plans.add_chapter(plan.plan_id,"one","One","Summary",position=0,estimated_minutes=1)
-    plans.set_status(plan.plan_id,ContentPlanStatus.APPROVED)
-    draft=ScriptDevelopmentRepository(db).create_from_approved_plan(plan.plan_id)
+    _,draft,_,_=_script(db)
+    with database_connection(db) as connection:
+        connection.execute("UPDATE script_drafts SET status='draft' WHERE script_id=?", (str(draft.script_id),))
     with pytest.raises(ValueError,match="approved script"):
         VisualRepository(db).create_storyboard(draft.script_id,"Not approved")
 
