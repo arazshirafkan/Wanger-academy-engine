@@ -204,7 +204,7 @@ def _crossref_source(message: dict[str, object], doi: str) -> ResearchSource:
         publication_date=(
             _parse_publication_date(message.get("published-print"))
             or _parse_publication_date(message.get("published-online"))
-            or _parse_publication_date(message.get("created"))
+            or _parse_publication_date(message.get("issued"))
         ),
         doi=returned_doi,
         url=message.get("URL") if isinstance(message.get("URL"), str) else None,
@@ -350,7 +350,6 @@ class ResearchIntakeService:
                     raise MetadataNotFoundError(
                         f"DOI {doi} was not found in Crossref or the "
                         "public DataCite API."
-
                     )
                 try:
                     response = json.loads(datacite_payload)
