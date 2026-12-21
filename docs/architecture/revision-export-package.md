@@ -56,6 +56,13 @@ the renderer must not invent inline citation placement or imply that appendix
 notes are inline citations. Markdown is a readable rendering, not a lossless
 interchange representation. Normalize rendered line endings to LF.
 
+For each evidence passage, resolve `source_id` against the `source_id` values
+in this revision's bibliography tuple. The match must be unique. If a source
+is missing or duplicated, fail the export as an invalid/incomplete revision
+snapshot; never consult the live source catalogue or invent a title. This
+lookup rule is for Markdown presentation only; the JSON evidence object keeps
+its `source_id` and the bibliography remains the authoritative metadata record.
+
 ### 3.2 Canonical revision JSON
 
 `revision.json` is the lossless interchange representation. Its top-level
@@ -197,10 +204,16 @@ or remove user data.
    - On Windows, use `os.rename(staging, destination)`; same-volume directory
      rename is atomic and fails if the destination already exists. Treat any
      destination-exists error as a safe failure.
-   - On Linux, call libc `renameat2` with `RENAME_NOREPLACE` (flag value 1)
-     through the standard-library `ctypes` module. If the symbol or flag is
-     unavailable, or the filesystem/kernel reports it unsupported, fail
-     safely. Do not fall back to `os.rename` or a check-then-rename sequence.
+   - On Linux, call libc `renameat2` through `ctypes.CDLL(None, use_errno=True)`
+     with the C signature `int renameat2(int olddirfd, const char *oldpath,
+     int newdirfd, const char *newpath, unsigned int flags)`. Set `argtypes`
+     and `restype` explicitly, use `AT_FDCWD` (`-100`) for both directory
+     descriptors with the absolute staging and destination paths, and pass
+     `RENAME_NOREPLACE` (`1`). Read `errno` immediately when the call returns
+     `-1`; map `EEXIST` to the existing-destination error. If the symbol is
+     unavailable or the kernel/filesystem reports the operation unsupported
+     (including `ENOSYS`, `EINVAL`, or `EOPNOTSUPP`), fail safely. Do not fall
+     back to `os.rename`, plain `renameat`, or a check-then-rename sequence.
    - On other platforms, fail safely with a clear unsupported-platform error
      until an equivalent atomic no-replace primitive is implemented and tested.
 5. If any step fails before publication, remove only the uniquely created
@@ -212,10 +225,15 @@ or remove user data.
    must cause this export to fail without modifying that destination.
 
 This policy deliberately supports Windows and Linux only for format version 1.
-It prefers a clear safe failure over weakening the no-overwrite guarantee.
-Tests must exercise destination races where practical and always cover
-pre-existing directories, files, symlinks (including dangling symlinks where
-supported), staging cleanup, and unsupported-platform behavior.
+It guarantees atomic namespace publication and no replacement against a
+competing destination creator. It does not claim crash/power-loss durability:
+`flush` and close plus hash verification do not by themselves guarantee that
+file and parent-directory metadata have reached stable storage. Adding explicit
+`fsync` durability is a separate requirement and must not be implied by this
+contract. The policy prefers a clear safe failure over weakening the
+no-overwrite guarantee. Tests must exercise destination races where practical
+and always cover pre-existing directories, files, symlinks (including dangling
+symlinks where supported), staging cleanup, and unsupported-platform behavior.
 
 ## 7. CLI and application boundary
 
