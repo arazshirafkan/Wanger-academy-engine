@@ -693,7 +693,8 @@ def _migrate_v6_to_v7(connection: sqlite3.Connection) -> None:
     )
     violations = connection.execute("PRAGMA foreign_key_check").fetchall()
     if violations:
-        raise DatabaseMigrationError(
+        message = (
             "Foreign-key integrity check failed during schema v7 migration: "
             f"{violations!r}"
         )
+        raise DatabaseMigrationError(message)
