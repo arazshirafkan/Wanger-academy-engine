@@ -7,7 +7,10 @@ from wanger_academy_engine.claim_repositories import ClaimRepository
 from wanger_academy_engine.claim_services import ClaimService
 from wanger_academy_engine.models import SourceType
 from wanger_academy_engine.quality_services import EditorialQualityService
-from wanger_academy_engine.repositories import (\n    ProjectRepository,\n    ResearchSourceRepository,\n)
+from wanger_academy_engine.repositories import (
+    ProjectRepository,
+    ResearchSourceRepository,
+)
 from wanger_academy_engine.services import ProjectService, ResearchService
 
 
