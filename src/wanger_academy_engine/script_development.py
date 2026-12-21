@@ -75,7 +75,8 @@ class ScriptDevelopmentService:
             language=plan.language,
             document_type=DocumentType.SCRIPT,
         )
-        self._documents.create_document(document)
+        sections = []
+        citations = []
         for chapter in chapters:
             section = DocumentSection(
                 document_id=document.document_id,
@@ -84,9 +85,9 @@ class ScriptDevelopmentService:
                 position=chapter.position,
                 body="",
             )
-            self._documents.add_section(section)
+            sections.append(section)
             for position, claim_id in enumerate(chapter_claims[chapter.chapter_id]):
-                self._documents.attach_citation(
+                citations.append(
                     Citation(
                         section_id=section.section_id,
                         claim_id=claim_id,
@@ -95,6 +96,9 @@ class ScriptDevelopmentService:
                         position=position,
                     )
                 )
+        self._documents.create_document_bundle(
+            document, tuple(sections), tuple(citations)
+        )
         return document
 
     def update_section(self, section_id: UUID, body: str) -> DocumentSection:

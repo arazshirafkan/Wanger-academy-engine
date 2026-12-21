@@ -1,8 +1,11 @@
 """Tests for approved-plan script scaffolding and traceability."""
 
+from uuid import uuid4
+
 import pytest
 
 from wanger_academy_engine.citation_models import (
+    Citation,
     ContentDocument,
     DocumentSection,
     DocumentType,
@@ -149,3 +152,34 @@ def test_non_script_document_section_cannot_be_edited(tmp_path):
     with pytest.raises(ScriptDevelopmentError, match="not a script"):
         service.update_section(section.section_id, "Changed notes.")
     assert service._documents.get_section(section.section_id).body == "Original notes."
+
+
+def test_document_bundle_rolls_back_when_a_citation_is_invalid(tmp_path):
+    service, plan, _, _ = setup(tmp_path / "atomic.db")
+    repository = service._documents
+    document = ContentDocument(
+        project_id=plan.project_id,
+        title="Atomic script",
+        language="en",
+        document_type=DocumentType.SCRIPT,
+    )
+    section = DocumentSection(
+        document_id=document.document_id,
+        section_key="intro",
+        title="Introduction",
+        position=0,
+        body="",
+    )
+    invalid_citation = Citation(
+        section_id=section.section_id,
+        claim_id=uuid4(),
+        locator="",
+        note="Invalid claim should abort the bundle.",
+        position=0,
+    )
+    with pytest.raises(Exception):
+        repository.create_document_bundle(
+            document, (section,), (invalid_citation,)
+        )
+    assert repository.get_document(document.document_id) is None
+    assert repository.get_section(section.section_id) is None

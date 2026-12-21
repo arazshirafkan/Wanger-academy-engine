@@ -64,6 +64,78 @@ class CitationRepository:
             )
         return document
 
+    def create_document_bundle(
+        self,
+        document: ContentDocument,
+        sections: tuple[DocumentSection, ...],
+        citations: tuple[Citation, ...],
+    ) -> ContentDocument:
+        """Create a document, its sections, and citations in one transaction."""
+        section_ids = {section.section_id for section in sections}
+        if any(section.document_id != document.document_id for section in sections):
+            raise ValueError("all sections must belong to the supplied document")
+        if any(citation.section_id not in section_ids for citation in citations):
+            raise ValueError("all citations must belong to a supplied section")
+
+        with database_connection(self._database_path) as connection:
+            exists = connection.execute(
+                "SELECT 1 FROM projects WHERE project_id=?",
+                (str(document.project_id),),
+            ).fetchone()
+            if exists is None:
+                raise MissingDocumentError(
+                    f"Project {document.project_id} was not found."
+                )
+            connection.execute(
+                """INSERT INTO content_documents
+                (document_id, project_id, title, language, document_type,
+                 created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    str(document.document_id),
+                    str(document.project_id),
+                    document.title,
+                    document.language,
+                    document.document_type.value,
+                    _datetime_to_text(document.created_at),
+                    _datetime_to_text(document.updated_at),
+                ),
+            )
+            for section in sections:
+                connection.execute(
+                    """INSERT INTO document_sections
+                    (section_id, document_id, section_key, title, body, position,
+                     created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        str(section.section_id),
+                        str(section.document_id),
+                        section.section_key,
+                        section.title,
+                        section.body,
+                        section.position,
+                        _datetime_to_text(section.created_at),
+                        _datetime_to_text(section.updated_at),
+                    ),
+                )
+            for citation in citations:
+                connection.execute(
+                    """INSERT INTO citations
+                    (citation_id, section_id, claim_id, locator, note, position,
+                     created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        str(citation.citation_id),
+                        str(citation.section_id),
+                        str(citation.claim_id),
+                        citation.locator,
+                        citation.note,
+                        citation.position,
+                        _datetime_to_text(citation.created_at),
+                    ),
+                )
+        return document
+
     def get_document(self, document_id: UUID) -> ContentDocument | None:
         with database_connection(self._database_path) as connection:
             connection.row_factory = sqlite3.Row
