@@ -141,7 +141,6 @@ def _json_bytes(value: dict) -> bytes:
 def _markdown_text(value: str) -> str:
     flattened = value.replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
     return flattened.replace("\\", "\\\\").replace("|", "\\|").replace("`", "\\`")
-    return flattened.replace("\\\\", "\\\\\\\\").replace("|", "\\\\|").replace("`", "\\\\`")
 
 
 def _markdown_body(value: str) -> str:
