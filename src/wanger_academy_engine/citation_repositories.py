@@ -346,9 +346,13 @@ class CitationRepository:
                      section_key, title, body, position)
                     VALUES (?, ?, ?, ?, ?, ?, ?)""",
                     (
-                        str(revision_section_id), str(revision_id),
-                        section["section_id"], section["section_key"],
-                        section["title"], section["body"], section["position"],
+                        str(revision_section_id),
+                        str(revision_id),
+                        section["section_id"],
+                        section["section_key"],
+                        section["title"],
+                        section["body"],
+                        section["position"],
                     ),
                 )
                 citations = connection.execute(
