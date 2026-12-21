@@ -204,8 +204,7 @@ def test_asset_metadata_validation_and_rights_history(tmp_path):
         local_path="images/a.png",
         rights_holder="Studio",
     )
-    repo.set_rights(
-        asset.asset_id, RightsStatus.CLEARED, notes="Permission documented"
+    repo.set_rights(asset.asset_id, RightsStatus.CLEARED, notes="Permission documented")
     with database_connection(db) as connection:
         event = connection.execute(
             "SELECT from_status, to_status, note "
