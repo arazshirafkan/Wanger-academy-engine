@@ -1,11 +1,11 @@
 """SQLite connection and initial schema management."""
 
 import sqlite3
-from uuid import NAMESPACE_URL, uuid5
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
+from uuid import NAMESPACE_URL, uuid5
 
 SCHEMA_VERSION = 8
 
