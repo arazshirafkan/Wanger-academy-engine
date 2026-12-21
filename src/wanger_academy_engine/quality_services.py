@@ -87,7 +87,8 @@ class EditorialQualityService:
                         QualityFinding(
                             "cited_claim_without_evidence",
                             "blocker",
-                            "Cited claim has no evidence passage in this revision snapshot.",
+                            "Cited claim has no evidence passage in this revision "
+                            "snapshot.",
                             section.section_key,
                             citation.original_citation_id,
                         )
@@ -128,7 +129,8 @@ class EditorialQualityService:
                             QualityFinding(
                                 "bibliography_source_missing",
                                 "blocker",
-                                "An evidence source is absent from the revision bibliography.",
+                                "An evidence source is absent from the revision "
+                                "bibliography.",
                                 section.section_key,
                                 citation.original_citation_id,
                             )
