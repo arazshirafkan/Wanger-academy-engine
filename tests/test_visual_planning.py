@@ -1,4 +1,5 @@
 import pytest
+import sqlite3
 from uuid import UUID
 from wanger_academy_engine.visual_models import RightsStatus, VisualAssetType
 from wanger_academy_engine.visual_repositories import VisualRepository
@@ -113,7 +114,7 @@ def test_asset_metadata_validation_and_rights_history(tmp_path):
     repo.set_rights(asset.asset_id,RightsStatus.CLEARED,notes="Permission documented")
     with database_connection(db) as con:
         event=con.execute("SELECT from_status,to_status,note FROM visual_asset_rights_events WHERE asset_id=?",(str(asset.asset_id),)).fetchone()
-        with pytest.raises(Exception):
+        with pytest.raises(sqlite3.IntegrityError):
             con.execute("UPDATE visual_asset_rights_events SET note='tampered' WHERE asset_id=?",(str(asset.asset_id),))
     assert tuple(event)==("pending","cleared","Permission documented")
 
@@ -123,6 +124,12 @@ def test_v13_to_v14_migration_preserves_existing_project(tmp_path):
     initialize_database(db)
     with database_connection(db) as con:
         con.execute("INSERT INTO projects(project_id,title,status,created_at,updated_at) VALUES ('keep','Keep','active','now','now')")
+        con.execute("DROP TRIGGER visual_asset_rights_audit")
+        con.execute("DROP TRIGGER visual_asset_rights_events_no_update")
+        con.execute("DROP TRIGGER visual_asset_rights_events_no_delete")
+        for table in ("visual_asset_rights_events", "visual_scene_claims", "visual_scene_assets",
+                      "visual_scenes", "visual_storyboards", "visual_assets"):
+            con.execute(f"DROP TABLE {table}")
         con.execute("PRAGMA user_version=13")
     initialize_database(db)
     with database_connection(db) as con:
