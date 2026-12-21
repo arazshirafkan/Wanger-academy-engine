@@ -181,8 +181,6 @@ def test_document_bundle_rolls_back_when_a_citation_is_invalid(tmp_path):
         position=0,
     )
     with pytest.raises(MissingCitationClaimError):
-        repository.create_document_bundle(
-            document, (section,), (invalid_citation,)
-        )
+        repository.create_document_bundle(document, (section,), (invalid_citation,))
     assert repository.get_document(document.document_id) is None
     assert repository.get_section(section.section_id) is None
