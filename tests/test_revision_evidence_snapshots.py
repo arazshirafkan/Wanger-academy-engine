@@ -94,7 +94,7 @@ def test_revision_freezes_repeated_citation_evidence_and_deduplicates_sources(tm
 
 def test_revision_snapshots_survive_live_source_and_passage_mutations(tmp_path):
     database = tmp_path / "revision-stability.sqlite3"
-    sources, claims, source, first, _second, documents, document = _fixture(database)
+    sources, claims, source, first, second, documents, document = _fixture(database)
     revision = documents.create_revision(document.document_id)
 
     claims.update_evidence_passage(
