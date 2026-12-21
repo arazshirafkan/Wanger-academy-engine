@@ -838,9 +838,9 @@ def _require_active_project(connection: sqlite3.Connection, project_id: UUID):
     ).fetchone()
     if row is None:
         raise WorkflowNotFoundError(f"Project {project_id} was not found.")
-    if row["archived_at"] is not None:
+    if row[0] is not None:
         raise WorkflowConflictError("archived projects cannot be changed")
-    if row["status"] != "active":
+    if row[1] != "active":
         raise WorkflowConflictError(
             "only active projects can be changed by the workflow engine"
         )
