@@ -35,7 +35,8 @@ def _fixture(database: Path):
     claims = ClaimService(ClaimRepository(database))
     claim = claims.create_claim("A bridge transfers loads to supports.")
     first = claims.add_evidence_passage(
-        claim.claim_id, source.source_id,
+        claim.claim_id,
+        source.source_id,
         relationship=EvidenceRelationship.SUPPORTS,
         location="صفحه ۱۲",
         excerpt_text="متن شاهد اول",
@@ -48,12 +49,11 @@ def _fixture(database: Path):
         excerpt_text="Second evidence excerpt",
     )
     documents = CitationService(
-        CitationRepository(database), ClaimRepository(database),
+        CitationRepository(database),
+        ClaimRepository(database),
         ResearchSourceRepository(database),
     )
-    document = documents.create_document(
-        project.project_id, "Draft", language="en"
-    )
+    document = documents.create_document(project.project_id, "Draft", language="en")
     section_a = documents.add_section(
         document.document_id, "intro", "Introduction", position=0
     )
@@ -79,9 +79,7 @@ def test_revision_freezes_repeated_citation_evidence_and_deduplicates_sources(tm
     assert bibliography.abstract == "چکیده فارسی"
     assert bibliography.doi == "10.1234/snapshot"
     citations = [
-        citation
-        for section in revision.sections
-        for citation in section.citations
+        citation for section in revision.sections for citation in section.citations
     ]
     assert len(citations) == 2
     assert [len(citation.evidence) for citation in citations] == [2, 2]
@@ -118,9 +116,15 @@ def test_revision_snapshots_survive_live_source_and_passage_mutations(tmp_path):
         for evidence in citation.evidence
     ]
     assert len(historical_evidence) == 4
-    assert all(evidence.original_evidence_id in {first.evidence_id, second.evidence_id}
-               for evidence in historical_evidence)
-    assert next(
-        evidence for evidence in historical_evidence
-        if evidence.original_evidence_id == first.evidence_id
-    ).excerpt_text == "متن شاهد اول"
+    assert all(
+        evidence.original_evidence_id in {first.evidence_id, second.evidence_id}
+        for evidence in historical_evidence
+    )
+    assert (
+        next(
+            evidence
+            for evidence in historical_evidence
+            if evidence.original_evidence_id == first.evidence_id
+        ).excerpt_text
+        == "متن شاهد اول"
+    )
