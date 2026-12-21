@@ -9,12 +9,17 @@ from pathlib import Path
 from uuid import UUID
 
 from wanger_academy_engine import __version__
-from wanger_academy_engine.models import ProjectStatus
+from wanger_academy_engine.models import ProjectStatus, SourceRelevance, SourceType
 from wanger_academy_engine.repositories import (
     InvalidStoredProjectError,
     ProjectRepository,
+    ResearchSourceRepository,
 )
-from wanger_academy_engine.services import ProjectNotFoundError, ProjectService
+from wanger_academy_engine.services import (
+    ProjectNotFoundError,
+    ProjectService,
+    ResearchService,
+)
 
 
 def _parse_iso_date(value: str) -> date:
@@ -146,6 +151,82 @@ def _build_parser() -> argparse.ArgumentParser:
         choices=[status.value for status in ProjectStatus],
         help="new project status",
     )
+
+    research_parser = top_level_commands.add_parser(
+        "research", help="manage research sources and project references"
+    )
+    research_commands = research_parser.add_subparsers(
+        dest="research_command", required=True
+    )
+    source_parser = research_commands.add_parser("source", help="manage source records")
+    source_commands = source_parser.add_subparsers(dest="source_command", required=True)
+    source_add = source_commands.add_parser("add", help="add a research source")
+    source_add.add_argument("title")
+    source_add.add_argument(
+        "--type",
+        dest="source_type",
+        required=True,
+        choices=[item.value for item in SourceType],
+    )
+    source_add.add_argument("--author", action="append", default=[])
+    source_add.add_argument("--publisher")
+    source_add.add_argument("--publication-date", type=_parse_iso_date)
+    source_add.add_argument("--doi")
+    source_add.add_argument("--url")
+    source_add.add_argument("--language")
+    source_add.add_argument("--abstract")
+    source_show = source_commands.add_parser("show", help="show a source")
+    source_show.add_argument("source_id", type=UUID)
+    source_update = source_commands.add_parser("update", help="update a source")
+    source_update.add_argument("source_id", type=UUID)
+    source_update.add_argument("--title")
+    source_update.add_argument(
+        "--type", dest="source_type", choices=[item.value for item in SourceType]
+    )
+    source_update.add_argument("--author", action="append")
+    source_update.add_argument("--publisher")
+    source_update.add_argument("--clear-publisher", action="store_true")
+    source_update.add_argument("--publication-date", type=_parse_iso_date)
+    source_update.add_argument("--clear-publication-date", action="store_true")
+    source_update.add_argument("--doi")
+    source_update.add_argument("--clear-doi", action="store_true")
+    source_update.add_argument("--url")
+    source_update.add_argument("--clear-url", action="store_true")
+    source_update.add_argument("--language")
+    source_update.add_argument("--clear-language", action="store_true")
+    source_update.add_argument("--abstract")
+    source_update.add_argument("--clear-abstract", action="store_true")
+    for command_name in ("list", "search"):
+        command_parser = source_commands.add_parser(command_name)
+        command_parser.add_argument("query", nargs="?", default="")
+        command_parser.add_argument(
+            "--type", dest="source_type", choices=[item.value for item in SourceType]
+        )
+        command_parser.add_argument("--limit", type=int, default=50)
+        command_parser.add_argument("--offset", type=int, default=0)
+
+    project_research = research_commands.add_parser(
+        "project", help="manage sources attached to a project"
+    )
+    project_commands = project_research.add_subparsers(
+        dest="project_research_command", required=True
+    )
+    attach = project_commands.add_parser("attach", help="attach a source to a project")
+    attach.add_argument("project_id", type=UUID)
+    attach.add_argument("source_id", type=UUID)
+    attach.add_argument(
+        "--relevance",
+        choices=[item.value for item in SourceRelevance],
+        default=SourceRelevance.SUPPORTING.value,
+    )
+    attach.add_argument("--notes")
+    detach = project_commands.add_parser(
+        "detach", help="detach a source from a project"
+    )
+    detach.add_argument("project_id", type=UUID)
+    detach.add_argument("source_id", type=UUID)
+    project_list = project_commands.add_parser("list", help="list a project's sources")
+    project_list.add_argument("project_id", type=UUID)
     return parser
 
 
@@ -333,5 +414,149 @@ def main(argv: Sequence[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
+
+    if parsed_arguments.command == "research":
+        repository = ResearchSourceRepository(parsed_arguments.database)
+        service = ResearchService(repository)
+        if parsed_arguments.research_command == "source":
+            action = parsed_arguments.source_command
+            if action == "add":
+                try:
+                    source = service.create_source(
+                        parsed_arguments.title,
+                        SourceType(parsed_arguments.source_type),
+                        authors=tuple(parsed_arguments.author),
+                        publisher=parsed_arguments.publisher,
+                        publication_date=parsed_arguments.publication_date,
+                        doi=parsed_arguments.doi,
+                        url=parsed_arguments.url,
+                        language=parsed_arguments.language,
+                        abstract=parsed_arguments.abstract,
+                    )
+                except (TypeError, ValueError) as exc:
+                    print(f"Error creating source: {exc}", file=sys.stderr)
+                    return 2
+                print("Research source created successfully.")
+                print(f"Source ID: {source.source_id}")
+                print(f"Title: {source.title}")
+                return 0
+            if action == "update":
+                source = service.get_source(parsed_arguments.source_id)
+                if source is None:
+                    print(
+                        f"Research source {parsed_arguments.source_id} not found.",
+                        file=sys.stderr,
+                    )
+                    return 1
+                changes = {}
+                if parsed_arguments.title is not None:
+                    changes["title"] = parsed_arguments.title
+                if parsed_arguments.source_type is not None:
+                    changes["source_type"] = SourceType(parsed_arguments.source_type)
+                if parsed_arguments.author is not None:
+                    changes["authors"] = tuple(parsed_arguments.author)
+                for field_name in (
+                    "publisher",
+                    "publication_date",
+                    "doi",
+                    "url",
+                    "language",
+                    "abstract",
+                ):
+                    value = getattr(parsed_arguments, field_name)
+                    if value is not None:
+                        changes[field_name] = value
+                    elif getattr(parsed_arguments, f"clear_{field_name}"):
+                        changes[field_name] = None
+                if not changes:
+                    print(
+                        "Error updating source: provide at least one field to change.",
+                        file=sys.stderr,
+                    )
+                    return 2
+                try:
+                    updated = service.save_source(replace(source, **changes))
+                except (TypeError, ValueError) as exc:
+                    print(f"Error updating source: {exc}", file=sys.stderr)
+                    return 2
+                print("Research source updated successfully.")
+                print(f"Source ID: {updated.source_id}")
+                print(f"Title: {updated.title}")
+                return 0
+            if action == "show":
+                source = service.get_source(parsed_arguments.source_id)
+                if source is None:
+                    print(
+                        f"Research source {parsed_arguments.source_id} not found.",
+                        file=sys.stderr,
+                    )
+                    return 1
+                print(f"Source ID: {source.source_id}")
+                print(f"Title: {source.title}")
+                print(f"Type: {source.source_type.value}")
+                print(f"Authors: {'; '.join(source.authors) or '-'}")
+                print(f"Publisher: {source.publisher or '-'}")
+                print(f"Publication Date: {source.publication_date or '-'}")
+                print(f"DOI: {source.doi or '-'}")
+                print(f"URL: {source.url or '-'}")
+                print(f"Language: {source.language or '-'}")
+                print(f"Abstract: {source.abstract or '-'}")
+                return 0
+            results = service.search_sources(
+                parsed_arguments.query,
+                source_type=SourceType(parsed_arguments.source_type)
+                if parsed_arguments.source_type
+                else None,
+                limit=parsed_arguments.limit,
+                offset=parsed_arguments.offset,
+            )
+            if not results:
+                print("No research sources found.")
+                return 0
+            for index, source in enumerate(results):
+                if index:
+                    print()
+                print(f"Title: {source.title}")
+                print(f"Source ID: {source.source_id}")
+                print(f"Type: {source.source_type.value}")
+                print(f"DOI: {source.doi or '-'}")
+            return 0
+
+        action = parsed_arguments.project_research_command
+        if action == "attach":
+            try:
+                association = service.attach_source(
+                    parsed_arguments.project_id,
+                    parsed_arguments.source_id,
+                    relevance=SourceRelevance(parsed_arguments.relevance),
+                    notes=parsed_arguments.notes,
+                )
+            except (LookupError, TypeError, ValueError) as exc:
+                print(f"Error attaching source: {exc}", file=sys.stderr)
+                return 1
+            print("Research source attached successfully.")
+            print(f"Project ID: {association.project_id}")
+            print(f"Source ID: {association.source_id}")
+            return 0
+        if action == "detach":
+            if service.detach_source(
+                parsed_arguments.project_id, parsed_arguments.source_id
+            ):
+                print("Research source detached successfully.")
+                return 0
+            print("Project-source association not found.", file=sys.stderr)
+            return 1
+        associations = service.list_project_sources(parsed_arguments.project_id)
+        if not associations:
+            print("No research sources attached to this project.")
+            return 0
+        for association in associations:
+            source = service.get_source(association.source_id)
+            print(f"Title: {source.title if source else '[missing source]'}")
+            print(f"Source ID: {association.source_id}")
+            print(f"Relevance: {association.relevance.value}")
+            print(f"Notes: {association.notes or '-'}")
+            print()
+        return 0
 
     return 0

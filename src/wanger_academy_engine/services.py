@@ -4,8 +4,18 @@ from dataclasses import replace
 from datetime import UTC, date, datetime
 from uuid import UUID
 
-from wanger_academy_engine.models import DocumentaryProject
-from wanger_academy_engine.repositories import ProjectRepository
+from wanger_academy_engine.models import (
+    DocumentaryProject,
+    ResearchSource,
+    SourceRelevance,
+    SourceType,
+)
+from wanger_academy_engine.repositories import (
+    MissingResearchProjectError,
+    MissingResearchSourceError,
+    ProjectRepository,
+    ResearchSourceRepository,
+)
 
 
 class ProjectNotFoundError(LookupError):
@@ -94,3 +104,76 @@ class ProjectService:
         if project is None:
             raise ProjectNotFoundError(f"Project {project_id} was not found.")
         return project
+
+
+class ResearchProjectNotFoundError(LookupError):
+    """Raised when a research association references a missing project."""
+
+
+class ResearchSourceNotFoundError(LookupError):
+    """Raised when a requested research source does not exist."""
+
+
+class ResearchService:
+    """Coordinate research-source catalog and project association use cases."""
+
+    def __init__(self, repository: ResearchSourceRepository) -> None:
+        self._repository = repository
+
+    def create_source(
+        self,
+        title: str,
+        source_type: SourceType,
+        **metadata: object,
+    ) -> ResearchSource:
+        source = ResearchSource(title=title, source_type=source_type, **metadata)
+        return self.save_source(source)
+
+    def save_source(self, source: ResearchSource) -> ResearchSource:
+        existing = self._repository.get_source(source.source_id)
+        if existing is not None:
+            source = replace(
+                source,
+                created_at=existing.created_at,
+                updated_at=datetime.now(UTC),
+            )
+        self._repository.save_source(source)
+        return source
+
+    def get_source(self, source_id: UUID) -> ResearchSource | None:
+        return self._repository.get_source(source_id)
+
+    def search_sources(
+        self,
+        query: str = "",
+        *,
+        source_type: SourceType | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> tuple[ResearchSource, ...]:
+        return self._repository.search_sources(
+            query, source_type=source_type, limit=limit, offset=offset
+        )
+
+    def attach_source(
+        self,
+        project_id: UUID,
+        source_id: UUID,
+        *,
+        relevance: SourceRelevance = SourceRelevance.SUPPORTING,
+        notes: str | None = None,
+    ):
+        try:
+            return self._repository.attach_to_project(
+                project_id, source_id, relevance=relevance, notes=notes
+            )
+        except MissingResearchProjectError as exc:
+            raise ResearchProjectNotFoundError(str(exc)) from exc
+        except MissingResearchSourceError as exc:
+            raise ResearchSourceNotFoundError(str(exc)) from exc
+
+    def detach_source(self, project_id: UUID, source_id: UUID) -> bool:
+        return self._repository.detach_from_project(project_id, source_id)
+
+    def list_project_sources(self, project_id: UUID):
+        return self._repository.list_for_project(project_id)

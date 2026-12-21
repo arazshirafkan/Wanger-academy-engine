@@ -1,16 +1,21 @@
 # Wanger Academy Engine
 
-An open-source, modular Python foundation for organizing the research, writing,
+An open-source, modular Python engine for organizing the research, writing,
 production, quality review, and publishing workflows for bilingual engineering
-documentaries. The current version provides only a minimal project model,
-pipeline stage contract, and command-line entry point.
+documentaries.
+
+The current release provides documentary project management, a five-stage
+workflow, project languages and metadata, archive/restore history, a reusable
+research-source catalogue, project-source associations, SQLite schema
+migrations, and a command-line interface. Script generation, media production,
+and publishing integrations remain planned capabilities.
 
 ## Requirements
 
 - Python 3.11 or newer
 - pip
 
-## Development setup
+## Installation
 
 ```bash
 python -m venv .venv
@@ -22,16 +27,72 @@ Activate the virtual environment, then install the project and development tools
 python -m pip install -e ".[dev]"
 ```
 
-## Run
+## Command-line usage
+
+Show the version:
 
 ```bash
-python -m wanger_academy_engine
+wanger-academy --version
 ```
 
-The initial CLI prints the project name and version. It does not call external
-services or produce media.
+Create a documentary project:
 
-## Checks
+```bash
+wanger-academy project create "How Bridges Are Built" --summary "A documentary about modern bridge construction" --topic "Bridge engineering" --audience "General audience" --language en --language fa --target-release-date 2027-06-01
+```
+
+List active projects (the default) or archived projects:
+
+```bash
+wanger-academy project list
+wanger-academy project list --archived
+```
+
+Inspect, update, archive, and restore a project by its UUID:
+
+```bash
+wanger-academy project show <project-uuid>
+wanger-academy project update <project-uuid> --title "Updated title"
+wanger-academy project archive <project-uuid>
+wanger-academy project restore <project-uuid>
+```
+
+Manage research sources independently from projects:
+
+```bash
+wanger-academy research source add "Design of Concrete Structures" --type book --author "A. Author" --publisher "Example Press" --publication-date 2022-05-01 --language en
+wanger-academy research source add "Bridge Dynamics" --type journal_article --author "B. Researcher" --doi 10.1234/bridge.2022 --url https://example.org/bridge
+wanger-academy research source list
+wanger-academy research source search "bridge"
+wanger-academy research source show <source-uuid>
+wanger-academy research source update <source-uuid> --title "Revised source title"
+```
+
+Attach a reusable source to a project, classify its relevance, and add
+project-specific notes:
+
+```bash
+wanger-academy research project attach <project-uuid> <source-uuid> --relevance primary --notes "Core structural reference"
+wanger-academy research project list <project-uuid>
+wanger-academy research project detach <project-uuid> <source-uuid>
+```
+
+Supported source types: `journal_article`, `book`, `book_chapter`,
+`conference_paper`, `technical_report`, `standard`, `thesis`, `dataset`,
+`website`, and `other`. Relevance values: `primary`, `supporting`,
+`background`, and `disputed`. DOI values may be entered as bare identifiers
+or DOI URLs; uniqueness is enforced on the normalized DOI. Detaching a source
+does not delete its reusable catalogue record.
+
+Use a non-default SQLite database by placing `--database` before the command:
+
+```bash
+wanger-academy --database ./data/dev.sqlite3 project list
+```
+
+The CLI also supports `project unarchive` as an alias for `project restore`.
+
+## Development checks
 
 ```bash
 ruff check .
@@ -39,8 +100,19 @@ ruff format --check .
 pytest
 ```
 
-## Project layout
+## Architecture
 
-Application code lives under `src/wanger_academy_engine/`, with tests in
-`tests/`. The engine currently defines only foundational typed models and
-pipeline contracts; media generation and integrations are out of scope.
+Application code lives under `src/wanger_academy_engine/`; tests live under
+`tests/`. Domain models, persistence, services, and the CLI are kept in
+separate layers. SQLite schema changes are versioned and migrated
+transactionally.
+
+See `docs/architecture/research-management.md` for the Research Management
+domain and persistence contract.
+
+## Current limitations
+
+The engine does not currently retrieve or verify sources over the network,
+generate scripts, call AI services, render images or video, synthesize audio,
+or publish to YouTube. These capabilities require separate design decisions
+and will not be introduced as hidden runtime dependencies.
