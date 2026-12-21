@@ -59,7 +59,7 @@ def test_schema_v9_migrates_to_v12_without_losing_catalogue_data(tmp_path):
         "script_citation_update_resets_review",
         "script_citation_delete_resets_review",
         ):
-        connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE IF EXISTS script_draft_events")
         connection.execute("DROP TABLE IF EXISTS script_drafts")
         connection.execute("PRAGMA user_version = 9")
@@ -107,7 +107,7 @@ def test_schema_v9_to_v10_migration_rolls_back_on_failure(tmp_path, monkeypatch)
         "script_citation_update_resets_review",
         "script_citation_delete_resets_review",
         ):
-        connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE IF EXISTS script_draft_events")
         connection.execute("DROP TABLE IF EXISTS script_drafts")
         connection.execute("PRAGMA user_version = 9")

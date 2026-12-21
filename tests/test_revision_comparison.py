@@ -427,7 +427,7 @@ def test_legacy_revision_remains_marked_unavailable_after_v10_migration(tmp_path
         "script_citation_update_resets_review",
         "script_citation_delete_resets_review",
         ):
-        connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE IF EXISTS script_draft_events")
         connection.execute("DROP TABLE IF EXISTS script_drafts")
         connection.execute("PRAGMA user_version = 8")
