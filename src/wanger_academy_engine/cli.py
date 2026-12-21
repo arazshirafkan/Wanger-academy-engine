@@ -9,8 +9,8 @@ from pathlib import Path
 from uuid import UUID
 
 from wanger_academy_engine import __version__
-from wanger_academy_engine.claim_cli import add_claim_parser, handle_claim_command
 from wanger_academy_engine.citation_cli import add_document_parser, handle_document_command
+from wanger_academy_engine.claim_cli import add_claim_parser, handle_claim_command
 from wanger_academy_engine.models import ProjectStatus, SourceRelevance, SourceType
 from wanger_academy_engine.repositories import (
     InvalidStoredProjectError,
