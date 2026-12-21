@@ -270,19 +270,17 @@ class ResearchSource:
             normalized_url = self.url.strip()
             if normalized_url:
                 parsed = urlparse(normalized_url)
-                if (
-                    parsed.scheme not in ("http", "https")
-                    or not parsed.hostname
-                ):
+                if parsed.scheme not in ("http", "https") or not parsed.hostname:
                     raise ValueError("url must be an absolute HTTP(S) URL")
             object.__setattr__(self, "url", normalized_url or None)
         if self.language is not None:
             if not isinstance(self.language, str):
                 raise TypeError("language must be a string or None")
             normalized_language = self.language.strip()
-            if normalized_language and re.fullmatch(
-                r"[a-z]{2}", normalized_language
-            ) is None:
+            if (
+                normalized_language
+                and re.fullmatch(r"[a-z]{2}", normalized_language) is None
+            ):
                 raise ValueError("language must be a two-letter lowercase code")
             object.__setattr__(self, "language", normalized_language or None)
         for name in ("created_at", "updated_at"):
