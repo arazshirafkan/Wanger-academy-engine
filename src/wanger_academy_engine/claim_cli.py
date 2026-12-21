@@ -46,7 +46,8 @@ def add_claim_parser(commands: argparse._SubParsersAction) -> None:
     add_evidence.add_argument("claim_id", type=UUID)
     add_evidence.add_argument("source_id", type=UUID)
     add_evidence.add_argument(
-        "--relationship", required=True,
+        "--relationship",
+        required=True,
         choices=[item.value for item in EvidenceRelationship],
     )
     add_evidence.add_argument("--location", default="")
@@ -196,14 +197,18 @@ def handle_claim_command(arguments: argparse.Namespace) -> int:
         if command in ("add", "attach"):
             try:
                 item = service.add_evidence_passage(
-                    arguments.claim_id, arguments.source_id,
+                    arguments.claim_id,
+                    arguments.source_id,
                     relationship=EvidenceRelationship(arguments.relationship),
                     location=arguments.location,
                     excerpt_text=arguments.excerpt,
                     notes=arguments.notes,
                 )
             except (
-                ClaimNotFoundError, ClaimSourceNotFoundError, TypeError, ValueError
+                ClaimNotFoundError,
+                ClaimSourceNotFoundError,
+                TypeError,
+                ValueError
             ) as exc:
                 print(f"Error adding evidence passage: {exc}", file=sys.stderr)
                 return 1
@@ -323,7 +328,8 @@ def handle_claim_command(arguments: argparse.Namespace) -> int:
                     arguments.claim_id,
                     relationship=(
                         EvidenceRelationship(arguments.relationship)
-                        if arguments.relationship else None
+                        if arguments.relationship
+                        else None
                     ),
                     limit=arguments.limit,
                     offset=arguments.offset,
