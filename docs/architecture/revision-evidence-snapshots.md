@@ -1,5 +1,7 @@
 # Milestone 10: Immutable Revision Evidence and Bibliography Snapshots
 
+**Status:** Implemented on main; merged in PR #22; schema v9  
+
 **Status:** Implemented in schema v9. New revisions capture immutable evidence and bibliography snapshots; pre-v9 revisions remain explicitly marked as legacy/unavailable.  
 **Target schema:** v9  
 **Runtime policy:** Python standard library and SQLite only
@@ -213,4 +215,4 @@ Deleting or editing a live evidence passage or research source after a revision 
 7. Update architecture documentation and README.
 8. Run full GitHub Actions matrix and perform a separate code review.
 
-Implementation must begin only after Milestone 9 is merged and this design is explicitly approved. Do not combine this milestone with publication/export or AI features.
+Historical design gate: this implementation was authorized after Milestone 9 and delivered separately in PR #22. Milestone 11 export is documented independently in `revision-export-package.md`.
