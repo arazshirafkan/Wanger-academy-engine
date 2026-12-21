@@ -175,9 +175,10 @@ def test_revision_snapshots_empty_document_and_allocates_monotonic_numbers(tmp_p
     assert second.revision_number == 2
     assert first.sections == ()
     assert first.change_note == "Initial"
-    assert [item.revision_number for item in service.list_revisions(document.document_id)] == [
-        1, 2
+    revision_numbers = [
+        item.revision_number for item in service.list_revisions(document.document_id)
     ]
+    assert revision_numbers == [1, 2]
 
 
 def test_revision_preserves_unicode_and_claim_wording_after_working_changes(tmp_path):
@@ -218,7 +219,8 @@ def test_revision_preserves_unicode_and_claim_wording_after_working_changes(tmp_
     )
     assert historical.sections[0].citations[0].locator == "صفحه ۱۲"
     assert historical.sections[0].citations[0].note == "یادداشت"
-    assert historical.sections[0].citations[0].original_citation_id == citation.citation_id
+    historical_citation = historical.sections[0].citations[0]
+    assert historical_citation.original_citation_id == citation.citation_id
 
 
 def test_revision_read_uses_snapshot_after_document_metadata_update(tmp_path):
