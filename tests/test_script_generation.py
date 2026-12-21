@@ -1,11 +1,10 @@
 """Tests for AI-assisted script generation and mandatory human review."""
 
-import json
-from uuid import uuid4
-
 import pytest
 
+from wanger_academy_engine.citation_models import ContentDocument, DocumentType
 from wanger_academy_engine.citation_repositories import CitationRepository
+from wanger_academy_engine.claim_models import Claim
 from wanger_academy_engine.claim_repositories import ClaimRepository
 from wanger_academy_engine.script_development import ScriptDevelopmentService
 from wanger_academy_engine.script_generation import (
@@ -19,10 +18,49 @@ from wanger_academy_engine.script_providers import (
     ProviderRequestError,
     TextGenerationResult,
 )
+from wanger_academy_engine.models import DocumentaryProject
 from wanger_academy_engine.planning_repositories import ContentPlanningRepository
+from wanger_academy_engine.planning_services import ContentPlanningService
 from wanger_academy_engine.repositories import ProjectRepository
+from wanger_academy_engine.storage import database_connection
 
-from tests.test_script_development import setup
+
+def setup(path):
+    projects = ProjectRepository(path)
+    project = DocumentaryProject(title="Bridge documentary")
+    projects.save(project)
+    plans = ContentPlanningRepository(path)
+    planning = ContentPlanningService(plans, projects)
+    plan = planning.create_plan(
+        project.project_id,
+        "Bridge foundations",
+        audience_profile="Public",
+        prior_knowledge="Basic physics",
+        scope_in="Foundation types",
+        scope_out="Detailed calculations",
+        language="en",
+    )
+    planning.add_objective(plan.plan_id, "Explain load transfer.")
+    chapter = planning.add_chapter(
+        plan.plan_id,
+        "intro",
+        "Why foundations matter",
+        "Introduce load transfer.",
+        position=0,
+        estimated_minutes=3,
+    )
+    claim = Claim("Foundations transfer structural loads to the ground.")
+    ClaimRepository(path).save(claim)
+    planning.link_claim(chapter.chapter_id, claim.claim_id)
+    with database_connection(path) as connection:
+        connection.execute(
+            "UPDATE content_plans SET status='approved' WHERE plan_id=?",
+            (str(plan.plan_id),),
+        )
+    service = ScriptDevelopmentService(
+        plans, CitationRepository(path), projects, path
+    )
+    return service, plan, chapter, claim
 
 
 class FakeProvider:
@@ -128,17 +166,11 @@ def test_generation_requires_plan_origin_and_citations(tmp_path):
     path = tmp_path / "origin.db"
     development, plan, _, _ = setup(path)
     document = development._documents.create_document(
-        __import__(
-            "wanger_academy_engine.citation_models",
-            fromlist=["ContentDocument", "DocumentType"],
-        ).ContentDocument(
+        ContentDocument(
             project_id=plan.project_id,
             title="Manual script",
             language="en",
-            document_type=__import__(
-                "wanger_academy_engine.citation_models",
-                fromlist=["DocumentType"],
-            ).DocumentType.SCRIPT,
+            document_type=DocumentType.SCRIPT,
         )
     )
     provider = FakeProvider()
