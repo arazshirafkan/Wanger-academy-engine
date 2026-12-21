@@ -157,9 +157,7 @@ def handle_document_command(args: argparse.Namespace) -> int:
                 title=args.title,
                 language=args.language,
                 document_type=(
-                    DocumentType(args.document_type)
-                    if args.document_type
-                    else None
+                    DocumentType(args.document_type) if args.document_type else None
                 ),
             )
             print("Document updated successfully.")
