@@ -227,6 +227,7 @@ def test_v1_database_migrates_and_preserves_non_archived_project(
     database_path = tmp_path / "existing.sqlite3"
     _create_v1_database(database_path)
     with database_connection(database_path) as connection:
+        _remove_v9_snapshot_schema(connection)
         connection.execute(
             "INSERT INTO projects "
             "(project_id, title, status, created_at, updated_at) "
@@ -655,10 +656,20 @@ def test_v1_migration_rolls_back_after_success_before_commit(
     assert project == ("archived",)
 
 
+def _remove_v9_snapshot_schema(connection):
+    connection.execute("DROP TABLE revision_citation_evidence")
+    connection.execute("DROP TABLE revision_bibliography_sources")
+    connection.execute("DROP INDEX idx_revision_sections_composite_owner")
+    connection.execute(
+        "ALTER TABLE document_revisions DROP COLUMN evidence_snapshot_version"
+    )
+
+
 def test_schema_v5_migrates_to_v7_and_preserves_existing_data(tmp_path: Path) -> None:
     database_path = tmp_path / "v5-to-v7.sqlite3"
     initialize_database(database_path)
     with database_connection(database_path) as connection:
+        _remove_v9_snapshot_schema(connection)
         connection.execute(
             "INSERT INTO projects "
             "(project_id, title, status, created_at, updated_at) "
@@ -724,6 +735,7 @@ def test_schema_v6_to_v7_failure_rolls_back_all_ddl(tmp_path, monkeypatch):
     database_path = tmp_path / "v6-migration-rollback.sqlite3"
     initialize_database(database_path)
     with database_connection(database_path) as connection:
+        _remove_v9_snapshot_schema(connection)
         connection.execute("DROP TABLE document_revision_citations")
         connection.execute("DROP TABLE document_revision_sections")
         connection.execute("DROP TABLE document_revisions")
@@ -1106,6 +1118,7 @@ def test_schema_v7_migrates_evidence_rows_to_deterministic_passages(
     database_path = tmp_path / "v7-to-v8.sqlite3"
     initialize_database(database_path)
     with database_connection(database_path) as connection:
+        _remove_v9_snapshot_schema(connection)
         connection.execute("DROP TABLE claim_evidence_passages")
         connection.execute(
             """
