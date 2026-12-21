@@ -211,6 +211,25 @@ def test_manifest_rejects_changed_asset_hash(tmp_path):
         )
 
 
+def test_manifest_accepts_pre_rendered_animation_asset(tmp_path):
+    database, board, track, audio_asset, _, _ = _approved_production(tmp_path)
+    with database_connection(database) as connection:
+        connection.execute(
+            """
+            UPDATE visual_assets SET asset_type='animation'
+            WHERE asset_id = (SELECT asset_id FROM visual_scene_assets LIMIT 1)
+            """
+        )
+    manifest = build_render_manifest(
+        database,
+        board.storyboard_id,
+        track.track_id,
+        audio_asset.asset_id,
+        tmp_path / "animation.mp4",
+    )
+    assert manifest["scenes"][0]["asset"]["asset_type"] == "animation"
+
+
 def test_manifest_rejects_missing_scene_primary_asset(tmp_path):
     database, board, track, audio_asset, _, _ = _approved_production(tmp_path)
     with database_connection(database) as connection:
