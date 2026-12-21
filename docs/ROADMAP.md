@@ -1,8 +1,8 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–4 completed  
+**Roadmap status:** Phases 0–5 completed  
 **Current schema:** v13  
-**Current implementation baseline:** main after Phase 4 Script Development  
+**Current implementation baseline:** main after Phase 5 Editorial and Technical Quality Control  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
 
@@ -127,14 +127,29 @@ provider/model/prompt metadata.
 
 ## 8. Phase 5: Editorial and Technical Quality Control
 
-Build deterministic checks and human-review reports for:
-- Unsupported statements and missing evidence.
-- Contradictory or low-confidence evidence.
-- Terminology consistency and bilingual quality.
-- Repetition, structure, pacing, and estimated narration duration.
-- Citation completeness and source traceability.
+**Status: completed and merged to main.**
 
-Automated checks should identify review needs, not claim to prove truth.
+Added deterministic, offline review reports over immutable document revisions:
+- Flag empty documents/sections and cited claims without evidence snapshots.
+- Surface contradicting passages, absence of supporting passages, missing citation
+  locators, missing evidence locations, and bibliography traceability gaps.
+- Flag populated sections without claim citations, duplicate section titles,
+  repeated paragraphs, and repeated long sentences.
+- Report whitespace-delimited word counts and configurable approximate narration
+  duration, with language-specific defaults.
+- Accept editor-supplied terminology variant groups and flag multiple variants
+  found in one revision.
+- Compare two different-language revisions in the same project for section-key
+  parity, claim-citation parity, and large word-count outliers.
+- Keep reports read-only and reproducible by using immutable revision snapshots.
+
+The checks do not infer missing facts from prose, score source credibility,
+prove scientific truth, judge translation accuracy, or automatically approve
+scripts. Terminology checks only know variants supplied by an editor. Bilingual
+comparison is structural, not semantic. No schema migration, runtime
+dependency, external API, or paid service was added.
+
+See [Editorial and Technical Quality Control](architecture/editorial-quality-control.md).
 
 ## 9. Phase 6: Visual Planning and Asset Management
 
