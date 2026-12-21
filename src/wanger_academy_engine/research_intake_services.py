@@ -106,7 +106,8 @@ def _default_http_get(url: str) -> bytes | None:
                 and not content_type.endswith("+json")
             ):
                 raise MetadataProviderError(
-                    f"Metadata provider returned unexpected content type {content_type!r}"
+                    "Metadata provider returned unexpected content type "
+                    f"{content_type!r}"
                 )
             payload = response.read(MAX_METADATA_RESPONSE_BYTES + 1)
     except urllib.error.HTTPError as exc:
@@ -332,7 +333,12 @@ class ResearchIntakeService:
                         )
                     source = _crossref_source(message, doi)
                     provider = "crossref"
-                except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError) as exc:
+                except (
+                    UnicodeDecodeError,
+                    json.JSONDecodeError,
+                    TypeError,
+                    ValueError,
+                ) as exc:
                     raise MetadataProviderError(
                         f"Invalid Crossref metadata: {exc}"
                     ) from exc
@@ -342,7 +348,8 @@ class ResearchIntakeService:
                 )
                 if datacite_payload is None:
                     raise MetadataNotFoundError(
-                        f"DOI {doi} was not found in Crossref or the public DataCite API."
+                        f"DOI {doi} was not found in Crossref or the "
+                        "public DataCite API."
 
                     )
                 try:
@@ -358,7 +365,12 @@ class ResearchIntakeService:
                         )
                     source = _datacite_source(data, doi)
                     provider = "datacite"
-                except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError) as exc:
+                except (
+                    UnicodeDecodeError,
+                    json.JSONDecodeError,
+                    TypeError,
+                    ValueError,
+                ) as exc:
                     raise MetadataProviderError(
                         f"Invalid DataCite metadata: {exc}"
                     ) from exc
