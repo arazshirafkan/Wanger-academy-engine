@@ -225,7 +225,9 @@ def test_v12_to_v13_migration_preserves_existing_project(tmp_path):
         )
         connection.execute("DROP TRIGGER IF EXISTS script_section_insert_resets_review")
         connection.execute("DROP TRIGGER IF EXISTS script_section_delete_resets_review")
-        connection.execute("DROP TRIGGER IF EXISTS script_document_update_resets_review")
+        connection.execute(
+            "DROP TRIGGER IF EXISTS script_document_update_resets_review"
+        )
         connection.execute("DROP TRIGGER IF EXISTS script_section_update_resets_review")
         connection.execute(
             "DROP TRIGGER IF EXISTS script_citation_insert_resets_review"
