@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 
 class UnsupportedSchemaVersionError(RuntimeError):
@@ -108,7 +108,7 @@ def database_connection(
 
 
 def initialize_database(database_path: str | Path | None = None) -> None:
-    """Create schema version 8 or atomically upgrade a supported older database.
+    """Create schema version 9 or atomically upgrade a supported older database.
 
     Raises:
         DatabaseMigrationError: A legacy database cannot be migrated safely.
@@ -156,6 +156,8 @@ def initialize_database(database_path: str | Path | None = None) -> None:
             connection.execute("PRAGMA user_version = 7")
             _migrate_v7_to_v8(connection)
             connection.execute("PRAGMA user_version = 8")
+            _migrate_v8_to_v9(connection)
+            connection.execute("PRAGMA user_version = 9")
             return
 
         if current_version == 1:
@@ -191,6 +193,11 @@ def initialize_database(database_path: str | Path | None = None) -> None:
         if current_version == 7:
             _migrate_v7_to_v8(connection)
             connection.execute("PRAGMA user_version = 8")
+            current_version = 8
+
+        if current_version == 8:
+            _migrate_v8_to_v9(connection)
+            connection.execute("PRAGMA user_version = 9")
 
 
 def _migrate_v2_to_v3(connection: sqlite3.Connection) -> None:
@@ -829,3 +836,59 @@ def _migrate_v7_to_v8(connection: sqlite3.Connection) -> None:
         )
 
     connection.execute("DROP TABLE claim_evidence")
+
+
+def _migrate_v8_to_v9(connection: sqlite3.Connection) -> None:
+    """Freeze cited evidence passages and bibliographic metadata per revision."""
+    revision_count = connection.execute("SELECT COUNT(*) FROM document_revisions").fetchone()[0]
+    section_count = connection.execute("SELECT COUNT(*) FROM document_revision_sections").fetchone()[0]
+    citation_count = connection.execute("SELECT COUNT(*) FROM document_revision_citations").fetchone()[0]
+    connection.execute("""ALTER TABLE document_revisions
+        ADD COLUMN evidence_snapshot_version INTEGER NOT NULL DEFAULT 0
+        CHECK (evidence_snapshot_version IN (0, 1))""")
+    connection.execute("""CREATE UNIQUE INDEX idx_revision_sections_composite_owner
+        ON document_revision_sections(revision_id, revision_section_id)""")
+    connection.execute("""CREATE TABLE revision_bibliography_sources (
+        revision_id TEXT NOT NULL, source_id TEXT NOT NULL, title TEXT NOT NULL,
+        source_type TEXT NOT NULL, authors_json TEXT NOT NULL, publisher TEXT,
+        publication_date TEXT, doi TEXT, url TEXT, language TEXT, abstract TEXT,
+        accessed_at TEXT, source_created_at TEXT NOT NULL,
+        source_updated_at TEXT NOT NULL, PRIMARY KEY (revision_id, source_id),
+        FOREIGN KEY (revision_id) REFERENCES document_revisions(revision_id)
+            ON DELETE CASCADE)""")
+    connection.execute("""CREATE TABLE revision_citation_evidence (
+        revision_citation_evidence_id TEXT PRIMARY KEY, revision_id TEXT NOT NULL,
+        revision_section_id TEXT NOT NULL, original_citation_id TEXT NOT NULL,
+        original_claim_id TEXT NOT NULL, original_evidence_id TEXT NOT NULL,
+        source_id TEXT NOT NULL, relationship TEXT NOT NULL CHECK (
+            relationship IN ('supports', 'contradicts', 'contextualizes')),
+        location TEXT NOT NULL, excerpt_text TEXT CHECK (
+            excerpt_text IS NULL OR length(excerpt_text) <= 500), notes TEXT,
+        evidence_added_at TEXT NOT NULL, evidence_updated_at TEXT NOT NULL,
+        FOREIGN KEY (revision_id, revision_section_id)
+            REFERENCES document_revision_sections(revision_id, revision_section_id)
+            ON DELETE CASCADE,
+        FOREIGN KEY (revision_id, source_id)
+            REFERENCES revision_bibliography_sources(revision_id, source_id)
+            ON DELETE CASCADE)""")
+    connection.execute("""CREATE INDEX idx_revision_citation_evidence_order
+        ON revision_citation_evidence(revision_id, revision_section_id,
+        original_citation_id, original_claim_id, evidence_added_at,
+        original_evidence_id)""")
+    connection.execute("""CREATE INDEX idx_revision_citation_evidence_source
+        ON revision_citation_evidence(revision_id, source_id)""")
+    connection.execute("""CREATE INDEX idx_revision_citation_evidence_original
+        ON revision_citation_evidence(original_evidence_id)""")
+    counts = (
+        connection.execute("SELECT COUNT(*) FROM document_revisions").fetchone()[0],
+        connection.execute("SELECT COUNT(*) FROM document_revision_sections").fetchone()[0],
+        connection.execute("SELECT COUNT(*) FROM document_revision_citations").fetchone()[0],
+    )
+    if counts != (revision_count, section_count, citation_count):
+        raise DatabaseMigrationError("Schema v9 migration changed existing revision snapshot row counts.")
+    violations = connection.execute("PRAGMA foreign_key_check").fetchall()
+    if violations:
+        raise DatabaseMigrationError(
+            "Foreign-key integrity check failed during schema v9 migration: "
+            f"{violations!r}"
+        )
