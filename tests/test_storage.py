@@ -675,6 +675,9 @@ def test_schema_v5_migrates_to_v13_and_preserves_existing_data(tmp_path: Path) -
     database_path = tmp_path / "v5-to-v10.sqlite3"
     initialize_database(database_path)
     with database_connection(database_path) as connection:
+        connection.execute("DROP TABLE script_generation_sections")
+        connection.execute("DROP TABLE script_generations")
+        connection.execute("DROP TABLE script_document_origins")
         connection.execute(
             "INSERT INTO projects "
             "(project_id, title, status, created_at, updated_at) "

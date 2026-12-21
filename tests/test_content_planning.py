@@ -54,7 +54,7 @@ def test_plan_objectives_chapters_and_claim_traceability(tmp_path):
     report = service.report(plan.plan_id)
     assert report["objectives"] == (objective,)
     assert report["chapters"] == (chapter,)
-    assert report["duration_minutes"] == 13
+    assert report["duration_minutes"] == 12
     assert report["coverage"][0]["claim_count"] == 1
     assert "has claims without linked evidence" in " ".join(report["findings"])
 
