@@ -1,6 +1,6 @@
 # Milestone 11: Deterministic Revision Export Package
 
-**Status:** Proposed design; not implemented.  
+**Status:** Implemented in main by PR #25 (design) and PR #27 (implementation).  
 **Base schema:** v9 (no schema migration planned)  
 **Export format:** `wanger-academy-revision-export`, version `1`  
 **Runtime policy:** Python standard library only
@@ -310,3 +310,17 @@ milestone.
 8. Run the full CI matrix and perform a separate code review before merge.
 
 Implementation begins only after this design is reviewed and approved.
+
+
+## 11. Implementation status
+
+The design and implementation are merged into `main`:
+- PR #25 merged the design contract.
+- PR #27 implemented the exporter, CLI command, README usage, and regression
+  tests.
+- GitHub Actions run #50876410645 passed all four combinations of Ubuntu and
+  Windows with Python 3.11 and 3.14, including Ruff lint, formatting, and the
+  complete test suite (334 tests per job).
+
+The export remains a local filesystem operation. It does not publish content,
+perform network access, or add runtime dependencies.
