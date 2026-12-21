@@ -211,7 +211,8 @@ def handle_document_command(args: argparse.Namespace) -> int:
                             f"  Source {source.source_id}: {source.title} "
                             f"[{source.source_type}]"
                         )
-                        print(f"    Authors JSON: {source.authors_json}")
+                        authors = ", ".join(source.authors) or "Unknown author"
+                        print(f"    Authors: {authors}")
                         print(f"    Publisher: {source.publisher or '-'}")
                         print(f"    Publication date: {source.publication_date or '-'}")
                         print(f"    DOI: {source.doi or '-'}")
@@ -224,6 +225,14 @@ def handle_document_command(args: argparse.Namespace) -> int:
                             else "-"
                         )
                         print(f"    Accessed at: {accessed_at}")
+                        print(
+                            "    Source created at: "
+                            f"{source.source_created_at.isoformat()}"
+                        )
+                        print(
+                            "    Source updated at: "
+                            f"{source.source_updated_at.isoformat()}"
+                        )
                 for section in item.sections:
                     print(
                         f"\n[{section.position}] {section.title} "
