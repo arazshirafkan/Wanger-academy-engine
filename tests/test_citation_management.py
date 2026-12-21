@@ -106,3 +106,57 @@ def test_duplicate_citation_target_is_rejected(tmp_path):
     service.attach(section.section_id, claim.claim_id, locator="p. 1")
     with pytest.raises(sqlite3.IntegrityError):
         service.attach(section.section_id, claim.claim_id, locator="p. 1")
+
+
+
+def test_document_and_section_updates_preserve_stable_identity(tmp_path):
+    database = tmp_path / "document-updates.sqlite3"
+    project, _, _, service = _setup(database)
+    document = service.create_document(
+        project.project_id, "Bridge script", language="en"
+    )
+    first = service.add_section(
+        document.document_id, "intro", "Introduction", position=0
+    )
+    second = service.add_section(
+        document.document_id, "body", "Main body", position=1
+    )
+
+    updated_document = service.update_document(
+        document.document_id,
+        title="نسخه بازبینی‌شده",
+        language="fa",
+        document_type=DocumentType.NOTES,
+    )
+    updated_second = service.update_section(
+        second.section_id,
+        title="متن اصلی",
+        body="این بخش شامل متن فارسی و English است.",
+        position=0,
+    )
+
+    assert updated_document.document_id == document.document_id
+    assert updated_document.created_at == document.created_at
+    assert updated_document.title == "نسخه بازبینی‌شده"
+    assert updated_document.language == "fa"
+    assert updated_document.document_type is DocumentType.NOTES
+    assert updated_second.section_id == second.section_id
+    assert updated_second.created_at == second.created_at
+    assert updated_second.body == "این بخش شامل متن فارسی و English است."
+    assert updated_second.position == 0
+    assert [item.section_id for item in service.list_sections(document.document_id)] == [
+        second.section_id,
+        first.section_id,
+    ]
+
+
+def test_section_update_rejects_position_outside_existing_slots(tmp_path):
+    database = tmp_path / "invalid-section-position.sqlite3"
+    project, _, _, service = _setup(database)
+    document = service.create_document(project.project_id, "Draft", language="en")
+    section = service.add_section(
+        document.document_id, "intro", "Introduction", position=0
+    )
+
+    with pytest.raises(ValueError, match="position"):
+        service.update_section(section.section_id, position=1)
