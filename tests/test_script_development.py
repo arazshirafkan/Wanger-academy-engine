@@ -214,6 +214,19 @@ def test_v12_to_v13_migration_preserves_existing_project(tmp_path):
     database = tmp_path / "migration.sqlite3"
     initialize_database(database)
     with database_connection(database) as connection:
+        for trigger in (
+            "script_generation_review_reset_on_section_edit",
+            "script_generation_review_reset_on_citation_insert",
+            "script_generation_review_reset_on_citation_update",
+            "script_generation_review_reset_on_citation_delete",
+            "script_generation_review_reset_on_evidence_insert",
+            "script_generation_review_reset_on_evidence_update",
+            "script_generation_review_reset_on_evidence_delete",
+            "script_generation_review_reset_on_claim_update",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
+        connection.execute("DROP TABLE IF EXISTS script_generations")
         connection.execute(
             """
             INSERT INTO projects (
@@ -268,6 +281,6 @@ def test_v12_to_v13_migration_preserves_existing_project(tmp_path):
             )
         }
 
-    assert version == 15
+    assert version == 16
     assert title == "Legacy"
     assert {"script_drafts", "script_draft_events"} <= names
