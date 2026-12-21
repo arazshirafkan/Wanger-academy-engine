@@ -66,6 +66,13 @@ def test_research_source_rejects_invalid_url_and_language():
         make_source(language="ENG")
 
 
+def test_research_source_normalizes_blank_optional_metadata():
+    source = make_source(doi="", url="  ", language=" ")
+    assert source.doi is None
+    assert source.url is None
+    assert source.language is None
+
+
 def test_schema_v3_migrates_to_v4_without_changing_existing_project(tmp_path):
     path = tmp_path / "legacy.sqlite3"
     initialize_database(path)
