@@ -1848,7 +1848,9 @@ def _migrate_v14_to_v15(connection: sqlite3.Connection) -> None:
                          pronunciation, notation, notes
         ON narration_pronunciation_snapshots
         BEGIN
-            SELECT RAISE(ABORT, 'narration pronunciation snapshot content is immutable');
+            SELECT RAISE(
+                ABORT, 'narration pronunciation snapshot content is immutable'
+            );
         END
     """)
     violations = connection.execute("PRAGMA foreign_key_check").fetchall()
