@@ -9,6 +9,7 @@ from pathlib import Path
 from uuid import UUID
 
 from wanger_academy_engine import __version__
+from wanger_academy_engine.claim_cli import add_claim_parser, handle_claim_command
 from wanger_academy_engine.models import ProjectStatus, SourceRelevance, SourceType
 from wanger_academy_engine.repositories import (
     InvalidStoredProjectError,
@@ -152,6 +153,8 @@ def _build_parser() -> argparse.ArgumentParser:
         help="new project status",
     )
 
+    add_claim_parser(top_level_commands)
+
     research_parser = top_level_commands.add_parser(
         "research", help="manage research sources and project references"
     )
@@ -239,6 +242,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     parser = _build_parser()
     parsed_arguments = parser.parse_args(arguments)
+    if parsed_arguments.command == "claim":
+        return handle_claim_command(parsed_arguments)
+
     if parsed_arguments.command == "project":
         if parsed_arguments.project_command == "list":
             repository = ProjectRepository(parsed_arguments.database)
