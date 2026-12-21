@@ -4,11 +4,13 @@ An open-source, modular Python engine for organizing the research, writing,
 production, quality review, and publishing workflows for bilingual engineering
 documentaries.
 
-The current release provides documentary project management, a five-stage
-workflow, project languages and metadata, archive/restore history, a reusable
-research-source catalogue, project-source associations, SQLite schema
-migrations, and a command-line interface. Script generation, media production,
-and publishing integrations remain planned capabilities.
+The current release provides documentary project management, a persisted
+five-stage pipeline foundation, archive/restore history, research sources,
+claims and evidence passages, documents and citations, immutable revisions,
+historical evidence/bibliography snapshots, and deterministic revision export.
+The five stage records are persisted, but dedicated workflow orchestration,
+tasks, and transition-history tooling are not yet implemented. Script
+generation, media production, and publishing integrations remain planned.
 
 ## Requirements
 
