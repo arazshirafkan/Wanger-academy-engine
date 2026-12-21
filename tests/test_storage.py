@@ -550,7 +550,7 @@ def test_v2_migration_preserves_data_through_v7(
         ("restore", "2026-04-05T06:07:08+00:00"),
         ("archive", archived_at),
     ]
-    assert version == 9
+    assert version == 10
     assert "custom_project_title_idx" in index_names
     assert violations == []
 
@@ -626,7 +626,7 @@ def test_v1_migration_rolls_back_after_success_before_commit(
             assert "archived_at" in columns
             assert project == ("active", "2026-03-04T10:06:07+00:00")
             assert event_count == 1
-            assert version == 9
+            assert version == 10
             raise RuntimeError("forced failure after migration before commit")
 
     monkeypatch.setattr(storage, "database_connection", fail_before_commit)
@@ -655,8 +655,8 @@ def test_v1_migration_rolls_back_after_success_before_commit(
     assert project == ("archived",)
 
 
-def test_schema_v5_migrates_to_v9_and_preserves_existing_data(tmp_path: Path) -> None:
-    database_path = tmp_path / "v5-to-v9.sqlite3"
+def test_schema_v5_migrates_to_v10_and_preserves_existing_data(tmp_path: Path) -> None:
+    database_path = tmp_path / "v5-to-v10.sqlite3"
     initialize_database(database_path)
     with database_connection(database_path) as connection:
         connection.execute(
@@ -695,6 +695,7 @@ def test_schema_v5_migrates_to_v9_and_preserves_existing_data(tmp_path: Path) ->
             )
             """
         )
+        connection.execute("DROP TABLE IF EXISTS research_intakes")
         connection.execute("PRAGMA user_version = 5")
 
     initialize_database(database_path)
@@ -713,7 +714,7 @@ def test_schema_v5_migrates_to_v9_and_preserves_existing_data(tmp_path: Path) ->
         }
         violations = connection.execute("PRAGMA foreign_key_check").fetchall()
 
-    assert version == 9
+    assert version == 10
     assert project == ("Existing v5 project",)
     assert {
         "content_documents",
@@ -759,6 +760,7 @@ def test_schema_v6_to_v7_failure_rolls_back_all_ddl(tmp_path, monkeypatch):
             )
             """
         )
+        connection.execute("DROP TABLE IF EXISTS research_intakes")
         connection.execute("PRAGMA user_version = 6")
 
     original_migration = storage._migrate_v6_to_v7
@@ -1088,6 +1090,7 @@ def test_schema_v6_migrates_to_v7_and_preserves_document_data(
             )
             """
         )
+        connection.execute("DROP TABLE IF EXISTS research_intakes")
         connection.execute("PRAGMA user_version = 6")
 
     initialize_database(database_path)
@@ -1108,7 +1111,7 @@ def test_schema_v6_migrates_to_v7_and_preserves_document_data(
         }
         violations = connection.execute("PRAGMA foreign_key_check").fetchall()
 
-    assert version == 9
+    assert version == 10
     assert section == ("intro", "Introduction", "")
     assert {
         "document_revisions",
@@ -1121,7 +1124,7 @@ def test_schema_v6_migrates_to_v7_and_preserves_document_data(
 def test_schema_v7_migrates_evidence_rows_to_deterministic_passages(
     tmp_path: Path,
 ) -> None:
-    database_path = tmp_path / "v7-to-v9.sqlite3"
+    database_path = tmp_path / "v7-to-v10.sqlite3"
     initialize_database(database_path)
     with database_connection(database_path) as connection:
         connection.execute("DROP TABLE revision_citation_evidence")
@@ -1167,6 +1170,7 @@ def test_schema_v7_migrates_evidence_rows_to_deterministic_passages(
             VALUES ('claim-1', 'source-1', 'supports', 'p. 10', 'legacy note',
                     '2026-01-02T03:04:05+00:00')"""
         )
+        connection.execute("DROP TABLE IF EXISTS research_intakes")
         connection.execute("PRAGMA user_version = 7")
 
     initialize_database(database_path)
@@ -1184,7 +1188,7 @@ def test_schema_v7_migrates_evidence_rows_to_deterministic_passages(
         ).fetchone()
         violations = connection.execute("PRAGMA foreign_key_check").fetchall()
 
-    assert version == 9
+    assert version == 10
     assert old_table is None
     namespace = uuid5(NAMESPACE_URL, "https://wanger-academy.invalid/schema/evidence")
     expected_id = str(
@@ -1244,6 +1248,7 @@ def test_schema_v7_to_v8_failure_rolls_back_table_and_version(
             VALUES ('rollback-claim', 'rollback-source', 'supports', 'p. 1',
                     'must survive rollback', '2026-01-01T00:00:00+00:00')"""
         )
+        connection.execute("DROP TABLE IF EXISTS research_intakes")
         connection.execute("PRAGMA user_version = 7")
 
     original = storage._migrate_v7_to_v8
@@ -1287,6 +1292,7 @@ def test_schema_v8_to_v9_failure_rolls_back_snapshot_ddl(
         connection.execute(
             "ALTER TABLE document_revisions DROP COLUMN evidence_snapshot_version"
         )
+        connection.execute("DROP TABLE IF EXISTS research_intakes")
         connection.execute("PRAGMA user_version = 8")
 
     original = storage._migrate_v8_to_v9

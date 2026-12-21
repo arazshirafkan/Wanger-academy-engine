@@ -1,8 +1,8 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phase 0 documentation and Milestone 11 stabilization completed  
-**Current schema:** v9  
-**Current implementation baseline:** main branch after Milestone 11  
+**Roadmap status:** Phase 0 and Phase 1 completed  
+**Current schema:** v10  
+**Current implementation baseline:** main branch after Phase 1 Research Intake  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
 
@@ -26,6 +26,7 @@ The following capabilities are in the current main branch:
 | Project management | Project metadata, languages, audience, target date, lifecycle status, five persisted stages |
 | Archive history | Separate archive/restore state using `archived_at` and event history |
 | Research catalogue | Local source records, metadata, DOI normalization, search, project associations |
+| Research intake | Public Crossref/DataCite DOI metadata, URL reference registration, local PDF text extraction, SHA-256 provenance, human review |
 | Claims | Reusable factual/technical claims and evidence relationships |
 | Evidence passages | Multiple individually identified passages per claim/source relationship |
 | Documents | Documents, ordered sections, plain-text body, citations, bibliography, structural validation |
@@ -51,32 +52,26 @@ automated workflows or trigger production actions.
 - Identified and closed obsolete or superseded pull requests after confirming
   their changes were already present in main.
 
-## 4. Proposed next phases
+## 4. Phase 1: Research Intake
+
+**Status: completed**
+
+- Added schema v10 provenance records with unique intake identity, provider, retrieval timestamp, source link, review state, and PDF artifact metadata.
+- Added public DOI metadata lookup through Crossref with DataCite fallback, local catalogue caching, bounded responses, timeout handling, and explicit provider errors.
+- Added URL reference registration without fetching arbitrary pages or scraping.
+- Added local PDF storage using SHA-256 content addressing and selectable-text extraction with pypdf.
+- Added file-size, page-count, extracted-text, encrypted-file, and PDF-header safeguards.
+- Added pending/accepted/rejected human metadata review and CLI commands to inspect intake provenance and read extracted text.
+- Kept abstracts, OCR, claim extraction, scientific verification, and arbitrary URL fetching out of scope.
+- Added architecture documentation, README examples, migration tests, provider tests, PDF tests, and CLI tests.
+
+The URL no-fetch boundary is intentional. General web-page fetching requires a separate SSRF, DNS, redirect, content-type, licensing, and resource-limit design.
+
+## 5. Proposed next phases
 
 These are proposed product phases, not yet implemented milestones. Each phase
 must receive its own design review, acceptance criteria, implementation PR,
 and successful GitHub Actions run before it is considered complete.
-
-### Phase 1: Research Intake
-
-Turn the manually maintained research catalogue into a controlled intake
-workflow.
-
-Potential scope:
-- Import metadata from user-supplied DOI, URL, and local documents.
-- Preserve source URL, retrieval time, original file identity, and extraction
-  provenance.
-- Add PDF text extraction and, only if justified, optional OCR.
-- Keep extracted text separate from short user-authored evidence notes.
-- Require human confirmation before imported metadata or extracted claims
-  become trusted project records.
-
-Guardrails:
-- No scraping or external provider until its legal, technical, and cost
-  implications are reviewed.
-- Prefer local/offline and free/open-source components.
-- Network access must be explicit, bounded, and testable.
-- Never treat successful ingestion as proof of source authenticity or truth.
 
 ### Phase 2: Content Planning
 
@@ -141,7 +136,7 @@ Collect permitted channel/video metrics such as impressions, click-through
 rate, retention, and audience response. Use them to improve future planning
 without allowing engagement metrics to override factual quality.
 
-## 5. Cross-cutting architecture rules
+## 6. Cross-cutting architecture rules
 
 1. Preserve the existing domain/repository/service/CLI separation.
 2. Keep SQLite migrations transactional and backward-compatible.
@@ -155,14 +150,14 @@ without allowing engagement metrics to override factual quality.
    failure cases.
 10. Keep each milestone small enough to review independently.
 
-## 6. Next priorities
+## 7. Next priorities
 
-1. Design Research Intake boundaries and threat/cost model.
-2. Define Content Planning domain objects and traceability to claims/evidence.
-3. Specify Script Development interfaces only after the planning model is
+1. Define Content Planning domain objects and traceability to claims/evidence.
+2. Specify Script Development interfaces only after the planning model is
    stable.
+3. Design editorial quality-control requirements before automating reviews.
 
-## 7. Definition of done for future phases
+## 8. Definition of done for future phases
 
 A future phase is complete only when its scope and non-goals are documented,
 acceptance criteria are testable, implementation is merged through a reviewed

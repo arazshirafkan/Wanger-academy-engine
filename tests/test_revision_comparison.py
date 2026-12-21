@@ -390,7 +390,7 @@ def test_version_one_revision_distinguishes_genuinely_empty_evidence(tmp_path):
     assert revision.sections[0].citations[0].evidence == ()
 
 
-def test_legacy_revision_remains_marked_unavailable_after_v9_migration(tmp_path):
+def test_legacy_revision_remains_marked_unavailable_after_v10_migration(tmp_path):
     database = tmp_path / "legacy-revision-snapshot.sqlite3"
     project, claim, _, service = _service(database)
     document = service.create_document(
@@ -403,6 +403,7 @@ def test_legacy_revision_remains_marked_unavailable_after_v9_migration(tmp_path)
     revision = service.create_revision(document.document_id)
 
     with sqlite3.connect(database) as connection:
+        connection.execute("DROP TABLE IF EXISTS research_intakes")
         connection.execute("DROP TABLE revision_citation_evidence")
         connection.execute("DROP TABLE revision_bibliography_sources")
         connection.execute("DROP INDEX idx_revision_sections_revision_identity")
