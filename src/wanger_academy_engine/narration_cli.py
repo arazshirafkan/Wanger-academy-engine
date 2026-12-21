@@ -208,9 +208,7 @@ def handle_narration_command(args: argparse.Namespace) -> int:
                     args.entry_id,
                     args.pronunciation,
                     notation=(
-                        PronunciationNotation(args.notation)
-                        if args.notation
-                        else None
+                        PronunciationNotation(args.notation) if args.notation else None
                     ),
                     notes=args.notes,
                 )
