@@ -259,7 +259,9 @@ def test_revision_preserves_unicode_and_claim_wording_after_working_changes(tmp_
 def test_revision_history_prevents_cascading_document_deletion(tmp_path):
     database = tmp_path / "revision-retention.sqlite3"
     project, _, _, service = _setup(database)
-    document = service.create_document(project.project_id, "Archived draft", language="en")
+    document = service.create_document(
+        project.project_id, "Archived draft", language="en"
+    )
     revision = service.create_revision(document.document_id)
 
     with sqlite3.connect(database) as connection:
