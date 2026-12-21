@@ -10,7 +10,11 @@ from wanger_academy_engine.citation_models import (
     DocumentType,
     IntegrityFinding,
 )
-from wanger_academy_engine.citation_repositories import CitationRepository
+from wanger_academy_engine.citation_repositories import (
+    CitationRepository,
+    MissingDocumentError,
+    MissingSectionError,
+)
 from wanger_academy_engine.claim_repositories import ClaimRepository
 from wanger_academy_engine.repositories import ResearchSourceRepository
 
@@ -58,7 +62,7 @@ class CitationService:
     ) -> ContentDocument:
         existing = self._repository.get_document(document_id)
         if existing is None:
-            raise ValueError(f"Document {document_id} was not found.")
+            raise MissingDocumentError(f"Document {document_id} was not found.")
         return self._repository.update_document(
             ContentDocument(
                 document_id=existing.document_id,
@@ -74,7 +78,12 @@ class CitationService:
         )
 
     def add_section(
-        self, document_id: UUID, section_key: str, title: str, *, position: int,
+        self,
+        document_id: UUID,
+        section_key: str,
+        title: str,
+        *,
+        position: int,
         body: str = "",
     ) -> DocumentSection:
         return self._repository.add_section(
@@ -97,7 +106,7 @@ class CitationService:
     ) -> DocumentSection:
         existing = self._repository.get_section(section_id)
         if existing is None:
-            raise ValueError(f"Section {section_id} was not found.")
+            raise MissingSectionError(f"Section {section_id} was not found.")
         return self._repository.update_section(
             DocumentSection(
                 section_id=existing.section_id,
