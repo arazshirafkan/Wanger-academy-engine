@@ -183,9 +183,7 @@ def test_missing_claim_source_and_project_are_reported(tmp_path):
     claim = claims.create_claim("A testable proposition")
     with pytest.raises(ClaimSourceNotFoundError):
         claims.attach_evidence(
-            claim.claim_id,
-            uuid4(),
-            relationship=EvidenceRelationship.SUPPORTS
+            claim.claim_id, uuid4(), relationship=EvidenceRelationship.SUPPORTS
         )
     with pytest.raises(ClaimProjectNotFoundError):
         claims.attach_to_project(uuid4(), uuid4())
