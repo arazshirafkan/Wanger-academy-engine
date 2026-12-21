@@ -292,9 +292,10 @@ def test_revision_preserves_evidence_and_bibliography_after_live_edits(tmp_path)
     second_citation_evidence = revision.sections[1].citations[0].evidence
     assert len(first_citation_evidence) == 3
     assert len(second_citation_evidence) == 3
-    assert {
-        item.relationship for item in first_citation_evidence
-    } == {"supports", "contradicts"}
+    assert {item.relationship for item in first_citation_evidence} == {
+        "supports",
+        "contradicts",
+    }
     assert passage.evidence_id in {
         item.original_evidence_id for item in first_citation_evidence
     }
@@ -317,9 +318,12 @@ def test_revision_preserves_evidence_and_bibliography_after_live_edits(tmp_path)
     assert reread is not None
     assert reread.evidence_snapshot_version == 1
     assert len(reread.bibliography) == 2
-    assert next(
-        item for item in reread.bibliography if item.source_id == source.source_id
-    ).title == "Bridge handbook"
+    assert (
+        next(
+            item for item in reread.bibliography if item.source_id == source.source_id
+        ).title
+        == "Bridge handbook"
+    )
     reread_first = reread.sections[0].citations[0].evidence
     reread_second = reread.sections[1].citations[0].evidence
     assert len(reread_first) == 3
