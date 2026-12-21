@@ -6,6 +6,10 @@ from wanger_academy_engine.citation_models import ContentDocument, DocumentType
 from wanger_academy_engine.citation_repositories import CitationRepository
 from wanger_academy_engine.claim_models import Claim
 from wanger_academy_engine.claim_repositories import ClaimRepository
+from wanger_academy_engine.models import DocumentaryProject
+from wanger_academy_engine.planning_repositories import ContentPlanningRepository
+from wanger_academy_engine.planning_services import ContentPlanningService
+from wanger_academy_engine.repositories import ProjectRepository
 from wanger_academy_engine.script_development import ScriptDevelopmentService
 from wanger_academy_engine.script_generation import (
     ScriptGenerationError,
@@ -18,10 +22,6 @@ from wanger_academy_engine.script_providers import (
     ProviderRequestError,
     TextGenerationResult,
 )
-from wanger_academy_engine.models import DocumentaryProject
-from wanger_academy_engine.planning_repositories import ContentPlanningRepository
-from wanger_academy_engine.planning_services import ContentPlanningService
-from wanger_academy_engine.repositories import ProjectRepository
 from wanger_academy_engine.storage import database_connection
 
 

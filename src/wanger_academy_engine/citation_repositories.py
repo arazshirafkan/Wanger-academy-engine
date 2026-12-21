@@ -78,7 +78,10 @@ class CitationRepository:
             raise ValueError("all sections must belong to the supplied document")
         if any(citation.section_id not in section_ids for citation in citations):
             raise ValueError("all citations must belong to a supplied section")
-        if origin_plan_id is not None and document.document_type is not DocumentType.SCRIPT:
+        if (
+            origin_plan_id is not None
+            and document.document_type is not DocumentType.SCRIPT
+        ):
             raise ValueError("only script documents can have a content-plan origin")
 
         with database_connection(self._database_path) as connection:

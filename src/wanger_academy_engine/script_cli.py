@@ -10,10 +10,7 @@ from wanger_academy_engine.claim_repositories import ClaimRepository
 from wanger_academy_engine.planning_repositories import ContentPlanningRepository
 from wanger_academy_engine.repositories import ProjectRepository
 from wanger_academy_engine.script_development import ScriptDevelopmentService
-from wanger_academy_engine.script_generation import (
-    ScriptGenerationError,
-    ScriptGenerationService,
-)
+from wanger_academy_engine.script_generation import ScriptGenerationService
 from wanger_academy_engine.script_generation_repositories import (
     ScriptGenerationRepository,
 )

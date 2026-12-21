@@ -62,7 +62,9 @@ class ScriptGenerationService:
         if document is None:
             raise ScriptGenerationError(f"Document {document_id} was not found.")
         if document.document_type is not DocumentType.SCRIPT:
-            raise ScriptGenerationError("AI generation is allowed only for script documents.")
+            raise ScriptGenerationError(
+                "AI generation is allowed only for script documents."
+            )
 
         plan_id = self._generations.get_origin_plan_id(document_id)
         if plan_id is None:
@@ -118,7 +120,8 @@ class ScriptGenerationService:
             "claims, or technical facts. If the supplied material is insufficient, "
             "insert a concise [EDITORIAL CHECK: ...] note instead of guessing. "
             "Respect the stated audience, scope, language, and chapter duration. "
-            "Write natural spoken narration, not an outline, table, or meta-commentary. "
+            "Write natural spoken narration, not an outline, table, or "
+            "meta-commentary. "
             "Do not claim that any claim or source has been independently verified. "
             "Return only the narration text."
         )
@@ -128,7 +131,8 @@ class ScriptGenerationService:
             chapter = chapters_by_key.get(section.section_key)
             if chapter is None:
                 raise ScriptGenerationError(
-                    f"section {section.section_key!r} is not present in the approved plan"
+                    f"section {section.section_key!r} is not present "
+                    "in the approved plan"
                 )
             citations = documents.list_citations(section.section_id)
             if not citations:
@@ -193,7 +197,8 @@ class ScriptGenerationService:
                 ) from None
             except (TimeoutError, OSError, ValueError) as exc:
                 raise ScriptGenerationError(
-                    f"provider request failed ({type(exc).__name__}); no generated text was saved"
+                    f"provider request failed ({type(exc).__name__}); "
+                    "no generated text was saved"
                 ) from None
             outputs.append(
                 GeneratedSectionRecord(

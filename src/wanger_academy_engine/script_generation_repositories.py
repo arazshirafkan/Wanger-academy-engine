@@ -71,7 +71,9 @@ class ScriptGenerationRepository:
         token_inputs = [item.input_tokens for item in outputs]
         token_outputs = [item.output_tokens for item in outputs]
         total_input = (
-            sum(token_inputs) if all(value is not None for value in token_inputs) else None
+            sum(token_inputs)
+            if all(value is not None for value in token_inputs)
+            else None
         )
         total_output = (
             sum(token_outputs)
@@ -226,7 +228,9 @@ class ScriptGenerationRepository:
             if row is None:
                 raise LookupError(f"Section {section_id} was not found.")
             if row[1] != "script":
-                raise ValueError("AI generation review is allowed only for script sections")
+                raise ValueError(
+                    "AI generation review is allowed only for script sections"
+                )
             latest = connection.execute(
                 """
                 SELECT generated.generation_id

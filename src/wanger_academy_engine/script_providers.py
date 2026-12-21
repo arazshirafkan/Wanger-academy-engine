@@ -8,8 +8,8 @@ import json
 from dataclasses import dataclass
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
 from typing import Protocol
+from urllib.request import Request, urlopen
 
 
 class ProviderConfigurationError(ValueError):
@@ -38,7 +38,10 @@ class TextGenerationRequest:
             value = getattr(self, name)
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"{name} must be a non-empty string")
-        if type(self.max_output_tokens) is not int or not 1 <= self.max_output_tokens <= 8192:
+        if (
+            type(self.max_output_tokens) is not int
+            or not 1 <= self.max_output_tokens <= 8192
+        ):
             raise ValueError("max_output_tokens must be between 1 and 8192")
         if (
             isinstance(self.temperature, bool)
@@ -85,14 +88,18 @@ class OpenAICompatibleProvider:
             raise ProviderConfigurationError("model_id must not be empty")
         if not isinstance(base_url, str) or not base_url.strip():
             raise ProviderConfigurationError("base_url must not be empty")
-        if api_key is not None and (not isinstance(api_key, str) or not api_key.strip()):
+        if api_key is not None and (
+            not isinstance(api_key, str) or not api_key.strip()
+        ):
             raise ProviderConfigurationError("api_key must be non-empty when supplied")
         if (
             isinstance(timeout_seconds, bool)
             or not isinstance(timeout_seconds, (int, float))
             or not 1 <= timeout_seconds <= 600
         ):
-            raise ProviderConfigurationError("timeout_seconds must be between 1 and 600")
+            raise ProviderConfigurationError(
+                "timeout_seconds must be between 1 and 600"
+            )
 
         normalized = base_url.strip().rstrip("/")
         parsed = urlsplit(normalized)
@@ -166,9 +173,16 @@ class OpenAICompatibleProvider:
         try:
             body = json.loads(raw.decode("utf-8"))
             text = body["choices"][0]["message"]["content"]
-        except (UnicodeDecodeError, json.JSONDecodeError, KeyError, IndexError, TypeError):
+        except (
+            UnicodeDecodeError,
+            json.JSONDecodeError,
+            KeyError,
+            IndexError,
+            TypeError,
+        ):
             raise ProviderRequestError(
-                "invalid_response", "provider returned an invalid chat-completions response"
+                "invalid_response",
+                "provider returned an invalid chat-completions response",
             ) from None
         if not isinstance(text, str) or not text.strip():
             raise ProviderRequestError(
@@ -176,7 +190,8 @@ class OpenAICompatibleProvider:
             )
         if len(text) > 30_000:
             raise ProviderRequestError(
-                "output_too_large", "provider output exceeded the 30,000 character limit"
+                "output_too_large",
+                "provider output exceeded the 30,000 character limit",
             )
 
         usage = body.get("usage") or {}
