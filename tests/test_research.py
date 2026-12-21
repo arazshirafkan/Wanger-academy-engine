@@ -199,7 +199,6 @@ def test_cli_database_schema_is_current(tmp_path):
         assert connection.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
 
 
-
 def test_cli_can_update_source_and_preserves_creation_timestamp(tmp_path, capsys):
     database = tmp_path / "update-source.sqlite3"
     assert (
