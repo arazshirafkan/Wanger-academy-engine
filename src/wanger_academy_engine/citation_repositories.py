@@ -39,7 +39,8 @@ class CitationRepository:
                 raise MissingDocumentError(f"Project {document.project_id} was not found.")
             connection.execute(
                 """INSERT INTO content_documents
-                (document_id, project_id, title, language, document_type, created_at, updated_at)
+                (document_id, project_id, title, language, document_type,
+                 created_at, updated_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?)""",
                 (str(document.document_id), str(document.project_id), document.title, document.language,
                  document.document_type.value, _datetime_to_text(document.created_at), _datetime_to_text(document.updated_at)),
@@ -56,7 +57,10 @@ class CitationRepository:
         with database_connection(self._database_path) as connection:
             connection.row_factory = sqlite3.Row
             rows = connection.execute(
-                "SELECT * FROM content_documents WHERE project_id=? ORDER BY title COLLATE NOCASE, document_id",
+                (
+                    "SELECT * FROM content_documents WHERE project_id=? "
+                    "ORDER BY title COLLATE NOCASE, document_id"
+                ),
                 (str(project_id),),
             ).fetchall()
         return tuple(_document(row) for row in rows)
@@ -67,7 +71,8 @@ class CitationRepository:
                 raise MissingDocumentError(f"Document {section.document_id} was not found.")
             connection.execute(
                 """INSERT INTO document_sections
-                (section_id, document_id, section_key, title, position, created_at, updated_at)
+                (section_id, document_id, section_key, title, position,
+                 created_at, updated_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?)""",
                 (str(section.section_id), str(section.document_id), section.section_key, section.title,
                  section.position, _datetime_to_text(section.created_at), _datetime_to_text(section.updated_at)),
@@ -84,7 +89,10 @@ class CitationRepository:
         with database_connection(self._database_path) as connection:
             connection.row_factory = sqlite3.Row
             rows = connection.execute(
-                "SELECT * FROM document_sections WHERE document_id=? ORDER BY position, section_id",
+                (
+                    "SELECT * FROM document_sections WHERE document_id=? "
+                    "ORDER BY position, section_id"
+                ),
                 (str(document_id),),
             ).fetchall()
         return tuple(_section(row) for row in rows)
@@ -108,7 +116,10 @@ class CitationRepository:
         with database_connection(self._database_path) as connection:
             connection.row_factory = sqlite3.Row
             rows = connection.execute(
-                "SELECT * FROM citations WHERE section_id=? ORDER BY position, citation_id",
+                (
+                    "SELECT * FROM citations WHERE section_id=? "
+                    "ORDER BY position, citation_id"
+                ),
                 (str(section_id),),
             ).fetchall()
         return tuple(_citation(row) for row in rows)
