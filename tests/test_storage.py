@@ -1399,3 +1399,51 @@ def test_schema_v8_to_v9_failure_rolls_back_snapshot_ddl(
     assert "evidence_snapshot_version" not in columns
     assert snapshot_tables == set()
     assert indexes == set()
+
+
+
+def test_v12_database_migrates_script_generation_provenance(tmp_path: Path) -> None:
+    from wanger_academy_engine.citation_models import ContentDocument, DocumentType
+    from wanger_academy_engine.citation_repositories import CitationRepository
+    from wanger_academy_engine.models import DocumentaryProject
+    from wanger_academy_engine.repositories import ProjectRepository
+
+    database_path = tmp_path / "v12-to-v13.sqlite3"
+    initialize_database(database_path)
+    project = DocumentaryProject(title="Preserved project")
+    ProjectRepository(database_path).save(project)
+    document = ContentDocument(
+        project_id=project.project_id,
+        title="Preserved script",
+        language="en",
+        document_type=DocumentType.SCRIPT,
+    )
+    CitationRepository(database_path).create_document(document)
+
+    with database_connection(database_path) as connection:
+        connection.execute("DROP TABLE script_generation_sections")
+        connection.execute("DROP TABLE script_generations")
+        connection.execute("DROP TABLE script_document_origins")
+        connection.execute("PRAGMA user_version = 12")
+
+    initialize_database(database_path)
+
+    with database_connection(database_path) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
+        preserved = connection.execute(
+            "SELECT title FROM content_documents WHERE document_id = ?",
+            (str(document.document_id),),
+        ).fetchone()
+    assert version == 13
+    assert {
+        "script_document_origins",
+        "script_generations",
+        "script_generation_sections",
+    } <= tables
+    assert preserved == ("Preserved script",)
