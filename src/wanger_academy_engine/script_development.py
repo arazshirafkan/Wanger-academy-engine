@@ -50,7 +50,7 @@ class ScriptDevelopmentService:
         if not chapters:
             raise ScriptDevelopmentError("approved plan has no chapters")
         if self._projects.get_by_id(plan.project_id) is None:
-            raise ScriptDevelopmentError(f"Project {plan.project_id} was not found.)
+            raise ScriptDevelopmentError(f"Project {plan.project_id} was not found.")
 
         chapter_claims = {}
         with database_connection(self._database_path) as connection:
@@ -102,7 +102,7 @@ class ScriptDevelopmentService:
             raise TypeError("body must be a string")
         section = self._documents.get_section(section_id)
         if section is None:
-            raise ScriptDevelopmentError(f"Script section {section_id} was not found.)
+            raise ScriptDevelopmentError(f"Script section {section_id} was not found.")
         updated_at = max(datetime.now(UTC), section.updated_at)
         updated = replace(section, body=body, updated_at=updated_at)
         return self._documents.update_section(updated)
@@ -110,7 +110,7 @@ class ScriptDevelopmentService:
     def validate(self, document_id: UUID) -> dict[str, object]:
         document = self._documents.get_document(document_id)
         if document is None:
-            raise ScriptDevelopmentError(f"Document {document_id} was not found.)
+            raise ScriptDevelopmentError(f"Document {document_id} was not found.")
         if document.document_type is not DocumentType.SCRIPT:
             raise ScriptDevelopmentError("document is not a script")
 
