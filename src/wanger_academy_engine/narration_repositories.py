@@ -470,7 +470,9 @@ class NarrationRepository:
                     f"Narration track {track_id} was not found."
                 )
             if track["status"] == NarrationStatus.APPROVED.value:
-                raise ValueError("approved narration pronunciation snapshots are immutable")
+                raise ValueError(
+                    "approved narration pronunciation snapshots are immutable"
+                )
             snapshot = db.execute(
                 """
                 SELECT snapshot_id, review_status
@@ -686,7 +688,8 @@ class NarrationRepository:
             db.row_factory = sqlite3.Row
             snapshots = db.execute(
                 """
-                SELECT snapshot_id, source_entry_id AS entry_id, term, pronunciation, review_status
+                SELECT snapshot_id, source_entry_id AS entry_id, term,
+                       pronunciation, review_status
                 FROM narration_pronunciation_snapshots
                 WHERE track_id = ?
                 ORDER BY normalized_term, snapshot_id
@@ -712,7 +715,8 @@ class NarrationRepository:
                 NarrationFinding(
                     "estimated_timing",
                     "warning",
-                    "One or more subtitle timings are estimates, not audio-synchronized timings.",
+                    "One or more subtitle timings are estimates, not audio-",
+                    "synchronized timings.",
                 )
             )
         return tuple(findings)
@@ -748,7 +752,8 @@ class NarrationRepository:
             }
             if status not in allowed[current]:
                 raise ValueError(
-                    f"invalid narration status transition: {current.value} -> {status.value}"
+                    "invalid narration status transition: "
+                    f"{current.value} -> {status.value}"
                 )
             if status is NarrationStatus.APPROVED:
                 findings = self.readiness(track_id)
@@ -820,7 +825,9 @@ class NarrationRepository:
             if item.severity == "blocker"
         ]
         if blockers:
-            raise ValueError("subtitle export is blocked by narration readiness findings")
+            raise ValueError(
+                "subtitle export is blocked by narration readiness findings"
+            )
         segments = self.list_segments(track_id)
         lines = ["WEBVTT", ""] if subtitle_format == "vtt" else []
         for index, segment in enumerate(segments, start=1):
