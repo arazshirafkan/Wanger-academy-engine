@@ -85,7 +85,7 @@ def test_schema_v3_migrates_to_v7_without_changing_existing_project(tmp_path):
         connection.execute("DROP TABLE citations")
         connection.execute("DROP TABLE document_sections")
         connection.execute("DROP TABLE content_documents")
-        connection.execute("DROP TABLE claim_evidence")
+        connection.execute("DROP TABLE claim_evidence_passages")
         connection.execute("DROP TABLE project_claims")
         connection.execute("DROP TABLE claims")
         connection.execute("PRAGMA user_version = 3")
