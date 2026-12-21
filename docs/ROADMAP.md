@@ -121,14 +121,16 @@ dashboard are not part of this phase.
   with OpenAI chat completions; support hosted HTTPS endpoints and local
   localhost endpoints without an SDK dependency.
 - Build prompts from the approved plan, chapter context, linked claim
-  statements, and recorded evidence passages. Do not copy planning summaries
-  as narration or silently invent missing facts.
+  statements, and recorded evidence passages. Require a supporting evidence
+  excerpt for every claim and block unresolved contradicting evidence. Do not
+  copy planning summaries as narration or silently invent missing facts.
 - Persist prompt text/version/hash, provider/model/endpoint, plan snapshot,
   request IDs, token usage, output text/hash, and generation timestamps.
 - Require explicit human review per generated section. Validation rejects
   unreviewed, rejected, or post-review-edited AI text.
 - Apply all generated section bodies and provenance in one database
   transaction; a failed provider call never applies partial narration.
+  Optimistic content hashes prevent concurrent human edits from being overwritten.
 - Save immutable checkpoints through the existing revision snapshot system.
 - Add schema v13 migration; no new runtime dependency.
 

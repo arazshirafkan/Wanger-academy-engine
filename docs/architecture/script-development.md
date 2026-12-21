@@ -18,9 +18,10 @@ unverified until a human reviews it.
 5. Write narration with `script section <section-id> --body ...`, or configure
    an OpenAI-compatible endpoint and run `script generate <document-id>`.
 6. AI generation requires the source plan to remain approved and every chapter
-   to have linked claim citations. Each section is generated separately from
-   its chapter, audience/scope context, linked claim statements, and recorded
-   evidence passages.
+   to have linked claim citations. Every linked claim must still have at least
+   one supporting evidence excerpt and no unresolved contradicting passage.
+   Each section is generated separately from its chapter, audience/scope
+   context, linked claim statements, and recorded evidence passages.
 7. AI output is saved as an unverified draft. Run
    `script review <section-id> --decision accept|reject` after checking the
    current text against the underlying sources.
@@ -60,8 +61,11 @@ Schema v13 adds:
 
 Generation persistence and applying generated section bodies are one database
 transaction. The service first obtains every section result; if any provider
-call fails, no partial narration is applied. Prompt and output hashes are
-SHA-256. Provider credentials are not stored.
+call fails, no partial narration is applied. The service also compares each
+section's pre-generation content hash before committing, so a concurrent human
+edit is never overwritten. Oversized chapter prompts are rejected before any
+provider call. Prompt and output hashes are SHA-256. Provider credentials are
+not stored.
 
 ## Human review and traceability
 
