@@ -1,7 +1,7 @@
 # Content Planning
 
-**Status:** Implemented in Phase 2 on the feature branch; becomes part of the
-implemented baseline only after merge and successful CI.
+**Status:** Implemented on `main` by PR #32. The required GitHub Actions
+matrix passed on Ubuntu and Windows with Python 3.11 and 3.14.
 
 ## Purpose
 
