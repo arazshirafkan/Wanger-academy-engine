@@ -108,7 +108,6 @@ def test_duplicate_citation_target_is_rejected(tmp_path):
         service.attach(section.section_id, claim.claim_id, locator="p. 1")
 
 
-
 def test_document_and_section_updates_preserve_stable_identity(tmp_path):
     database = tmp_path / "document-updates.sqlite3"
     project, _, _, service = _setup(database)
