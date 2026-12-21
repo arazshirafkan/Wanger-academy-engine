@@ -86,9 +86,10 @@ class ResearchIntake:
                     raise TypeError(f"{name} must be a string or None")
                 object.__setattr__(self, name, value.strip() or None)
         if self.sha256 is not None:
-            if not isinstance(self.sha256, str) or re.fullmatch(
-                r"[0-9a-f]{64}", self.sha256
-            ) is None:
+            if (
+                not isinstance(self.sha256, str)
+                or re.fullmatch(r"[0-9a-f]{64}", self.sha256) is None
+            ):
                 raise ValueError("sha256 must be a lowercase SHA-256 digest")
         if self.page_count is not None and (
             type(self.page_count) is not int or self.page_count < 1
