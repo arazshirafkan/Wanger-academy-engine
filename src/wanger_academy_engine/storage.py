@@ -546,7 +546,6 @@ def _migrate_v4_to_v5(connection: sqlite3.Connection) -> None:
         )
 
 
-
 def _migrate_v5_to_v6(connection: sqlite3.Connection) -> None:
     """Add document sections and claim citations without duplicating source data."""
     connection.execute(
