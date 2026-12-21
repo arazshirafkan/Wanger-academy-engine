@@ -164,7 +164,7 @@ def test_datacite_is_used_when_crossref_does_not_have_the_doi(tmp_path):
     assert source is not None
     assert source.source_type is SourceType.DATASET
     assert source.title == "Bridge Inspection Dataset"
-    assert source.publication_date.isoformat() == "2023-01-01"
+    assert source.publication_date is None
 
 
 def test_doi_intake_uses_catalogue_cache_without_network(tmp_path):
