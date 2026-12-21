@@ -250,7 +250,8 @@ Architecture and product planning:
 - [Citation management](docs/architecture/citation-management.md)
 - [Document revision and versioning](docs/architecture/document-revision-versioning.md)
 - [Revision evidence snapshots](docs/architecture/revision-evidence-snapshots.md)
-- [Revision export package](docs/architecture/revision-export-package.md)\n- [Video Rendering](docs/architecture/video-rendering.md)
+- [Revision export package](docs/architecture/revision-export-package.md)
+- [Video Rendering](docs/architecture/video-rendering.md)
 - [Development roadmap](docs/ROADMAP.md)
 
 ## Current limitations
