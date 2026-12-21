@@ -231,9 +231,7 @@ def test_generation_blocks_contradictory_evidence(tmp_path):
 
 def test_generation_refuses_to_overwrite_human_text_by_default(tmp_path):
     database = tmp_path / "overwrite.sqlite3"
-    draft, _, generator, generations, _, _ = build_generator(
-        database, FakeProvider()
-    )
+    draft, _, generator, generations, _, _ = build_generator(database, FakeProvider())
     section = CitationRepository(database).list_sections(draft.document_id)[0]
     with database_connection(database) as connection:
         connection.execute(
