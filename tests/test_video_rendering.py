@@ -247,8 +247,11 @@ def test_manifest_save_is_no_replace_and_execution_uses_safe_subprocess(
 ):
     database, board, track, audio_asset, _, _ = _approved_production(tmp_path)
     manifest = build_render_manifest(
-        database, board.storyboard_id, track.track_id, audio_asset.asset_id,
-        tmp_path / "rendered.mp4"
+        database,
+        board.storyboard_id,
+        track.track_id,
+        audio_asset.asset_id,
+        tmp_path / "rendered.mp4",
     )
     manifest_path = save_render_manifest(manifest, tmp_path / "render.json")
     with pytest.raises(RenderPlanningError, match="already exists"):
@@ -280,8 +283,11 @@ def test_manifest_save_is_no_replace_and_execution_uses_safe_subprocess(
 def test_execution_rejects_manifest_tampering(tmp_path):
     database, board, track, audio_asset, _, _ = _approved_production(tmp_path)
     manifest = build_render_manifest(
-        database, board.storyboard_id, track.track_id, audio_asset.asset_id,
-        tmp_path / "tampered.mp4"
+        database,
+        board.storyboard_id,
+        track.track_id,
+        audio_asset.asset_id,
+        tmp_path / "tampered.mp4",
     )
     manifest_path = save_render_manifest(manifest, tmp_path / "tampered.render.json")
     payload = json.loads(manifest_path.read_text(encoding="utf-8"))
