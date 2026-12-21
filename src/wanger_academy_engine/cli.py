@@ -27,6 +27,10 @@ from wanger_academy_engine.quality_cli import (
     add_quality_parser,
     handle_quality_command,
 )
+from wanger_academy_engine.render_cli import (
+    add_render_parser,
+    handle_render_command,
+)
 from wanger_academy_engine.repositories import (
     InvalidStoredProjectError,
     ProjectRepository,
@@ -190,6 +194,7 @@ def _build_parser() -> argparse.ArgumentParser:
     add_quality_parser(top_level_commands)
     add_visual_parser(top_level_commands)
     add_narration_parser(top_level_commands)
+    add_render_parser(top_level_commands)
 
     research_parser = top_level_commands.add_parser(
         "research", help="manage research sources and project references"
@@ -300,6 +305,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return handle_visual_command(parsed_arguments)
     if parsed_arguments.command == "narration":
         return handle_narration_command(parsed_arguments)
+    if parsed_arguments.command == "render":
+        return handle_render_command(parsed_arguments)
 
     if parsed_arguments.command == "project":
         if parsed_arguments.project_command == "list":
