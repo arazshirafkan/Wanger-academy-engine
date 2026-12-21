@@ -285,4 +285,3 @@ def test_revision_preserves_evidence_and_bibliography_after_live_edits(tmp_path)
     assert reread_evidence.relationship == "supports"
     assert reread_evidence.location == ""
     assert reread_evidence.excerpt_text is None
-
