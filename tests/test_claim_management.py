@@ -104,7 +104,7 @@ def test_schema_v4_migrates_to_v10_and_preserves_existing_records(tmp_path):
     source = make_source()
     source_repository.save_source(source)
     with sqlite3.connect(path) as connection:
-        connection.execute("DROP TABLE research_intakes")
+        connection.execute("DROP TABLE IF EXISTS research_intakes")
         connection.execute("DROP TABLE revision_citation_evidence")
         connection.execute("DROP TABLE revision_bibliography_sources")
         connection.execute("DROP INDEX idx_revision_sections_revision_identity")
