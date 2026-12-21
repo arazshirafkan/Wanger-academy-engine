@@ -129,7 +129,7 @@ def test_v11_migration_rolls_back_all_workflow_ddl_on_failure(tmp_path, monkeypa
         connection.execute("DROP TABLE IF EXISTS script_drafts")
         connection.execute("PRAGMA user_version = 11")
 
-    original = storage._migrate_v11_to_v13
+    original = storage._migrate_v11_to_v12
 
     def fail_after_ddl(connection):
         original(connection)
