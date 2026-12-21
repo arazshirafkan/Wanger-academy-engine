@@ -66,7 +66,7 @@ APIs, or an audio-generation dependency.
 
 ~~~bash
 # Create a revision only after the script draft is approved.
-wanger-academy document revision create <script-document-uuid> --change-note "Approved narration source"
+wanger-academy document revision create <script-document-uuid> --note "Approved narration source"
 
 # Create a narration snapshot from that immutable revision.
 wanger-academy narration track create <revision-uuid> --words-per-minute 130
