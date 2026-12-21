@@ -400,7 +400,9 @@ class CitationRepository:
                 (str(document_id),),
             ).fetchall()
             return tuple(
-                self._get_revision(connection, UUID(row["revision_id"]))
+                self._get_revision(
+                    connection, UUID(row["revision_id"])
+                )
                 for row in rows
             )
 
