@@ -72,3 +72,15 @@ class NarrationFinding:
     message: str
     segment_id: UUID | None = None
     entry_id: UUID | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class PronunciationSnapshot:
+    snapshot_id: UUID
+    track_id: UUID
+    source_entry_id: UUID
+    term: str
+    pronunciation: str
+    notation: PronunciationNotation
+    notes: str | None
+    review_status: PronunciationReviewStatus
