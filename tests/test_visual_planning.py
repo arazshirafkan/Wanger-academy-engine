@@ -11,7 +11,10 @@ from wanger_academy_engine.claim_services import ClaimService
 from wanger_academy_engine.models import SourceType
 from wanger_academy_engine.planning_models import ContentPlanStatus
 from wanger_academy_engine.planning_repositories import ContentPlanningRepository
-from wanger_academy_engine.repositories import ProjectRepository, ResearchSourceRepository
+from wanger_academy_engine.repositories import (
+    ProjectRepository,
+    ResearchSourceRepository,
+)
 from wanger_academy_engine.script_models import ScriptDraftStatus
 from wanger_academy_engine.script_repositories import ScriptDevelopmentRepository
 from wanger_academy_engine.services import ProjectService, ResearchService
