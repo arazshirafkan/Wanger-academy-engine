@@ -88,7 +88,9 @@ def _print_intake(intake, source) -> None:
     print(f"Submitted value: {intake.submitted_value}")
     print(f"Retrieved at: {intake.retrieved_at.isoformat()}")
     print(f"Review status: {intake.review_status.value}")
-    print(f"Reviewed at: {intake.reviewed_at.isoformat() if intake.reviewed_at else '-'}")
+    print(
+        f"Reviewed at: {intake.reviewed_at.isoformat() if intake.reviewed_at else '-'}"
+    )
     if intake.kind.value == "pdf":
         print(f"Original filename: {intake.original_filename or '-'}")
         print(f"SHA-256: {intake.sha256}")
@@ -146,7 +148,10 @@ def handle_research_intake_command(arguments: argparse.Namespace) -> int:
         if arguments.intake_command == "show":
             intake = service.get_intake(arguments.intake_id)
             if intake is None:
-                print(f"Research intake {arguments.intake_id} not found.", file=sys.stderr)
+                print(
+                    f"Research intake {arguments.intake_id} not found.",
+                    file=sys.stderr,
+                )
                 return 1
             _print_intake(intake, sources.get_source(intake.source_id))
             return 0
@@ -185,7 +190,9 @@ def handle_research_intake_command(arguments: argparse.Namespace) -> int:
                 print(f"Research intake {arguments.intake_id} not found.", file=sys.stderr)
                 return 1
             print(f"Research intake marked {intake.review_status.value}.")
-            print("This records metadata review only; it does not verify scientific truth.")
+            print(
+                "This records metadata review only; it does not verify scientific truth."
+            )
             return 0
 
         if arguments.intake_command == "text":
