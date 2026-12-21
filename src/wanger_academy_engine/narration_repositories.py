@@ -715,7 +715,7 @@ class NarrationRepository:
                 NarrationFinding(
                     "estimated_timing",
                     "warning",
-                    "One or more subtitle timings are estimates, not audio-",
+                    "One or more subtitle timings are estimates, not audio-"
                     "synchronized timings.",
                 )
             )
