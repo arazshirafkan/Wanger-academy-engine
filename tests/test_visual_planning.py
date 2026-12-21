@@ -48,8 +48,12 @@ def _script(db):
     )
     plans.add_objective(plan.plan_id, "Explain how bridge loads reach supports.")
     chapter = plans.add_chapter(
-        plan.plan_id, "opening", "Opening", "Intro",
-        position=0, estimated_minutes=2,
+        plan.plan_id,
+        "opening",
+        "Opening",
+        "Intro",
+        position=0,
+        estimated_minutes=2,
     )
     plans.link_claim(chapter.chapter_id, claim.claim_id)
     plans.set_status(plan.plan_id, ContentPlanStatus.APPROVED)
@@ -75,8 +79,13 @@ def test_visual_storyboard_asset_and_claim_links(tmp_path):
     repo = VisualRepository(db)
     board = repo.create_storyboard(draft.script_id, "Bridge visuals")
     scene = repo.add_scene(
-        board.storyboard_id, section, scene_key="opening", title="Opening",
-        visual_brief="Wide bridge shot", shot_type="wide", position=0,
+        board.storyboard_id,
+        section,
+        scene_key="opening",
+        title="Opening",
+        visual_brief="Wide bridge shot",
+        shot_type="wide",
+        position=0,
     )
     asset = repo.create_asset(
         project.project_id,
@@ -132,7 +141,10 @@ def test_rights_gate_and_same_project_guard(tmp_path):
     repo = VisualRepository(db)
     board = repo.create_storyboard(draft.script_id, "Board")
     scene = repo.add_scene(
-        board.storyboard_id, section, scene_key="shot", title="Shot",
+        board.storyboard_id,
+        section,
+        scene_key="shot",
+        title="Shot",
         visual_brief="Brief",
     )
     asset = repo.create_asset(
@@ -194,7 +206,6 @@ def test_asset_metadata_validation_and_rights_history(tmp_path):
     )
     repo.set_rights(
         asset.asset_id, RightsStatus.CLEARED, notes="Permission documented"
-    )
     with database_connection(db) as connection:
         event = connection.execute(
             "SELECT from_status, to_status, note "
