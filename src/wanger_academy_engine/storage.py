@@ -1,12 +1,13 @@
 """SQLite connection and initial schema management."""
 
 import sqlite3
+from uuid import NAMESPACE_URL, uuid5
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 
 class UnsupportedSchemaVersionError(RuntimeError):
@@ -107,7 +108,7 @@ def database_connection(
 
 
 def initialize_database(database_path: str | Path | None = None) -> None:
-    """Create schema version 7 or atomically upgrade a supported older database.
+    """Create schema version 8 or atomically upgrade a supported older database.
 
     Raises:
         DatabaseMigrationError: A legacy database cannot be migrated safely.
@@ -153,6 +154,8 @@ def initialize_database(database_path: str | Path | None = None) -> None:
             connection.execute("PRAGMA user_version = 6")
             _migrate_v6_to_v7(connection)
             connection.execute("PRAGMA user_version = 7")
+            _migrate_v7_to_v8(connection)
+            connection.execute("PRAGMA user_version = 8")
             return
 
         if current_version == 1:
@@ -183,6 +186,11 @@ def initialize_database(database_path: str | Path | None = None) -> None:
         if current_version == 6:
             _migrate_v6_to_v7(connection)
             connection.execute("PRAGMA user_version = 7")
+            current_version = 7
+
+        if current_version == 7:
+            _migrate_v7_to_v8(connection)
+            connection.execute("PRAGMA user_version = 8")
 
 
 def _migrate_v2_to_v3(connection: sqlite3.Connection) -> None:
@@ -698,3 +706,126 @@ def _migrate_v6_to_v7(connection: sqlite3.Connection) -> None:
             f"{violations!r}"
         )
         raise DatabaseMigrationError(message)
+
+
+def _migrate_v7_to_v8(connection: sqlite3.Connection) -> None:
+    """Replace pair-keyed claim evidence with individually identified passages."""
+    legacy_rows = connection.execute(
+        """
+        SELECT claim_id, source_id, relationship, location, notes, added_at
+        FROM claim_evidence
+        ORDER BY claim_id, source_id
+        """
+    ).fetchall()
+
+    connection.execute(
+        """
+        CREATE TABLE claim_evidence_passages (
+            evidence_id TEXT PRIMARY KEY,
+            claim_id TEXT NOT NULL,
+            source_id TEXT NOT NULL,
+            relationship TEXT NOT NULL CHECK (
+                relationship IN ('supports', 'contradicts', 'contextualizes')
+            ),
+            location TEXT NOT NULL DEFAULT '',
+            excerpt_text TEXT CHECK (
+                excerpt_text IS NULL OR length(excerpt_text) <= 500
+            ),
+            notes TEXT,
+            added_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            FOREIGN KEY (claim_id) REFERENCES claims(claim_id) ON DELETE CASCADE,
+            FOREIGN KEY (source_id) REFERENCES research_sources(source_id)
+                ON DELETE CASCADE
+        )
+        """
+    )
+    connection.execute(
+        """CREATE INDEX idx_claim_evidence_passages_claim_history
+        ON claim_evidence_passages(claim_id, added_at, evidence_id)"""
+    )
+    connection.execute(
+        """CREATE INDEX idx_claim_evidence_passages_source
+        ON claim_evidence_passages(source_id, claim_id, added_at, evidence_id)"""
+    )
+    connection.execute(
+        """CREATE INDEX idx_claim_evidence_passages_relationship
+        ON claim_evidence_passages(claim_id, relationship)"""
+    )
+
+    namespace = uuid5(NAMESPACE_URL, "https://wanger-academy.invalid/schema/evidence")
+    for claim_id, source_id, relationship, location, notes, added_at in legacy_rows:
+        evidence_id = str(
+            uuid5(
+                namespace,
+                f"wanger-academy:evidence-passage:v1:{claim_id}:{source_id}",
+            )
+        )
+        connection.execute(
+            """
+            INSERT INTO claim_evidence_passages (
+                evidence_id, claim_id, source_id, relationship, location,
+                excerpt_text, notes, added_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?)
+            """,
+            (
+                evidence_id,
+                claim_id,
+                source_id,
+                relationship,
+                location or "",
+                notes,
+                added_at,
+                added_at,
+            ),
+        )
+
+    copied_count = connection.execute(
+        "SELECT COUNT(*) FROM claim_evidence_passages"
+    ).fetchone()[0]
+    if copied_count != len(legacy_rows):
+        raise DatabaseMigrationError(
+            "Evidence passage migration row-count mismatch: "
+            f"expected {len(legacy_rows)}, copied {copied_count}."
+        )
+
+    for claim_id, source_id, relationship, location, notes, added_at in legacy_rows:
+        expected_id = str(
+            uuid5(
+                namespace,
+                f"wanger-academy:evidence-passage:v1:{claim_id}:{source_id}",
+            )
+        )
+        copied = connection.execute(
+            """
+            SELECT evidence_id, claim_id, source_id, relationship, location,
+                   notes, added_at, updated_at
+            FROM claim_evidence_passages
+            WHERE claim_id = ? AND source_id = ?
+            """,
+            (claim_id, source_id),
+        ).fetchone()
+        expected = (
+            expected_id,
+            claim_id,
+            source_id,
+            relationship,
+            location or "",
+            notes,
+            added_at,
+            added_at,
+        )
+        if copied != expected:
+            raise DatabaseMigrationError(
+                "Evidence passage migration validation failed for "
+                f"claim/source pair {claim_id!r}/{source_id!r}."
+            )
+
+    violations = connection.execute("PRAGMA foreign_key_check").fetchall()
+    if violations:
+        raise DatabaseMigrationError(
+            "Foreign-key integrity check failed during schema v8 migration: "
+            f"{violations!r}"
+        )
+
+    connection.execute("DROP TABLE claim_evidence")
