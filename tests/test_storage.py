@@ -1162,9 +1162,7 @@ def test_schema_v7_migrates_evidence_rows_to_deterministic_passages(
 
     assert version == 8
     assert old_table is None
-    namespace = uuid5(
-        NAMESPACE_URL, "https://wanger-academy.invalid/schema/evidence"
-    )
+    namespace = uuid5(NAMESPACE_URL, "https://wanger-academy.invalid/schema/evidence")
     expected_id = str(
         uuid5(namespace, "wanger-academy:evidence-passage:v1:claim-1:source-1")
     )
