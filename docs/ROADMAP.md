@@ -1,7 +1,7 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–6 completed  
-**Current schema:** v14  
+**Roadmap status:** Phases 0–7 completed  
+**Current schema:** v15  
 **Current implementation baseline:** main after Phase 7 Audio and Narration  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
@@ -189,9 +189,35 @@ See [Audio and Narration](architecture/audio-and-narration.md).
 
 ## 11. Phase 8: Video Rendering
 
-Build a reproducible rendering pipeline for images, diagrams, animation,
-narration, subtitles, and sound. Use replaceable local/open-source tooling
-where practical, with explicit resource requirements and render manifests.
+**Status: implemented on the Phase 8 feature branch; awaiting PR review and CI.**
+
+- Build a canonical SHA-256 render manifest from an approved storyboard, an
+  approved narration track bound to the exact script document, and one
+  project-owned narration audio asset.
+- Require manually reviewed, contiguous narration cue timings starting at
+  zero; reject estimates and mismatched project, script, document, or language.
+- Require complete narration-section coverage and exactly one primary local
+  image, diagram, or video asset per scene.
+- Verify human-cleared rights, required attribution, local file existence,
+  non-empty inputs, declared SHA-256 values, and bounded media sizes.
+- Record absolute input paths, computed SHA-256 hashes, scene durations,
+  narration audio, exact generated SRT content, encoding profile, output path,
+  and a manifest SHA-256.
+- Execute the manifest with optional local FFmpeg using H.264/AAC MP4 output,
+  bounded dimensions/frame rate, timeout and thread controls, no shell,
+  no interactive input, no-overwrite behavior, and partial-output cleanup.
+- Keep FFmpeg optional and outside Python runtime dependencies. The manifest
+  builder and test suite do not require FFmpeg to be installed.
+- Add CLI commands, regression tests, README examples, and architecture docs.
+
+The initial adapter renders existing local still images, diagrams, and video
+clips with one existing narration recording and SRT subtitles. It does not
+generate imagery, interpret animation briefs, create motion graphics or
+transitions, synthesize speech, add music/effects, download remote media, or
+publish. The manifest is reproducible; bit-identical output across different
+FFmpeg/codec builds is not promised.
+
+See [Video Rendering](architecture/video-rendering.md).
 
 ## 12. Phase 9: YouTube Packaging and Publishing
 
@@ -221,9 +247,9 @@ without allowing engagement metrics to override factual quality.
 
 ## 15. Next priorities
 
-1. Design a reproducible video-rendering manifest and local/open-source rendering adapter for Phase 8.
-2. Define media synchronization, resource limits, and failure recovery before rendering.
-3. Keep rendering optional and provider-independent.
+1. Design an explicit YouTube packaging boundary and review checklist for Phase 9.
+2. Define upload authentication, quota, retry, and idempotency contracts without adding credentials or production uploads.
+3. Keep publishing human-approved, optional, and independent from local rendering.
 
 ## 16. Definition of done for future phases
 
