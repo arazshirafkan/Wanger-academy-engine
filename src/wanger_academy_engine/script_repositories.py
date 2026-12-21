@@ -22,9 +22,7 @@ class ScriptDevelopmentRepository:
     def create_from_approved_plan(self, plan_id: UUID) -> ScriptDraft:
         now = datetime.now(UTC)
         script_id, document_id = uuid4(), uuid4()
-        with database_connection(
-            self._database_path, immediate=True
-        ) as connection:
+        with database_connection(self._database_path, immediate=True) as connection:
             connection.row_factory = sqlite3.Row
             plan = connection.execute(
                 "SELECT * FROM content_plans WHERE plan_id = ?",
@@ -37,9 +35,7 @@ class ScriptDevelopmentRepository:
                     "script drafts can only be created from approved plans"
                 )
             if plan["language"] not in ("en", "fa"):
-                raise ValueError(
-                    "script development currently supports en and fa"
-                )
+                raise ValueError("script development currently supports en and fa")
             chapters = connection.execute(
                 """
                 SELECT chapter_id, chapter_key, title, summary, position
@@ -50,9 +46,7 @@ class ScriptDevelopmentRepository:
                 (str(plan_id),),
             ).fetchall()
             if not chapters:
-                raise ValueError(
-                    "an approved plan must contain at least one chapter"
-                )
+                raise ValueError("an approved plan must contain at least one chapter")
 
             timestamp = _datetime_to_text(now)
             connection.execute(
@@ -242,9 +236,7 @@ class ScriptDevelopmentRepository:
                     (document_id,),
                 ).fetchone()[0]
                 if not section_count or empty_sections:
-                    raise ValueError(
-                        "all script sections must contain draft text"
-                    )
+                    raise ValueError("all script sections must contain draft text")
                 if unsupported:
                     raise ValueError(
                         "every cited claim must have at least one "
@@ -274,9 +266,7 @@ class ScriptDevelopmentRepository:
             )
         result = self.get(script_id)
         if result is None:
-            raise MissingScriptDraftError(
-                f"Script draft {script_id} was not found."
-            )
+            raise MissingScriptDraftError(f"Script draft {script_id} was not found.")
         return result
 
     def history(self, script_id: UUID) -> tuple[dict[str, object], ...]:
