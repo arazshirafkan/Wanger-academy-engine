@@ -8,7 +8,6 @@ from uuid import UUID
 
 from wanger_academy_engine.claim_models import (
     Claim,
-    ClaimEvidence,
     EvidencePassage,
     EvidenceRelationship,
     ProjectClaim,
