@@ -419,12 +419,18 @@ class CitationRepository:
                                 accessed_at, source_created_at, source_updated_at
                                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                                 (
-                                    str(revision_id), evidence["source_id"],
-                                    evidence["title"], evidence["source_type"],
-                                    evidence["authors_json"], evidence["publisher"],
-                                    evidence["publication_date"], evidence["doi"],
-                                    evidence["url"], evidence["language"],
-                                    evidence["abstract"], evidence["accessed_at"],
+                                    str(revision_id),
+                                    evidence["source_id"],
+                                    evidence["title"],
+                                    evidence["source_type"],
+                                    evidence["authors_json"],
+                                    evidence["publisher"],
+                                    evidence["publication_date"],
+                                    evidence["doi"],
+                                    evidence["url"],
+                                    evidence["language"],
+                                    evidence["abstract"],
+                                    evidence["accessed_at"],
                                     evidence["source_created_at"],
                                     evidence["source_updated_at"],
                                 ),
@@ -438,12 +444,18 @@ class CitationRepository:
                             evidence_added_at, evidence_updated_at
                             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                             (
-                                str(uuid4()), str(revision_id),
-                                str(revision_section_id), citation["citation_id"],
-                                citation["claim_id"], evidence["evidence_id"],
-                                evidence["source_id"], evidence["relationship"],
-                                evidence["location"], evidence["excerpt_text"],
-                                evidence["notes"], evidence["added_at"],
+                                str(uuid4()),
+                                str(revision_id),
+                                str(revision_section_id),
+                                citation["citation_id"],
+                                citation["claim_id"],
+                                evidence["evidence_id"],
+                                evidence["source_id"],
+                                evidence["relationship"],
+                                evidence["location"],
+                                evidence["excerpt_text"],
+                                evidence["notes"],
+                                evidence["added_at"],
                                 evidence["updated_at"],
                             ),
                         )
@@ -520,7 +532,8 @@ class CitationRepository:
                         source_id=UUID(e["source_id"]),
                         relationship=e["relationship"],
                         location=e["location"],
-                        excerpt_text=e["excerpt_text"], notes=e["notes"],
+                        excerpt_text=e["excerpt_text"],
+                        notes=e["notes"],
                         added_at=_parse_dt(e["evidence_added_at"]),
                         updated_at=_parse_dt(e["evidence_updated_at"]),
                     )
@@ -528,14 +541,14 @@ class CitationRepository:
                 )
                 citations_list.append(
                     RevisionCitation(
-                    revision_citation_id=UUID(item["revision_citation_id"]),
-                    original_citation_id=UUID(item["original_citation_id"]),
-                    original_claim_id=UUID(item["original_claim_id"]),
-                    claim_statement=item["claim_statement_snapshot"],
-                    locator=item["locator"],
-                    note=item["note"],
-                    position=item["position"],
-                    evidence=evidence,
+                        revision_citation_id=UUID(item["revision_citation_id"]),
+                        original_citation_id=UUID(item["original_citation_id"]),
+                        original_claim_id=UUID(item["original_claim_id"]),
+                        claim_statement=item["claim_statement_snapshot"],
+                        locator=item["locator"],
+                        note=item["note"],
+                        position=item["position"],
+                        evidence=evidence,
                     )
                 )
             citations = tuple(citations_list)
@@ -552,7 +565,8 @@ class CitationRepository:
             )
         bibliography_rows = connection.execute(
             """SELECT * FROM revision_bibliography_sources WHERE revision_id = ?
-            ORDER BY title COLLATE NOCASE, source_id""", (str(revision_id),)
+            ORDER BY title COLLATE NOCASE, source_id""",
+            (str(revision_id),),
         ).fetchall()
         bibliography = tuple(
             RevisionBibliographySource(
