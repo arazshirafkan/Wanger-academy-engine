@@ -574,9 +574,7 @@ class CitationRepository:
                 language=source["language"],
                 abstract=source["abstract"],
                 accessed_at=(
-                    _parse_dt(source["accessed_at"])
-                    if source["accessed_at"]
-                    else None
+                    _parse_dt(source["accessed_at"]) if source["accessed_at"] else None
                 ),
                 created_at=_parse_dt(source["source_created_at"]),
                 updated_at=_parse_dt(source["source_updated_at"]),
