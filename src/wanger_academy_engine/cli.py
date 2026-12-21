@@ -177,6 +177,24 @@ def _build_parser() -> argparse.ArgumentParser:
     source_add.add_argument("--abstract")
     source_show = source_commands.add_parser("show", help="show a source")
     source_show.add_argument("source_id", type=UUID)
+    source_update = source_commands.add_parser("update", help="update a source")
+    source_update.add_argument("source_id", type=UUID)
+    source_update.add_argument("--title")
+    source_update.add_argument("--type", dest="source_type",
+                               choices=[item.value for item in SourceType])
+    source_update.add_argument("--author", action="append")
+    source_update.add_argument("--publisher")
+    source_update.add_argument("--clear-publisher", action="store_true")
+    source_update.add_argument("--publication-date", type=_parse_iso_date)
+    source_update.add_argument("--clear-publication-date", action="store_true")
+    source_update.add_argument("--doi")
+    source_update.add_argument("--clear-doi", action="store_true")
+    source_update.add_argument("--url")
+    source_update.add_argument("--clear-url", action="store_true")
+    source_update.add_argument("--language")
+    source_update.add_argument("--clear-language", action="store_true")
+    source_update.add_argument("--abstract")
+    source_update.add_argument("--clear-abstract", action="store_true")
     for command_name in ("list", "search"):
         command_parser = source_commands.add_parser(command_name)
         command_parser.add_argument("query", nargs="?", default="")
@@ -420,6 +438,44 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print("Research source created successfully.")
                 print(f"Source ID: {source.source_id}")
                 print(f"Title: {source.title}")
+                return 0
+            if action == "update":
+                source = service.get_source(parsed_arguments.source_id)
+                if source is None:
+                    print(
+                        f"Research source {parsed_arguments.source_id} not found.",
+                        file=sys.stderr,
+                    )
+                    return 1
+                changes = {}
+                if parsed_arguments.title is not None:
+                    changes["title"] = parsed_arguments.title
+                if parsed_arguments.source_type is not None:
+                    changes["source_type"] = SourceType(parsed_arguments.source_type)
+                if parsed_arguments.author is not None:
+                    changes["authors"] = tuple(parsed_arguments.author)
+                for field_name in (
+                    "publisher", "publication_date", "doi", "url", "language", "abstract"
+                ):
+                    value = getattr(parsed_arguments, field_name)
+                    if value is not None:
+                        changes[field_name] = value
+                    elif getattr(parsed_arguments, f"clear_{field_name}"):
+                        changes[field_name] = None
+                if not changes:
+                    print(
+                        "Error updating source: provide at least one field to change.",
+                        file=sys.stderr,
+                    )
+                    return 2
+                try:
+                    updated = service.save_source(replace(source, **changes))
+                except (TypeError, ValueError) as exc:
+                    print(f"Error updating source: {exc}", file=sys.stderr)
+                    return 2
+                print("Research source updated successfully.")
+                print(f"Source ID: {updated.source_id}")
+                print(f"Title: {updated.title}")
                 return 0
             if action == "show":
                 source = service.get_source(parsed_arguments.source_id)
