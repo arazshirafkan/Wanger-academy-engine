@@ -1,7 +1,7 @@
 import sqlite3
-from datetime import date
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from datetime import date
 from uuid import UUID
 
 import pytest
