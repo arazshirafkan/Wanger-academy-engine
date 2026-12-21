@@ -46,9 +46,7 @@ def add_document_parser(commands: argparse._SubParsersAction) -> None:
     section_list = section_actions.add_parser("list", help="list sections")
     section_list.add_argument("document_id", type=UUID)
 
-    document_update = actions.add_parser(
-        "update", help="update document metadata"
-    )
+    document_update = actions.add_parser("update", help="update document metadata")
     document_update.add_argument("document_id", type=UUID)
     document_update.add_argument("--title")
     document_update.add_argument("--language")
@@ -61,21 +59,15 @@ def add_document_parser(commands: argparse._SubParsersAction) -> None:
     revision = actions.add_parser(
         "revision", help="manage immutable document revisions"
     )
-    revision_actions = revision.add_subparsers(
-        dest="revision_command", required=True
-    )
+    revision_actions = revision.add_subparsers(dest="revision_command", required=True)
     revision_create = revision_actions.add_parser(
         "create", help="save a revision snapshot"
     )
     revision_create.add_argument("document_id", type=UUID)
     revision_create.add_argument("--note")
-    revision_list = revision_actions.add_parser(
-        "list", help="list document revisions"
-    )
+    revision_list = revision_actions.add_parser("list", help="list document revisions")
     revision_list.add_argument("document_id", type=UUID)
-    revision_show = revision_actions.add_parser(
-        "show", help="show a revision snapshot"
-    )
+    revision_show = revision_actions.add_parser("show", help="show a revision snapshot")
     revision_show.add_argument("revision_id", type=UUID)
     revision_compare = revision_actions.add_parser(
         "compare", help="compare two revisions"
@@ -176,9 +168,7 @@ def handle_document_command(args: argparse.Namespace) -> int:
             return 0
         if action == "revision":
             if args.revision_command == "create":
-                item = service.create_revision(
-                    args.document_id, change_note=args.note
-                )
+                item = service.create_revision(args.document_id, change_note=args.note)
                 print(
                     "Revision created successfully.\n"
                     f"Revision ID: {item.revision_id}\n"
@@ -222,28 +212,15 @@ def handle_document_command(args: argparse.Namespace) -> int:
                             f"Note: {citation.note or '-'}"
                         )
                 return 0
-            changes = service.compare_revisions(
-                args.revision_a_id, args.revision_b_id
-            )
+            changes = service.compare_revisions(args.revision_a_id, args.revision_b_id)
             if not changes:
                 print("No structural changes.")
                 return 0
             for change in changes:
-                location = (
-                    f" section={change.section_key}"
-                    if change.section_key
-                    else ""
-                )
-                item_key = (
-                    f" item={change.item_key}" if change.item_key else ""
-                )
-                fields = (
-                    f" fields={','.join(change.fields)}" if change.fields else ""
-                )
-                print(
-                    f"{change.entity} {change.action}"
-                    f"{location}{item_key}{fields}"
-                )
+                location = f" section={change.section_key}" if change.section_key else ""
+                item_key = f" item={change.item_key}" if change.item_key else ""
+                fields = f" fields={','.join(change.fields)}" if change.fields else ""
+                print(f"{change.entity} {change.action}{location}{item_key}{fields}")
             return 0
         if action == "section":
             if args.section_command == "update":
