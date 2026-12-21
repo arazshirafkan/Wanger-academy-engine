@@ -316,3 +316,56 @@ def test_review_requires_script_in_review_state(tmp_path):
     section = CitationRepository(database).list_sections(draft.document_id)[0]
     with pytest.raises(ValueError, match="in review"):
         generations.review_section(section.section_id, decision="accepted")
+
+
+
+def test_edit_after_ai_review_resets_script_and_invalidates_review(tmp_path):
+    database = tmp_path / "review-edit.sqlite3"
+    draft, service, generator, generations, _, _ = build_generator(
+        database, FakeProvider()
+    )
+    generator.generate_script(draft.script_id)
+    section = CitationRepository(database).list_sections(draft.document_id)[0]
+    service.set_status(draft.script_id, ScriptDraftStatus.IN_REVIEW)
+    generations.review_section(section.section_id, decision="accepted")
+    service.set_status(draft.script_id, ScriptDraftStatus.APPROVED)
+
+    with database_connection(database) as connection:
+        connection.execute(
+            "UPDATE document_sections SET body = ? WHERE section_id = ?",
+            ("Changed after approval.", str(section.section_id)),
+        )
+    updated = service.get(draft.script_id)
+    assert updated is not None
+    assert updated.status is ScriptDraftStatus.DRAFT
+    service.set_status(draft.script_id, ScriptDraftStatus.IN_REVIEW)
+    with pytest.raises(ValueError, match="accepted in human review"):
+        service.set_status(draft.script_id, ScriptDraftStatus.APPROVED)
+
+
+def test_v13_to_v14_migration_preserves_existing_script_draft(tmp_path):
+    database = tmp_path / "v13-to-v14.sqlite3"
+    draft, _, _, generations, _, _ = prepare(database)
+    with database_connection(database) as connection:
+        connection.execute("DROP TABLE script_generation_sections")
+        connection.execute("DROP TABLE script_generations")
+        connection.execute("PRAGMA user_version = 13")
+
+    initialize_database(database)
+
+    with database_connection(database) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        preserved = connection.execute(
+            "SELECT script_id FROM script_drafts WHERE script_id = ?",
+            (str(draft.script_id),),
+        ).fetchone()
+        tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
+    assert version == 14
+    assert preserved == (str(draft.script_id),)
+    assert {"script_generations", "script_generation_sections"} <= tables
+    assert generations.list_for_script(draft.script_id) == ()
