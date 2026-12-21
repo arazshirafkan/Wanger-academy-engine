@@ -396,7 +396,8 @@ class CitationRepository:
                            FROM claim_evidence_passages e
                            LEFT JOIN research_sources s ON s.source_id = e.source_id
                            WHERE e.claim_id = ?
-                           ORDER BY s.title COLLATE NOCASE, e.added_at, e.evidence_id""",
+                           ORDER BY s.title COLLATE NOCASE, e.added_at, e.evidence_id
+                           """,
                         (citation["claim_id"],),
                     ).fetchall()
                     for passage in passages:
@@ -406,16 +407,19 @@ class CitationRepository:
                             )
                         connection.execute(
                             """INSERT OR IGNORE INTO revision_bibliography_sources (
-                                revision_id, source_id, title, source_type, authors_json,
+                                revision_id, source_id, title, source_type,
+                                authors_json,
                                 publisher, publication_date, doi, url, language,
-                                abstract, accessed_at, source_created_at, source_updated_at
+                                abstract, accessed_at, source_created_at,
+                                source_updated_at
                             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                             (
                                 str(revision_id), passage["source_id"],
                                 passage["source_title"], passage["source_type"],
                                 passage["authors_json"], passage["publisher"],
                                 passage["publication_date"], passage["doi"],
-                                passage["url"], passage["language"], passage["abstract"],
+                                passage["url"], passage["language"],
+                                passage["abstract"],
                                 passage["accessed_at"], passage["source_created_at"],
                                 passage["source_updated_at"],
                             ),
