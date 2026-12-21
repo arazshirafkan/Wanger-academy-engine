@@ -180,8 +180,9 @@ def _build_parser() -> argparse.ArgumentParser:
     source_update = source_commands.add_parser("update", help="update a source")
     source_update.add_argument("source_id", type=UUID)
     source_update.add_argument("--title")
-    source_update.add_argument("--type", dest="source_type",
-                               choices=[item.value for item in SourceType])
+    source_update.add_argument(
+        "--type", dest="source_type", choices=[item.value for item in SourceType]
+    )
     source_update.add_argument("--author", action="append")
     source_update.add_argument("--publisher")
     source_update.add_argument("--clear-publisher", action="store_true")
