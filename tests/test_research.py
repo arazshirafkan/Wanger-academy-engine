@@ -73,12 +73,16 @@ def test_research_source_normalizes_blank_optional_metadata():
     assert source.language is None
 
 
-def test_schema_v3_migrates_to_v8_without_changing_existing_project(tmp_path):
+def test_schema_v3_migrates_to_v9_without_changing_existing_project(tmp_path):
     path = tmp_path / "legacy.sqlite3"
     initialize_database(path)
     project = DocumentaryProject(title="Existing project")
     ProjectRepository(path).save(project)
     with sqlite3.connect(path) as connection:
+        connection.execute("DROP TABLE revision_citation_evidence")
+        connection.execute("DROP TABLE revision_bibliography_sources")
+        connection.execute("DROP INDEX idx_revision_sections_revision_identity")
+        connection.execute("ALTER TABLE document_revisions DROP COLUMN evidence_snapshot_version")
         connection.execute("DROP TABLE document_revision_citations")
         connection.execute("DROP TABLE document_revision_sections")
         connection.execute("DROP TABLE document_revisions")
@@ -96,7 +100,7 @@ def test_schema_v3_migrates_to_v8_without_changing_existing_project(tmp_path):
         connection.execute("DROP INDEX IF EXISTS idx_research_sources_type")
         connection.execute("DROP INDEX IF EXISTS idx_project_sources_source")
     initialize_database(path)
-    assert sqlite3.connect(path).execute("PRAGMA user_version").fetchone()[0] == 8
+    assert sqlite3.connect(path).execute("PRAGMA user_version").fetchone()[0] == 9
     assert ProjectRepository(path).get_by_id(project.project_id) == project
 
 
