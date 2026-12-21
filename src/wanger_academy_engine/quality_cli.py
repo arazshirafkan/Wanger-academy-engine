@@ -28,9 +28,7 @@ def add_quality_parser(commands: argparse._SubParsersAction) -> None:
 def handle_quality_command(args: argparse.Namespace) -> int:
     groups = tuple(tuple(value.split("|")) for value in args.term_variant)
     try:
-        report = EditorialQualityService(
-            CitationRepository(args.database)
-        ).review(
+        report = EditorialQualityService(CitationRepository(args.database)).review(
             args.revision_id,
             compared_revision_id=args.compare_revision,
             words_per_minute=args.words_per_minute,
