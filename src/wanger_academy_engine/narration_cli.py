@@ -26,7 +26,9 @@ def add_narration_parser(commands: argparse._SubParsersAction) -> None:
     )
     create.add_argument("revision_id", type=UUID)
     create.add_argument("--words-per-minute", type=int, default=130)
-    listing = track_actions.add_parser("list", help="list narration tracks for a project")
+    listing = track_actions.add_parser(
+        "list", help="list narration tracks for a project"
+    )
     listing.add_argument("project_id", type=UUID)
     show = track_actions.add_parser("show", help="show narration segments")
     show.add_argument("track_id", type=UUID)
@@ -41,7 +43,9 @@ def add_narration_parser(commands: argparse._SubParsersAction) -> None:
 
     timing = actions.add_parser("timing", help="adjust subtitle cue timing")
     timing_actions = timing.add_subparsers(dest="timing_command", required=True)
-    timing_set = timing_actions.add_parser("set", help="set a cue time range in milliseconds")
+    timing_set = timing_actions.add_parser(
+        "set", help="set a cue time range in milliseconds"
+    )
     timing_set.add_argument("segment_id", type=UUID)
     timing_set.add_argument("--start-ms", type=int, required=True)
     timing_set.add_argument("--end-ms", type=int, required=True)
@@ -53,7 +57,9 @@ def add_narration_parser(commands: argparse._SubParsersAction) -> None:
     pronunciation_actions = pronunciation.add_subparsers(
         dest="pronunciation_command", required=True
     )
-    pron_add = pronunciation_actions.add_parser("add", help="add a pending pronunciation")
+    pron_add = pronunciation_actions.add_parser(
+        "add", help="add a pending pronunciation"
+    )
     pron_add.add_argument("project_id", type=UUID)
     pron_add.add_argument("language", choices=("en", "fa"))
     pron_add.add_argument("term")
@@ -82,15 +88,20 @@ def add_narration_parser(commands: argparse._SubParsersAction) -> None:
     pron_review.add_argument("entry_id", type=UUID)
     pron_review.add_argument("--note", required=True)
     track_review = pronunciation_actions.add_parser(
-        "track-review", help="review the exact pronunciation captured by a narration track"
+        "track-review",
+        help="review the exact pronunciation captured by a narration track",
     )
     track_review.add_argument("track_id", type=UUID)
     track_review.add_argument("entry_id", type=UUID)
     track_review.add_argument("--note", required=True)
 
-    subtitle = actions.add_parser("subtitle", help="export deterministic subtitle files")
+    subtitle = actions.add_parser(
+        "subtitle", help="export deterministic subtitle files"
+    )
     subtitle_actions = subtitle.add_subparsers(dest="subtitle_command", required=True)
-    export = subtitle_actions.add_parser("export", help="export SRT or WebVTT subtitles")
+    export = subtitle_actions.add_parser(
+        "export", help="export SRT or WebVTT subtitles"
+    )
     export.add_argument("track_id", type=UUID)
     export.add_argument("--format", choices=("srt", "vtt"), required=True)
     export.add_argument("--output", type=Path)
