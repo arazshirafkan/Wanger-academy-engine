@@ -1042,6 +1042,7 @@ def test_schema_v6_migrates_to_v7_and_preserves_document_data(
     database_path = tmp_path / "v6-to-v7.sqlite3"
     initialize_database(database_path)
     with database_connection(database_path) as connection:
+        _remove_v9_snapshot_schema(connection)
         connection.execute(
             "INSERT INTO projects "
             "(project_id, title, status, created_at, updated_at) "
