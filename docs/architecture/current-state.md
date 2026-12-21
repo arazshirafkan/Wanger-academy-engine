@@ -9,7 +9,7 @@ This document is the authoritative snapshot of what exists in the repository. It
 
 ## 1. Product boundary
 
-Wanger Academy Engine is the backend foundation for organizing bilingual architecture and civil-engineering documentary projects. The current repository is a local Python application with a command-line interface and SQLite persistence. It includes a local, manifest-driven video-rendering path, but it is not an end-to-end automated or hosted multi-user production platform.
+Wanger Academy Engine is the backend foundation for organizing bilingual architecture and civil-engineering documentary projects. The released `main` branch is a local Python application with a command-line interface and SQLite persistence. The Phase 8 feature branch adds a candidate local, manifest-driven video-rendering path that is not yet part of `main`. The project is not an end-to-end automated or hosted multi-user production platform.
 
 The engine should remain modular and provider-independent. AI, research retrieval, media processing, storage, and publishing must be optional adapters rather than hidden requirements of the domain core.
 
