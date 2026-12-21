@@ -1,5 +1,10 @@
 """Controlled DOI, URL-reference, and local PDF research intake workflows."""
 
+from collections.abc import Callable
+from datetime import UTC, date, datetime
+from pathlib import Path
+from uuid import UUID
+
 import hashlib
 import io
 import json
@@ -9,14 +14,12 @@ import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Callable
-from datetime import UTC, date, datetime
-from pathlib import Path
-from uuid import UUID
 
 from pypdf import PdfReader
 
-from wanger_academy_engine.models import normalize_doi, ResearchSource, SourceType
+
+
+from wanger_academy_engine.models import ResearchSource, SourceType, normalize_doi
 from wanger_academy_engine.repositories import (
     DuplicateDOIError,
     ResearchSourceRepository,
