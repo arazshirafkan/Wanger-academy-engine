@@ -1,0 +1,191 @@
+"""Tests for Research Management domain, persistence, services, and CLI."""
+
+import sqlite3
+from datetime import UTC, date
+from uuid import uuid4
+
+import pytest
+
+from wanger_academy_engine.cli import main
+from wanger_academy_engine.models import (
+    DocumentaryProject,
+    ResearchSource,
+    SourceRelevance,
+    SourceType,
+    normalize_doi,
+)
+from wanger_academy_engine.repositories import (
+    DuplicateDOIError,
+    ProjectRepository,
+    ResearchSourceRepository,
+)
+from wanger_academy_engine.services import (
+    ResearchProjectNotFoundError,
+    ResearchService,
+)
+from wanger_academy_engine.storage import SCHEMA_VERSION, initialize_database
+
+
+def make_source(**kwargs):
+    values = {
+        "title": "  Structural Design of Bridges ",
+        "source_type": SourceType.BOOK,
+        "authors": (" Ada Lovelace ", "Grace Hopper"),
+        "publication_date": date(2020, 5, 1),
+        "doi": "https://doi.org/10.1234/AbC.1",
+        "url": "https://example.org/book",
+        "language": "en",
+    }
+    values.update(kwargs)
+    return ResearchSource(**values)
+
+
+def test_doi_normalization_accepts_bare_and_url_forms():
+    assert normalize_doi(" DOI:10.1234/AbC.1 ") == "10.1234/abc.1"
+    assert normalize_doi("https://doi.org/10.1234/AbC.1") == "10.1234/abc.1"
+
+
+@pytest.mark.parametrize("doi", ["", "not-a-doi", "10.12/invalid space"])
+def test_doi_normalization_rejects_invalid_values(doi):
+    with pytest.raises(ValueError):
+        normalize_doi(doi)
+
+
+def test_research_source_normalizes_and_validates_fields():
+    source = make_source()
+    assert source.title == "Structural Design of Bridges"
+    assert source.authors == ("Ada Lovelace", "Grace Hopper")
+    assert source.created_at.tzinfo is UTC
+
+
+def test_research_source_rejects_invalid_url_and_language():
+    with pytest.raises(ValueError, match="HTTP"):
+        make_source(url="file:///tmp/source.pdf")
+    with pytest.raises(ValueError, match="two-letter"):
+        make_source(language="ENG")
+
+
+def test_schema_v3_migrates_to_v4_without_changing_existing_project(tmp_path):
+    path = tmp_path / "legacy.sqlite3"
+    initialize_database(path)
+    project = DocumentaryProject(title="Existing project")
+    ProjectRepository(path).save(project)
+    with sqlite3.connect(path) as connection:
+        connection.execute("PRAGMA user_version = 3")
+        connection.execute("DROP TABLE research_sources")
+        connection.execute("DROP TABLE project_sources")
+        connection.execute("DROP INDEX IF EXISTS idx_research_sources_doi")
+        connection.execute("DROP INDEX IF EXISTS idx_research_sources_title")
+        connection.execute("DROP INDEX IF EXISTS idx_research_sources_type")
+        connection.execute("DROP INDEX IF EXISTS idx_project_sources_source")
+    initialize_database(path)
+    assert sqlite3.connect(path).execute("PRAGMA user_version").fetchone()[0] == 4
+    assert ProjectRepository(path).get_by_id(project.project_id) == project
+
+
+def test_schema_v4_repository_round_trip_and_doi_uniqueness(tmp_path):
+    repository = ResearchSourceRepository(tmp_path / "research.sqlite3")
+    source = make_source()
+    repository.save_source(source)
+    assert repository.get_source(source.source_id) == source
+    assert repository.find_by_doi("10.1234/abc.1") == source
+    with pytest.raises(DuplicateDOIError):
+        repository.save_source(make_source(source_id=uuid4(), doi="10.1234/ABC.1"))
+
+
+def test_research_search_matches_title_author_doi_and_url(tmp_path):
+    repository = ResearchSourceRepository(tmp_path / "search.sqlite3")
+    source = make_source()
+    repository.save_source(source)
+    assert repository.search_sources("structural") == (source,)
+    assert repository.search_sources("Lovelace") == (source,)
+    assert repository.search_sources("10.1234/abc") == (source,)
+    assert repository.search_sources("example.org") == (source,)
+    assert repository.search_sources(source_type=SourceType.BOOK) == (source,)
+
+
+def test_source_can_attach_to_multiple_projects_and_detach_without_deleting(tmp_path):
+    path = tmp_path / "associations.sqlite3"
+    projects = ProjectRepository(path)
+    research = ResearchSourceRepository(path)
+    first = DocumentaryProject(title="Bridge documentary")
+    second = DocumentaryProject(title="Tunnel documentary")
+    projects.save(first)
+    projects.save(second)
+    source = make_source(doi=None)
+    research.save_source(source)
+    research.attach_to_project(
+        first.project_id,
+        source.source_id,
+        relevance=SourceRelevance.PRIMARY,
+        notes="Core design reference",
+    )
+    research.attach_to_project(second.project_id, source.source_id)
+    assert len(research.list_for_project(first.project_id)) == 1
+    assert len(research.list_for_project(second.project_id)) == 1
+    assert research.detach_from_project(first.project_id, source.source_id)
+    assert research.get_source(source.source_id) == source
+    assert research.list_for_project(first.project_id) == ()
+
+
+def test_project_delete_cascades_association_but_preserves_source(tmp_path):
+    path = tmp_path / "cascade.sqlite3"
+    project_repository = ProjectRepository(path)
+    research = ResearchSourceRepository(path)
+    project = DocumentaryProject(title="Bridge documentary")
+    source = make_source(doi=None)
+    project_repository.save(project)
+    research.save_source(source)
+    research.attach_to_project(project.project_id, source.source_id)
+    with sqlite3.connect(path) as connection:
+        connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute(
+            "DELETE FROM projects WHERE project_id = ?", (str(project.project_id),)
+        )
+    assert research.get_source(source.source_id) == source
+    assert research.list_for_project(project.project_id) == ()
+
+
+def test_service_maps_missing_project_to_domain_error(tmp_path):
+    service = ResearchService(ResearchSourceRepository(tmp_path / "service.sqlite3"))
+    source = make_source(doi=None)
+    service.save_source(source)
+    with pytest.raises(ResearchProjectNotFoundError):
+        service.attach_source(uuid4(), source.source_id)
+
+
+def test_cli_can_add_and_search_source(tmp_path, capsys):
+    database = tmp_path / "cli.sqlite3"
+    assert (
+        main(
+            [
+                "--database",
+                str(database),
+                "research",
+                "source",
+                "add",
+                "Bridge Engineering",
+                "--type",
+                "book",
+                "--author",
+                "A. Author",
+                "--doi",
+                "10.1234/bridge",
+            ]
+        )
+        == 0
+    )
+    output = capsys.readouterr().out
+    assert "Research source created" in output
+    assert (
+        main(["--database", str(database), "research", "source", "search", "Bridge"])
+        == 0
+    )
+    assert "Bridge Engineering" in capsys.readouterr().out
+
+
+def test_cli_database_schema_is_current(tmp_path):
+    path = tmp_path / "schema.sqlite3"
+    initialize_database(path)
+    with sqlite3.connect(path) as connection:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION

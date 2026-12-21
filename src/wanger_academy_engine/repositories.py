@@ -1,5 +1,6 @@
 """SQLite row conversion helpers for documentary projects."""
 
+import json
 import sqlite3
 from collections import defaultdict
 from collections.abc import Sequence
@@ -10,9 +11,14 @@ from uuid import UUID
 from wanger_academy_engine.models import (
     DocumentaryProject,
     PipelineStage,
+    ProjectSource,
     ProjectStatus,
+    ResearchSource,
+    SourceRelevance,
+    SourceType,
     StageStatus,
     StageType,
+    normalize_doi,
 )
 from wanger_academy_engine.storage import database_connection, initialize_database
 
@@ -602,4 +608,268 @@ def _stored_stage_notes(
     except (IndexError, KeyError, TypeError, ValueError) as exc:
         raise InvalidStoredProjectError(
             f"Invalid notes for stage {stage_order} of project {project_id}: {exc}"
+        ) from exc
+
+
+class InvalidStoredResearchSourceError(ValueError):
+    """Raised when persisted research-source data cannot be reconstructed."""
+
+
+class DuplicateDOIError(ValueError):
+    """Raised when another source already owns the normalized DOI."""
+
+
+class MissingResearchProjectError(LookupError):
+    """Raised when an association references a missing project."""
+
+
+class MissingResearchSourceError(LookupError):
+    """Raised when an association references a missing source."""
+
+
+class ResearchSourceRepository:
+    """Persist reusable research sources and project-source associations."""
+
+    def __init__(self, database_path: str | Path | None = None) -> None:
+        self._database_path = database_path
+        initialize_database(database_path)
+
+    def save_source(self, source: ResearchSource) -> None:
+        if not isinstance(source, ResearchSource):
+            raise TypeError("source must be a ResearchSource")
+        values = (
+            str(source.source_id),
+            source.title,
+            source.source_type.value,
+            json.dumps(source.authors, ensure_ascii=False),
+            source.publisher,
+            source.publication_date.isoformat() if source.publication_date else None,
+            source.doi,
+            normalize_doi(source.doi) if source.doi else None,
+            source.url,
+            source.language,
+            source.abstract,
+            _datetime_to_text(source.accessed_at) if source.accessed_at else None,
+            _datetime_to_text(source.created_at),
+            _datetime_to_text(source.updated_at),
+        )
+        try:
+            with database_connection(self._database_path) as connection:
+                connection.execute(
+                    """
+                    INSERT INTO research_sources (
+                        source_id, title, source_type, authors_json, publisher,
+                        publication_date, doi, doi_normalized, url, language,
+                        abstract, accessed_at, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(source_id) DO UPDATE SET
+                        title=excluded.title, source_type=excluded.source_type,
+                        authors_json=excluded.authors_json,
+                        publisher=excluded.publisher,
+                        publication_date=excluded.publication_date, doi=excluded.doi,
+                        doi_normalized=excluded.doi_normalized, url=excluded.url,
+                        language=excluded.language, abstract=excluded.abstract,
+                        accessed_at=excluded.accessed_at, updated_at=excluded.updated_at
+                    """,
+                    values,
+                )
+        except sqlite3.IntegrityError as exc:
+            if source.doi is not None and "doi" in str(exc).lower():
+                raise DuplicateDOIError(
+                    f"Another research source already uses DOI {source.doi!r}."
+                ) from exc
+            raise
+
+    def get_source(self, source_id: UUID) -> ResearchSource | None:
+        if not isinstance(source_id, UUID):
+            raise TypeError("source_id must be a UUID")
+        with database_connection(self._database_path) as connection:
+            connection.row_factory = sqlite3.Row
+            row = connection.execute(
+                "SELECT * FROM research_sources WHERE source_id = ?",
+                (str(source_id),),
+            ).fetchone()
+        return _research_source_from_row(row) if row is not None else None
+
+    def find_by_doi(self, doi: str) -> ResearchSource | None:
+        normalized = normalize_doi(doi)
+        with database_connection(self._database_path) as connection:
+            connection.row_factory = sqlite3.Row
+            row = connection.execute(
+                "SELECT * FROM research_sources WHERE doi_normalized = ?",
+                (normalized,),
+            ).fetchone()
+        return _research_source_from_row(row) if row is not None else None
+
+    def search_sources(
+        self,
+        query: str = "",
+        *,
+        source_type: SourceType | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> tuple[ResearchSource, ...]:
+        if not isinstance(query, str):
+            raise TypeError("query must be a string")
+        if source_type is not None and not isinstance(source_type, SourceType):
+            raise TypeError("source_type must be a SourceType or None")
+        if type(limit) is not int or not 1 <= limit <= 500:
+            raise ValueError("limit must be an integer between 1 and 500")
+        if type(offset) is not int or offset < 0:
+            raise ValueError("offset must be a non-negative integer")
+        clauses = []
+        parameters: list[object] = []
+        if query.strip():
+            pattern = f"%{query.strip()}%"
+            clauses.append(
+                "(title LIKE ? COLLATE NOCASE OR authors_json LIKE ? COLLATE NOCASE "
+                "OR COALESCE(doi, '') LIKE ? COLLATE NOCASE "
+                "OR COALESCE(url, '') LIKE ? COLLATE NOCASE)"
+            )
+            parameters.extend([pattern] * 4)
+        if source_type is not None:
+            clauses.append("source_type = ?")
+            parameters.append(source_type.value)
+        where = " WHERE " + " AND ".join(clauses) if clauses else ""
+        parameters.extend((limit, offset))
+        with database_connection(self._database_path) as connection:
+            connection.row_factory = sqlite3.Row
+            rows = connection.execute(
+                f"SELECT * FROM research_sources{where} "
+                "ORDER BY title COLLATE NOCASE ASC, source_id ASC LIMIT ? OFFSET ?",
+                parameters,
+            ).fetchall()
+        return tuple(_research_source_from_row(row) for row in rows)
+
+    def attach_to_project(
+        self,
+        project_id: UUID,
+        source_id: UUID,
+        *,
+        relevance: SourceRelevance = SourceRelevance.SUPPORTING,
+        notes: str | None = None,
+        added_at: datetime | None = None,
+    ) -> ProjectSource:
+        association = ProjectSource(
+            project_id=project_id,
+            source_id=source_id,
+            relevance=relevance,
+            notes=notes,
+            added_at=added_at or datetime.now(UTC),
+        )
+        with database_connection(self._database_path) as connection:
+            project_exists = connection.execute(
+                "SELECT 1 FROM projects WHERE project_id = ?", (str(project_id),)
+            ).fetchone()
+            if project_exists is None:
+                raise MissingResearchProjectError(
+                    f"Project {project_id} was not found."
+                )
+            source_exists = connection.execute(
+                "SELECT 1 FROM research_sources WHERE source_id = ?", (str(source_id),)
+            ).fetchone()
+            if source_exists is None:
+                raise MissingResearchSourceError(
+                    f"Research source {source_id} was not found."
+                )
+            connection.execute(
+                """
+                INSERT INTO project_sources (
+                    project_id, source_id, relevance, notes, added_at
+                ) VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(project_id, source_id) DO UPDATE SET
+                    relevance=excluded.relevance, notes=excluded.notes
+                """,
+                (
+                    str(project_id),
+                    str(source_id),
+                    relevance.value,
+                    association.notes,
+                    _datetime_to_text(association.added_at),
+                ),
+            )
+            stored_added_at = connection.execute(
+                """
+                SELECT added_at FROM project_sources
+                WHERE project_id = ? AND source_id = ?
+                """,
+                (str(project_id), str(source_id)),
+            ).fetchone()[0]
+        return ProjectSource(
+            project_id=project_id,
+            source_id=source_id,
+            relevance=relevance,
+            notes=association.notes,
+            added_at=datetime.fromisoformat(stored_added_at),
+        )
+
+    def detach_from_project(self, project_id: UUID, source_id: UUID) -> bool:
+        if not isinstance(project_id, UUID) or not isinstance(source_id, UUID):
+            raise TypeError("project_id and source_id must be UUID values")
+        with database_connection(self._database_path) as connection:
+            cursor = connection.execute(
+                "DELETE FROM project_sources WHERE project_id = ? AND source_id = ?",
+                (str(project_id), str(source_id)),
+            )
+        return cursor.rowcount > 0
+
+    def list_for_project(self, project_id: UUID) -> tuple[ProjectSource, ...]:
+        if not isinstance(project_id, UUID):
+            raise TypeError("project_id must be a UUID")
+        with database_connection(self._database_path) as connection:
+            connection.row_factory = sqlite3.Row
+            rows = connection.execute(
+                """
+                SELECT project_id, source_id, relevance, notes, added_at
+                FROM project_sources WHERE project_id = ?
+                ORDER BY added_at ASC, source_id ASC
+                """,
+                (str(project_id),),
+            ).fetchall()
+        return tuple(_project_source_from_row(row) for row in rows)
+
+
+def _research_source_from_row(row: sqlite3.Row) -> ResearchSource:
+    try:
+        return ResearchSource(
+            source_id=UUID(row["source_id"]),
+            title=row["title"],
+            source_type=SourceType(row["source_type"]),
+            authors=tuple(json.loads(row["authors_json"])),
+            publisher=row["publisher"],
+            publication_date=(
+                date.fromisoformat(row["publication_date"])
+                if row["publication_date"]
+                else None
+            ),
+            doi=row["doi"],
+            url=row["url"],
+            language=row["language"],
+            abstract=row["abstract"],
+            accessed_at=(
+                datetime.fromisoformat(row["accessed_at"])
+                if row["accessed_at"]
+                else None
+            ),
+            created_at=datetime.fromisoformat(row["created_at"]),
+            updated_at=datetime.fromisoformat(row["updated_at"]),
+        )
+    except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
+        raise InvalidStoredResearchSourceError(
+            f"Invalid stored research source: {exc}"
+        ) from exc
+
+
+def _project_source_from_row(row: sqlite3.Row) -> ProjectSource:
+    try:
+        return ProjectSource(
+            project_id=UUID(row["project_id"]),
+            source_id=UUID(row["source_id"]),
+            relevance=SourceRelevance(row["relevance"]),
+            notes=row["notes"],
+            added_at=datetime.fromisoformat(row["added_at"]),
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise InvalidStoredResearchSourceError(
+            f"Invalid stored project-source association: {exc}"
         ) from exc

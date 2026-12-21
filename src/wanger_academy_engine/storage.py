@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 
 class UnsupportedSchemaVersionError(RuntimeError):
@@ -107,7 +107,7 @@ def database_connection(
 
 
 def initialize_database(database_path: str | Path | None = None) -> None:
-    """Create schema version 3 or atomically upgrade a supported older database.
+    """Create schema version 4 or atomically upgrade a supported older database.
 
     Raises:
         DatabaseMigrationError: A legacy database cannot be migrated safely.
@@ -145,6 +145,8 @@ def initialize_database(database_path: str | Path | None = None) -> None:
             for statement in _SCHEMA_STATEMENTS:
                 connection.execute(statement)
             connection.execute("PRAGMA user_version = 3")
+            _migrate_v3_to_v4(connection)
+            connection.execute("PRAGMA user_version = 4")
             return
 
         if current_version == 1:
@@ -155,6 +157,11 @@ def initialize_database(database_path: str | Path | None = None) -> None:
         if current_version == 2:
             _migrate_v2_to_v3(connection)
             connection.execute("PRAGMA user_version = 3")
+            current_version = 3
+
+        if current_version == 3:
+            _migrate_v3_to_v4(connection)
+            connection.execute("PRAGMA user_version = 4")
 
 
 def _migrate_v2_to_v3(connection: sqlite3.Connection) -> None:
@@ -389,3 +396,72 @@ def _validate_legacy_archive_timestamp(project_id: str, value: object) -> str:
             f"Cannot migrate archived project {project_id!r}: "
             f"invalid updated_at timestamp: {exc}"
         ) from exc
+
+
+def _migrate_v3_to_v4(connection: sqlite3.Connection) -> None:
+    """Add reusable research-source records and project associations."""
+    connection.execute(
+        """
+        CREATE TABLE research_sources (
+            source_id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            source_type TEXT NOT NULL CHECK (source_type IN (
+                'journal_article', 'book', 'book_chapter', 'conference_paper',
+                'technical_report', 'standard', 'thesis', 'dataset', 'website',
+                'other'
+            )),
+            authors_json TEXT NOT NULL,
+            publisher TEXT,
+            publication_date TEXT,
+            doi TEXT,
+            doi_normalized TEXT,
+            url TEXT,
+            language TEXT CHECK (language IS NULL OR language GLOB '[a-z][a-z]'),
+            abstract TEXT,
+            accessed_at TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )
+        """
+    )
+    connection.execute(
+        """CREATE UNIQUE INDEX idx_research_sources_doi
+        ON research_sources(doi_normalized)
+        WHERE doi_normalized IS NOT NULL"""
+    )
+    connection.execute(
+        """CREATE INDEX idx_research_sources_title
+        ON research_sources(title COLLATE NOCASE, source_id)"""
+    )
+    connection.execute(
+        """CREATE INDEX idx_research_sources_type
+        ON research_sources(source_type, title COLLATE NOCASE, source_id)"""
+    )
+    connection.execute(
+        """
+        CREATE TABLE project_sources (
+            project_id TEXT NOT NULL,
+            source_id TEXT NOT NULL,
+            relevance TEXT NOT NULL CHECK (
+                relevance IN ('primary', 'supporting', 'background', 'disputed')
+            ),
+            notes TEXT,
+            added_at TEXT NOT NULL,
+            PRIMARY KEY (project_id, source_id),
+            FOREIGN KEY (project_id) REFERENCES projects(project_id)
+                ON DELETE CASCADE,
+            FOREIGN KEY (source_id) REFERENCES research_sources(source_id)
+                ON DELETE CASCADE
+        )
+        """
+    )
+    connection.execute(
+        """CREATE INDEX idx_project_sources_source
+        ON project_sources(source_id, project_id)"""
+    )
+    violations = connection.execute("PRAGMA foreign_key_check").fetchall()
+    if violations:
+        raise DatabaseMigrationError(
+            "Foreign-key integrity check failed during schema v4 migration: "
+            f"{violations!r}"
+        )
