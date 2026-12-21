@@ -31,7 +31,8 @@ The engine should remain modular and provider-independent. AI, research retrieva
 | Revision snapshots | Immutable evidence-passage and bibliography snapshots; legacy-vs-complete marker | Only revision-scoped research evidence is snapshotted |
 | Revision export | Deterministic offline package with Markdown, canonical JSON, SHA-256 manifest, atomic no-replace publication on supported Windows/Linux paths | Export is not media production or YouTube publishing |
 | Visual planning and asset management | Storyboards from approved scripts; ordered scenes linked to script sections; scene-to-claim traceability; project-scoped asset metadata, rights/attribution, and readiness checks | No file ingestion, license interpretation, media generation, or publishing |
-| Audio and narration | Narration tracks snapshotted from approved immutable script revisions; paragraph-level segments; project/language pronunciation dictionaries with human review; estimated and manually editable cue timing; deterministic SRT/WebVTT export after approval | No audio generation/storage, transcription, waveform synchronization, automatic pronunciation inference, or bundled TTS provider |\n| Video rendering | Canonical SHA-256 manifests and optional local FFmpeg rendering of existing images/diagrams/video clips, one narration recording, and SRT subtitles to MP4 | No generated media, animation/motion graphics, transitions, music/effects, remote downloads, or publishing |
+| Audio and narration | Narration tracks snapshotted from approved immutable script revisions; paragraph-level segments; project/language pronunciation dictionaries with human review; estimated and manually editable cue timing; deterministic SRT/WebVTT export after approval | No audio generation/storage, transcription, waveform synchronization, automatic pronunciation inference, or bundled TTS provider |
+| Video rendering | Canonical SHA-256 manifests and optional local FFmpeg rendering of existing images/diagrams/video clips, one narration recording, and SRT subtitles to MP4 | No generated media, animation/motion graphics, transitions, music/effects, remote downloads, or publishing |
 | Editorial quality review | Deterministic, read-only checks over immutable revisions for evidence gaps, contradictions, traceability, repetition, supplied term variants, bilingual structure/claim parity, and approximate pacing | No truth verdict, source credibility score, semantic translation assessment, or automatic approval |
 | Quality automation | Ruff lint/format and pytest in GitHub Actions | No automated scientific fact-checking or grammar correction |
 
@@ -52,7 +53,8 @@ Milestone 11 is implemented on `main` by PRs #25 and #27. The format is version 
 - `planning_models.py`, `planning_repositories.py`, `planning_services.py`, `planning_cli.py`: educational plan domain, persistence, readiness reporting, and commands.
 - `script_models.py`, `script_repositories.py`, `script_services.py`, `script_cli.py`: plan-backed script identity, document creation, citations, lifecycle, and event history.
 - `quality_models.py`, `quality_services.py`, `quality_cli.py`: deterministic editorial review over immutable revisions, evidence traceability, repetition, editor-supplied term variants, bilingual structure comparison, and pacing estimates.
-- `narration_models.py`, `narration_repositories.py`, `narration_services.py`, `narration_cli.py`, `narration_providers.py`: immutable narration snapshots, pronunciation review, subtitle timing/export, and an optional speech-synthesis adapter contract.\n- `rendering.py`, `render_cli.py`: validated render-manifest creation, source hashing, resource-bounded local FFmpeg execution, and CLI commands.
+- `narration_models.py`, `narration_repositories.py`, `narration_services.py`, `narration_cli.py`, `narration_providers.py`: immutable narration snapshots, pronunciation review, subtitle timing/export, and an optional speech-synthesis adapter contract.
+- `rendering.py`, `render_cli.py`: validated render-manifest creation, source hashing, resource-bounded local FFmpeg execution, and CLI commands.
 - `revision_export.py`: deterministic serialization, checksums, staging, and safe package publication.
 - `cli.py` and `__main__.py`: command-line entry point and project/research commands.
 - `tests/`: domain, repository, service, migration, CLI, revision, and export regression coverage.
@@ -62,7 +64,9 @@ The current layering is adequate for the next milestones. Do not perform a broad
 ## 4. Persistence and compatibility
 
 - Current schema version: **15**.
-- Migration v13 → v14 adds visual asset, storyboard, scene, scene-asset, scene-claim, and rights audit tables without rewriting existing records.\n- Migration v14 → v15 adds narration tracks, segments, pronunciation snapshots, and append-only narration events without rewriting existing records.\n- Phase 8 adds no schema migration; render manifests are standalone canonical JSON files.
+- Migration v13 → v14 adds visual asset, storyboard, scene, scene-asset, scene-claim, and rights audit tables without rewriting existing records.
+- Migration v14 → v15 adds narration tracks, segments, pronunciation snapshots, and append-only narration events without rewriting existing records.
+- Phase 8 adds no schema migration; render manifests are standalone canonical JSON files.
 - Migration v12 → v13 adds script draft/plan/document associations and append-only lifecycle events without rewriting existing records.
 - Migration v10 → v11 adds content plans, learning objectives, ordered chapters, and chapter-to-claim relationships without rewriting existing records.
 - Migration v11 → v12 adds workflow tasks, dependencies, blockers, and events without rewriting existing projects, content plans, research, evidence, documents, or revisions.
