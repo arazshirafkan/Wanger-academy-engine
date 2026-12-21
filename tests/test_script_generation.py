@@ -1,0 +1,148 @@
+"""Tests for AI-assisted script generation and mandatory human review."""
+
+import json
+from uuid import uuid4
+
+import pytest
+
+from wanger_academy_engine.citation_repositories import CitationRepository
+from wanger_academy_engine.claim_repositories import ClaimRepository
+from wanger_academy_engine.script_development import ScriptDevelopmentService
+from wanger_academy_engine.script_generation import (
+    ScriptGenerationError,
+    ScriptGenerationService,
+)
+from wanger_academy_engine.script_generation_repositories import (
+    ScriptGenerationRepository,
+)
+from wanger_academy_engine.script_providers import (
+    ProviderRequestError,
+    TextGenerationResult,
+)
+from wanger_academy_engine.planning_repositories import ContentPlanningRepository
+from wanger_academy_engine.repositories import ProjectRepository
+
+from tests.test_script_development import setup
+
+
+class FakeProvider:
+    provider_id = "fake-provider"
+    model_id = "fake-model"
+    endpoint_url = "https://fake.example.test/v1/chat/completions"
+
+    def __init__(self, *, fail_on_call=None):
+        self.requests = []
+        self.fail_on_call = fail_on_call
+
+    def generate(self, request):
+        self.requests.append(request)
+        if self.fail_on_call == len(self.requests):
+            raise ProviderRequestError("rate_limited", "rate limited")
+        return TextGenerationResult(
+            text="A generated narration draft.",
+            provider_request_id=f"request-{len(self.requests)}",
+            input_tokens=100,
+            output_tokens=20,
+        )
+
+
+def build_generator(path, provider):
+    plans = ContentPlanningRepository(path)
+    claims = ClaimRepository(path)
+    documents = CitationRepository(path)
+    generations = ScriptGenerationRepository(path)
+    return ScriptGenerationService(
+        plans, claims, documents, generations, provider
+    ), generations
+
+
+def test_generation_persists_prompts_outputs_and_requires_human_review(tmp_path):
+    path = tmp_path / "generation.db"
+    development, plan, _, claim = setup(path)
+    document = development.create_draft(plan.plan_id)
+    provider = FakeProvider()
+    generator, generations = build_generator(path, provider)
+
+    result = generator.generate_document(document.document_id)
+
+    assert result.section_count == 1
+    assert result.provider_id == "fake-provider"
+    assert result.input_tokens == 100
+    assert result.output_tokens == 20
+    section = development._documents.list_sections(document.document_id)[0]
+    assert section.body == "A generated narration draft."
+    assert claim.statement in provider.requests[0].user_prompt
+    assert "do not invent" in provider.requests[0].system_prompt.lower()
+    records = generations.list_for_document(document.document_id)
+    assert len(records) == 1
+    assert records[0]["model_id"] == "fake-model"
+    assert records[0]["accepted_sections"] == 0
+
+    report = development.validate(document.document_id)
+    assert any("requires human review" in item for item in report["findings"])
+    development.review_section(section.section_id, decision="accepted", note="Reviewed")
+    assert development.validate(document.document_id)["findings"] == ()
+
+    development.update_section(section.section_id, "A revised narration draft.")
+    assert any(
+        "requires human review" in item
+        for item in development.validate(document.document_id)["findings"]
+    )
+
+
+def test_generation_requires_a_still_approved_plan(tmp_path):
+    path = tmp_path / "approval.db"
+    development, plan, _, _ = setup(path)
+    document = development.create_draft(plan.plan_id)
+    from wanger_academy_engine.storage import database_connection
+
+    with database_connection(path) as connection:
+        connection.execute(
+            "UPDATE content_plans SET status='draft' WHERE plan_id=?",
+            (str(plan.plan_id),),
+        )
+    provider = FakeProvider()
+    generator, generations = build_generator(path, provider)
+    with pytest.raises(ScriptGenerationError, match="remain approved"):
+        generator.generate_document(document.document_id)
+    assert provider.requests == []
+    assert generations.list_for_document(document.document_id) == ()
+
+
+def test_failed_provider_call_does_not_apply_partial_script_text(tmp_path):
+    path = tmp_path / "failed.db"
+    development, plan, _, _ = setup(path)
+    document = development.create_draft(plan.plan_id)
+    provider = FakeProvider(fail_on_call=1)
+    generator, generations = build_generator(path, provider)
+
+    with pytest.raises(ScriptGenerationError, match="no generated text was saved"):
+        generator.generate_document(document.document_id)
+
+    sections = development._documents.list_sections(document.document_id)
+    assert all(not section.body for section in sections)
+    assert generations.list_for_document(document.document_id) == ()
+
+
+def test_generation_requires_plan_origin_and_citations(tmp_path):
+    path = tmp_path / "origin.db"
+    development, plan, _, _ = setup(path)
+    document = development._documents.create_document(
+        __import__(
+            "wanger_academy_engine.citation_models",
+            fromlist=["ContentDocument", "DocumentType"],
+        ).ContentDocument(
+            project_id=plan.project_id,
+            title="Manual script",
+            language="en",
+            document_type=__import__(
+                "wanger_academy_engine.citation_models",
+                fromlist=["DocumentType"],
+            ).DocumentType.SCRIPT,
+        )
+    )
+    provider = FakeProvider()
+    generator, _ = build_generator(path, provider)
+    with pytest.raises(ScriptGenerationError, match="provenance"):
+        generator.generate_document(document.document_id)
+    assert provider.requests == []
