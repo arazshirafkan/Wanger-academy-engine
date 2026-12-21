@@ -4,11 +4,13 @@ An open-source, modular Python engine for organizing the research, writing,
 production, quality review, and publishing workflows for bilingual engineering
 documentaries.
 
-The current release provides documentary project management, a five-stage
-workflow, project languages and metadata, archive/restore history, a reusable
-research-source catalogue, project-source associations, SQLite schema
-migrations, and a command-line interface. Script generation, media production,
-and publishing integrations remain planned capabilities.
+The current release includes project and workflow management; a reusable
+research-source catalogue; claims and evidence passages; structured documents,
+citations, and bibliographies; immutable document revisions with historical
+evidence snapshots; and deterministic offline revision export. The engine is
+designed for bilingual engineering-documentary workflows. Script generation,
+automated source intake, media production, and YouTube publishing remain future
+capabilities.
 
 ## Requirements
 
@@ -181,15 +183,20 @@ Application code lives under `src/wanger_academy_engine/`; tests live under
 separate layers. SQLite schema changes are versioned and migrated
 transactionally.
 
-See `docs/architecture/research-management.md` for the Research Management
-domain and persistence contract, `docs/architecture/claim-management.md` for
-Claim Management, and `docs/architecture/citation-management.md` for document
-and citation contracts, `docs/architecture/evidence-passage-management.md`
-for the Milestone 9 evidence-passage design and implementation contract, and
-see `docs/architecture/revision-evidence-snapshots.md` for Milestone 10's
-immutable revision evidence and bibliography snapshot contract, and
-`docs/architecture/revision-export-package.md` for the proposed Milestone 11
-deterministic revision export package design.
+Architecture and product planning:
+- `docs/architecture/project-management.md`: project metadata, lifecycle,
+  archive semantics, and the five-stage workflow.
+- `docs/architecture/research-management.md`: research-source catalogue.
+- `docs/architecture/claim-management.md`: claims and evidence relationships.
+- `docs/architecture/evidence-passage-management.md`: independently
+  identifiable evidence passages.
+- `docs/architecture/citation-management.md`: documents, sections, citations,
+  and bibliography semantics.
+- `docs/architecture/document-revision-versioning.md`: immutable revisions.
+- `docs/architecture/revision-evidence-snapshots.md`: schema v9 historical
+  evidence and bibliography snapshots.
+- `docs/architecture/revision-export-package.md`: Milestone 11 offline export.
+- `docs/ROADMAP.md`: current implementation baseline and proposed next phases.
 
 ## Current limitations
 
