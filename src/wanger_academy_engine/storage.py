@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 
 class UnsupportedSchemaVersionError(RuntimeError):
@@ -107,7 +107,7 @@ def database_connection(
 
 
 def initialize_database(database_path: str | Path | None = None) -> None:
-    """Create schema version 4 or atomically upgrade a supported older database.
+    """Create schema version 5 or atomically upgrade a supported older database.
 
     Raises:
         DatabaseMigrationError: A legacy database cannot be migrated safely.
@@ -147,6 +147,8 @@ def initialize_database(database_path: str | Path | None = None) -> None:
             connection.execute("PRAGMA user_version = 3")
             _migrate_v3_to_v4(connection)
             connection.execute("PRAGMA user_version = 4")
+            _migrate_v4_to_v5(connection)
+            connection.execute("PRAGMA user_version = 5")
             return
 
         if current_version == 1:
@@ -162,6 +164,11 @@ def initialize_database(database_path: str | Path | None = None) -> None:
         if current_version == 3:
             _migrate_v3_to_v4(connection)
             connection.execute("PRAGMA user_version = 4")
+            current_version = 4
+
+        if current_version == 4:
+            _migrate_v4_to_v5(connection)
+            connection.execute("PRAGMA user_version = 5")
 
 
 def _migrate_v2_to_v3(connection: sqlite3.Connection) -> None:
@@ -463,5 +470,70 @@ def _migrate_v3_to_v4(connection: sqlite3.Connection) -> None:
     if violations:
         raise DatabaseMigrationError(
             "Foreign-key integrity check failed during schema v4 migration: "
+            f"{violations!r}"
+        )
+
+
+def _migrate_v4_to_v5(connection: sqlite3.Connection) -> None:
+    """Add reusable claims and their evidence/project associations."""
+    connection.execute(
+        """
+        CREATE TABLE claims (
+            claim_id TEXT PRIMARY KEY,
+            statement TEXT NOT NULL CHECK (length(trim(statement)) > 0),
+            context TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )
+        """
+    )
+    connection.execute(
+        """CREATE INDEX idx_claims_statement
+        ON claims(statement COLLATE NOCASE, claim_id)"""
+    )
+    connection.execute(
+        """
+        CREATE TABLE claim_evidence (
+            claim_id TEXT NOT NULL,
+            source_id TEXT NOT NULL,
+            relationship TEXT NOT NULL CHECK (
+                relationship IN ('supports', 'contradicts', 'contextualizes')
+            ),
+            location TEXT,
+            notes TEXT,
+            added_at TEXT NOT NULL,
+            PRIMARY KEY (claim_id, source_id),
+            FOREIGN KEY (claim_id) REFERENCES claims(claim_id) ON DELETE CASCADE,
+            FOREIGN KEY (source_id) REFERENCES research_sources(source_id)
+                ON DELETE CASCADE
+        )
+        """
+    )
+    connection.execute(
+        """CREATE INDEX idx_claim_evidence_source
+        ON claim_evidence(source_id, claim_id)"""
+    )
+    connection.execute(
+        """
+        CREATE TABLE project_claims (
+            project_id TEXT NOT NULL,
+            claim_id TEXT NOT NULL,
+            notes TEXT,
+            added_at TEXT NOT NULL,
+            PRIMARY KEY (project_id, claim_id),
+            FOREIGN KEY (project_id) REFERENCES projects(project_id)
+                ON DELETE CASCADE,
+            FOREIGN KEY (claim_id) REFERENCES claims(claim_id) ON DELETE CASCADE
+        )
+        """
+    )
+    connection.execute(
+        """CREATE INDEX idx_project_claims_claim
+        ON project_claims(claim_id, project_id)"""
+    )
+    violations = connection.execute("PRAGMA foreign_key_check").fetchall()
+    if violations:
+        raise DatabaseMigrationError(
+            "Foreign-key integrity check failed during schema v5 migration: "
             f"{violations!r}"
         )
