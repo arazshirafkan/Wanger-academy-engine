@@ -133,7 +133,7 @@ def test_export_creates_exact_package_and_valid_checksums(tmp_path: Path) -> Non
     )
     assert json.loads(revision_bytes)["sections"][0]["body"] == ("متن اصلی\r\nخط دوم\r")
     markdown = document_bytes.decode("utf-8")
-    assert "پل تاریخی" in markdown
+    assert markdown.startswith("# پل تاریخی\n\n- Language: fa\n")
     assert "متن اصلی\nخط دوم\n" in markdown
     assert "Research notes by section" in markdown
     assert "Citation occurrence 1" in markdown
