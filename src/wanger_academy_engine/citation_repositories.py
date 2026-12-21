@@ -323,8 +323,8 @@ class CitationRepository:
             connection.execute(
                 """INSERT INTO document_revisions
                 (revision_id, document_id, revision_number, title, language,
-                 document_type, change_note, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                 document_type, change_note, created_at, evidence_snapshot_version)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)""",
                 (
                     str(revision_id),
                     str(document_id),
@@ -383,6 +383,59 @@ class CitationRepository:
                             citation["position"],
                         ),
                     )
+
+                    passages = connection.execute(
+                        """SELECT e.*, s.title AS source_title,
+                                  s.source_type, s.authors_json, s.publisher,
+                                  s.publication_date, s.doi, s.url, s.language,
+                                  s.abstract, s.accessed_at,
+                                  s.created_at AS source_created_at,
+                                  s.updated_at AS source_updated_at
+                           FROM claim_evidence_passages e
+                           LEFT JOIN research_sources s ON s.source_id = e.source_id
+                           WHERE e.claim_id = ?
+                           ORDER BY s.title COLLATE NOCASE, e.added_at, e.evidence_id""",
+                        (citation["claim_id"],),
+                    ).fetchall()
+                    for passage in passages:
+                        if passage["source_title"] is None:
+                            raise sqlite3.IntegrityError(
+                                "Evidence passage references a missing research source."
+                            )
+                        connection.execute(
+                            """INSERT OR IGNORE INTO revision_bibliography_sources (
+                                revision_id, source_id, title, source_type, authors_json,
+                                publisher, publication_date, doi, url, language,
+                                abstract, accessed_at, source_created_at, source_updated_at
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                            (
+                                str(revision_id), passage["source_id"],
+                                passage["source_title"], passage["source_type"],
+                                passage["authors_json"], passage["publisher"],
+                                passage["publication_date"], passage["doi"],
+                                passage["url"], passage["language"], passage["abstract"],
+                                passage["accessed_at"], passage["source_created_at"],
+                                passage["source_updated_at"],
+                            ),
+                        )
+                        connection.execute(
+                            """INSERT INTO revision_citation_evidence (
+                                revision_citation_evidence_id, revision_id,
+                                revision_section_id, original_citation_id,
+                                original_claim_id, original_evidence_id, source_id,
+                                relationship, location, excerpt_text, notes,
+                                evidence_added_at, evidence_updated_at
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                            (
+                                str(uuid4()), str(revision_id),
+                                str(revision_section_id), citation["citation_id"],
+                                citation["claim_id"], passage["evidence_id"],
+                                passage["source_id"], passage["relationship"],
+                                passage["location"], passage["excerpt_text"],
+                                passage["notes"], passage["added_at"],
+                                passage["updated_at"],
+                            ),
+                        )
             return self._get_revision(connection, revision_id)
 
     def get_revision(self, revision_id: UUID) -> DocumentRevision | None:
