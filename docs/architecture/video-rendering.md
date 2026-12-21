@@ -62,9 +62,12 @@ wanger-academy render run ./exports/bridge.render.json --ffmpeg ffmpeg --threads
 
 The output and manifest are never overwritten. The output directory must
 already exist. The process uses an argument list (never a shell), disables
-interactive input, applies a timeout and thread cap, and removes a partial
-output if rendering fails. A temporary SRT input is removed after the process
-ends.
+interactive input, applies a timeout and thread cap, and renders to a unique
+temporary MP4 in the output directory. A successful render is published with
+an atomic no-replace hard link, so a concurrently created destination is never
+overwritten. Partial temporary output is removed on failure. A temporary SRT
+input is removed after the process ends. The output directory must support
+same-volume hard links; unsupported filesystems fail safely.
 
 ## Supported media and limits
 
