@@ -179,19 +179,19 @@ pytest
 ## Architecture
 
 Application code lives under `src/wanger_academy_engine/`; tests live under
-`tests/`. Domain models, persistence, services, and the CLI are kept in
-separate layers. SQLite schema changes are versioned and migrated
-transactionally.
+`tests/`. Domain models, persistence, services, and CLI commands are kept in
+separate layers. SQLite schema changes use sequential transactional migrations.
 
-See `docs/architecture/research-management.md` for the Research Management
-domain and persistence contract, `docs/architecture/claim-management.md` for
-Claim Management, and `docs/architecture/citation-management.md` for document
-and citation contracts, `docs/architecture/evidence-passage-management.md`
-for the Milestone 9 evidence-passage design and implementation contract, and
-see `docs/architecture/revision-evidence-snapshots.md` for Milestone 10's
-immutable revision evidence and bibliography snapshot contract, and
-`docs/architecture/revision-export-package.md` for the implemented Milestone 11
-deterministic revision export package contract.
+Architecture and planning references:
+
+- [Current architecture and implemented capability baseline](docs/architecture/current-state.md)
+- [Development roadmap and remaining phases](docs/roadmap.md)
+- [Research Management](docs/architecture/research-management.md)
+- [Claim Management](docs/architecture/claim-management.md)
+- [Document and Citation Management](docs/architecture/citation-management.md)
+- [Evidence Passage Management](docs/architecture/evidence-passage-management.md)
+- [Immutable Revision Evidence and Bibliography Snapshots](docs/architecture/revision-evidence-snapshots.md)
+- [Deterministic Revision Export Package](docs/architecture/revision-export-package.md)
 
 ## Current limitations
 
