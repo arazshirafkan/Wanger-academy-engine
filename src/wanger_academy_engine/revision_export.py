@@ -140,7 +140,13 @@ def _json_bytes(value: dict) -> bytes:
 
 def _markdown_text(value: str) -> str:
     flattened = value.replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
-    return flattened.replace("\\", "\\\\").replace("|", "\\|").replace("`", "\\`")
+    return (
+        flattened.replace("\\", "\\\\")
+        .replace("|", "\\|")
+        .replace("`", "\\`")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+    )
 
 
 def _markdown_body(value: str) -> str:
@@ -181,10 +187,10 @@ def _render_markdown(revision: DocumentRevision) -> bytes:
         lines.extend(("## Research notes by section", ""))
         for section in cited_sections:
             lines.extend((f"### {_markdown_text(section.title)}", ""))
-            for citation in section.citations:
+            for occurrence, citation in enumerate(section.citations, start=1):
                 lines.extend(
                     (
-                        f"#### Citation occurrence {citation.position + 1}",
+                        f"#### Citation occurrence {occurrence}",
                         "",
                         f"- Claim: {_markdown_text(citation.claim_statement)}",
                         f"- Citation ID: {citation.original_citation_id}",
