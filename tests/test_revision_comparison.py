@@ -251,24 +251,47 @@ def test_revision_preserves_evidence_and_bibliography_after_live_edits(tmp_path)
     sources = ResearchSourceRepository(database)
     source = sources.search_sources("Bridge handbook")[0]
     passage = claims.list_evidence_passages(claim.claim_id)[0]
+    claims.attach_evidence(
+        claim.claim_id,
+        source.source_id,
+        relationship=EvidenceRelationship.CONTRADICTS,
+    )
+    second_source = ResearchService(sources).create_source(
+        "Bridge code standard", SourceType.BOOK
+    )
+    claims.attach_evidence(
+        claim.claim_id,
+        second_source.source_id,
+        relationship=EvidenceRelationship.SUPPORTS,
+    )
 
     document = service.create_document(
         project.project_id, "Evidence draft", language="en"
     )
-    section = service.add_section(
+    first_section = service.add_section(
         document.document_id, "intro", "Introduction", position=0
     )
-    service.attach(section.section_id, claim.claim_id, locator="p. 10")
+    service.attach(first_section.section_id, claim.claim_id, locator="p. 10")
+    second_section = service.add_section(
+        document.document_id, "analysis", "Analysis", position=1
+    )
+    service.attach(second_section.section_id, claim.claim_id, locator="p. 20")
     revision = service.create_revision(document.document_id)
 
     assert revision.evidence_snapshot_version == 1
-    assert len(revision.bibliography) == 1
-    assert revision.bibliography[0].source_id == source.source_id
-    assert revision.bibliography[0].title == "Bridge handbook"
-    snapshot_evidence = revision.sections[0].citations[0].evidence
-    assert len(snapshot_evidence) == 1
-    assert snapshot_evidence[0].original_evidence_id == passage.evidence_id
-    assert snapshot_evidence[0].relationship == "supports"
+    assert len(revision.bibliography) == 2
+    assert {item.source_id for item in revision.bibliography} == {
+        source.source_id,
+        second_source.source_id,
+    }
+    first_citation_evidence = revision.sections[0].citations[0].evidence
+    second_citation_evidence = revision.sections[1].citations[0].evidence
+    assert len(first_citation_evidence) == 3
+    assert len(second_citation_evidence) == 3
+    assert {
+        item.relationship for item in first_citation_evidence
+    } == {"supports", "contradicts"}
+    assert first_citation_evidence[0].original_evidence_id == passage.evidence_id
 
     claims.update_evidence_passage(
         passage.evidence_id,
@@ -277,11 +300,72 @@ def test_revision_preserves_evidence_and_bibliography_after_live_edits(tmp_path)
         excerpt_text="Changed live excerpt",
     )
     sources.save_source(replace(source, title="Edited live catalogue title"))
+    with sqlite3.connect(database) as connection:
+        connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute(
+            "DELETE FROM research_sources WHERE source_id = ?",
+            (str(source.source_id),),
+        )
 
     reread = service.get_revision(revision.revision_id)
     assert reread is not None
+    assert reread.evidence_snapshot_version == 1
+    assert len(reread.bibliography) == 2
     assert reread.bibliography[0].title == "Bridge handbook"
-    reread_evidence = reread.sections[0].citations[0].evidence[0]
-    assert reread_evidence.relationship == "supports"
-    assert reread_evidence.location == ""
-    assert reread_evidence.excerpt_text is None
+    reread_first = reread.sections[0].citations[0].evidence
+    reread_second = reread.sections[1].citations[0].evidence
+    assert len(reread_first) == 3
+    assert len(reread_second) == 3
+    assert reread_first[0].relationship == "supports"
+    assert reread_first[0].location == ""
+    assert reread_first[0].excerpt_text is None
+
+
+def test_version_one_revision_distinguishes_genuinely_empty_evidence(tmp_path):
+    database = tmp_path / "empty-evidence-snapshot.sqlite3"
+    project, _, claims, service = _service(database)
+    unsupported = claims.create_claim("A claim with no evidence passages")
+    document = service.create_document(
+        project.project_id, "Unreferenced draft", language="en"
+    )
+    section = service.add_section(
+        document.document_id, "body", "Body", position=0
+    )
+    service.attach(section.section_id, unsupported.claim_id)
+    revision = service.create_revision(document.document_id)
+
+    assert revision.evidence_snapshot_version == 1
+    assert revision.bibliography == ()
+    assert revision.sections[0].citations[0].evidence == ()
+
+
+def test_legacy_revision_remains_marked_unavailable_after_v9_migration(tmp_path):
+    database = tmp_path / "legacy-revision-snapshot.sqlite3"
+    project, claim, _, service = _service(database)
+    document = service.create_document(
+        project.project_id, "Legacy draft", language="en"
+    )
+    section = service.add_section(
+        document.document_id, "intro", "Introduction", position=0
+    )
+    service.attach(section.section_id, claim.claim_id)
+    revision = service.create_revision(document.document_id)
+
+    with sqlite3.connect(database) as connection:
+        connection.execute("DROP TABLE revision_citation_evidence")
+        connection.execute("DROP TABLE revision_bibliography_sources")
+        connection.execute("DROP INDEX idx_revision_sections_revision_identity")
+        connection.execute(
+            "ALTER TABLE document_revisions DROP COLUMN evidence_snapshot_version"
+        )
+        connection.execute("PRAGMA user_version = 8")
+
+    from wanger_academy_engine.storage import initialize_database
+
+    initialize_database(database)
+    migrated = service.get_revision(revision.revision_id)
+
+    assert migrated is not None
+    assert migrated.evidence_snapshot_version == 0
+    assert migrated.bibliography == ()
+    assert migrated.sections[0].citations[0].evidence == ()
