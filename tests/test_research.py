@@ -202,10 +202,21 @@ def test_cli_database_schema_is_current(tmp_path):
 
 def test_cli_can_update_source_and_preserves_creation_timestamp(tmp_path, capsys):
     database = tmp_path / "update-source.sqlite3"
-    assert main([
-        "--database", str(database), "research", "source", "add",
-        "Original title", "--type", "book",
-    ]) == 0
+    assert (
+        main(
+            [
+                "--database",
+                str(database),
+                "research",
+                "source",
+                "add",
+                "Original title",
+                "--type",
+                "book",
+            ]
+        )
+        == 0
+    )
     output = capsys.readouterr().out
     source_id = next(
         line.split(": ", 1)[1]
@@ -216,10 +227,23 @@ def test_cli_can_update_source_and_preserves_creation_timestamp(tmp_path, capsys
     original = repository.get_source(UUID(source_id))
     assert original is not None
 
-    assert main([
-        "--database", str(database), "research", "source", "update",
-        source_id, "--title", "Updated title", "--author", "New Author",
-    ]) == 0
+    assert (
+        main(
+            [
+                "--database",
+                str(database),
+                "research",
+                "source",
+                "update",
+                source_id,
+                "--title",
+                "Updated title",
+                "--author",
+                "New Author",
+            ]
+        )
+        == 0
+    )
     updated = repository.get_source(original.source_id)
     assert updated is not None
     assert updated.title == "Updated title"
