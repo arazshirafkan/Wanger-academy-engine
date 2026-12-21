@@ -5,6 +5,11 @@ from wanger_academy_engine.visual_models import RightsStatus, VisualAssetType
 from wanger_academy_engine.visual_repositories import VisualRepository
 from wanger_academy_engine.storage import database_connection, initialize_database
 from wanger_academy_engine.claim_repositories import ClaimRepository
+from wanger_academy_engine.claim_services import ClaimService
+from wanger_academy_engine.claim_models import EvidenceRelationship
+from wanger_academy_engine.models import SourceType
+from wanger_academy_engine.repositories import ResearchSourceRepository
+from wanger_academy_engine.services import ResearchService
 from wanger_academy_engine.planning_models import ContentPlanStatus
 from wanger_academy_engine.planning_repositories import ContentPlanningRepository
 from wanger_academy_engine.script_repositories import ScriptDevelopmentRepository
@@ -18,9 +23,12 @@ from wanger_academy_engine.citation_models import ContentDocument, DocumentSecti
 def _script(db):
     project = ProjectService(ProjectRepository(db)).create_project("Visual test")
     claim = ClaimRepository(db).create_claim("Bridge loads travel to supports.")
+    source = ResearchService(ResearchSourceRepository(db)).create_source("Bridge source", SourceType.BOOK)
+    ClaimService(ClaimRepository(db)).attach_evidence(claim.claim_id, source.source_id, relationship=EvidenceRelationship.SUPPORTS)
     plans = ContentPlanningRepository(db)
     plan = plans.create_plan(project.project_id, "Bridge", audience_profile="Public",
         prior_knowledge="Basic", scope_in="Loads", scope_out="Design", language="en")
+    plans.add_objective(plan.plan_id, "Explain how bridge loads reach supports.")
     chapter = plans.add_chapter(plan.plan_id, "opening", "Opening", "Intro",
         position=0, estimated_minutes=2)
     plans.link_claim(chapter.chapter_id, claim.claim_id)
