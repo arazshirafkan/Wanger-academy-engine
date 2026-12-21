@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = { file = "LICENSE" }
 authors = [{ name = "Arazshirafkan" }]
-dependencies = []
+dependencies = ["pypdf>=5.0,<7.0"]
 
 [project.scripts]
 wanger-academy = "wanger_academy_engine.cli:main"
