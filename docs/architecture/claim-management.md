@@ -1,6 +1,7 @@
 # Milestone 6: Claim Management
 
-**Status:** Implemented in the milestone branch; validation in CI  
+**Status:** Implemented; original pair-based evidence model superseded by
+Milestone 9.  
 **Target schema:** v5  
 **Runtime policy:** Python standard library and SQLite only
 
@@ -208,3 +209,6 @@ from one claim/source pair. The current schema, migration, repository,
 service, CLI, and evidence-summary contract are documented in
 `docs/architecture/evidence-passage-management.md`. The original sections
 above remain as the historical design and implementation record for Milestone 6.
+The current claim/evidence behavior is maintained by the Milestone 9
+Evidence Passage model, and immutable revisions preserve evidence and
+bibliographic snapshots under Milestone 10 (schema v9).
