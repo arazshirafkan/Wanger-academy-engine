@@ -27,9 +27,7 @@ from wanger_academy_engine.research_intake_models import (
     ResearchIntakeKind,
     ResearchReviewStatus,
 )
-from wanger_academy_engine.research_intake_repositories import (
-    ResearchIntakeRepository,
-)
+from wanger_academy_engine.research_intake_repositories import ResearchIntakeRepository
 from wanger_academy_engine.storage import default_database_path
 
 
