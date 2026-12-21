@@ -1274,6 +1274,7 @@ def test_schema_v7_to_v8_failure_rolls_back_table_and_version(
     assert preserved == ("must survive rollback",)
     assert new_exists is None
 
+
 def test_schema_v8_to_v9_failure_rolls_back_snapshot_ddl(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
