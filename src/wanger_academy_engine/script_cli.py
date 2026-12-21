@@ -1,13 +1,26 @@
 """CLI commands for script development."""
 
 import argparse
+import os
 import sys
 from uuid import UUID
 
 from wanger_academy_engine.citation_repositories import CitationRepository
+from wanger_academy_engine.claim_repositories import ClaimRepository
 from wanger_academy_engine.planning_repositories import ContentPlanningRepository
 from wanger_academy_engine.repositories import ProjectRepository
 from wanger_academy_engine.script_development import ScriptDevelopmentService
+from wanger_academy_engine.script_generation import (
+    ScriptGenerationError,
+    ScriptGenerationService,
+)
+from wanger_academy_engine.script_generation_repositories import (
+    ScriptGenerationRepository,
+)
+from wanger_academy_engine.script_providers import (
+    OpenAICompatibleProvider,
+    ProviderConfigurationError,
+)
 
 
 def add_script_parser(commands: argparse._SubParsersAction) -> None:
@@ -32,6 +45,28 @@ def add_script_parser(commands: argparse._SubParsersAction) -> None:
     )
     revision.add_argument("document_id", type=UUID)
     revision.add_argument("--note")
+
+    generate = actions.add_parser(
+        "generate", help="generate AI narration drafts from an approved plan"
+    )
+    generate.add_argument("document_id", type=UUID)
+    generate.add_argument("--base-url")
+    generate.add_argument("--model")
+    generate.add_argument("--provider-id")
+    generate.add_argument("--timeout", type=float, default=120)
+    generate.add_argument("--max-output-tokens", type=int, default=1200)
+
+    review = actions.add_parser(
+        "review", help="accept or reject an AI-generated section after human review"
+    )
+    review.add_argument("section_id", type=UUID)
+    review.add_argument("--decision", choices=("accept", "reject"), required=True)
+    review.add_argument("--note")
+
+    generations = actions.add_parser(
+        "generations", help="list provider and review history for a script"
+    )
+    generations.add_argument("document_id", type=UUID)
 
 
 def handle_script_command(args: argparse.Namespace) -> int:
@@ -60,6 +95,64 @@ def handle_script_command(args: argparse.Namespace) -> int:
             print(f"Revision number: {revision.revision_number}")
             return 0
 
+        if args.script_command == "review":
+            decision = "accepted" if args.decision == "accept" else "rejected"
+            status = service.review_section(
+                args.section_id, decision=decision, note=args.note
+            )
+            print(f"AI narration review recorded: {status}")
+            return 0
+
+        if args.script_command == "generations":
+            records = service.list_generations(args.document_id)
+            if not records:
+                print("No AI generations recorded.")
+                return 0
+            for record in records:
+                print(
+                    f"{record['generation_id']} | {record['provider_id']} | "
+                    f"{record['model_id']} | sections "
+                    f"{record['accepted_sections']}/{record['section_count']} accepted"
+                )
+            return 0
+
+        if args.script_command == "generate":
+            base_url = args.base_url or os.environ.get("WANGER_AI_BASE_URL")
+            model_id = args.model or os.environ.get("WANGER_AI_MODEL")
+            provider_id = (
+                args.provider_id
+                or os.environ.get("WANGER_AI_PROVIDER_ID")
+                or "openai-compatible"
+            )
+            api_key = os.environ.get("WANGER_AI_API_KEY")
+            if not base_url or not model_id:
+                raise ProviderConfigurationError(
+                    "set WANGER_AI_BASE_URL and WANGER_AI_MODEL, or pass "
+                    "--base-url and --model; API keys belong in WANGER_AI_API_KEY"
+                )
+            provider = OpenAICompatibleProvider(
+                provider_id=provider_id,
+                base_url=base_url,
+                model_id=model_id,
+                api_key=api_key,
+                timeout_seconds=args.timeout,
+            )
+            generator = ScriptGenerationService(
+                ContentPlanningRepository(args.database),
+                ClaimRepository(args.database),
+                CitationRepository(args.database),
+                ScriptGenerationRepository(args.database),
+                provider,
+            )
+            result = generator.generate_document(
+                args.document_id, max_output_tokens=args.max_output_tokens
+            )
+            print(f"Generation saved: {result.generation_id}")
+            print(f"Provider: {result.provider_id}; model: {result.model_id}")
+            print(f"Sections generated: {result.section_count}")
+            print("All generated sections require human review before validation.")
+            return 0
+
         report = service.validate(args.document_id)
         print(f"Script: {report['document'].title}")
         print(f"Language: {report['document'].language}")
@@ -75,6 +168,6 @@ def handle_script_command(args: argparse.Namespace) -> int:
         print("Script validation: structurally complete;")
         print("Factual truth is not certified.")
         return 0
-    except (LookupError, TypeError, ValueError) as exc:
+    except (LookupError, TypeError, ValueError, RuntimeError) as exc:
         print(f"Script development error: {exc}", file=sys.stderr)
         return 1
