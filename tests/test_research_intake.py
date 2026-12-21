@@ -122,7 +122,7 @@ def test_crossref_doi_import_creates_pending_source_and_provenance(tmp_path):
     )
 
     assert len(calls) == 1
-    assert calls[0] == "https://api.crossref.org/works/10.5555%2Fbridge.2024"
+    assert calls[0] == "https://api.crossref.org/works/10.5555/bridge.2024"
     assert intake.kind is ResearchIntakeKind.DOI
     assert intake.provider == "crossref"
     assert intake.review_status is ResearchReviewStatus.PENDING
