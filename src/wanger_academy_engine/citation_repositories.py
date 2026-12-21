@@ -400,7 +400,8 @@ class CitationRepository:
                     for evidence in evidence_rows:
                         if evidence["title"] is None:
                             raise sqlite3.IntegrityError(
-                                "Evidence passage references a missing research source: "
+                                "Evidence passage references a missing "
+                                "research source: "
                                 f"{evidence['source_id']}"
                             )
                         source_key = (str(revision_id), evidence["source_id"])
@@ -412,8 +413,9 @@ class CitationRepository:
                         if already_snapshotted is None:
                             connection.execute(
                                 """INSERT INTO revision_bibliography_sources (
-                                revision_id, source_id, title, source_type, authors_json,
-                                publisher, publication_date, doi, url, language, abstract,
+                                revision_id, source_id, title, source_type,
+                                authors_json, publisher, publication_date, doi, url,
+                                language, abstract,
                                 accessed_at, source_created_at, source_updated_at
                                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                                 (
@@ -549,7 +551,11 @@ class CitationRepository:
                 publication_date=source["publication_date"], doi=source["doi"],
                 url=source["url"], language=source["language"],
                 abstract=source["abstract"],
-                accessed_at=_parse_dt(source["accessed_at"]) if source["accessed_at"] else None,
+                accessed_at=(
+                    _parse_dt(source["accessed_at"])
+                    if source["accessed_at"]
+                    else None
+                ),
                 source_created_at=_parse_dt(source["source_created_at"]),
                 source_updated_at=_parse_dt(source["source_updated_at"]),
             ) for source in bibliography_rows
