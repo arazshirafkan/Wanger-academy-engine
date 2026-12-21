@@ -233,9 +233,10 @@ def test_failed_revision_snapshot_rolls_back_header_and_number(tmp_path):
         service.create_revision(document.document_id)
 
     with sqlite3.connect(database) as connection:
-        assert connection.execute(
-            "SELECT count(*) FROM document_revisions"
-        ).fetchone()[0] == 0
+        assert (
+            connection.execute("SELECT count(*) FROM document_revisions").fetchone()[0]
+            == 0
+        )
         connection.execute("DROP TRIGGER reject_revision_section")
 
     revision = service.create_revision(document.document_id)
