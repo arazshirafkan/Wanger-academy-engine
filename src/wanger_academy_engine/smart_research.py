@@ -428,11 +428,7 @@ class SmartResearchService:
                 key = (
                     f"doi:{hit.doi}"
                     if hit.doi
-                    else (
-                        f"url:{hit.url}"
-                        if hit.url
-                        else f"title:{hit.title.casefold()}"
-                    )
+                    else (f"url:{hit.url}" if hit.url else f"title:{hit.title.casefold()}")
                 )
                 if key in seen:
                     continue
