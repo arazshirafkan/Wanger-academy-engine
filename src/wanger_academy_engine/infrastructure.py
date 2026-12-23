@@ -189,8 +189,14 @@ class IdentityStore:
                     """INSERT INTO accounts
                     (user_id,email,password_salt,password_hash,role,created_at)
                     VALUES (?,?,?,?,?,?)""",
-                    (user_id, email, salt, _password_digest(password, salt),
-                     assigned_role, _utc_text(_now())),
+                    (
+                        user_id,
+                        email,
+                        salt,
+                        _password_digest(password, salt),
+                        assigned_role,
+                        _utc_text(_now()),
+                    ),
                 )
                 db.execute(
                     "INSERT INTO account_events(target_user_id,event_type,occurred_at) "
@@ -409,8 +415,7 @@ class IdentityStore:
             )
             if not active:
                 db.execute(
-                    "UPDATE sessions SET revoked_at=? WHERE user_id=? "
-                "AND revoked_at IS NULL",
+                    "UPDATE sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL",
                     (_utc_text(_now()), user_id),
                 )
 
@@ -475,8 +480,11 @@ class FileStore:
         finally:
             if os.path.exists(temp_name):
                 os.unlink(temp_name)
-        return {"path": str(Path(relative_path)), "size": len(data),
-                "sha256": hashlib.sha256(data).hexdigest()}
+        return {
+            "path": str(Path(relative_path)),
+            "size": len(data),
+            "sha256": hashlib.sha256(data).hexdigest(),
+        }
 
     def read(self, relative_path: str | Path) -> bytes:
         target = self._safe_path(relative_path)
@@ -528,8 +536,12 @@ class DatabaseBackup:
         return {"path": str(target), "size": target.stat().st_size, "sha256": digest}
 
     @staticmethod
-    def restore(backup_path: str | Path, database_path: str | Path, *,
-                safety_backup_path: str | Path | None = None) -> dict[str, Any]:
+    def restore(
+        backup_path: str | Path,
+        database_path: str | Path,
+        *,
+        safety_backup_path: str | Path | None = None,
+    ) -> dict[str, Any]:
         backup = Path(backup_path).resolve()
         target = Path(database_path).resolve()
         if backup == target or not backup.is_file():
@@ -561,8 +573,11 @@ class DatabaseBackup:
         finally:
             if os.path.exists(temp_name):
                 os.unlink(temp_name)
-        return {"path": str(target), "schema_version": version,
-                "sha256": _file_sha256(target)}
+        return {
+            "path": str(target),
+            "schema_version": version,
+            "sha256": _file_sha256(target),
+        }
 
 
 class JobQueue:
@@ -599,9 +614,16 @@ class JobQueue:
         db.execute("PRAGMA busy_timeout=15000")
         return db
 
-    def enqueue(self, queue_name: str, payload: dict[str, Any], *,
-                priority: int = 0, max_attempts: int = 3,
-                delay_seconds: float = 0, idempotency_key: str | None = None) -> str:
+    def enqueue(
+        self,
+        queue_name: str,
+        payload: dict[str, Any],
+        *,
+        priority: int = 0,
+        max_attempts: int = 3,
+        delay_seconds: float = 0,
+        idempotency_key: str | None = None,
+    ) -> str:
         if not re.fullmatch(r"[a-zA-Z0-9_.-]{1,64}", queue_name):
             raise ValueError("invalid queue name")
         if not isinstance(payload, dict):
@@ -627,13 +649,27 @@ class JobQueue:
                 """INSERT INTO jobs(job_id,queue_name,payload_json,status,priority,
                 max_attempts,available_at,idempotency_key,created_at,updated_at)
                 VALUES (?,?,?,'queued',?,?,?,?,?,?)""",
-                (job_id, queue_name, encoded, priority, max_attempts,
-                 now + delay_seconds, idempotency_key, now, now),
+                (
+                    job_id,
+                    queue_name,
+                    encoded,
+                    priority,
+                    max_attempts,
+                    now + delay_seconds,
+                    idempotency_key,
+                    now,
+                    now,
+                ),
             )
         return job_id
 
-    def claim(self, worker_id: str, *, queue_name: str = "default",
-              lease_seconds: int = 300) -> dict[str, Any] | None:
+    def claim(
+        self,
+        worker_id: str,
+        *,
+        queue_name: str = "default",
+        lease_seconds: int = 300,
+    ) -> dict[str, Any] | None:
         if not worker_id or len(worker_id) > 128 or not 10 <= lease_seconds <= 86400:
             raise ValueError("invalid worker identity or lease duration")
         now = time.time()
@@ -646,7 +682,8 @@ class JobQueue:
                     ELSE 'queued'
                 END,
                 worker_id=NULL,lease_until=NULL,updated_at=?
-                WHERE status='running' AND lease_until<?""", (now, now)
+                WHERE status='running' AND lease_until<?""",
+                (now, now),
             )
             row = db.execute(
                 """SELECT * FROM jobs WHERE status='queued' AND queue_name=?
@@ -662,17 +699,30 @@ class JobQueue:
             )
             if cursor.rowcount != 1:
                 return None
-            return {"job_id": row["job_id"], "queue_name": row["queue_name"],
-                    "payload": json.loads(row["payload_json"]),
-                    "attempt": int(row["attempts"]) + 1, "worker_id": worker_id}
+            return {
+                "job_id": row["job_id"],
+                "queue_name": row["queue_name"],
+                "payload": json.loads(row["payload_json"]),
+                "attempt": int(row["attempts"]) + 1,
+                "worker_id": worker_id,
+            }
 
     def complete(self, job_id: str, worker_id: str) -> None:
         self._finish(job_id, worker_id, "done", None)
 
-    def fail(self, job_id: str, worker_id: str, error: str, *,
-             retry_delay_seconds: float = 30) -> None:
-        safe_error = re.sub(r"(?i)(api[_-]?key|token|password|secret)\s*[:=]\s*\S+",
-                            r"\1=[REDACTED]", str(error))[:1000]
+    def fail(
+        self,
+        job_id: str,
+        worker_id: str,
+        error: str,
+        *,
+        retry_delay_seconds: float = 30,
+    ) -> None:
+        safe_error = re.sub(
+            r"(?i)(api[_-]?key|token|password|secret)\s*[:=]\s*\S+",
+            r"\1=[REDACTED]",
+            str(error),
+        )[:1000]
         with self._connect() as db:
             row = db.execute(
                 "SELECT attempts,max_attempts FROM jobs "
@@ -685,9 +735,13 @@ class JobQueue:
             db.execute(
                 """UPDATE jobs SET status=?,worker_id=NULL,lease_until=NULL,
                 available_at=?,last_error=?,updated_at=? WHERE job_id=?""",
-                ("failed" if terminal else "queued",
-                 time.time() + max(0, min(retry_delay_seconds, 86400)),
-                 safe_error, time.time(), job_id),
+                (
+                    "failed" if terminal else "queued",
+                    time.time() + max(0, min(retry_delay_seconds, 86400)),
+                    safe_error,
+                    time.time(),
+                    job_id,
+                ),
             )
 
     def _finish(
@@ -721,8 +775,9 @@ class ResourceLimits:
     def __post_init__(self) -> None:
         if not 1 <= self.max_parallel_jobs <= 64:
             raise ValueError("max_parallel_jobs must be between 1 and 64")
-        if min(self.max_input_bytes, self.max_output_bytes, self.max_job_seconds,
-               self.max_job_seconds) <= 0:
+        if min(
+            self.max_input_bytes, self.max_output_bytes, self.max_job_seconds
+        ) <= 0:
             raise ValueError("resource limits must be positive")
 
 
@@ -786,7 +841,9 @@ class _RedactionFilter(logging.Filter):
 
 
 def configure_logging(
-    log_path: str | Path, *, level: int = logging.INFO,
+    log_path: str | Path,
+    *,
+    level: int = logging.INFO,
     logger_name: str = "wanger_academy",
 ) -> logging.Logger:
     """Configure rotating UTF-8 logs with best-effort secret redaction."""
@@ -840,8 +897,12 @@ class EncryptedFileStore(FileStore):
             )
         encrypted = self._fernet.encrypt(data)
         stored = super().put(relative_path, encrypted)
-        return {"path": stored["path"], "size": len(data),
-                "sha256": hashlib.sha256(data).hexdigest(), "encrypted": True}
+        return {
+            "path": stored["path"],
+            "size": len(data),
+            "sha256": hashlib.sha256(data).hexdigest(),
+            "encrypted": True,
+        }
 
     def read(self, relative_path: str | Path) -> bytes:
         try:
@@ -895,8 +956,14 @@ class JobWorker:
             self.queue.complete(job["job_id"], self.worker_id)
         return True
 
-    def run_forever(self, stop_event: threading.Event, *, queue_name: str = "default",
-                    idle_sleep_seconds: float = 1.0, lease_seconds: int = 300) -> None:
+    def run_forever(
+        self,
+        stop_event: threading.Event,
+        *,
+        queue_name: str = "default",
+        idle_sleep_seconds: float = 1.0,
+        lease_seconds: int = 300,
+    ) -> None:
         if not 0.05 <= idle_sleep_seconds <= 60:
             raise ValueError("idle sleep must be between 0.05 and 60 seconds")
         while not stop_event.is_set():
@@ -1018,9 +1085,13 @@ class UsageLedger:
                     output_price_per_million=excluded.output_price_per_million,
                     updated_at=excluded.updated_at""",
                 (
-                    provider_id, monthly_requests, monthly_input_tokens,
-                    monthly_output_tokens, monthly_cost_usd,
-                    input_price_per_million, output_price_per_million,
+                    provider_id,
+                    monthly_requests,
+                    monthly_input_tokens,
+                    monthly_output_tokens,
+                    monthly_cost_usd,
+                    input_price_per_million,
+                    output_price_per_million,
                     _utc_text(_now()),
                 ),
             )
@@ -1063,11 +1134,13 @@ class UsageLedger:
             )
             input_limit = (
                 limits["monthly_input_tokens"]
-                if limits else self.DEFAULT_MONTHLY_INPUT_TOKENS
+                if limits
+                else self.DEFAULT_MONTHLY_INPUT_TOKENS
             )
             output_limit = (
                 limits["monthly_output_tokens"]
-                if limits else self.DEFAULT_MONTHLY_OUTPUT_TOKENS
+                if limits
+                else self.DEFAULT_MONTHLY_OUTPUT_TOKENS
             )
             rows = db.execute(
                 """SELECT COUNT(*) AS requests,
@@ -1109,9 +1182,16 @@ class UsageLedger:
                     status,created_at,updated_at
                 ) VALUES (?,?,?,?,?,?,?,?,'reserved',?,?)""",
                 (
-                    reservation_id, provider_id, model_id, estimated_input_tokens,
-                    max_output_tokens, estimated_cost, input_price, output_price,
-                    _utc_text(now), _utc_text(now),
+                    reservation_id,
+                    provider_id,
+                    model_id,
+                    estimated_input_tokens,
+                    max_output_tokens,
+                    estimated_cost,
+                    input_price,
+                    output_price,
+                    _utc_text(now),
+                    _utc_text(now),
                 ),
             )
         return reservation_id
@@ -1124,8 +1204,10 @@ class UsageLedger:
         actual_output_tokens: int,
     ) -> None:
         if (
-            type(actual_input_tokens) is not int or actual_input_tokens < 0
-            or type(actual_output_tokens) is not int or actual_output_tokens < 0
+            type(actual_input_tokens) is not int
+            or actual_input_tokens < 0
+            or type(actual_output_tokens) is not int
+            or actual_output_tokens < 0
         ):
             raise ValueError("actual token counts must be non-negative integers")
         with self._connect() as db:
@@ -1149,8 +1231,11 @@ class UsageLedger:
                     cost_usd=?,status='completed',updated_at=?
                 WHERE reservation_id=? AND status='reserved'""",
                 (
-                    actual_input_tokens, actual_output_tokens, cost,
-                    _utc_text(_now()), reservation_id,
+                    actual_input_tokens,
+                    actual_output_tokens,
+                    cost,
+                    _utc_text(_now()),
+                    reservation_id,
                 ),
             )
 
@@ -1194,7 +1279,9 @@ class UsageLedger:
         return {
             "provider_id": provider_id,
             "month": month_start.strftime("%Y-%m"),
-            "limits": dict(limits) if limits else {
+            "limits": dict(limits)
+            if limits
+            else {
                 "monthly_requests": self.DEFAULT_MONTHLY_REQUESTS,
                 "monthly_input_tokens": self.DEFAULT_MONTHLY_INPUT_TOKENS,
                 "monthly_output_tokens": self.DEFAULT_MONTHLY_OUTPUT_TOKENS,
