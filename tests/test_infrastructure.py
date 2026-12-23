@@ -44,7 +44,9 @@ def test_identity_rejects_weak_password_and_duplicate_email(tmp_path: Path):
     with pytest.raises(ValueError, match="bootstrap"):
         store.create_account("other@example.test", "another secure password")
     with pytest.raises(ValueError, match="already exists"):
-        store.create_account("OWNER@example.test", "another secure password", role="editor")
+        store.create_account(
+            "OWNER@example.test", "another secure password", role="editor"
+        )
 
 
 def test_failed_logins_apply_temporary_lockout(tmp_path: Path):
@@ -111,7 +113,9 @@ def test_restore_rejects_corrupt_backup(tmp_path: Path):
 def test_job_queue_idempotency_leases_retries_and_completion(tmp_path: Path):
     queue = JobQueue(tmp_path / "jobs.sqlite")
     first = queue.enqueue("render", {"project_id": "p1"}, idempotency_key="render-p1")
-    assert queue.enqueue("render", {"project_id": "p1"}, idempotency_key="render-p1") == first
+    assert queue.enqueue(
+        "render", {"project_id": "p1"}, idempotency_key="render-p1"
+    ) == first
     job = queue.claim("worker-1", queue_name="render", lease_seconds=60)
     assert job["job_id"] == first
     with pytest.raises(QueueConflictError):
@@ -158,11 +162,14 @@ def test_encrypted_file_store_round_trip(tmp_path: Path):
     cryptography = pytest.importorskip("cryptography.fernet")
     from wanger_academy_engine.infrastructure import EncryptedFileStore
 
-    store = EncryptedFileStore(tmp_path / "encrypted", cryptography.Fernet.generate_key())
+    store = EncryptedFileStore(
+        tmp_path / "encrypted", cryptography.Fernet.generate_key()
+    )
     metadata = store.put("media/private.bin", b"confidential material")
     assert metadata["encrypted"] is True
     assert store.read("media/private.bin") == b"confidential material"
-    assert (store.root / "media" / "private.bin").read_bytes() != b"confidential material"
+    stored = (store.root / "media" / "private.bin").read_bytes()
+    assert stored != b"confidential material"
 
 
 def test_job_worker_executes_registered_handler(tmp_path: Path):
@@ -171,7 +178,9 @@ def test_job_worker_executes_registered_handler(tmp_path: Path):
     queue = JobQueue(tmp_path / "worker.sqlite")
     seen = []
     queue.enqueue("index", {"document_id": "doc-1"})
-    worker = JobWorker(queue, {"index": lambda payload: seen.append(payload["document_id"])})
+    worker = JobWorker(
+        queue, {"index": lambda payload: seen.append(payload["document_id"])}
+    )
     assert worker.run_once(queue_name="index") is True
     assert seen == ["doc-1"]
     assert queue.counts()["done"] == 1
@@ -220,10 +229,16 @@ def test_api_key_store_uses_keyring_without_echoing_secret(monkeypatch):
 
     values = {}
     fake = types.ModuleType("keyring")
-    fake.set_password = lambda service, account, secret: values.__setitem__((service, account), secret)
+    fake.set_password = (
+        lambda service, account, secret: values.__setitem__(
+            (service, account), secret
+        )
+    )
     fake.get_password = lambda service, account: values.get((service, account))
     fake.delete_password = lambda service, account: values.pop((service, account), None)
-    fake.errors = types.SimpleNamespace(PasswordDeleteError=type("PasswordDeleteError", (Exception,), {}))
+    fake.errors = types.SimpleNamespace(
+        PasswordDeleteError=type("PasswordDeleteError", (Exception,), {})
+    )
     monkeypatch.setitem(sys.modules, "keyring", fake)
 
     store = APIKeyStore()
@@ -241,4 +256,7 @@ def test_last_active_owner_cannot_be_demoted_or_disabled(tmp_path: Path):
         store.set_account_role(owner["user_id"], owner["user_id"], "admin")
     with pytest.raises(ValueError, match="last active owner"):
         store.set_account_active(owner["user_id"], False)
-    assert store.authenticate("owner@example.test", "correct horse battery staple")["role"] == "owner"
+    account = store.authenticate(
+        "owner@example.test", "correct horse battery staple"
+    )
+    assert account["role"] == "owner"
