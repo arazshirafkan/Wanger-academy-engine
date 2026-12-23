@@ -554,7 +554,6 @@ def test_authentication_refreshes_expired_keyring_token(monkeypatch):
     assert stored[0][2] == "refreshed-token-json"
 
 
-
 def test_new_upload_embeds_exact_release_marker_in_description(tmp_path):
     package = make_package(tmp_path)
     from wanger_academy_engine.youtube_publishing import _load_release
