@@ -1,6 +1,6 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–18 implemented and merged to main  
+**Roadmap status:** Phases 0–18 implemented and merged to main; Phase 19 implementation in progress  
 **Current schema:** v20  
 **Current implementation baseline:** main after Phase 18 motion graphics  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
@@ -546,4 +546,30 @@ Delivery details: [Visual Generation architecture](architecture/visual-generatio
 - CLI support for loading a validated motion timeline JSON file.
 
 See [Motion Graphics and Animation](architecture/motion-graphics.md).
+
+## Phase 19: Editing Studio
+
+**Status: implementation in progress on `feat/phase-19-editing-studio`.**
+
+A bilingual editing workspace that composes existing project services into a
+usable editorial and render-review flow:
+
+- Edit storyboard scene titles, visual briefs, shot types, animation briefs,
+  narration cues, and ordering while preserving script-section traceability.
+- Browse project-owned versioned motion timelines and save new immutable
+  timeline versions.
+- Adjust narration cue timings on draft/in-review tracks; approved tracks remain
+  immutable and require a new review/approval cycle after edits.
+- Preview and export approved SRT/WebVTT subtitles.
+- Create render manifests for HD, Full HD, 4K UHD, vertical, and square MP4
+  profiles with selectable frame rates.
+- Queue renders, inspect job status, preview managed MP4 files, and run
+  post-render quality checks.
+- Use optional local FFprobe to inspect container, streams, codecs, dimensions,
+  frame rate, duration, and narration-duration alignment.
+
+No domain-schema migration or mandatory paid/cloud service is introduced.
+Render execution remains a local worker responsibility. FFprobe absence is
+reported as an inspection limitation, not silently treated as a full quality
+pass. See [Editing Studio architecture](architecture/editing-studio.md).
 
