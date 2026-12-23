@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 from wanger_academy_engine.youtube_packaging import build_release_package
+from wanger_academy_engine.youtube_publishing import GoogleYouTubeProvider, start_upload
 
 
 def add_youtube_parser(commands: argparse._SubParsersAction) -> None:
@@ -17,10 +18,32 @@ def add_youtube_parser(commands: argparse._SubParsersAction) -> None:
     package.add_argument("--output", type=Path, required=True, help="new output directory")
     package.add_argument("--thumbnail", type=Path)
     package.add_argument("--subtitles", type=Path)
+    upload = actions.add_parser("upload", help="upload an approved package to YouTube")
+    upload_actions = upload.add_subparsers(dest="upload_command", required=True)
+    start = upload_actions.add_parser("start", help="start or resume an upload")
+    start.add_argument("package", type=Path)
+    start.add_argument("--client-secrets", type=Path, required=True)
+    start.add_argument("--state-db", type=Path, required=True)
+    start.add_argument("--visibility", choices=("private", "unlisted", "public"), default="private")
+    start.add_argument("--approve", action="store_true", help="explicitly approve this release and visibility")
+    start.add_argument("--account-key", default="default", help="OS keyring account label")
 
 
 def handle_youtube_command(args: argparse.Namespace) -> int:
     try:
+        if args.youtube_command == "upload":
+            if args.upload_command != "start":
+                return 2
+            if not args.approve:
+                raise ValueError("upload requires the explicit --approve flag")
+            if args.client_secrets.is_symlink() or not args.client_secrets.is_file():
+                raise ValueError("OAuth client secrets must be an existing regular, non-symlink file")
+            credentials = GoogleYouTubeProvider.authenticate(str(args.client_secrets), args.account_key)
+            provider = GoogleYouTubeProvider(credentials)
+            state = start_upload(args.package, args.state_db, provider, approved=True, visibility=args.visibility)
+            print(f"Upload status: {state.status}")
+            print(f"YouTube video ID: {state.video_id}")
+            return 0 if state.status == "uploaded" else 2
         if args.youtube_command != "package":
             return 2
         if args.metadata.is_symlink() or not args.metadata.is_file():
