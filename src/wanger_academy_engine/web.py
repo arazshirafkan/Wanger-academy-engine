@@ -681,7 +681,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         async for chunk in request.stream():
             chunks.extend(chunk)
             if len(chunks) > files.max_file_bytes:
-                raise HTTPException(status_code=413, detail="File exceeds configured size limit")
+                raise HTTPException(
+                    status_code=413, detail="File exceeds configured size limit"
+                )
         if raw_length is not None and len(chunks) != int(raw_length):
             raise HTTPException(
                 status_code=400, detail="File size does not match Content-Length"
@@ -774,7 +776,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         try:
             return document_store.extract(document_id, version)
         except LookupError as exc:
-            raise HTTPException(status_code=404, detail="Document version not found") from exc
+            raise HTTPException(
+                status_code=404, detail="Document version not found"
+            ) from exc
         except DocumentError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
