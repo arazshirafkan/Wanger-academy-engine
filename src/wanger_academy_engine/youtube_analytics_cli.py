@@ -67,6 +67,7 @@ def add_analytics_parser(commands: argparse._SubParsersAction) -> None:
     fetch.add_argument("--account-key", default="default")
     fetch.add_argument("--project-id")
 
+    # fmt: off
     audience_fetch = actions.add_parser(
         "audience-fetch",
         help="fetch read-only traffic-source or audience-retention analytics",
@@ -88,6 +89,7 @@ def add_analytics_parser(commands: argparse._SubParsersAction) -> None:
         "audience-report", help="verify and display an audience analytics snapshot"
     )
     audience_report.add_argument("report_id")
+    # fmt: on
 
     report = actions.add_parser("report", help="summarize one immutable report")
     report.add_argument("report_id")
@@ -273,6 +275,7 @@ def handle_analytics_command(args: argparse.Namespace) -> int:
             print(f"SHA-256: {report.data_sha256}")
             print("Note: YouTube Analytics data is delayed and is not real-time.")
             return 0
+        # fmt: off
         if args.analytics_command == "audience-fetch":
             if args.kind == "retention" and not args.video_id:
                 raise AudienceAnalyticsError("retention reports require --video-id")
@@ -312,6 +315,7 @@ def handle_analytics_command(args: argparse.Namespace) -> int:
                 indent=2, sort_keys=True,
             ))
             return 0
+        # fmt: on
         if args.analytics_command == "report":
             report = get_report(database_path, args.report_id)
             if report is None:
