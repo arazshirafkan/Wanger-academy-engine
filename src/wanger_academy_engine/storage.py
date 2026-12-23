@@ -108,7 +108,7 @@ def database_connection(
 
 
 def initialize_database(database_path: str | Path | None = None) -> None:
-    """Create schema version 18 or atomically upgrade a supported older database.
+    """Create schema version 20 or atomically upgrade a supported older database.
 
     Raises:
         DatabaseMigrationError: A legacy database cannot be migrated safely.
@@ -2257,7 +2257,9 @@ def _migrate_v17_to_v18(connection: sqlite3.Connection) -> None:
 
 def _migrate_v19_to_v20(connection: sqlite3.Connection) -> None:
     """Distinguish provider-generated narration timing from human-reviewed timing."""
-    connection.execute("ALTER TABLE narration_segments RENAME TO narration_segments_v19")
+    connection.execute(
+        "ALTER TABLE narration_segments RENAME TO narration_segments_v19"
+    )
     connection.execute(
         """
         CREATE TABLE narration_segments (
