@@ -964,8 +964,6 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             ],
         }
 
-
-
     @app.post("/api/projects/{project_id}/assets", status_code=201)
     def register_project_asset(project_id: UUID, payload: AssetCreate):
         _project_or_404(project_id)
@@ -1390,9 +1388,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         }
 
     @app.patch("/api/narration/{track_id}/status")
-    def update_narration_status(
-        track_id: UUID, payload: NarrationStatusChange
-    ):
+    def update_narration_status(track_id: UUID, payload: NarrationStatusChange):
         track = narration_service.get_track(track_id)
         if track is None:
             raise HTTPException(status_code=404, detail="Narration track not found")
