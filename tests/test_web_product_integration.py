@@ -181,3 +181,30 @@ def test_media_asset_registration_and_rights_review(tmp_path):
 
     workspace = client.get(f"/api/projects/{project_id}/workspace").json()
     assert workspace["assets"][0]["id"] == asset_id
+
+
+
+def test_uploaded_managed_file_can_become_a_render_asset(tmp_path):
+    client = make_client(tmp_path / "managed-media.sqlite")
+    project_id = create_project(client)
+
+    uploaded = client.put(
+        f"/api/files/projects/{project_id}/media/narration.mp3",
+        headers={"origin": "http://testserver"},
+        content=b"fake audio bytes for isolated integration coverage",
+    )
+    assert uploaded.status_code == 200
+    assert uploaded.json()["sha256"]
+
+    asset = client.post(
+        f"/api/projects/{project_id}/assets",
+        headers={"origin": "http://testserver"},
+        json={
+            "title": "Narration recording",
+            "asset_type": "audio",
+            "storage_path": f"projects/{project_id}/media/narration.mp3",
+            "rights_holder": "Workspace owner",
+        },
+    )
+    assert asset.status_code == 201
+    assert asset.json()["sha256"] == uploaded.json()["sha256"]
