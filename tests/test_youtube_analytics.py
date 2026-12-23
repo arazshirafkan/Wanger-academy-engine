@@ -10,6 +10,7 @@ import pytest
 from wanger_academy_engine.youtube_analytics import (
     AnalyticsError,
     AnalyticsRow,
+    GoogleAnalyticsProvider,
     compare_reports,
     fetch_video_report,
     get_report,
@@ -351,3 +352,100 @@ def test_analytics_snapshot_and_daily_rows_are_append_only(tmp_path):
                 "DELETE FROM youtube_analytics_daily_metrics WHERE report_id=?",
                 (report.report_id,),
             )
+
+
+
+def test_google_analytics_adapter_uses_response_header_order(monkeypatch):
+    import sys
+    import types
+
+    class FakeRequest:
+        def execute(self):
+            return {
+                "columnHeaders": [
+                    {"name": "views"},
+                    {"name": "day"},
+                    {"name": "likes"},
+                ],
+                "rows": [[321, "2026-04-03", 17]],
+            }
+
+    class FakeReports:
+        def query(self, **kwargs):
+            assert kwargs["ids"] == "channel==MINE"
+            assert kwargs["dimensions"] == "day"
+            assert kwargs["filters"] == "video==video-9"
+            assert kwargs["metrics"] == ",".join(
+                __import__(
+                    "wanger_academy_engine.youtube_analytics",
+                    fromlist=["METRICS"],
+                ).METRICS
+            )
+            return FakeRequest()
+
+    class FakeClient:
+        def reports(self):
+            return FakeReports()
+
+    discovery = types.ModuleType("googleapiclient.discovery")
+    discovery.build = lambda *args, **kwargs: FakeClient()
+    package = types.ModuleType("googleapiclient")
+    package.discovery = discovery
+    monkeypatch.setitem(sys.modules, "googleapiclient", package)
+    monkeypatch.setitem(sys.modules, "googleapiclient.discovery", discovery)
+
+    provider = GoogleAnalyticsProvider(object())
+    rows = provider.daily_video_report(
+        "video-9", date(2026, 4, 1), date(2026, 4, 5)
+    )
+    assert len(rows) == 1
+    assert rows[0].day == date(2026, 4, 3)
+    assert rows[0].metrics["views"] == 321
+    assert rows[0].metrics["likes"] == 17
+
+
+def test_analytics_cli_import_list_and_report(tmp_path, capsys):
+    from wanger_academy_engine.cli import main
+
+    csv_path = _write_csv(
+        tmp_path / "cli.csv",
+        [
+            {
+                "date": "2026-05-01",
+                "video_id": "cli-video",
+                "views": "44",
+            }
+        ],
+    )
+    database = tmp_path / "cli.db"
+    result = main(
+        [
+            "--database",
+            str(database),
+            "analytics",
+            "import",
+            str(csv_path),
+            "--channel-id",
+            "channel",
+            "--start-date",
+            "2026-05-01",
+            "--end-date",
+            "2026-05-01",
+        ]
+    )
+    output = capsys.readouterr().out
+    assert result == 0
+    report_id = next(
+        line.removeprefix("Analytics report saved: ")
+        for line in output.splitlines()
+        if line.startswith("Analytics report saved:")
+    )
+
+    assert main(
+        ["--database", str(database), "analytics", "list"]
+    ) == 0
+    assert report_id in capsys.readouterr().out
+    assert main(
+        ["--database", str(database), "analytics", "report", report_id]
+    ) == 0
+    assert '"views": 44' in capsys.readouterr().out
