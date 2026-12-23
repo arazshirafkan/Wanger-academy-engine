@@ -353,11 +353,7 @@ class SmartResearchService:
             key = (
                 f"doi:{hit.doi}"
                 if hit.doi
-                else (
-                    f"url:{hit.url}"
-                    if hit.url
-                    else f"title:{hit.title.casefold()}"
-                )
+                else (f"url:{hit.url}" if hit.url else f"title:{hit.title.casefold()}")
             )
             current = unique.get(key)
             if current is None or (hit.cited_by_count or 0) > (
