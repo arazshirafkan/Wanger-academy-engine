@@ -7,11 +7,14 @@ metadata. Network publishing is a separate, approval-gated adapter.
 
 from __future__ import annotations
 
+import ctypes
+import errno
 import hashlib
 import json
 import os
 import re
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -227,6 +230,42 @@ def _validate_subtitle(path: Path) -> None:
         raise ReleasePackageError("subtitle file must contain at least one valid cue")
 
 
+
+def _rename_no_replace(source: Path, destination: Path) -> None:
+    """Atomically publish a directory without replacing an existing target."""
+    if sys.platform == "linux":
+        libc = ctypes.CDLL(None, use_errno=True)
+        renameat2 = getattr(libc, "renameat2", None)
+        if renameat2 is not None:
+            renameat2.argtypes = [
+                ctypes.c_int,
+                ctypes.c_char_p,
+                ctypes.c_int,
+                ctypes.c_char_p,
+                ctypes.c_uint,
+            ]
+            renameat2.restype = ctypes.c_int
+            result = renameat2(
+                -100,
+                os.fsencode(source),
+                -100,
+                os.fsencode(destination),
+                1,
+            )
+            if result == 0:
+                return
+            error_number = ctypes.get_errno()
+            if error_number not in {
+                errno.ENOSYS,
+                errno.EINVAL,
+                getattr(errno, "EOPNOTSUPP", errno.EINVAL),
+            }:
+                raise OSError(error_number, os.strerror(error_number), destination)
+    if destination.exists() or destination.is_symlink():
+        raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), destination)
+    # Windows os.rename already fails when the destination exists.
+    os.rename(source, destination)
+
 def build_release_package(
     render_manifest_path: str | Path,
     video_path: str | Path,
@@ -355,8 +394,8 @@ def build_release_package(
         )
         review_text = "# Release review checklist\n\n" + "\n".join(checklist) + "\n"
         (temp / "REVIEW.md").write_text(review_text, encoding="utf-8", newline="\n")
-        # Atomic directory publication; rename never replaces an existing target.
-        os.rename(temp, output)
+        # Atomic directory publication without replacing an existing target.
+        _rename_no_replace(temp, output)
     except FileExistsError as exc:
         raise ReleasePackageError(
             f"release destination already exists: {output}"
