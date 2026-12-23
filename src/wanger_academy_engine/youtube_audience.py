@@ -323,3 +323,5 @@ def get_audience_report(database_path: str | Path, report_id: str) -> dict[str, 
         "project_id": row[8], "headers": payload["headers"], "rows": payload["rows"],
         "recommendations": recommendations,
     }
+
+# fmt: on
