@@ -209,3 +209,17 @@ def test_uploaded_managed_file_can_become_a_render_asset(tmp_path):
     )
     assert asset.status_code == 201
     assert asset.json()["sha256"] == uploaded.json()["sha256"]
+
+
+
+def test_render_preview_is_confined_to_managed_mp4_files(tmp_path):
+    client = make_client(tmp_path / "preview.sqlite")
+    client.app.state.file_store.put("renders/preview.mp4", b"fake mp4 bytes")
+
+    preview = client.get("/api/render/preview/renders/preview.mp4")
+    assert preview.status_code == 200
+    assert preview.headers["content-type"] == "video/mp4"
+    assert preview.content == b"fake mp4 bytes"
+
+    rejected = client.get("/api/render/preview/../outside.mp4")
+    assert rejected.status_code in {400, 404}
