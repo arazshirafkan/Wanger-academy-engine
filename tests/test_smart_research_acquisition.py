@@ -11,16 +11,24 @@ from wanger_academy_engine.smart_research_acquisition import (
 
 
 class FakeResponse:
-    def __init__(self, payload, *, status=200, content_type="application/pdf"):
+    def __init__(
+        self,
+        payload,
+        *,
+        status=200,
+        content_type="application/pdf",
+        include_length=True,
+    ):
         self.payload = payload
         self.status = status
         self.content_type = content_type
+        self.include_length = include_length
         self.offset = 0
 
     def getheader(self, name):
         if name == "Content-Type":
             return self.content_type
-        if name == "Content-Length":
+        if name == "Content-Length" and self.include_length:
             return str(len(self.payload))
         return None
 
