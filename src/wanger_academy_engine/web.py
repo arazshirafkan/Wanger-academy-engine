@@ -332,8 +332,10 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             identity.set_account_role(actor["user_id"], user_id, payload.role)
         except PermissionDeniedError as exc:
             raise HTTPException(status_code=403, detail="Permission denied") from exc
-        except (LookupError, ValueError) as exc:
+        except LookupError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
         return {"user_id": user_id, "role": payload.role}
 
     @app.post("/api/admin/users/{user_id}/disable")
@@ -350,6 +352,8 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             raise HTTPException(status_code=403, detail="Permission denied") from exc
         except LookupError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
         return {"user_id": user_id, "active": False}
 
     @app.get("/api/admin/usage/{provider}")
@@ -390,6 +394,8 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             raise HTTPException(status_code=403, detail="Permission denied") from exc
         except InfrastructureError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         return {"provider": provider, "configured": configured}
 
     @app.put("/api/admin/api-keys/{provider}")
@@ -399,8 +405,10 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             api_keys.set(provider, payload.api_key)
         except PermissionDeniedError as exc:
             raise HTTPException(status_code=403, detail="Permission denied") from exc
-        except (InfrastructureError, ValueError) as exc:
+        except InfrastructureError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         return {"provider": provider, "configured": True}
 
     @app.delete("/api/admin/api-keys/{provider}")
@@ -412,6 +420,8 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             raise HTTPException(status_code=403, detail="Permission denied") from exc
         except InfrastructureError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         return {"provider": provider, "configured": False}
 
     @app.put("/api/files/{relative_path:path}")
