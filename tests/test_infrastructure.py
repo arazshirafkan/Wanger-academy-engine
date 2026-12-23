@@ -130,7 +130,7 @@ def test_job_queue_idempotency_leases_retries_and_completion(tmp_path: Path):
 def test_job_queue_enforces_retry_limit(tmp_path: Path):
     queue = JobQueue(tmp_path / "jobs.sqlite")
     job_id = queue.enqueue("default", {"task": "test"}, max_attempts=1)
-    job = queue.claim("worker-1")
+    queue.claim("worker-1")
     queue.fail(job_id, "worker-1", "failed")
     assert queue.claim("worker-2") is None
     assert queue.counts()["failed"] == 1
