@@ -10,13 +10,12 @@ from pathlib import Path
 from uuid import UUID
 
 from wanger_academy_engine import __version__
-from wanger_academy_engine.infrastructure import DatabaseBackup, JobQueue, JobWorker
-from wanger_academy_engine.storage import default_database_path
 from wanger_academy_engine.citation_cli import (
     add_document_parser,
     handle_document_command,
 )
 from wanger_academy_engine.claim_cli import add_claim_parser, handle_claim_command
+from wanger_academy_engine.infrastructure import DatabaseBackup, JobQueue, JobWorker
 from wanger_academy_engine.models import ProjectStatus, SourceRelevance, SourceType
 from wanger_academy_engine.narration_cli import (
     add_narration_parser,
@@ -56,6 +55,7 @@ from wanger_academy_engine.smart_research_cli import (
     add_smart_research_parser,
     handle_smart_research_command,
 )
+from wanger_academy_engine.storage import default_database_path
 from wanger_academy_engine.visual_cli import add_visual_parser, handle_visual_command
 from wanger_academy_engine.workflow_cli import (
     add_workflow_parser,
@@ -65,8 +65,7 @@ from wanger_academy_engine.youtube_analytics_cli import (
     add_analytics_parser,
     handle_analytics_command,
 )
-from wanger_academy_engine.youtube_cli import add_youtube_parser, handle_youtube_command
-
+from wanger_academy_engine.youtube_cli import add_youtube_parser, handle_youtube_command)
 
 def _parse_iso_date(value: str) -> date:
     """Parse a date argument in the exact YYYY-MM-DD format."""
