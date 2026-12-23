@@ -25,6 +25,11 @@ from wanger_academy_engine.visual_models import (
 )
 
 
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, response, code, message, headers, new_url):
+        return None
+
+
 class VisualGenerationError(RuntimeError):
     """A visual-generation provider failed or returned invalid output."""
 
@@ -200,6 +205,9 @@ class ComfyUIProvider:
                         if (
                             not isinstance(filename, str)
                             or Path(filename).name != filename
+                            or not isinstance(subfolder, str)
+                            or any(part in {".", ".."} for part in Path(subfolder).parts)
+                            or image_type not in {"output", "temp", "input"}
                         ):  # noqa: E501
                             continue
                         query = urllib.parse.urlencode(
@@ -230,7 +238,7 @@ class ComfyUIProvider:
             headers={"Content-Type": "application/json"} if data else {},
         )
         try:
-            with urllib.request.urlopen(
+            with urllib.request.build_opener(_NoRedirectHandler()).open(
                 request, timeout=min(self.timeout, 30)
             ) as response:  # noqa: E501
                 result = json.loads(response.read(5_000_001))
@@ -245,7 +253,7 @@ class ComfyUIProvider:
     def _request_bytes(self, path: str) -> bytes:
         request = urllib.request.Request(self.base_url + path)
         try:
-            with urllib.request.urlopen(
+            with urllib.request.build_opener(_NoRedirectHandler()).open(
                 request, timeout=min(self.timeout, 30)
             ) as response:  # noqa: E501
                 data = response.read(30_000_001)
