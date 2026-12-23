@@ -41,8 +41,10 @@ fetch command. The API path stores the authenticated channel ID and video ID,
 not account credentials.
 
 YouTube Analytics data is delayed and can differ from real-time YouTube Studio
-figures. Dates in YouTube Analytics day reports follow YouTube's Pacific-time
-day boundary. Reports are immutable snapshots: importing the same period
+figures. The API may omit the most recent days until processing is complete;
+the report therefore records and displays both the requested period and the
+actual first/last returned dates. Dates in YouTube Analytics day reports follow
+YouTube's Pacific-time day boundary. Reports are immutable snapshots: importing the same period
 again creates a new snapshot, preserving what was known at each collection
 time. The application does not silently overwrite older snapshots.
 
