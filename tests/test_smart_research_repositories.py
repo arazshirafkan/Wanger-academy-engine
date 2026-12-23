@@ -97,15 +97,23 @@ def test_candidate_conflict_recommendation_persistence_and_review(tmp_path):
     first = CandidateClaim(
         "The bridge has a maximum load capacity of 100 tons.",
         CandidateEvidence(
-            1, 0, 55, "The bridge has a maximum load capacity of 100 tons.",
-            str(first_intake.source_id), str(first_intake.intake_id)
+            1,
+            0,
+            55,
+            "The bridge has a maximum load capacity of 100 tons.",
+            str(first_intake.source_id),
+            str(first_intake.intake_id),
         ),
     )
     second = CandidateClaim(
         "The bridge does not have a maximum load capacity of 100 tons.",
         CandidateEvidence(
-            1, 0, 63, "The bridge does not have a maximum load capacity of 100 tons.",
-            str(second_intake.source_id), str(second_intake.intake_id)
+            1,
+            0,
+            63,
+            "The bridge does not have a maximum load capacity of 100 tons.",
+            str(second_intake.source_id),
+            str(second_intake.intake_id),
         ),
     )
     repository = SmartResearchRepository(database)
@@ -124,11 +132,13 @@ def test_candidate_conflict_recommendation_persistence_and_review(tmp_path):
             "appears in evidence but not in the query",
             (1,),
             (str(first_intake.source_id),),
-            (SearchHit(
-                "Recommended geotechnical study",
-                "crossref",
-                doi="10.1234/geotech",
-            ),),
+            (
+                SearchHit(
+                    "Recommended geotechnical study",
+                    "crossref",
+                    doi="10.1234/geotech",
+                ),
+            ),
         ),
     )
     recommendation_ids = repository.save_recommendations(
@@ -140,16 +150,10 @@ def test_candidate_conflict_recommendation_persistence_and_review(tmp_path):
     assert len(conflict_ids) == 1
     assert len(recommendation_ids) == 1
     with pytest.raises(ValueError, match="source intake must be accepted"):
-        repository.review_candidate(
-            next(iter(candidate_ids.values())), "accept"
-        )
+        repository.review_candidate(next(iter(candidate_ids.values())), "accept")
     now = datetime.now(UTC)
-    intakes.review(
-        first_intake.intake_id, ResearchReviewStatus.ACCEPTED, now
-    )
-    intakes.review(
-        second_intake.intake_id, ResearchReviewStatus.ACCEPTED, now
-    )
+    intakes.review(first_intake.intake_id, ResearchReviewStatus.ACCEPTED, now)
+    intakes.review(second_intake.intake_id, ResearchReviewStatus.ACCEPTED, now)
     for candidate_id in candidate_ids.values():
         assert repository.review_candidate(
             candidate_id, "accept", note="Reviewed passage"
@@ -157,9 +161,7 @@ def test_candidate_conflict_recommendation_persistence_and_review(tmp_path):
     assert repository.review_conflict(
         conflict_ids[0], "confirm", note="Independent source conflict"
     )
-    assert repository.review_recommendation(
-        recommendation_ids[0], "accept"
-    )
+    assert repository.review_recommendation(recommendation_ids[0], "accept")
     assert not repository.review_candidate(uuid4(), "accept")
     with sqlite3.connect(database) as connection:
         statuses = connection.execute(
@@ -206,19 +208,18 @@ def test_candidate_conflict_recommendation_persistence_and_review(tmp_path):
     assert repository.get_candidate(accepted_candidate_id)["canonical_claim_id"] == str(
         canonical_claim.claim_id
     )
-    assert repository.mark_candidate_promoted(
-        accepted_candidate_id, canonical_claim.claim_id
-    ) == canonical_claim.claim_id
+    assert (
+        repository.mark_candidate_promoted(
+            accepted_candidate_id, canonical_claim.claim_id
+        )
+        == canonical_claim.claim_id
+    )
 
 
 def test_review_rejects_invalid_decisions_and_empty_notes(tmp_path):
     repository = SmartResearchRepository(tmp_path / "invalid-review.sqlite3")
 
     with pytest.raises(ValueError, match="decision must be one of"):
-        repository.review_candidate(
-            uuid4(), "maybe"
-        )
+        repository.review_candidate(uuid4(), "maybe")
     with pytest.raises(ValueError, match="review note cannot be empty"):
-        repository.review_recommendation(
-            uuid4(), "accept", note=" "
-        )
+        repository.review_recommendation(uuid4(), "accept", note=" ")
