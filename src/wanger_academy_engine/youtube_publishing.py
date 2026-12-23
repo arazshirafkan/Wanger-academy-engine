@@ -432,7 +432,8 @@ class GoogleYouTubeProvider:
         if not items:
             return None
         playlist_id = (
-            items[0].get("contentDetails", {})
+            items[0]
+            .get("contentDetails", {})
             .get("relatedPlaylists", {})
             .get("uploads")
         )
