@@ -218,6 +218,7 @@ def _validate_subtitle(path: Path) -> None:
     if cue_count == 0:
         raise ReleasePackageError("subtitle file must contain at least one valid cue")
 
+
 def build_release_package(
     render_manifest_path: str | Path,
     video_path: str | Path,
