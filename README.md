@@ -568,3 +568,18 @@ files are preserved for review; the current uploader does not yet push caption
 tracks or custom thumbnails to YouTube.
 
 See [YouTube Packaging and Publishing](docs/architecture/youtube-packaging-publishing.md).
+
+
+The opt-in live smoke test uploads one private video to the configured channel.
+Run it only when you explicitly intend to create that private test upload:
+
+~~~bash
+WANGER_YOUTUBE_LIVE_TEST_APPROVED=1
+WANGER_YOUTUBE_CLIENT_SECRETS=/path/to/client_secret.json
+WANGER_YOUTUBE_PACKAGE=/path/to/release
+WANGER_YOUTUBE_STATE_DB=/path/to/youtube_uploads.db
+pytest -m not slow tests/test_youtube_live.py
+~~~
+
+On PowerShell, set the same environment variables with $env:NAME = "value"
+before running pytest. The normal CI suite leaves this live test skipped.
