@@ -31,6 +31,11 @@ def add_youtube_parser(commands: argparse._SubParsersAction) -> None:
         "--schedule-at",
         help="future RFC3339 publication time; upload remains private until then",
     )
+    start.add_argument(
+        "--upload-captions",
+        action="store_true",
+        help="also upload subtitle tracks (requires broader YouTube caption permission)",
+    )
 
 
 def handle_youtube_command(args: argparse.Namespace) -> int:
@@ -42,8 +47,14 @@ def handle_youtube_command(args: argparse.Namespace) -> int:
                 raise ValueError("upload requires the explicit --approve flag")
             if args.client_secrets.is_symlink() or not args.client_secrets.is_file():
                 raise ValueError("OAuth client secrets must be an existing regular, non-symlink file")
-            credentials = GoogleYouTubeProvider.authenticate(str(args.client_secrets), args.account_key)
-            provider = GoogleYouTubeProvider(credentials)
+            credentials = GoogleYouTubeProvider.authenticate(
+                str(args.client_secrets),
+                args.account_key,
+                include_captions=args.upload_captions,
+            )
+            provider = GoogleYouTubeProvider(
+                credentials, upload_captions=args.upload_captions
+            )
             state = start_upload(
                 args.package,
                 args.state_db,
