@@ -120,19 +120,6 @@ def _create_v1_database(database_path: Path) -> None:
         ):
             connection.execute(f"DROP TABLE IF EXISTS {table}")
         _drop_v17_analytics_schema(connection)
-        for trigger in (
-            "script_generation_review_reset_on_section_edit",
-            "script_generation_review_reset_on_citation_insert",
-            "script_generation_review_reset_on_citation_update",
-            "script_generation_review_reset_on_citation_delete",
-            "script_generation_review_reset_on_evidence_insert",
-            "script_generation_review_reset_on_evidence_update",
-            "script_generation_review_reset_on_evidence_delete",
-            "script_generation_review_reset_on_claim_update",
-        ):
-            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
-        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
-        connection.execute("DROP TABLE IF EXISTS script_generations")
 
         connection.execute("PRAGMA user_version = 1")
 
@@ -194,6 +181,17 @@ def _create_v2_database(database_path: Path) -> None:
         ):
             connection.execute(f"DROP TABLE IF EXISTS {table}")
         _drop_v17_analytics_schema(connection)
+
+        connection.execute("PRAGMA user_version = 2")
+
+
+def test_default_database_path_is_under_project_root() -> None:
+    project_root = Path(__file__).resolve().parents[1]
+
+    assert default_database_path() == project_root / "data" / "wanger_academy.db"
+
+
+def test_initialize_database_creates_database_and_parent_directories(
         for trigger in (
             "script_generation_review_reset_on_section_edit",
             "script_generation_review_reset_on_citation_insert",
@@ -207,17 +205,6 @@ def _create_v2_database(database_path: Path) -> None:
             connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE IF EXISTS script_generation_sections")
         connection.execute("DROP TABLE IF EXISTS script_generations")
-
-        connection.execute("PRAGMA user_version = 2")
-
-
-def test_default_database_path_is_under_project_root() -> None:
-    project_root = Path(__file__).resolve().parents[1]
-
-    assert default_database_path() == project_root / "data" / "wanger_academy.db"
-
-
-def test_initialize_database_creates_database_and_parent_directories(
     tmp_path: Path,
 ) -> None:
     database_path = tmp_path / "nested" / "database" / "wanger_academy.db"
@@ -334,6 +321,19 @@ def test_initialization_creates_expected_tables_and_constraints(
 
 
 def test_v1_database_migrates_and_preserves_non_archived_project(
+        for trigger in (
+            "script_generation_review_reset_on_section_edit",
+            "script_generation_review_reset_on_citation_insert",
+            "script_generation_review_reset_on_citation_update",
+            "script_generation_review_reset_on_citation_delete",
+            "script_generation_review_reset_on_evidence_insert",
+            "script_generation_review_reset_on_evidence_update",
+            "script_generation_review_reset_on_evidence_delete",
+            "script_generation_review_reset_on_claim_update",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
+        connection.execute("DROP TABLE IF EXISTS script_generations")
     tmp_path: Path,
 ) -> None:
     database_path = tmp_path / "existing.sqlite3"
@@ -474,6 +474,19 @@ def test_v1_migration_normalizes_legacy_archive_timestamp_to_utc(
 
 
 def test_reinitializing_v2_does_not_duplicate_legacy_events(tmp_path: Path) -> None:
+        for trigger in (
+            "script_generation_review_reset_on_section_edit",
+            "script_generation_review_reset_on_citation_insert",
+            "script_generation_review_reset_on_citation_update",
+            "script_generation_review_reset_on_citation_delete",
+            "script_generation_review_reset_on_evidence_insert",
+            "script_generation_review_reset_on_evidence_update",
+            "script_generation_review_reset_on_evidence_delete",
+            "script_generation_review_reset_on_claim_update",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
+        connection.execute("DROP TABLE IF EXISTS script_generations")
     database_path = tmp_path / "reinitialize-v2.sqlite3"
     _create_v1_database(database_path)
     timestamp = "2026-02-03T04:05:06+00:00"
@@ -500,6 +513,19 @@ def test_reinitializing_v2_does_not_duplicate_legacy_events(tmp_path: Path) -> N
 
 
 def test_v1_migration_rejects_invalid_legacy_archived_timestamp(
+        for trigger in (
+            "script_generation_review_reset_on_section_edit",
+            "script_generation_review_reset_on_citation_insert",
+            "script_generation_review_reset_on_citation_update",
+            "script_generation_review_reset_on_citation_delete",
+            "script_generation_review_reset_on_evidence_insert",
+            "script_generation_review_reset_on_evidence_update",
+            "script_generation_review_reset_on_evidence_delete",
+            "script_generation_review_reset_on_claim_update",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
+        connection.execute("DROP TABLE IF EXISTS script_generations")
     tmp_path: Path,
 ) -> None:
     database_path = tmp_path / "invalid-legacy-timestamp.sqlite3"
@@ -535,6 +561,19 @@ def test_v1_migration_rejects_invalid_legacy_archived_timestamp(
 
 
 def test_migration_preflight_rejects_user_trigger_before_any_ddl(
+        for trigger in (
+            "script_generation_review_reset_on_section_edit",
+            "script_generation_review_reset_on_citation_insert",
+            "script_generation_review_reset_on_citation_update",
+            "script_generation_review_reset_on_citation_delete",
+            "script_generation_review_reset_on_evidence_insert",
+            "script_generation_review_reset_on_evidence_update",
+            "script_generation_review_reset_on_evidence_delete",
+            "script_generation_review_reset_on_claim_update",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
+        connection.execute("DROP TABLE IF EXISTS script_generations")
     tmp_path: Path,
 ) -> None:
     database_path = tmp_path / "migration-trigger-preflight.sqlite3"
@@ -582,6 +621,19 @@ def test_migration_preflight_rejects_user_trigger_before_any_ddl(
 
 
 def test_v2_migration_preserves_data_through_v7(
+        for trigger in (
+            "script_generation_review_reset_on_section_edit",
+            "script_generation_review_reset_on_citation_insert",
+            "script_generation_review_reset_on_citation_update",
+            "script_generation_review_reset_on_citation_delete",
+            "script_generation_review_reset_on_evidence_insert",
+            "script_generation_review_reset_on_evidence_update",
+            "script_generation_review_reset_on_evidence_delete",
+            "script_generation_review_reset_on_claim_update",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
+        connection.execute("DROP TABLE IF EXISTS script_generations")
     tmp_path: Path,
 ) -> None:
     database_path = tmp_path / "v2-to-v3.sqlite3"
@@ -668,6 +720,19 @@ def test_v2_migration_preserves_data_through_v7(
 
 
 def test_v2_migration_preflight_rejects_user_trigger_without_schema_changes(
+        for trigger in (
+            "script_generation_review_reset_on_section_edit",
+            "script_generation_review_reset_on_citation_insert",
+            "script_generation_review_reset_on_citation_update",
+            "script_generation_review_reset_on_citation_delete",
+            "script_generation_review_reset_on_evidence_insert",
+            "script_generation_review_reset_on_evidence_update",
+            "script_generation_review_reset_on_evidence_delete",
+            "script_generation_review_reset_on_claim_update",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
+        connection.execute("DROP TABLE IF EXISTS script_generations")
     tmp_path: Path,
 ) -> None:
     database_path = tmp_path / "v2-trigger-preflight.sqlite3"
@@ -696,6 +761,19 @@ def test_v2_migration_preflight_rejects_user_trigger_without_schema_changes(
 
 
 def test_v1_migration_rolls_back_after_success_before_commit(
+        for trigger in (
+            "script_generation_review_reset_on_section_edit",
+            "script_generation_review_reset_on_citation_insert",
+            "script_generation_review_reset_on_citation_update",
+            "script_generation_review_reset_on_citation_delete",
+            "script_generation_review_reset_on_evidence_insert",
+            "script_generation_review_reset_on_evidence_update",
+            "script_generation_review_reset_on_evidence_delete",
+            "script_generation_review_reset_on_claim_update",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
+        connection.execute("DROP TABLE IF EXISTS script_generations")
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -768,6 +846,19 @@ def test_v1_migration_rolls_back_after_success_before_commit(
 
 
 def test_schema_v5_migrates_to_v12_and_preserves_existing_data(tmp_path: Path) -> None:
+        for trigger in (
+            "script_generation_review_reset_on_section_edit",
+            "script_generation_review_reset_on_citation_insert",
+            "script_generation_review_reset_on_citation_update",
+            "script_generation_review_reset_on_citation_delete",
+            "script_generation_review_reset_on_evidence_insert",
+            "script_generation_review_reset_on_evidence_update",
+            "script_generation_review_reset_on_evidence_delete",
+            "script_generation_review_reset_on_claim_update",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
+        connection.execute("DROP TABLE IF EXISTS script_generations")
     database_path = tmp_path / "v5-to-v10.sqlite3"
     initialize_database(database_path)
     with database_connection(database_path) as connection:
@@ -859,19 +950,6 @@ def test_schema_v5_migrates_to_v12_and_preserves_existing_data(tmp_path: Path) -
         ):
             connection.execute(f"DROP TABLE IF EXISTS {table}")
         _drop_v17_analytics_schema(connection)
-        for trigger in (
-            "script_generation_review_reset_on_section_edit",
-            "script_generation_review_reset_on_citation_insert",
-            "script_generation_review_reset_on_citation_update",
-            "script_generation_review_reset_on_citation_delete",
-            "script_generation_review_reset_on_evidence_insert",
-            "script_generation_review_reset_on_evidence_update",
-            "script_generation_review_reset_on_evidence_delete",
-            "script_generation_review_reset_on_claim_update",
-        ):
-            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
-        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
-        connection.execute("DROP TABLE IF EXISTS script_generations")
 
         connection.execute("PRAGMA user_version = 5")
 
@@ -905,6 +983,19 @@ def test_schema_v5_migrates_to_v12_and_preserves_existing_data(tmp_path: Path) -
 
 
 def test_schema_v6_to_v7_failure_rolls_back_all_ddl(tmp_path, monkeypatch):
+        for trigger in (
+            "script_generation_review_reset_on_section_edit",
+            "script_generation_review_reset_on_citation_insert",
+            "script_generation_review_reset_on_citation_update",
+            "script_generation_review_reset_on_citation_delete",
+            "script_generation_review_reset_on_evidence_insert",
+            "script_generation_review_reset_on_evidence_update",
+            "script_generation_review_reset_on_evidence_delete",
+            "script_generation_review_reset_on_claim_update",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
+        connection.execute("DROP TABLE IF EXISTS script_generations")
     database_path = tmp_path / "v6-migration-rollback.sqlite3"
     initialize_database(database_path)
     with database_connection(database_path) as connection:
@@ -974,19 +1065,6 @@ def test_schema_v6_to_v7_failure_rolls_back_all_ddl(tmp_path, monkeypatch):
         ):
             connection.execute(f"DROP TABLE IF EXISTS {table}")
         _drop_v17_analytics_schema(connection)
-        for trigger in (
-            "script_generation_review_reset_on_section_edit",
-            "script_generation_review_reset_on_citation_insert",
-            "script_generation_review_reset_on_citation_update",
-            "script_generation_review_reset_on_citation_delete",
-            "script_generation_review_reset_on_evidence_insert",
-            "script_generation_review_reset_on_evidence_update",
-            "script_generation_review_reset_on_evidence_delete",
-            "script_generation_review_reset_on_claim_update",
-        ):
-            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
-        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
-        connection.execute("DROP TABLE IF EXISTS script_generations")
 
         connection.execute("PRAGMA user_version = 6")
 
@@ -1019,6 +1097,19 @@ def test_schema_v6_to_v7_failure_rolls_back_all_ddl(tmp_path, monkeypatch):
 
 
 def test_newer_schema_version_is_rejected_without_downgrade(
+        for trigger in (
+            "script_generation_review_reset_on_section_edit",
+            "script_generation_review_reset_on_citation_insert",
+            "script_generation_review_reset_on_citation_update",
+            "script_generation_review_reset_on_citation_delete",
+            "script_generation_review_reset_on_evidence_insert",
+            "script_generation_review_reset_on_evidence_update",
+            "script_generation_review_reset_on_evidence_delete",
+            "script_generation_review_reset_on_claim_update",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
+        connection.execute("DROP TABLE IF EXISTS script_generations")
     tmp_path: Path,
 ) -> None:
     database_path = tmp_path / "newer.sqlite3"
@@ -1037,6 +1128,19 @@ def test_newer_schema_version_is_rejected_without_downgrade(
 
 
 def test_negative_schema_version_is_rejected(tmp_path: Path) -> None:
+        for trigger in (
+            "script_generation_review_reset_on_section_edit",
+            "script_generation_review_reset_on_citation_insert",
+            "script_generation_review_reset_on_citation_update",
+            "script_generation_review_reset_on_citation_delete",
+            "script_generation_review_reset_on_evidence_insert",
+            "script_generation_review_reset_on_evidence_update",
+            "script_generation_review_reset_on_evidence_delete",
+            "script_generation_review_reset_on_claim_update",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
+        connection.execute("DROP TABLE IF EXISTS script_generations")
     database_path = tmp_path / "negative-version.sqlite3"
     with sqlite3.connect(database_path) as connection:
         connection.execute("DROP TABLE IF EXISTS plan_chapter_claims")
@@ -1070,19 +1174,6 @@ def test_negative_schema_version_is_rejected(tmp_path: Path) -> None:
             "visual_assets",
         ):
             connection.execute(f"DROP TABLE IF EXISTS {table}")
-        for trigger in (
-            "script_generation_review_reset_on_section_edit",
-            "script_generation_review_reset_on_citation_insert",
-            "script_generation_review_reset_on_citation_update",
-            "script_generation_review_reset_on_citation_delete",
-            "script_generation_review_reset_on_evidence_insert",
-            "script_generation_review_reset_on_evidence_update",
-            "script_generation_review_reset_on_evidence_delete",
-            "script_generation_review_reset_on_claim_update",
-        ):
-            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
-        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
-        connection.execute("DROP TABLE IF EXISTS script_generations")
 
         connection.execute("PRAGMA user_version = -1")
 
@@ -1249,6 +1340,19 @@ def test_foreign_key_cascade_removes_stage_and_language_rows(
 
 
 def test_failed_schema_initialization_rolls_back_partial_tables(
+        for trigger in (
+            "script_generation_review_reset_on_section_edit",
+            "script_generation_review_reset_on_citation_insert",
+            "script_generation_review_reset_on_citation_update",
+            "script_generation_review_reset_on_citation_delete",
+            "script_generation_review_reset_on_evidence_insert",
+            "script_generation_review_reset_on_evidence_update",
+            "script_generation_review_reset_on_evidence_delete",
+            "script_generation_review_reset_on_claim_update",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
+        connection.execute("DROP TABLE IF EXISTS script_generations")
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1311,6 +1415,19 @@ def test_connection_closes_after_successful_context_exit(tmp_path: Path) -> None
 
 
 def test_schema_v6_migrates_to_v7_and_preserves_document_data(
+        for trigger in (
+            "script_generation_review_reset_on_section_edit",
+            "script_generation_review_reset_on_citation_insert",
+            "script_generation_review_reset_on_citation_update",
+            "script_generation_review_reset_on_citation_delete",
+            "script_generation_review_reset_on_evidence_insert",
+            "script_generation_review_reset_on_evidence_update",
+            "script_generation_review_reset_on_evidence_delete",
+            "script_generation_review_reset_on_claim_update",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
+        connection.execute("DROP TABLE IF EXISTS script_generations")
     tmp_path: Path,
 ) -> None:
     database_path = tmp_path / "v6-to-v7.sqlite3"
@@ -1399,19 +1516,6 @@ def test_schema_v6_migrates_to_v7_and_preserves_document_data(
         ):
             connection.execute(f"DROP TABLE IF EXISTS {table}")
         _drop_v17_analytics_schema(connection)
-        for trigger in (
-            "script_generation_review_reset_on_section_edit",
-            "script_generation_review_reset_on_citation_insert",
-            "script_generation_review_reset_on_citation_update",
-            "script_generation_review_reset_on_citation_delete",
-            "script_generation_review_reset_on_evidence_insert",
-            "script_generation_review_reset_on_evidence_update",
-            "script_generation_review_reset_on_evidence_delete",
-            "script_generation_review_reset_on_claim_update",
-        ):
-            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
-        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
-        connection.execute("DROP TABLE IF EXISTS script_generations")
 
         connection.execute("PRAGMA user_version = 6")
 
@@ -1444,6 +1548,19 @@ def test_schema_v6_migrates_to_v7_and_preserves_document_data(
 
 
 def test_schema_v7_migrates_evidence_rows_to_deterministic_passages(
+        for trigger in (
+            "script_generation_review_reset_on_section_edit",
+            "script_generation_review_reset_on_citation_insert",
+            "script_generation_review_reset_on_citation_update",
+            "script_generation_review_reset_on_citation_delete",
+            "script_generation_review_reset_on_evidence_insert",
+            "script_generation_review_reset_on_evidence_update",
+            "script_generation_review_reset_on_evidence_delete",
+            "script_generation_review_reset_on_claim_update",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
+        connection.execute("DROP TABLE IF EXISTS script_generations")
     tmp_path: Path,
 ) -> None:
     database_path = tmp_path / "v7-to-v10.sqlite3"
@@ -1529,19 +1646,6 @@ def test_schema_v7_migrates_evidence_rows_to_deterministic_passages(
         ):
             connection.execute(f"DROP TABLE IF EXISTS {table}")
         _drop_v17_analytics_schema(connection)
-        for trigger in (
-            "script_generation_review_reset_on_section_edit",
-            "script_generation_review_reset_on_citation_insert",
-            "script_generation_review_reset_on_citation_update",
-            "script_generation_review_reset_on_citation_delete",
-            "script_generation_review_reset_on_evidence_insert",
-            "script_generation_review_reset_on_evidence_update",
-            "script_generation_review_reset_on_evidence_delete",
-            "script_generation_review_reset_on_claim_update",
-        ):
-            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
-        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
-        connection.execute("DROP TABLE IF EXISTS script_generations")
 
         connection.execute("PRAGMA user_version = 7")
 
@@ -1581,6 +1685,19 @@ def test_schema_v7_migrates_evidence_rows_to_deterministic_passages(
 
 
 def test_schema_v7_to_v8_failure_rolls_back_table_and_version(
+        for trigger in (
+            "script_generation_review_reset_on_section_edit",
+            "script_generation_review_reset_on_citation_insert",
+            "script_generation_review_reset_on_citation_update",
+            "script_generation_review_reset_on_citation_delete",
+            "script_generation_review_reset_on_evidence_insert",
+            "script_generation_review_reset_on_evidence_update",
+            "script_generation_review_reset_on_evidence_delete",
+            "script_generation_review_reset_on_claim_update",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
+        connection.execute("DROP TABLE IF EXISTS script_generations")
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     database_path = tmp_path / "v7-rollback.sqlite3"
@@ -1657,19 +1774,6 @@ def test_schema_v7_to_v8_failure_rolls_back_table_and_version(
         ):
             connection.execute(f"DROP TABLE IF EXISTS {table}")
         _drop_v17_analytics_schema(connection)
-        for trigger in (
-            "script_generation_review_reset_on_section_edit",
-            "script_generation_review_reset_on_citation_insert",
-            "script_generation_review_reset_on_citation_update",
-            "script_generation_review_reset_on_citation_delete",
-            "script_generation_review_reset_on_evidence_insert",
-            "script_generation_review_reset_on_evidence_update",
-            "script_generation_review_reset_on_evidence_delete",
-            "script_generation_review_reset_on_claim_update",
-        ):
-            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
-        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
-        connection.execute("DROP TABLE IF EXISTS script_generations")
 
         connection.execute("PRAGMA user_version = 7")
 
@@ -1703,6 +1807,19 @@ def test_schema_v7_to_v8_failure_rolls_back_table_and_version(
 
 
 def test_schema_v8_to_v9_failure_rolls_back_snapshot_ddl(
+        for trigger in (
+            "script_generation_review_reset_on_section_edit",
+            "script_generation_review_reset_on_citation_insert",
+            "script_generation_review_reset_on_citation_update",
+            "script_generation_review_reset_on_citation_delete",
+            "script_generation_review_reset_on_evidence_insert",
+            "script_generation_review_reset_on_evidence_update",
+            "script_generation_review_reset_on_evidence_delete",
+            "script_generation_review_reset_on_claim_update",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
+        connection.execute("DROP TABLE IF EXISTS script_generations")
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     database_path = tmp_path / "v8-rollback.sqlite3"
@@ -1751,19 +1868,6 @@ def test_schema_v8_to_v9_failure_rolls_back_snapshot_ddl(
         ):
             connection.execute(f"DROP TABLE IF EXISTS {table}")
         _drop_v17_analytics_schema(connection)
-        for trigger in (
-            "script_generation_review_reset_on_section_edit",
-            "script_generation_review_reset_on_citation_insert",
-            "script_generation_review_reset_on_citation_update",
-            "script_generation_review_reset_on_citation_delete",
-            "script_generation_review_reset_on_evidence_insert",
-            "script_generation_review_reset_on_evidence_update",
-            "script_generation_review_reset_on_evidence_delete",
-            "script_generation_review_reset_on_claim_update",
-        ):
-            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
-        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
-        connection.execute("DROP TABLE IF EXISTS script_generations")
 
         connection.execute("PRAGMA user_version = 8")
 
@@ -1828,13 +1932,6 @@ def _drop_v15_narration_schema(connection: sqlite3.Connection) -> None:
 
 
 def test_schema_v14_migrates_to_v18_without_losing_project_data(tmp_path: Path):
-    database_path = tmp_path / "v14-to-v15.sqlite3"
-    initialize_database(database_path)
-    project = DocumentaryProject(title="Narration migration project")
-    ProjectRepository(database_path).save(project)
-    with database_connection(database_path) as connection:
-        _drop_v15_narration_schema(connection)
-        _drop_v17_analytics_schema(connection)
         for trigger in (
             "script_generation_review_reset_on_section_edit",
             "script_generation_review_reset_on_citation_insert",
@@ -1848,6 +1945,13 @@ def test_schema_v14_migrates_to_v18_without_losing_project_data(tmp_path: Path):
             connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE IF EXISTS script_generation_sections")
         connection.execute("DROP TABLE IF EXISTS script_generations")
+    database_path = tmp_path / "v14-to-v15.sqlite3"
+    initialize_database(database_path)
+    project = DocumentaryProject(title="Narration migration project")
+    ProjectRepository(database_path).save(project)
+    with database_connection(database_path) as connection:
+        _drop_v15_narration_schema(connection)
+        _drop_v17_analytics_schema(connection)
 
         connection.execute("PRAGMA user_version = 14")
 
@@ -1878,13 +1982,6 @@ def test_schema_v14_migrates_to_v18_without_losing_project_data(tmp_path: Path):
 
 
 def test_schema_v14_to_v15_migration_rolls_back_on_failure(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
-    database_path = tmp_path / "v14-rollback.sqlite3"
-    initialize_database(database_path)
-    with database_connection(database_path) as connection:
-        _drop_v15_narration_schema(connection)
-        _drop_v17_analytics_schema(connection)
         for trigger in (
             "script_generation_review_reset_on_section_edit",
             "script_generation_review_reset_on_citation_insert",
@@ -1898,6 +1995,13 @@ def test_schema_v14_to_v15_migration_rolls_back_on_failure(
             connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE IF EXISTS script_generation_sections")
         connection.execute("DROP TABLE IF EXISTS script_generations")
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    database_path = tmp_path / "v14-rollback.sqlite3"
+    initialize_database(database_path)
+    with database_connection(database_path) as connection:
+        _drop_v15_narration_schema(connection)
+        _drop_v17_analytics_schema(connection)
 
         connection.execute("PRAGMA user_version = 14")
 
