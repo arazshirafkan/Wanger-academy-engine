@@ -147,3 +147,37 @@ def test_upload_rejects_non_advancing_chunk_offset(tmp_path):
             StalledProvider(),
             approved=True,
         )
+
+
+def test_schedule_is_sent_to_provider_as_private_publish_at(tmp_path):
+    package = make_package(tmp_path)
+
+    class ScheduledProvider(CompletedProvider):
+        def begin(self, package, metadata, visibility):
+            assert visibility == "private"
+            assert metadata["publish_at"] == "2030-01-02T12:00:00+00:00"
+            return "completed:scheduled-video"
+
+    state = start_upload(
+        package,
+        tmp_path / "scheduled.db",
+        ScheduledProvider(),
+        approved=True,
+        visibility="private",
+        schedule_at="2030-01-02T12:00:00+00:00",
+    )
+    assert state.status == "uploaded"
+    assert state.scheduled_at == "2030-01-02T12:00:00+00:00"
+
+
+def test_schedule_rejects_non_private_visibility(tmp_path):
+    package = make_package(tmp_path)
+    with pytest.raises(PublishingError, match="requires private visibility"):
+        start_upload(
+            package,
+            tmp_path / "public-schedule.db",
+            CompletedProvider(),
+            approved=True,
+            visibility="public",
+            schedule_at="2030-01-02T12:00:00+00:00",
+        )
