@@ -1,0 +1,263 @@
+"""Approval-gated YouTube publishing with durable resumable upload state.
+
+The Google client is optional. OAuth tokens are stored in the OS keyring, never
+in the project database, package directory, or repository.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import random
+import sqlite3
+import time
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Protocol
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+SCOPE = ["https://www.googleapis.com/auth/youtube.upload"]
+CHUNK_SIZE = 8 * 1024 * 1024
+MAX_RETRIES = 5
+
+
+class PublishingError(RuntimeError):
+    """Publishing could not safely proceed."""
+
+
+class ApprovalRequiredError(PublishingError):
+    """An explicit approval for this exact release is required."""
+
+
+@dataclass(frozen=True)
+class UploadState:
+    release_digest: str
+    package_path: str
+    status: str
+    session_uri: str | None
+    bytes_uploaded: int
+    video_id: str | None
+    visibility: str
+    scheduled_at: str | None
+    updated_at: str
+
+
+class ResumableProvider(Protocol):
+    def begin(self, package: Path, metadata: dict[str, Any], visibility: str) -> str: ...
+    def transfer(self, session_uri: str, package: Path, offset: int) -> tuple[int, str | None]: ...
+    def reconcile(self, release_digest: str) -> str | None: ...
+
+
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def parse_schedule(value: str, timezone_name: str) -> str:
+    """Convert a local ISO datetime to UTC; ambiguous/nonexistent DST times are rejected."""
+    try:
+        zone = ZoneInfo(timezone_name)
+        local = datetime.fromisoformat(value)
+    except (ValueError, ZoneInfoNotFoundError) as exc:
+        raise PublishingError("invalid ISO datetime or IANA timezone") from exc
+    if local.tzinfo is not None:
+        raise PublishingError("schedule datetime must be local and timezone-naive")
+    first = local.replace(tzinfo=zone, fold=0)
+    second = local.replace(tzinfo=zone, fold=1)
+    if first.utcoffset() != second.utcoffset():
+        raise PublishingError("schedule falls in an ambiguous daylight-saving transition")
+    utc = first.astimezone(timezone.utc)
+    if utc <= datetime.now(timezone.utc):
+        raise PublishingError("scheduled publication must be in the future")
+    return utc.isoformat()
+
+
+class UploadStateStore:
+    """SQLite state store. OAuth credentials and session URLs are not stored here."""
+
+    def __init__(self, database_path: str | Path):
+        self.path = str(database_path)
+        with self._connect() as db:
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS youtube_uploads (
+                    release_digest TEXT PRIMARY KEY,
+                    package_path TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    bytes_uploaded INTEGER NOT NULL DEFAULT 0,
+                    video_id TEXT,
+                    visibility TEXT NOT NULL,
+                    scheduled_at TEXT,
+                    last_error TEXT,
+                    updated_at TEXT NOT NULL
+                )
+            """)
+
+    def _connect(self):
+        db = sqlite3.connect(self.path, timeout=30)
+        db.execute("PRAGMA journal_mode=WAL")
+        db.execute("PRAGMA busy_timeout=30000")
+        return db
+
+    def get(self, digest: str) -> UploadState | None:
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT release_digest, package_path, status, bytes_uploaded, video_id, visibility, scheduled_at, updated_at FROM youtube_uploads WHERE release_digest=?",
+                (digest,),
+            ).fetchone()
+        return UploadState(*row[:3], None, row[3], *row[4:])
+
+    def reserve(self, digest: str, package: Path, visibility: str, scheduled_at: str | None) -> UploadState:
+        with self._connect() as db:
+            db.execute(
+                """INSERT OR IGNORE INTO youtube_uploads
+                (release_digest,package_path,status,bytes_uploaded,visibility,scheduled_at,updated_at)
+                VALUES(?,?, 'pending',0,?,?,?)""",
+                (digest, str(package), visibility, scheduled_at, _utc_now()),
+            )
+            row = db.execute(
+                "SELECT release_digest, package_path, status, bytes_uploaded, video_id, visibility, scheduled_at, updated_at FROM youtube_uploads WHERE release_digest=?",
+                (digest,),
+            ).fetchone()
+        if row[1] != str(package) or row[5] != visibility or row[6] != scheduled_at:
+            raise PublishingError("this release digest is already reserved with different settings")
+        return UploadState(*row[:3], None, row[3], *row[4:])
+
+    def update(self, digest: str, *, status: str, bytes_uploaded: int | None = None,
+               video_id: str | None = None, error: str | None = None) -> None:
+        if status not in {"pending", "uploading", "uploaded", "failed", "needs_reconciliation"}:
+            raise PublishingError("invalid upload state")
+        with self._connect() as db:
+            db.execute(
+                """UPDATE youtube_uploads SET status=?,
+                bytes_uploaded=COALESCE(?,bytes_uploaded),
+                video_id=COALESCE(?,video_id), last_error=?, updated_at=?
+                WHERE release_digest=?""",
+                (status, bytes_uploaded, video_id, error, _utc_now(), digest),
+            )
+
+
+class GoogleYouTubeProvider:
+    """Official Google API client adapter using a keyring-backed OAuth refresh token."""
+
+    def __init__(self, credentials: Any):
+        try:
+            from googleapiclient.discovery import build
+        except ImportError as exc:
+            raise PublishingError("install the 'youtube' optional dependencies first") from exc
+        self.client = build("youtube", "v3", credentials=credentials, cache_discovery=False)
+
+    @staticmethod
+    def authenticate(client_secrets: str, account_key: str = "default"):
+        try:
+            import keyring
+            from google_auth_oauthlib.flow import InstalledAppFlow
+            from google.oauth2.credentials import Credentials
+        except ImportError as exc:
+            raise PublishingError("install the 'youtube' optional dependencies first") from exc
+        token = keyring.get_password("wanger-academy-youtube", account_key)
+        credentials = None
+        if token:
+            try:
+                payload = json.loads(token)
+                credentials = Credentials.from_authorized_user_info(payload, SCOPE)
+            except (ValueError, TypeError):
+                keyring.delete_password("wanger-academy-youtube", account_key)
+        if credentials and credentials.expired and credentials.refresh_token:
+            from google.auth.transport.requests import Request
+            credentials.refresh(Request())
+            keyring.set_password("wanger-academy-youtube", account_key, credentials.to_json())
+        if not credentials or not credentials.valid:
+            flow = InstalledAppFlow.from_client_secrets_file(client_secrets, SCOPE)
+            credentials = flow.run_local_server(host="localhost", port=0, open_browser=True, access_type="offline", prompt="consent")
+            keyring.set_password("wanger-academy-youtube", account_key, credentials.to_json())
+        return credentials
+
+    def begin(self, package: Path, metadata: dict[str, Any], visibility: str) -> str:
+        from googleapiclient.http import MediaFileUpload
+        body = {"snippet": {
+            "title": metadata["title"],
+            "description": metadata.get("description", ""),
+            "tags": metadata.get("tags", []),
+            "categoryId": str(metadata.get("category_id", "27")),
+            "defaultLanguage": metadata.get("language", "en"),
+        }, "status": {"privacyStatus": visibility, "selfDeclaredMadeForKids": bool(metadata.get("made_for_kids", False))}}
+        media = MediaFileUpload(str(package / "video.mp4"), chunksize=CHUNK_SIZE, resumable=True, mimetype="video/mp4")
+        request = self.client.videos().insert(part="snippet,status", body=body, media_body=media)
+        # googleapiclient's request object owns the resumable session URL.
+        response = request.next_chunk()
+        if response is not None:
+            return "completed:" + response["id"]
+        uri = getattr(request, "resumable_uri", None)
+        if not uri:
+            raise PublishingError("Google API did not return a resumable session URI")
+        return uri
+
+    def transfer(self, session_uri: str, package: Path, offset: int) -> tuple[int, str | None]:
+        # Session resumption is performed by the provider's dedicated resumable
+        # transport in a future API-client release; do not pretend a URI is enough.
+        raise PublishingError("resuming an existing Google session is not yet supported by this adapter")
+
+    def reconcile(self, release_digest: str) -> str | None:
+        return None
+
+
+def _load_release(package: Path) -> tuple[dict[str, Any], str]:
+    manifest_path = package / "manifest.json"
+    release_path = package / "release.json"
+    try:
+        release = json.loads(release_path.read_text(encoding="utf-8"))
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise PublishingError("release package is missing valid release/manifest JSON") from exc
+    digest = hashlib.sha256(json.dumps(release, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    if manifest.get("release_sha256") != digest:
+        raise PublishingError("release package metadata hash does not match manifest")
+    for name, info in manifest.get("files", {}).items():
+        candidate = package / name
+        if candidate.is_symlink() or not candidate.is_file():
+            raise PublishingError(f"release file is missing or unsafe: {name}")
+        actual = hashlib.sha256(candidate.read_bytes()).hexdigest()
+        if actual != info.get("sha256"):
+            raise PublishingError(f"release file hash mismatch: {name}")
+    return release, digest
+
+
+def start_upload(package_path: str | Path, database_path: str | Path, provider: ResumableProvider,
+                 *, approved: bool = False, visibility: str = "private",
+                 schedule_at: str | None = None) -> UploadState:
+    if approved is not True:
+        raise ApprovalRequiredError("explicit approval for this release and visibility is required")
+    if visibility not in {"private", "unlisted", "public"}:
+        raise PublishingError("visibility must be private, unlisted, or public")
+    package = Path(package_path).resolve(strict=True)
+    release, digest = _load_release(package)
+    if release.get("visibility") != "private" or release.get("approval_required") is not True:
+        raise PublishingError("release package is not a supported review-gated package")
+    if schedule_at:
+        parsed = datetime.fromisoformat(schedule_at)
+        if parsed.tzinfo is None or parsed <= datetime.now(timezone.utc):
+            raise PublishingError("schedule_at must be a future timezone-aware timestamp")
+        if visibility != "private":
+            raise PublishingError("scheduled uploads must remain private until YouTube scheduling is explicitly supported")
+    store = UploadStateStore(database_path)
+    state = store.reserve(digest, package, visibility, schedule_at)
+    if state.status == "uploaded":
+        return state
+    # Reconcile before any retry after an interrupted or ambiguous operation.
+    remote_id = provider.reconcile(digest)
+    if remote_id:
+        store.update(digest, status="uploaded", video_id=remote_id)
+        return store.get(digest)  # type: ignore[return-value]
+    if state.status in {"uploading", "needs_reconciliation"}:
+        raise PublishingError("previous upload outcome is ambiguous; provider reconciliation is required before retry")
+    store.update(digest, status="uploading")
+    try:
+        session = provider.begin(package, release["metadata"], visibility)
+        if session.startswith("completed:"):
+            store.update(digest, status="uploaded", video_id=session.split(":", 1)[1], bytes_uploaded=(package / "video.mp4").stat().st_size)
+        else:
+            store.update(digest, status="needs_reconciliation", error="resumable session created; safe session persistence/resume adapter required")
+            raise PublishingError("upload session created but resumable transfer is not safely resumable with this provider adapter")
+    except Exception as exc:
+        store.update(digest, status="needs_reconciliation", error=type(exc).__name__)
+        raise
+    return store.get(digest)  # type: ignore[return-value]
