@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 from wanger_academy_engine.youtube_packaging import build_release_package
-from wanger_academy_engine.youtube_publishing import GoogleYouTubeProvider, start_upload
+from wanger_academy_engine.youtube_publishing import (\n    GoogleYouTubeProvider,\n    PublishingError,\n    start_upload,\n)
 
 
 def add_youtube_parser(commands: argparse._SubParsersAction) -> None:
@@ -63,6 +63,6 @@ def handle_youtube_command(args: argparse.Namespace) -> int:
         print("Visibility: private (not uploaded or published)")
         print("Human review required: REVIEW.md")
         return 0
-    except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError, TypeError, json.JSONDecodeError, PublishingError) as exc:
         print(f"YouTube packaging error: {exc}", file=sys.stderr)
         return 2
