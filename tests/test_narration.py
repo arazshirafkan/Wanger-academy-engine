@@ -508,7 +508,7 @@ def test_espeak_adapter_discovers_local_voices_and_generates_measured_wav(
     assert result.media_type == "audio/wav"
     assert result.duration_ms == 100
     assert result.audio_bytes.startswith(b"RIFF")
-    assert calls["input"] == "سلام به وانگر".encode("utf-8")
+    assert calls["input"] == "سلام به وانگر".encode()
     assert calls["synthesis"][calls["synthesis"].index("-s") + 1] == "150"
     assert calls["synthesis"][calls["synthesis"].index("-p") + 1] == "45"
 
