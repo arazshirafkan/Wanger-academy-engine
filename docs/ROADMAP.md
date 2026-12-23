@@ -1,6 +1,6 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–12 completed and merged to main via reviewed PR #52; Phase 12.5 in progress  
+**Roadmap status:** Phases 0–12 completed and merged to main via reviewed PR #52; Phase 12.5 and Phase 13 in progress  
 **Current schema:** v19  
 **Current implementation baseline:** main after Phase 12 AI-Assisted Script Generation  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
@@ -398,3 +398,35 @@ Constraints:
 The first increment provides a dashboard, project lifecycle endpoints, research-source listing, and a bilingual responsive shell. Remaining sections are not complete until their workflows are backed by real domain operations and tests.
 
 Delivery and acceptance details: [Phase 12.5 specification](superpowers/specs/2026-12-23-web-interface-design.md).
+
+
+## 16. Phase 13: Runtime Infrastructure and User Security
+
+**Status: implementation in progress on draft PR #54; stacked on Phase 12.5 PR #53.**
+
+The current implementation increment adds a separate operational SQLite
+database for accounts, sessions, and jobs without changing the domain schema
+v19. It includes one-time first-owner bootstrap, salted scrypt password hashes,
+failed-login lockout, hashed expiring/revocable sessions, workspace roles,
+server-side web API authorization, account administration, and OS-keyring API
+credential operations. Browser session cookies are HttpOnly and SameSite=Strict;
+HTTPS deployments mark them Secure.
+
+Managed file storage confines paths to a configured root, rejects traversal and
+symlinks, enforces size limits, and uses atomic writes and restrictive POSIX
+permissions. An optional Fernet-backed encrypted store is provided through the
+security extra. SQLite online backup and integrity-checked restore primitives
+include a mandatory safety backup when replacing an existing database.
+
+A durable single-host SQLite job queue provides idempotency, priorities, leases,
+bounded retries, and a worker loop. The first operational worker processes
+existing FFmpeg render manifests. Rotating logs include basic credential
+redaction, and resource controls cover concurrency and byte budgets. Remote
+binding remains disabled unless an explicit allow flag and HTTPS public origin
+are configured.
+
+Completion still requires full regression/security tests, four-environment CI,
+review of all edge cases, and documentation parity. This phase does not claim
+MFA, password recovery, fine-grained project tenancy, distributed multi-host
+queues, encrypted off-site backup automation, or production security
+certification. See [Phase 13 architecture](architecture/phase-13-infrastructure.md).
