@@ -157,7 +157,6 @@ def test_rejects_subtitle_with_invalid_timing(tmp_path):
         _validate_subtitle(subtitle)
 
 
-
 def test_directory_publish_never_replaces_existing_empty_destination(tmp_path):
     source = tmp_path / "source"
     destination = tmp_path / "destination"
