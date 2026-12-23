@@ -228,6 +228,24 @@ class GoogleYouTubeProvider:
         progress = int(getattr(request, "resumable_progress", offset))
         return progress, response.get("id") if response else None
 
+    def finalize_assets(
+        self, package: Path, video_id: str, release: dict[str, Any]
+    ) -> None:
+        """Apply the package thumbnail after the video upload is confirmed."""
+        from googleapiclient.http import MediaFileUpload
+
+        for name, info in release.get("files", {}).items():
+            if not name.startswith("thumbnail."):
+                continue
+            media = MediaFileUpload(
+                str(package / name),
+                mimetype=info.get("media_type", "application/octet-stream"),
+                resumable=False,
+            )
+            self.client.thumbnails().set(
+                videoId=video_id, media_body=media
+            ).execute(num_retries=MAX_RETRIES)
+
     def reconcile(self, release_digest: str) -> str | None:
         # YouTube has no idempotency key for videos.insert. Never guess based on
         # title; keep the upload blocked until the operator reconciles manually.
@@ -288,6 +306,12 @@ def start_upload(package_path: str | Path, database_path: str | Path, provider: 
     state = store.reserve(digest, package, visibility, schedule_at)
     if state.status == "uploaded":
         return state
+    finalize_assets = getattr(provider, "finalize_assets", None)
+    if state.video_id:
+        if callable(finalize_assets):
+            finalize_assets(package, state.video_id, release)
+        store.update(digest, status="uploaded")
+        return store.get(digest)  # type: ignore[return-value]
     # Reconcile before any retry after an interrupted or ambiguous operation.
     remote_id = provider.reconcile(digest)
     if remote_id:
@@ -312,12 +336,18 @@ def start_upload(package_path: str | Path, database_path: str | Path, provider: 
                 session, initial_offset = begun
             if session.startswith("completed:"):
                 video_size = (package / "video.mp4").stat().st_size
+                video_id = session.split(":", 1)[1]
                 store.update(
                     digest,
-                    status="uploaded",
-                    video_id=session.split(":", 1)[1],
+                    status="uploading",
+                    video_id=video_id,
                     bytes_uploaded=video_size,
                 )
+                if callable(finalize_assets):
+                    finalize_assets(package, video_id, release)
+                store.update(digest, status="uploaded")
+                if callable(clear_session):
+                    clear_session(digest)
                 return store.get(digest)  # type: ignore[return-value]
             if callable(save_session):
                 save_session(digest, session)
@@ -335,10 +365,13 @@ def start_upload(package_path: str | Path, database_path: str | Path, provider: 
             if video_id:
                 store.update(
                     digest,
-                    status="uploaded",
+                    status="uploading",
                     video_id=video_id,
                     bytes_uploaded=video_size,
                 )
+                if callable(finalize_assets):
+                    finalize_assets(package, video_id, release)
+                store.update(digest, status="uploaded")
                 if callable(clear_session):
                     clear_session(digest)
                 return store.get(digest)  # type: ignore[return-value]
