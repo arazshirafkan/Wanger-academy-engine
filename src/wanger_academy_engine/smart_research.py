@@ -127,6 +127,7 @@ class ResearchRecommendation:
     term: str
     reason: str
     evidence_pages: tuple[int, ...]
+    evidence_sources: tuple[str, ...] = ()
 
 
 def _http_get(url: str) -> bytes:
@@ -531,10 +532,13 @@ def recommend_complementary_topics(
     query_terms = set(_tokens(query))
     frequencies: Counter[str] = Counter()
     pages: dict[str, set[int]] = {}
+    sources: dict[str, set[str]] = {}
     for claim in items:
         for term in set(_tokens(claim.text)) - query_terms:
             frequencies[term] += 1
             pages.setdefault(term, set()).add(claim.evidence.page)
+            if claim.evidence.source_id is not None:
+                sources.setdefault(term, set()).add(claim.evidence.source_id)
     ranked = sorted(
         frequencies,
         key=lambda term: (-len(pages[term]), -frequencies[term], term),
@@ -546,6 +550,7 @@ def recommend_complementary_topics(
                 "appears in extracted claims but is not covered by the original query"
             ),
             evidence_pages=tuple(sorted(pages[term])),
+            evidence_sources=tuple(sorted(sources.get(term, set()))),
         )
         for term in ranked[:limit]
     )
