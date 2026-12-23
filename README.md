@@ -459,6 +459,7 @@ Search public scholarly metadata providers and inspect provider-specific failure
 
 ~~~bash
 wanger-academy research smart search "seismic performance of reinforced concrete bridges" --limit 20
+wanger-academy research smart import-doi 10.1234/example.doi
 ~~~
 
 Analyse candidate claims from one or more already imported local PDFs, compare
