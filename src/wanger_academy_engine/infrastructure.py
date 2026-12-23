@@ -887,6 +887,7 @@ class JobWorker:
             if not self.run_once(queue_name=queue_name, lease_seconds=lease_seconds):
                 stop_event.wait(idle_sleep_seconds)
 
+
 class UsageLedger:
     """Transactional monthly provider quotas and optional estimated cost accounting."""
 
@@ -1010,6 +1011,7 @@ class UsageLedger:
         provider_id = self._provider(provider_id)
         if (
             not model_id
+            or not isinstance(model_id, str)
             or len(model_id) > 128
             or type(estimated_input_tokens) is not int
             or estimated_input_tokens < 1
@@ -1067,7 +1069,7 @@ class UsageLedger:
                     reservation_id,provider_id,model_id,input_tokens,output_tokens,
                     cost_usd,input_price_per_million,output_price_per_million,
                     status,created_at,updated_at
-                ) VALUES (?,?,?,?,?,?,?,?,?, 'reserved',?,?)""",
+                ) VALUES (?,?,?,?,?,?,?,?,'reserved',?,?)""",
                 (
                     reservation_id, provider_id, model_id, estimated_input_tokens,
                     max_output_tokens, estimated_cost, input_price, output_price,
