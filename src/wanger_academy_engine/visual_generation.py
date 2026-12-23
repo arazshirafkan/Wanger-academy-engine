@@ -210,10 +210,13 @@ class ComfyUIProvider:
                         if (
                             not isinstance(filename, str)
                             or Path(filename).name != filename
+                            or "/" in filename
+                            or "\\" in filename
+                            or ":" in filename
                             or safe_subfolder is None
                             or safe_subfolder.startswith("/")
                             or any(
-                                part in {"", ".", ".."}
+                                part in {"", ".", ".."} or ":" in part
                                 for part in safe_subfolder.split("/")
                                 if safe_subfolder
                             )
@@ -372,6 +375,9 @@ def _validate_loopback_url(value: str) -> None:
     parsed = urllib.parse.urlparse(value)
     if (
         parsed.scheme != "http"
+        or parsed.path not in {"", "/"}
+        or parsed.query
+        or parsed.fragment
         or not parsed.hostname
         or parsed.username
         or parsed.password
