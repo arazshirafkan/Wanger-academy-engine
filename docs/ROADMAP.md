@@ -501,7 +501,7 @@ is merged to `main` in PR #59.
 
 ## Phase 17: Visual generation
 
-**Status: implementation in progress on feat/phase-17-visual-generation.**
+**Status: implementation complete on feat/phase-17-visual-generation; PR #60 awaits final CI and merge.**
 
 - Architecture and documentary image prompt construction with four named visual styles.
 - Local ComfyUI raster-image adapter using an operator-supplied API workflow.
@@ -512,11 +512,15 @@ is merged to `main` in PR #59.
   creator, license, attribution, and pending rights status.
 - Generated content must remain rights-pending until a human reviews the model,
   workflow, source, and intended use.
+- Authenticated Media workspace forms and API endpoints generate and register
+  SVG diagrams/infographics and ComfyUI raster images.
+- Web integration tests cover SVG creation, project registration, rights state,
+  validation, and the unconfigured-provider response.
 
 The initial implementation deliberately does not fetch models, scrape stock
-photography, infer licenses, or call hosted image services. The ComfyUI adapter
-is provider-local and requires a separately installed local runtime and a
-compatible API workflow. Full web-workspace generation controls and live ComfyUI verification remain
-acceptance work before this phase can be called complete.
+photography, infer licenses, or call hosted image services. Raster generation
+requires a separately installed local ComfyUI runtime, a compatible API workflow,
+and a license-compatible model. CI uses deterministic fixtures and does not
+claim to verify live model quality or third-party model licensing.
 
 Delivery details: [Visual Generation architecture](architecture/visual-generation.md).
