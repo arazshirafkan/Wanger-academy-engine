@@ -247,6 +247,7 @@ def test_api_key_store_uses_keyring_without_echoing_secret(monkeypatch):
 
     values = {}
     fake = types.ModuleType("keyring")
+
     def fake_set_password(service, account, secret):
         values[(service, account)] = secret
 
