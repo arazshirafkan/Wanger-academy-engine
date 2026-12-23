@@ -30,10 +30,13 @@ Two ingestion paths are supported:
    `youtube.readonly`; credentials are stored in the OS keyring. It does not
    request monetization, upload, or account-management scopes. The API adapter
    requests views, watch time, average view duration/percentage, likes,
-   comments, shares, and subscribers gained/lost. YouTube Studio impressions
-   and impression CTR are not included in this API request; they can only be
-   analyzed when supplied in a normalized CSV from a source that actually
-   provides them.
+   comments, shares, and subscribers gained/lost. YouTube Studio thumbnail
+   impressions and impression CTR are not included in this targeted-query
+   request. The separate YouTube Reporting API bulk reports expose
+   `video_thumbnail_impressions` and `video_thumbnail_impressions_ctr`, but
+   bulk-report job/download ingestion is outside this phase. Those metrics can
+   be analyzed when supplied in a normalized CSV from a source that provides
+   them.
 
 No analytics are fetched automatically, no channel is silently assumed, and no
 credentials or raw exports are committed. If the Google account manages
@@ -156,9 +159,9 @@ because it requires the operator's Google account and OAuth consent.
 - The first API adapter fetches one video's daily report, not a complete channel
   dashboard or every video's data in one operation.
 - Traffic-source breakdowns, geography, demographics, audience-retention
-  curves, revenue, ad metrics, thumbnails A/B tests, and automated publishing
-  changes are not included. YouTube Studio impression counts and impression
-  CTR are not exposed by the standard channel Analytics API query used here.
+  curves, revenue, ad metrics, thumbnail A/B tests, and automated publishing
+  changes are not included. The separate YouTube Reporting API bulk-report
+  workflow is not implemented.
 - The CSV importer accepts recognized daily video metrics; it is not a general
   parser for every YouTube Studio export layout. Normalize column names to the
   documented schema if the export differs.
@@ -191,3 +194,4 @@ because it requires the operator's Google account and OAuth consent.
 - [YouTube Analytics API: data model and data freshness](https://developers.google.com/youtube/analytics/data_model)
 - [YouTube Analytics API: dimensions](https://developers.google.com/youtube/analytics/dimensions)
 - [YouTube Analytics API: metrics](https://developers.google.com/youtube/analytics/metrics)
+- [YouTube Reporting API: metrics](https://developers.google.com/youtube/reporting/v1/reports/metrics)
