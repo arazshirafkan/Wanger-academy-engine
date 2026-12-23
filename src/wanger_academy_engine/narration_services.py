@@ -28,9 +28,21 @@ class NarrationService:
         return self._repository.list_segments(track_id)
 
     def set_timing(
-        self, segment_id: UUID, start_ms: int, end_ms: int, *, note: str | None = None
+        self,
+        segment_id: UUID,
+        start_ms: int,
+        end_ms: int,
+        *,
+        note: str | None = None,
+        timing_source: str = "manual",
     ):
-        return self._repository.set_timing(segment_id, start_ms, end_ms, note=note)
+        return self._repository.set_timing(
+            segment_id,
+            start_ms,
+            end_ms,
+            note=note,
+            timing_source=timing_source,
+        )
 
     def readiness(self, track_id: UUID):
         return self._repository.readiness(track_id)
@@ -95,3 +107,8 @@ class NarrationService:
 
     def history(self, track_id: UUID):
         return self._repository.history(track_id)
+
+    def record_audio_event(self, track_id: UUID, *, event_type: str, note: str):
+        return self._repository.record_audio_event(
+            track_id, event_type=event_type, note=note
+        )
