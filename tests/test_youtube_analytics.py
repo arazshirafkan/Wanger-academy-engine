@@ -500,7 +500,6 @@ def test_google_analytics_adapter_paginates_without_truncating_long_ranges(
     assert rows[-1].day == start + timedelta(days=200)
 
 
-
 def test_summary_detects_manual_analytics_database_tampering(tmp_path):
     database = tmp_path / "tampered.db"
     report = save_report(
@@ -514,9 +513,9 @@ def test_summary_detects_manual_analytics_database_tampering(tmp_path):
     with database_connection(database) as connection:
         connection.execute("DROP TRIGGER youtube_analytics_daily_metrics_no_update")
         connection.execute(
-            "UPDATE youtube_analytics_daily_metrics "
-            "SET metrics_json='{"views":999}' WHERE report_id=?",
-            (report.report_id,),
+            "UPDATE youtube_analytics_daily_metrics SET metrics_json=? "
+            "WHERE report_id=?",
+            ('{"views":999}', report.report_id),
         )
     with pytest.raises(AnalyticsError, match="SHA-256 integrity"):
         summarize_report(database, report.report_id)
