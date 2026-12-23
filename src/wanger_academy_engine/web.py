@@ -792,7 +792,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         try:
             return document_store.ocr(document_id, version, language)
         except LookupError as exc:
-            raise HTTPException(status_code=404, detail="Document version not found") from exc
+            raise HTTPException(
+                status_code=404, detail="Document version not found"
+            ) from exc
         except DocumentError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
 
@@ -802,7 +804,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         try:
             return document_store.analyze_technical(document_id, version)
         except LookupError as exc:
-            raise HTTPException(status_code=404, detail="Document version not found") from exc
+            raise HTTPException(
+                status_code=404, detail="Document version not found"
+            ) from exc
         except DocumentError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
