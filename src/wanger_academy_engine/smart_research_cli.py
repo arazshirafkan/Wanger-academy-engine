@@ -1,0 +1,105 @@
+"""CLI surface for provider-neutral smart research discovery and analysis."""
+
+import argparse
+import sys
+from uuid import UUID
+
+from wanger_academy_engine.repositories import ResearchSourceRepository
+from wanger_academy_engine.research_intake_repositories import ResearchIntakeRepository
+from wanger_academy_engine.research_intake_services import ResearchIntakeService
+from wanger_academy_engine.smart_research import (
+    SmartResearchError,
+    SmartResearchService,
+    detect_potential_contradictions,
+    extract_candidate_claims,
+    recommend_complementary_topics,
+)
+
+
+def add_smart_research_parser(commands: argparse._SubParsersAction) -> None:
+    """Add smart-search and evidence-analysis commands to research."""
+    smart = commands.add_parser(
+        "smart", help="discover scholarly sources and analyse extracted PDF text"
+    )
+    actions = smart.add_subparsers(dest="smart_command", required=True)
+    search = actions.add_parser("search", help="search public scholarly providers")
+    search.add_argument("query")
+    search.add_argument("--limit", type=int, default=20)
+    claims = actions.add_parser(
+        "claims", help="extract candidate claims from an existing PDF intake"
+    )
+    claims.add_argument("intake_id", type=UUID)
+    claims.add_argument("--query", required=True, help="topic used for gap suggestions")
+
+
+def handle_smart_research_command(arguments: argparse.Namespace) -> int:
+    """Run smart research commands while keeping network and storage boundaries explicit."""
+    try:
+        if arguments.smart_command == "search":
+            report = SmartResearchService().search(
+                arguments.query, limit=arguments.limit
+            )
+            for failure in report.failures:
+                print(
+                    f"Provider warning [{failure.provider}]: {failure.message}",
+                    file=sys.stderr,
+                )
+            if not report.results:
+                print("No scholarly results were returned.")
+                return 1 if report.failures else 0
+            for index, hit in enumerate(report.results, start=1):
+                print(f"{index}. {hit.title}")
+                print(f"   Provider: {hit.provider}")
+                print(f"   DOI: {hit.doi or '-'}")
+                print(f"   Authors: {'; '.join(hit.authors) or '-'}")
+                print(f"   Published: {hit.publication_date or '-'}")
+                print(f"   Cited by: {hit.cited_by_count if hit.cited_by_count is not None else '-'}")
+                print(f"   URL: {hit.url or '-'}")
+            print(
+                "\nSearch ranking is heuristic metadata triage, not a measure "
+                "of scientific validity."
+            )
+            return 0
+
+        sources = ResearchSourceRepository(arguments.database)
+        intakes = ResearchIntakeRepository(arguments.database)
+        intake_service = ResearchIntakeService(sources, intakes, arguments.database)
+        intake = intake_service.get_intake(arguments.intake_id)
+        if intake is None:
+            print(f"Research intake {arguments.intake_id} not found.", file=sys.stderr)
+            return 1
+        if intake.kind.value != "pdf":
+            print("Candidate extraction currently requires a PDF intake.", file=sys.stderr)
+            return 2
+        text = intake_service.read_extracted_text(arguments.intake_id)
+        pages = text.split("\n\n")
+        candidates = extract_candidate_claims(pages)
+        print(f"Candidate claims: {len(candidates)}")
+        for index, claim in enumerate(candidates, start=1):
+            print(
+                f"{index}. [page {claim.evidence.page}, "
+                f"chars {claim.evidence.start}-{claim.evidence.end}] {claim.text}"
+            )
+        conflicts = detect_potential_contradictions(candidates)
+        print(f"\nPotential contradictions requiring human review: {len(conflicts)}")
+        for index, conflict in enumerate(conflicts, start=1):
+            print(f"{index}. {conflict.reason}")
+            print(f"   A: page {conflict.first.evidence.page}: {conflict.first.text}")
+            print(f"   B: page {conflict.second.evidence.page}: {conflict.second.text}")
+        recommendations = recommend_complementary_topics(
+            arguments.query, candidates
+        )
+        print("\nComplementary research topics:")
+        for item in recommendations:
+            print(
+                f"- {item.term}: {item.reason}; "
+                f"observed on pages {', '.join(map(str, item.evidence_pages))}"
+            )
+        print(
+            "\nThese are rule-based candidates and review leads, not verified "
+            "claims or proven contradictions."
+        )
+        return 0
+    except (SmartResearchError, TypeError, ValueError, OSError) as exc:
+        print(f"Smart research error: {exc}", file=sys.stderr)
+        return 2
