@@ -34,8 +34,7 @@ def test_upload_extract_search_and_technical_analysis(tmp_path):
     analysis = store.analyze_technical(UUID(doc["id"]))
     assert "structural" in analysis["detected_disciplines"]
     assert any(
-        item["unit"].lower() == "mpa"
-        for item in analysis["dimensions_and_units"]
+        item["unit"].lower() == "mpa" for item in analysis["dimensions_and_units"]
     )
     assert analysis["scales"] == ["1:100"]
     assert analysis["limitations"]
@@ -125,9 +124,7 @@ def test_managed_document_http_upload_preview_search_and_versioning(tmp_path):
     assert extracted.status_code == 200
     assert "30 MPa" in extracted.json()["text"]
 
-    searched = client.get(
-        f"/api/projects/{project_id}/documents/search?q=footing"
-    )
+    searched = client.get(f"/api/projects/{project_id}/documents/search?q=footing")
     assert searched.status_code == 200
     assert searched.json()[0]["document_id"] == document_id
 
@@ -138,9 +135,7 @@ def test_managed_document_http_upload_preview_search_and_versioning(tmp_path):
     )
     assert version.status_code == 201
     assert version.json()["version"] == 2
-    old_preview = client.get(
-        f"/api/documents/files/{document_id}/preview?version=1"
-    )
+    old_preview = client.get(f"/api/documents/files/{document_id}/preview?version=1")
     assert old_preview.headers["content-type"] == "text/plain; charset=utf-8"
 
     versions = client.get(f"/api/documents/files/{document_id}/versions")
