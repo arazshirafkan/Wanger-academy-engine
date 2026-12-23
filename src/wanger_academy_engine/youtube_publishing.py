@@ -10,6 +10,7 @@ import json
 import random
 import sqlite3
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
@@ -120,7 +121,7 @@ class UploadStateStore:
 
     def __init__(self, database_path: str | Path):
         self.path = str(database_path)
-        with self._connect() as db:
+        with self._session() as db:
             db.execute("""
                 CREATE TABLE IF NOT EXISTS youtube_uploads (
                     release_digest TEXT PRIMARY KEY,
@@ -141,8 +142,17 @@ class UploadStateStore:
         db.execute("PRAGMA busy_timeout=30000")
         return db
 
+    @contextmanager
+    def _session(self):
+        db = self._connect()
+        try:
+            with db:
+                yield db
+        finally:
+            db.close()
+
     def get(self, digest: str) -> UploadState | None:
-        with self._connect() as db:
+        with self._session() as db:
             row = db.execute(
                 """
                 SELECT release_digest, package_path, status, bytes_uploaded,
