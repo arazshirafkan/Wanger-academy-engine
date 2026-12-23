@@ -302,7 +302,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     def login(payload: AuthCredentials, request: Request, response: Response):
         try:
             account = identity.authenticate(payload.email, payload.password)
-            return _issue_session(response, account)
+            return _issue_session(response, account, request)
         except AuthenticationError as exc:
             raise HTTPException(
                 status_code=401, detail="Invalid credentials or temporarily locked"
