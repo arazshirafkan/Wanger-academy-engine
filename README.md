@@ -561,11 +561,14 @@ wanger-academy youtube upload start ./releases/bridge --client-secrets ./secrets
 
 OAuth refresh tokens and resumable session URLs are stored in the operating
 system keyring, not in SQLite or release packages. SQLite contains only
-non-secret upload state. If an upload result is ambiguous and no resumable
-session can be recovered, the uploader blocks duplicate creation and requires
-manual reconciliation in YouTube Studio. The package's thumbnail and subtitle
-files are preserved for review; the current uploader does not yet push caption
-tracks or custom thumbnails to YouTube.
+non-secret upload state. OAuth requests youtube.upload and youtube.readonly.
+The uploader adds an exact SHA-256 release marker to the uploaded description
+and scans the channel's 500 most recent uploads when an ambiguous result has no
+resumable session. If the marker is missing or multiple matches exist, it
+blocks duplicate creation and requires manual reconciliation in YouTube Studio.
+Custom thumbnails are uploaded automatically. Subtitle tracks are uploaded
+only when --upload-captions is supplied; this explicitly requests the broader
+youtube.force-ssl permission and may trigger a fresh Google consent screen.
 
 See [YouTube Packaging and Publishing](docs/architecture/youtube-packaging-publishing.md).
 
@@ -574,10 +577,10 @@ The opt-in live smoke test uploads one private video to the configured channel.
 Run it only when you explicitly intend to create that private test upload:
 
 ~~~bash
-WANGER_YOUTUBE_LIVE_TEST_APPROVED=1
-WANGER_YOUTUBE_CLIENT_SECRETS=/path/to/client_secret.json
-WANGER_YOUTUBE_PACKAGE=/path/to/release
-WANGER_YOUTUBE_STATE_DB=/path/to/youtube_uploads.db
+export WANGER_YOUTUBE_LIVE_TEST_APPROVED=1
+export WANGER_YOUTUBE_CLIENT_SECRETS=/path/to/client_secret.json
+export WANGER_YOUTUBE_PACKAGE=/path/to/release
+export WANGER_YOUTUBE_STATE_DB=/path/to/youtube_uploads.db
 pytest -m not slow tests/test_youtube_live.py
 ~~~
 
