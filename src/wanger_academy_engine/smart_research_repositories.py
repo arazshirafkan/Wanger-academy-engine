@@ -1,0 +1,322 @@
+"""SQLite persistence for smart-research discovery and human review."""
+
+import json
+import sqlite3
+from datetime import UTC, datetime
+from pathlib import Path
+from uuid import UUID, uuid4
+
+from wanger_academy_engine.smart_research import (
+    CandidateClaim,
+    PotentialContradiction,
+    ResearchRecommendation,
+    SearchReport,
+)
+from wanger_academy_engine.storage import database_connection, initialize_database
+
+
+class SmartResearchRepository:
+    """Persist immutable discovery snapshots and reviewable evidence candidates."""
+
+    def __init__(self, database_path: str | Path | None = None) -> None:
+        self._database_path = database_path
+        initialize_database(database_path)
+
+    def save_search_report(self, report: SearchReport) -> UUID:
+        if not isinstance(report, SearchReport):
+            raise TypeError("report must be a SearchReport")
+        run_id = uuid4()
+        now = datetime.now(UTC).isoformat()
+        failures = [
+            {"provider": item.provider, "message": item.message}
+            for item in report.failures
+        ]
+        with database_connection(self._database_path, immediate=True) as connection:
+            connection.execute(
+                """
+                INSERT INTO smart_research_runs (
+                    run_id, query, started_at, completed_at, result_count,
+                    provider_failures_json, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    str(run_id),
+                    report.query,
+                    now,
+                    now,
+                    len(report.results),
+                    json.dumps(failures, ensure_ascii=False, sort_keys=True),
+                    now,
+                ),
+            )
+            for position, hit in enumerate(report.results, start=1):
+                connection.execute(
+                    """
+                    INSERT INTO smart_research_results (
+                        result_id, run_id, position, provider, title, doi, url,
+                        pdf_url, authors_json, publication_date, source_type,
+                        cited_by_count, source_id, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
+                    """,
+                    (
+                        str(uuid4()),
+                        str(run_id),
+                        position,
+                        hit.provider,
+                        hit.title,
+                        hit.doi,
+                        hit.url,
+                        hit.pdf_url,
+                        json.dumps(hit.authors, ensure_ascii=False),
+                        (
+                            hit.publication_date.isoformat()
+                            if hit.publication_date
+                            else None
+                        ),
+                        hit.source_type.value,
+                        hit.cited_by_count,
+                        now,
+                    ),
+                )
+        return run_id
+
+    def list_search_runs(self, *, limit: int = 20) -> tuple[dict, ...]:
+        if type(limit) is not int or not 1 <= limit <= 100:
+            raise ValueError("limit must be between 1 and 100")
+        with database_connection(self._database_path) as connection:
+            connection.row_factory = sqlite3.Row
+            rows = connection.execute(
+                """
+                SELECT run_id, query, started_at, completed_at, result_count,
+                       provider_failures_json
+                FROM smart_research_runs
+                ORDER BY created_at DESC, run_id DESC
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+        return tuple(dict(row) for row in rows)
+
+    def save_candidate_claims(
+        self, claims: tuple[CandidateClaim, ...] | list[CandidateClaim]
+    ) -> dict[tuple[str, int, int, int], UUID]:
+        now = datetime.now(UTC).isoformat()
+        identifiers: dict[tuple[str, int, int, int], UUID] = {}
+        with database_connection(self._database_path, immediate=True) as connection:
+            for claim in claims:
+                evidence = claim.evidence
+                if evidence.intake_id is None or evidence.source_id is None:
+                    raise ValueError(
+                        "candidate evidence requires source_id and intake_id provenance"
+                    )
+                key = (
+                    evidence.intake_id,
+                    evidence.page,
+                    evidence.start,
+                    evidence.end,
+                )
+                candidate_id = uuid4()
+                connection.execute(
+                    """
+                    INSERT INTO smart_research_candidates (
+                        candidate_id, intake_id, source_id, page_number,
+                        start_offset, end_offset, statement, extraction_method,
+                        review_status, created_at, reviewed_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, NULL)
+                    ON CONFLICT(intake_id, page_number, start_offset, end_offset)
+                    DO NOTHING
+                    """,
+                    (
+                        str(candidate_id),
+                        evidence.intake_id,
+                        evidence.source_id,
+                        evidence.page,
+                        evidence.start,
+                        evidence.end,
+                        claim.text,
+                        claim.method,
+                        now,
+                    ),
+                )
+                row = connection.execute(
+                    """
+                    SELECT candidate_id FROM smart_research_candidates
+                    WHERE intake_id = ? AND page_number = ?
+                      AND start_offset = ? AND end_offset = ?
+                    """,
+                    key,
+                ).fetchone()
+                if row is None:
+                    raise RuntimeError("candidate evidence was not persisted")
+                identifiers[key] = UUID(row[0])
+        return identifiers
+
+    def save_conflicts(
+        self,
+        conflicts: tuple[PotentialContradiction, ...] | list[PotentialContradiction],
+        candidate_ids: dict[tuple[str, int, int, int], UUID],
+    ) -> tuple[UUID, ...]:
+        saved: list[UUID] = []
+        now = datetime.now(UTC).isoformat()
+        with database_connection(self._database_path, immediate=True) as connection:
+            for conflict in conflicts:
+                first_key = _evidence_key(conflict.first)
+                second_key = _evidence_key(conflict.second)
+                if first_key not in candidate_ids or second_key not in candidate_ids:
+                    continue
+                first_id, second_id = sorted(
+                    (str(candidate_ids[first_key]), str(candidate_ids[second_key]))
+                )
+                conflict_id = uuid4()
+                connection.execute(
+                    """
+                    INSERT INTO smart_research_conflicts (
+                        conflict_id, first_candidate_id, second_candidate_id,
+                        reason, review_status, created_at, reviewed_at
+                    ) VALUES (?, ?, ?, ?, 'pending', ?, NULL)
+                    ON CONFLICT(first_candidate_id, second_candidate_id) DO NOTHING
+                    """,
+                    (str(conflict_id), first_id, second_id, conflict.reason, now),
+                )
+                row = connection.execute(
+                    """
+                    SELECT conflict_id FROM smart_research_conflicts
+                    WHERE first_candidate_id = ? AND second_candidate_id = ?
+                    """,
+                    (first_id, second_id),
+                ).fetchone()
+                if row is None:
+                    raise RuntimeError("potential conflict was not persisted")
+                saved.append(UUID(row[0]))
+        return tuple(saved)
+
+    def save_recommendations(
+        self, query: str, recommendations: tuple[ResearchRecommendation, ...]
+    ) -> tuple[UUID, ...]:
+        if not isinstance(query, str) or not query.strip():
+            raise ValueError("query must be a non-empty string")
+        saved: list[UUID] = []
+        now = datetime.now(UTC).isoformat()
+        with database_connection(self._database_path, immediate=True) as connection:
+            for item in recommendations:
+                recommendation_id = uuid4()
+                connection.execute(
+                    """
+                    INSERT INTO smart_research_recommendations (
+                        recommendation_id, query, term, rationale,
+                        evidence_sources_json, evidence_pages_json, review_status,
+                        created_at, reviewed_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, NULL)
+                    ON CONFLICT(query, term) DO NOTHING
+                    """,
+                    (
+                        str(recommendation_id),
+                        query.strip(),
+                        item.term,
+                        item.reason,
+                        json.dumps(item.evidence_sources, ensure_ascii=False),
+                        json.dumps(item.evidence_pages),
+                        now,
+                    ),
+                )
+                row = connection.execute(
+                    """
+                    SELECT recommendation_id
+                    FROM smart_research_recommendations
+                    WHERE query = ? AND term = ?
+                    """,
+                    (query.strip(), item.term),
+                ).fetchone()
+                if row is None:
+                    raise RuntimeError("research recommendation was not persisted")
+                saved.append(UUID(row[0]))
+        return tuple(saved)
+
+    def review_candidate(
+        self, candidate_id: UUID, decision: str, *, note: str | None = None
+    ) -> bool:
+        return self._review(
+            "smart_research_candidates",
+            "candidate",
+            "candidate_id",
+            candidate_id,
+            decision,
+            {"accept": "accepted", "reject": "rejected"},
+            note,
+        )
+
+    def review_conflict(
+        self, conflict_id: UUID, decision: str, *, note: str | None = None
+    ) -> bool:
+        return self._review(
+            "smart_research_conflicts",
+            "conflict",
+            "conflict_id",
+            conflict_id,
+            decision,
+            {"confirm": "confirmed", "dismiss": "dismissed"},
+            note,
+        )
+
+    def review_recommendation(
+        self, recommendation_id: UUID, decision: str, *, note: str | None = None
+    ) -> bool:
+        return self._review(
+            "smart_research_recommendations",
+            "recommendation",
+            "recommendation_id",
+            recommendation_id,
+            decision,
+            {"accept": "accepted", "ignore": "ignored"},
+            note,
+        )
+
+    def _review(
+        self,
+        table: str,
+        entity_type: str,
+        id_column: str,
+        entity_id: UUID,
+        decision: str,
+        decisions: dict[str, str],
+        note: str | None,
+    ) -> bool:
+        if not isinstance(entity_id, UUID):
+            raise TypeError("entity_id must be a UUID")
+        if decision not in decisions:
+            raise ValueError(f"decision must be one of: {', '.join(decisions)}")
+        if note is not None and not note.strip():
+            raise ValueError("review note cannot be empty")
+        now = datetime.now(UTC).isoformat()
+        with database_connection(self._database_path, immediate=True) as connection:
+            cursor = connection.execute(
+                f"""
+                UPDATE {table}
+                SET review_status = ?, reviewed_at = ?
+                WHERE {id_column} = ?
+                """,
+                (decisions[decision], now, str(entity_id)),
+            )
+            if cursor.rowcount == 0:
+                return False
+            connection.execute(
+                """
+                INSERT INTO smart_research_review_events (
+                    entity_type, entity_id, decision, note, occurred_at
+                ) VALUES (?, ?, ?, ?, ?)
+                """,
+                (entity_type, str(entity_id), decision, note, now),
+            )
+        return True
+
+
+def _evidence_key(claim: CandidateClaim) -> tuple[str, int, int, int]:
+    evidence = claim.evidence
+    if evidence.intake_id is None:
+        raise ValueError("candidate evidence is missing its intake_id")
+    return (
+        evidence.intake_id,
+        evidence.page,
+        evidence.start,
+        evidence.end,
+    )
