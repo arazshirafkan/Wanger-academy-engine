@@ -254,6 +254,10 @@ class CandidateClaim:
     text: str
     evidence: CandidateEvidence
     method: str = "rule_based_sentence_candidate_v1"
+    confidence_rationale: str = (
+        "Matched a configured factual/technical sentence cue; no semantic "
+        "or scientific verification was performed."
+    )
 
 
 @dataclass(frozen=True, slots=True)
