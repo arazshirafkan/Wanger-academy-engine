@@ -190,7 +190,7 @@ def test_provider_finalizes_thumbnail_and_optional_caption_assets(tmp_path):
     thumbnail.write_bytes(b"\xff\xd8\xfffake-jpeg")
     subtitle = tmp_path / "captions.srt"
     subtitle.write_text(
-        "1\\n00:00:00,000 --> 00:00:01,000\\nHello\\n",
+        "1\n00:00:00,000 --> 00:00:01,000\nHello\n",
         encoding="utf-8",
     )
     package = make_package(
