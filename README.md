@@ -228,6 +228,16 @@ to H.264/AAC MP4. It does not generate images, animation, speech, music, or
 effects, and does not download remote assets. See
 [Video Rendering architecture](docs/architecture/video-rendering.md).
 
+## YouTube release packaging
+
+Prepare an offline, private-by-default release package from a verified render manifest and MP4. Supply editor-reviewed metadata as UTF-8 JSON with `title`, `description`, `language` (`en` or `fa`), optional `category_id`, `tags`, and `chapters` (each with `start_seconds` and `title`). Optional thumbnail files must be PNG/JPEG; subtitles must be SRT/VTT.
+
+~~~bash
+wanger-academy youtube package ./exports/bridge.render.json ./exports/bridge.mp4 --metadata ./release-metadata.json --thumbnail ./exports/thumbnail.jpg --subtitles ./exports/subtitles.srt --output ./exports/bridge-youtube-release
+~~~
+
+The new output directory contains `release.json`, `manifest.json`, `description.txt`, `REVIEW.md`, and verified copies of the release files. SHA-256 hashes and script/render provenance are recorded. Existing destinations are rejected. This command never contacts YouTube, stores credentials, uploads, schedules, or publishes; live upload remains a separate future capability and requires explicit operator approval.
+
 ## Development checks
 
 ```bash
