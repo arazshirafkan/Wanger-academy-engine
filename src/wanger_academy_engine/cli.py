@@ -65,7 +65,7 @@ from wanger_academy_engine.youtube_analytics_cli import (
     add_analytics_parser,
     handle_analytics_command,
 )
-from wanger_academy_engine.youtube_cli import add_youtube_parser, handle_youtube_command)
+from wanger_academy_engine.youtube_cli import add_youtube_parser, handle_youtube_command
 
 def _parse_iso_date(value: str) -> date:
     """Parse a date argument in the exact YYYY-MM-DD format."""
