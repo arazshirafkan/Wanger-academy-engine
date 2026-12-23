@@ -502,8 +502,9 @@ class DocumentStore:
         limit = max(1, min(limit, 100))
         with self._connect() as db:
             rows = db.execute(
-                """SELECT d.document_id AS id, d.document_id, d.title, d.filename, d.content_type,
-                   d.updated_at, v.version, v.sha256, v.extraction_status,
+                """SELECT d.document_id AS id, d.document_id, d.title,
+                   d.filename, d.content_type, d.updated_at, v.version,
+                   v.sha256, v.extraction_status,
                    substr(
                        v.extracted_text,
                        max(1, instr(lower(v.extracted_text), lower(?)) - 120),
