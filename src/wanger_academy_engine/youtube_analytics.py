@@ -375,7 +375,8 @@ def list_reports(
         raise AnalyticsError("report limit must be between 1 and 100")
     query = """
         SELECT report_id, project_id, channel_id, video_id, period_start,
-               period_end, source, fetched_at, data_sha256, row_count
+               period_end, coverage_start, coverage_end, source, fetched_at,
+               data_sha256, row_count
         FROM youtube_analytics_snapshots
     """
     parameters: tuple[Any, ...] = ()
@@ -393,10 +394,12 @@ def list_reports(
             row[3],
             date.fromisoformat(row[4]),
             date.fromisoformat(row[5]),
-            row[6],
-            row[7],
+            date.fromisoformat(row[6]),
+            date.fromisoformat(row[7]),
             row[8],
             row[9],
+            row[10],
+            row[11],
         )
         for row in rows
     )
