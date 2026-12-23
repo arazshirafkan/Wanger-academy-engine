@@ -780,3 +780,26 @@ The initial technical analysis is a text-indexing aid, not a CAD geometry parser
 structural calculation engine, code-compliance check, or substitute for a
 qualified engineering review. See docs/architecture/document-management.md for
 the storage model, API surface, and operational limits.
+
+
+## Optional bilingual TTS
+
+Install the optional online neural TTS adapter with:
+
+```bash
+pip install -e ".[web,tts]"
+```
+
+The web narration workspace can list live Persian and English voices, synthesize
+a complete narration track, choose a voice, adjust speed (0.75–1.25×), and apply
+neutral/warm/energetic pitch presets. It stores generated MP3 files in the
+managed file store, provides track and per-segment playback, aligns subtitle
+cues from provider word-boundary metadata, and allows one segment to be
+regenerated without synthesizing the other segments again.
+
+The default adapter is Edge TTS: it is free to access without an API key but
+requires an internet connection and relies on Microsoft's public speech endpoint.
+It is not an offline model or a service-level-guaranteed API. Install FFmpeg for
+joining segment files into a single track. Generated assets start with pending
+usage rights and must be reviewed before rendering. TTS-derived subtitle timing
+is marked `tts`; it must be manually reviewed before render-manifest creation.
