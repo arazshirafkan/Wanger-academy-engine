@@ -425,11 +425,12 @@ class SmartResearchService:
             )
             selected = []
             for hit in report.results:
-                key = (
-                    f"doi:{hit.doi}"
-                    if hit.doi
-                    else (f"url:{hit.url}" if hit.url else f"title:{hit.title.casefold()}")
-                )
+                if hit.doi:
+                    key = f"doi:{hit.doi}"
+                elif hit.url:
+                    key = f"url:{hit.url}"
+                else:
+                    key = f"title:{hit.title.casefold()}"
                 if key in seen:
                     continue
                 seen.add(key)
@@ -503,7 +504,14 @@ def extract_candidate_claims(
             claims.append(
                 CandidateClaim(
                     sentence,
-                    CandidateEvidence(page_number, start, end, sentence, source_id, intake_id),
+                    CandidateEvidence(
+                        page=page_number,
+                        start=start,
+                        end=end,
+                        text=sentence,
+                        source_id=source_id,
+                        intake_id=intake_id,
+                    ),
                 )
             )
     return tuple(claims)
