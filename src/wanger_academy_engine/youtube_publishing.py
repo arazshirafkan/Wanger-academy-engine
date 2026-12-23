@@ -19,7 +19,10 @@ from pathlib import Path
 from typing import Any, Protocol
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-SCOPE = ["https://www.googleapis.com/auth/youtube.upload"]
+SCOPE = [
+    "https://www.googleapis.com/auth/youtube.upload",
+    "https://www.googleapis.com/auth/youtube.readonly",
+]
 CAPTIONS_SCOPE = "https://www.googleapis.com/auth/youtube.force-ssl"
 CHUNK_SIZE = 8 * 1024 * 1024
 MAX_RETRIES = 5
@@ -417,9 +420,63 @@ class GoogleYouTubeProvider:
                 )
 
     def reconcile(self, release_digest: str) -> str | None:
-        # YouTube has no idempotency key for videos.insert. Never guess based on
-        # title; keep the upload blocked until the operator reconciles manually.
-        return None
+        """Find a previously inserted video by its exact release-digest marker."""
+        marker = f"[Wanger Release ID: {release_digest}]"
+        channels_request = self.client.channels().list(
+            part="contentDetails", mine=True, maxResults=1
+        )
+        channels = _api_retry(
+            lambda request=channels_request: request.execute(num_retries=0)
+        )
+        items = channels.get("items", [])
+        if not items:
+            return None
+        playlist_id = (
+            items[0].get("contentDetails", {})
+            .get("relatedPlaylists", {})
+            .get("uploads")
+        )
+        if not playlist_id:
+            return None
+
+        matches = []
+        page_token = None
+        for _page in range(10):
+            page_request = self.client.playlistItems().list(
+                part="snippet,contentDetails",
+                playlistId=playlist_id,
+                maxResults=50,
+                pageToken=page_token,
+            )
+            page = _api_retry(
+                lambda request=page_request: request.execute(num_retries=0)
+            )
+            video_ids = [
+                item.get("contentDetails", {}).get("videoId")
+                for item in page.get("items", [])
+            ]
+            video_ids = [video_id for video_id in video_ids if video_id]
+            for start in range(0, len(video_ids), 50):
+                batch = video_ids[start : start + 50]
+                videos_request = self.client.videos().list(
+                    part="snippet", id=",".join(batch)
+                )
+                videos = _api_retry(
+                    lambda request=videos_request: request.execute(num_retries=0)
+                )
+                for video in videos.get("items", []):
+                    description = video.get("snippet", {}).get("description", "")
+                    if marker in description:
+                        matches.append(video["id"])
+            page_token = page.get("nextPageToken")
+            if not page_token:
+                break
+        if len(matches) > 1:
+            raise PublishingError(
+                "multiple YouTube videos contain the same release marker; "
+                "manual reconciliation is required"
+            )
+        return matches[0] if matches else None
 
 
 def _load_release(package: Path) -> tuple[dict[str, Any], str]:
@@ -510,15 +567,15 @@ def start_upload(
         store.update(digest, status="uploaded")
         return store.get(digest)  # type: ignore[return-value]
     # Reconcile before any retry after an interrupted or ambiguous operation.
-    remote_id = provider.reconcile(digest)
-    if remote_id:
-        store.update(digest, status="uploaded", video_id=remote_id)
-        return store.get(digest)  # type: ignore[return-value]
     load_session = getattr(provider, "load_session", None)
     save_session = getattr(provider, "save_session", None)
     clear_session = getattr(provider, "clear_session", None)
     session = load_session(digest) if callable(load_session) else None
     if state.status in {"uploading", "needs_reconciliation"} and not session:
+        remote_id = provider.reconcile(digest)
+        if remote_id:
+            store.update(digest, status="uploaded", video_id=remote_id)
+            return store.get(digest)  # type: ignore[return-value]
         raise PublishingError(
             "previous upload outcome is ambiguous; manual YouTube Studio "
             "reconciliation is required before retry"
@@ -527,6 +584,14 @@ def start_upload(
     try:
         if not session:
             upload_metadata = dict(release["metadata"])
+            marker = f"[Wanger Release ID: {digest}]"
+            description = upload_metadata.get("description", "").rstrip()
+            if marker not in description:
+                if len(description) + len(marker) + 2 > 5000:
+                    raise PublishingError(
+                        "description leaves no room for the release reconciliation marker"
+                    )
+                upload_metadata["description"] = description + "\n\n" + marker
             if schedule_at:
                 upload_metadata["publish_at"] = parsed.astimezone(UTC).isoformat()
             begun = provider.begin(package, upload_metadata, visibility)
