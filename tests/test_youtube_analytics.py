@@ -19,12 +19,12 @@ from wanger_academy_engine.youtube_analytics import (
     save_report,
     summarize_report,
 )
+from wanger_academy_engine.models import DocumentaryProject
+from wanger_academy_engine.repositories import ProjectRepository
 from wanger_academy_engine.storage import (
     database_connection,
     initialize_database,
 )
-from wanger_academy_engine.repositories import ProjectRepository
-from wanger_academy_engine.models import DocumentaryProject
 
 
 def _write_csv(path: Path, rows: list[dict[str, str]]) -> Path:
@@ -287,7 +287,8 @@ def test_fetch_provider_maps_rows_and_saves_api_snapshot(tmp_path):
     )
     assert report.source == "youtube_analytics_api"
     assert report.video_id == "v-api"
-    assert summarize_report(tmp_path / "api.db", report.report_id).metrics["views"] == 77
+    summary = summarize_report(tmp_path / "api.db", report.report_id)
+    assert summary.metrics["views"] == 77
 
 
 def test_v16_database_migrates_to_v17_without_project_data_loss(tmp_path):
