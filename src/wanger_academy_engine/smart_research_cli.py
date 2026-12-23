@@ -58,6 +58,39 @@ def add_smart_research_parser(commands: argparse._SubParsersAction) -> None:
     )
     claims.add_argument("intake_ids", nargs="+", type=UUID)
     claims.add_argument("--query", required=True, help="topic used for gap suggestions")
+    candidates = actions.add_parser(
+        "candidates", help="list extracted candidate claims"
+    )
+    candidates.add_argument(
+        "--review-status", choices=("pending", "accepted", "rejected")
+    )
+    candidates.add_argument("--limit", type=int, default=50)
+    conflicts = actions.add_parser(
+        "conflicts", help="list potential cross-source contradictions"
+    )
+    conflicts.add_argument(
+        "--review-status", choices=("pending", "confirmed", "dismissed")
+    )
+    conflicts.add_argument("--limit", type=int, default=50)
+    recommendations_list = actions.add_parser(
+        "recommendations", help="list complementary-source recommendations"
+    )
+    recommendations_list.add_argument(
+        "--review-status", choices=("pending", "accepted", "ignored")
+    )
+    recommendations_list.add_argument("--limit", type=int, default=50)
+    show_candidate = actions.add_parser(
+        "show-candidate", help="inspect one candidate and its provenance"
+    )
+    show_candidate.add_argument("candidate_id", type=UUID)
+    show_conflict = actions.add_parser(
+        "show-conflict", help="inspect both sides of a potential contradiction"
+    )
+    show_conflict.add_argument("conflict_id", type=UUID)
+    show_recommendation = actions.add_parser(
+        "show-recommendation", help="inspect a recommendation and its sources"
+    )
+    show_recommendation.add_argument("recommendation_id", type=UUID)
     history = actions.add_parser("history", help="list saved scholarly search runs")
     history.add_argument("--limit", type=int, default=20)
     promote = actions.add_parser(
@@ -134,6 +167,92 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
             return 0
 
         repository = SmartResearchRepository(arguments.database)
+        if arguments.smart_command == "candidates":
+            for item in repository.list_candidates(
+                limit=arguments.limit, review_status=arguments.review_status
+            ):
+                print(
+                    f"{item['candidate_id']} | {item['review_status']} | "
+                    f"{item['source_title']} | page {item['page_number']} | "
+                    f"{item['statement']}"
+                )
+            return 0
+        if arguments.smart_command == "conflicts":
+            for item in repository.list_conflicts(
+                limit=arguments.limit, review_status=arguments.review_status
+            ):
+                print(
+                    f"{item['conflict_id']} | {item['review_status']} | "
+                    f"{item['first_source_title']} p.{item['first_page']} <> "
+                    f"{item['second_source_title']} p.{item['second_page']} | "
+                    f"{item['reason']}"
+                )
+            return 0
+        if arguments.smart_command == "recommendations":
+            for item in repository.list_recommendations(
+                limit=arguments.limit, review_status=arguments.review_status
+            ):
+                print(
+                    f"{item['recommendation_id']} | {item['review_status']} | "
+                    f"{item['query']} + {item['term']} | "
+                    f"{item['suggested_source_count']} suggested sources | "
+                    f"{item['rationale']}"
+                )
+            return 0
+        if arguments.smart_command == "show-candidate":
+            item = repository.get_candidate(arguments.candidate_id)
+            if item is None:
+                print("Candidate not found.", file=sys.stderr)
+                return 1
+            print(f"Candidate: {item['candidate_id']}")
+            print(f"Status: {item['review_status']}")
+            print(f"Source: {item['source_title']} ({item['source_id']})")
+            print(f"Intake status: {item['intake_review_status']}")
+            print(
+                f"Location: page {item['page_number']}, "
+                f"characters {item['start_offset']}-{item['end_offset']}"
+            )
+            print(f"Extraction method: {item['extraction_method']}")
+            print(f"Statement: {item['statement']}")
+            print(f"Canonical claim: {item['canonical_claim_id'] or '-'}")
+            return 0
+        if arguments.smart_command == "show-conflict":
+            item = repository.get_conflict(arguments.conflict_id)
+            if item is None:
+                print("Conflict not found.", file=sys.stderr)
+                return 1
+            print(f"Conflict: {item['conflict_id']} | {item['review_status']}")
+            print(f"Reason: {item['reason']}")
+            print(
+                f"First: {item['first_source_title']} page {item['first_page']}: "
+                f"{item['first_statement']}"
+            )
+            print(
+                f"Second: {item['second_source_title']} page {item['second_page']}: "
+                f"{item['second_statement']}"
+            )
+            return 0
+        if arguments.smart_command == "show-recommendation":
+            item = repository.get_recommendation(arguments.recommendation_id)
+            if item is None:
+                print("Recommendation not found.", file=sys.stderr)
+                return 1
+            print(
+                f"Recommendation: {item['recommendation_id']} | "
+                f"{item['review_status']}"
+            )
+            print(f"Query: {item['query']}")
+            print(f"Topic: {item['term']}")
+            print(f"Rationale: {item['rationale']}")
+            print(f"Evidence sources: {', '.join(item['evidence_sources']) or '-'}")
+            print(f"Evidence pages: {', '.join(map(str, item['evidence_pages'])) or '-'}")
+            for hit in item['suggested_sources']:
+                print(
+                    f"- {hit['title']} [{hit['provider']}] | DOI: {hit['doi'] or '-'}"
+                )
+                print(f"  URL: {hit['url'] or '-'} | PDF: {hit['pdf_url'] or '-'}")
+            return 0
+
         if arguments.smart_command == "history":
             for run in repository.list_search_runs(limit=arguments.limit):
                 print(
