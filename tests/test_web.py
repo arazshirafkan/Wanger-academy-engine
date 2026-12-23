@@ -8,7 +8,14 @@ def make_client(database_path):
 
     from wanger_academy_engine.web import create_app
 
-    return TestClient(create_app(database_path))
+    client = TestClient(create_app(database_path))
+    response = client.post(
+        "/api/auth/bootstrap",
+        headers={"origin": "http://testserver"},
+        json={"email": "owner@example.test", "password": "correct horse battery staple"},
+    )
+    assert response.status_code == 201
+    return client
 
 
 def test_project_lifecycle_and_dashboard(tmp_path):
@@ -88,3 +95,53 @@ def test_workflow_tasks_are_exposed_through_domain_service(tmp_path):
     workflow = client.get(f"/api/projects/{project_id}/workflow").json()
     assert workflow["tasks"][0]["status"] == "in_progress"
     assert workflow["progress"]["total_tasks"] == 1
+
+
+
+def test_api_requires_login_and_bootstrap_is_one_time(tmp_path):
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
+    from fastapi.testclient import TestClient
+    from wanger_academy_engine.web import create_app
+
+    client = TestClient(create_app(tmp_path / "auth.sqlite"))
+    assert client.get("/api/dashboard").status_code == 401
+    first = client.post(
+        "/api/auth/bootstrap",
+        headers={"origin": "http://testserver"},
+        json={"email": "owner@example.test", "password": "correct horse battery staple"},
+    )
+    assert first.status_code == 201
+    assert first.json()["role"] == "owner"
+    assert client.get("/api/auth/me").json()["email"] == "owner@example.test"
+    second = client.post(
+        "/api/auth/bootstrap",
+        headers={"origin": "http://testserver"},
+        json={"email": "attacker@example.test", "password": "correct horse battery staple"},
+    )
+    assert second.status_code == 409
+    assert client.post(
+        "/api/auth/logout", headers={"origin": "http://testserver"}
+    ).status_code == 200
+    assert client.get("/api/dashboard").status_code == 401
+
+
+def test_viewer_role_cannot_mutate_projects(tmp_path):
+    client = make_client(tmp_path / "roles.sqlite")
+    store = client.app.state.identity_store
+    viewer = store.create_account("viewer@example.test", "correct horse battery staple", role="editor")
+    store.set_account_role(client.get("/api/auth/me").json()["user_id"], viewer["user_id"], "viewer")
+    other = client.__class__(client.app)
+    login = other.post(
+        "/api/auth/login",
+        headers={"origin": "http://testserver"},
+        json={"email": "viewer@example.test", "password": "correct horse battery staple"},
+    )
+    assert login.status_code == 200
+    denied = other.post(
+        "/api/projects",
+        headers={"origin": "http://testserver"},
+        json={"title": "Should not be created"},
+    )
+    assert denied.status_code == 403
+    assert other.get("/api/dashboard").status_code == 200
