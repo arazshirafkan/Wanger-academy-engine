@@ -596,6 +596,37 @@ class ResearchIntakeService:
     ) -> ResearchIntake | None:
         return self._intakes.review(intake_id, decision, datetime.now(UTC))
 
+    def read_extracted_pages(self, intake_id: UUID) -> tuple[str, ...]:
+        """Re-extract page-separated text from the immutable stored PDF artifact."""
+        intake = self._intakes.get(intake_id)
+        if intake is None:
+            raise ResearchIntakeError(f"Research intake {intake_id} was not found")
+        if intake.kind is not ResearchIntakeKind.PDF or intake.file_path is None:
+            raise ResearchIntakeError("This intake is not a stored PDF")
+        path = self.artifact_directory / Path(intake.file_path).name
+        try:
+            payload = path.read_bytes()
+            if _sha256(payload) != intake.sha256:
+                raise PDFIntakeError("Stored PDF failed its SHA-256 integrity check")
+            reader = PdfReader(io.BytesIO(payload), strict=False)
+            if reader.is_encrypted or len(reader.pages) != intake.page_count:
+                raise PDFIntakeError("Stored PDF metadata no longer matches its intake")
+            pages = []
+            total_characters = 0
+            for page in reader.pages:
+                page_text = page.extract_text() or ""
+                total_characters += len(page_text)
+                if total_characters > MAX_EXTRACTED_CHARACTERS:
+                    raise PDFIntakeError(
+                        "Extracted PDF text exceeded the 10-million-character limit"
+                    )
+                pages.append(page_text)
+            return tuple(pages)
+        except ResearchIntakeError:
+            raise
+        except Exception as exc:
+            raise PDFIntakeError(f"Could not re-read stored PDF pages: {exc}") from exc
+
     def read_extracted_text(self, intake_id: UUID) -> str:
         intake = self._intakes.get(intake_id)
         if intake is None:
