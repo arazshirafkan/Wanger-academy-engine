@@ -105,6 +105,7 @@ class CandidateEvidence:
     end: int
     text: str
     source_id: str | None = None
+    intake_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -428,6 +429,7 @@ def extract_candidate_claims(
     pages: Iterable[str],
     *,
     source_id: str | None = None,
+    intake_id: str | None = None,
     max_characters: int = MAX_DOCUMENT_CHARACTERS,
 ) -> tuple[CandidateClaim, ...]:
     """Extract sentence candidates with exact page-local character offsets.
@@ -458,7 +460,9 @@ def extract_candidate_claims(
             claims.append(
                 CandidateClaim(
                     sentence,
-                    CandidateEvidence(page_number, start, end, sentence, source_id),
+                    CandidateEvidence(
+                    page_number, start, end, sentence, source_id, intake_id
+                ),
                 )
             )
     return tuple(claims)
