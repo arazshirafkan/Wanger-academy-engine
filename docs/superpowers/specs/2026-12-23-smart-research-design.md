@@ -115,7 +115,7 @@ The final command names may be refined during implementation, but must support:
 
 The current draft implements the first end-to-end slice:
 
-- OpenAlex and Crossref search adapters, including available open-access PDF links.
+- OpenAlex and Crossref search adapters, including available PDF links with access status kept separate.
 - Search-run/result snapshots in schema v16, with immutable run and result records.
 - DOI metadata handoff to the existing intake service.
 - Direct PDF download from a strict repository host allowlist
