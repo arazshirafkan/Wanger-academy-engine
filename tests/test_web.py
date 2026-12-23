@@ -145,3 +145,31 @@ def test_viewer_role_cannot_mutate_projects(tmp_path):
     )
     assert denied.status_code == 403
     assert other.get("/api/dashboard").status_code == 200
+
+
+
+def test_remote_server_binding_is_disabled_without_explicit_https(monkeypatch):
+    from wanger_academy_engine.web import run_web_server
+
+    monkeypatch.delenv("WANGER_ALLOW_REMOTE", raising=False)
+    monkeypatch.delenv("WANGER_PUBLIC_ORIGIN", raising=False)
+    with pytest.raises(ValueError, match="WANGER_ALLOW_REMOTE"):
+        run_web_server(host="0.0.0.0", port=8765)
+
+
+def test_https_public_origin_marks_session_cookie_secure(tmp_path, monkeypatch):
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
+    from fastapi.testclient import TestClient
+    from wanger_academy_engine.web import create_app
+
+    monkeypatch.setenv("WANGER_PUBLIC_ORIGIN", "https://academy.example")
+    client = TestClient(create_app(tmp_path / "hosted.sqlite"), base_url="https://academy.example")
+    response = client.post(
+        "/api/auth/bootstrap",
+        headers={"origin": "https://academy.example"},
+        json={"email": "owner@example.test", "password": "correct horse battery staple"},
+    )
+    assert response.status_code == 201
+    assert "secure" in response.headers["set-cookie"].lower()
+    assert client.get("/api/dashboard").status_code == 200
