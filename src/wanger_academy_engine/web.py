@@ -10,6 +10,11 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from wanger_academy_engine.models import DocumentaryProject, ProjectStatus, StageType
+from wanger_academy_engine.infrastructure import (
+    AuthenticationError,
+    IdentityStore,
+    PermissionDeniedError,
+)
 from wanger_academy_engine.repositories import (
     ProjectRepository,
     ResearchSourceRepository,
@@ -19,6 +24,7 @@ from wanger_academy_engine.services import (
     ProjectService,
     ResearchService,
 )
+from wanger_academy_engine.storage import default_database_path
 from wanger_academy_engine.workflow import (
     TaskPriority,
     TaskStatus,
@@ -26,6 +32,20 @@ from wanger_academy_engine.workflow import (
     WorkflowRepository,
     WorkflowService,
 )
+
+
+class AuthCredentials(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=12, max_length=1024)
+
+
+class AccountCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=12, max_length=1024)
 
 
 class ProjectCreate(BaseModel):
@@ -122,22 +142,89 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     projects = ProjectService(ProjectRepository(database_path))
     research = ResearchService(ResearchSourceRepository(database_path))
     workflow = WorkflowService(WorkflowRepository(database_path))
+    domain_database = Path(database_path) if database_path is not None else default_database_path()
+    identity = IdentityStore(domain_database.with_name(domain_database.name + ".identity.sqlite3"))
+    app.state.identity_store = identity
 
     @app.middleware("http")
-    async def protect_mutations(request: Request, call_next):
+    async def protect_mutations_and_sessions(request: Request, call_next):
         if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
             origin = request.headers.get("origin")
             expected = f"{request.url.scheme}://{request.headers.get('host', '')}"
             if origin != expected:
-                return Response(
-                    status_code=403,
-                    content="Cross-origin mutation denied",
-                )
+                return Response(status_code=403, content="Cross-origin mutation denied")
+        public_paths = {"/api/health", "/api/auth/bootstrap", "/api/auth/login"}
+        if request.url.path.startswith("/api/") and request.url.path not in public_paths:
+            account = identity.resolve_session(request.cookies.get("wanger_session"))
+            if account is None:
+                return Response(status_code=401, content="Authentication required")
+            permission = "read" if request.method in {"GET", "HEAD", "OPTIONS"} else "write"
+            try:
+                identity.authorize(account, permission)
+            except PermissionDeniedError:
+                return Response(status_code=403, content="Permission denied")
+            request.state.account = account
         return await call_next(request)
 
     @app.get("/api/health")
     def health():
         return {"status": "ok", "mode": "local"}
+
+    def _issue_session(response: Response, account: dict[str, str]) -> dict[str, str]:
+        token, expires = identity.create_session(account["user_id"])
+        response.set_cookie(
+            "wanger_session", token, httponly=True, secure=False,
+            samesite="strict", path="/", expires=expires,
+        )
+        return {"user_id": account["user_id"], "email": account["email"], "role": account["role"]}
+
+    @app.post("/api/auth/bootstrap", status_code=201)
+    def bootstrap(payload: AuthCredentials, response: Response):
+        if identity.account_count() != 0:
+            raise HTTPException(status_code=409, detail="Initial owner account already exists")
+        try:
+            account = identity.create_account(payload.email, payload.password)
+            return _issue_session(response, account)
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.post("/api/auth/login")
+    def login(payload: AuthCredentials, response: Response):
+        try:
+            account = identity.authenticate(payload.email, payload.password)
+            return _issue_session(response, account)
+        except AuthenticationError as exc:
+            raise HTTPException(status_code=401, detail="Invalid credentials or temporarily locked") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.post("/api/auth/logout")
+    def logout(request: Request, response: Response):
+        identity.revoke_session(request.cookies.get("wanger_session"))
+        response.delete_cookie("wanger_session", path="/", httponly=True, samesite="strict")
+        return {"status": "signed_out"}
+
+    @app.get("/api/auth/me")
+    def current_account(request: Request):
+        return request.state.account
+
+    @app.get("/api/admin/users")
+    def list_accounts(request: Request):
+        try:
+            identity.authorize(request.state.account, "manage_users")
+        except PermissionDeniedError as exc:
+            raise HTTPException(status_code=403, detail="Permission denied") from exc
+        return identity.list_accounts()
+
+    @app.post("/api/admin/users", status_code=201)
+    def create_account(payload: AccountCreate, request: Request):
+        try:
+            identity.authorize(request.state.account, "manage_users")
+            return identity.create_account(payload.email, payload.password, role="editor")
+        except PermissionDeniedError as exc:
+            raise HTTPException(status_code=403, detail="Permission denied") from exc
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @app.get("/api/dashboard")
     def dashboard():
