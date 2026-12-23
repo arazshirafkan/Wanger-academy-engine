@@ -758,6 +758,14 @@ class NarrationRepository:
                         entry_id=UUID(entry["entry_id"]),
                     )
                 )
+        if any(segment.timing_source == "tts" for segment in segments):
+            findings.append(
+                NarrationFinding(
+                    "tts_timing_review",
+                    "blocker",
+                    "TTS subtitle timing must be reviewed and confirmed manually.",
+                )
+            )
         if any(segment.timing_source == "estimated" for segment in segments):
             findings.append(
                 NarrationFinding(
