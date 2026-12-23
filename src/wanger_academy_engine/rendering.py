@@ -13,7 +13,10 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
-from wanger_academy_engine.motion_graphics import MotionTimelineError, validate_motion_timeline
+from wanger_academy_engine.motion_graphics import (
+    MotionTimelineError,
+    validate_motion_timeline,
+)
 from wanger_academy_engine.narration_models import NarrationStatus
 from wanger_academy_engine.narration_repositories import NarrationRepository
 from wanger_academy_engine.storage import database_connection, initialize_database
@@ -532,7 +535,10 @@ def _validate_manifest(manifest: dict[str, Any]) -> None:
     total_bytes += audio["size_bytes"]
     background_music = manifest.get("background_music")
     if background_music is not None:
-        if not isinstance(background_music, dict) or background_music.get("asset_type") != "audio":
+        if (
+            not isinstance(background_music, dict)
+            or background_music.get("asset_type") != "audio"
+        ):
             raise RenderExecutionError("manifest background music is invalid")
         _validate_manifest_asset(background_music, input_paths)
         total_bytes += background_music["size_bytes"]
@@ -765,14 +771,18 @@ def execute_render_manifest(
     if background_music is not None:
         music_path = Path(background_music["path"])
         digest, size = _sha256_file(music_path, limit=MAX_MEDIA_FILE_BYTES)
-        if digest != background_music["sha256"] or size != background_music["size_bytes"]:
+        if (
+            digest != background_music["sha256"]
+            or size != background_music["size_bytes"]
+        ):
             raise RenderExecutionError(
                 f"background music changed since planning: {music_path}"
             )
         music_index = audio_index + 1
         input_args.extend(["-stream_loop", "-1", "-i", str(music_path)])
         filters.append(
-            f"[{music_index}:a]volume=0.18,atrim=duration={manifest['duration_ms'] / 1000:.3f}[music];"
+            f"[{music_index}:a]volume=0.18,"
+            f"atrim=duration={manifest['duration_ms'] / 1000:.3f}[music];"
             f"[music][{audio_index}:a]sidechaincompress=threshold=0.03:"
             "ratio=8:attack=20:release=250[ducked];"
             f"[{audio_index}:a][ducked]amix=inputs=2:duration=first:"
