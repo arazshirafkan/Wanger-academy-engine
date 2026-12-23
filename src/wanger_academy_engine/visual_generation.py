@@ -108,7 +108,7 @@ def build_visual_prompt(
     prompt = (
         f"{kind}. Subject: {subject}. Context: {context}. "
         f"Visual direction: {style.visual_language}. "
-        f"Palette: {", ".join(style.palette)}. "
+        f"Palette: {', '.join(style.palette)}. "
         f"Composition: {aspect_ratio}, no embedded captions or logos. "
         "Preserve engineering plausibility; do not invent dimensions, labels, or factual claims."
     )  # noqa: E501
