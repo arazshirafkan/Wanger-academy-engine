@@ -62,7 +62,7 @@ class ProjectUpdate(BaseModel):
     status: ProjectStatus | None = None
 
 
-def _project_json(project: DocumentaryProject) -> dict[str, object]:
+def _project_json(project: DocumentaryProject, progress_percent: int = 0) -> dict[str, object]:
     completed = sum(stage.status.value == "complete" for stage in project.stages)
     return {
         "id": str(project.project_id), "title": project.title,
@@ -72,6 +72,7 @@ def _project_json(project: DocumentaryProject) -> dict[str, object]:
         "archived": project.archived_at is not None,
         "created_at": project.created_at.isoformat(), "updated_at": project.updated_at.isoformat(),
         "stage_completion_percent": round(completed / len(project.stages) * 100) if project.stages else 0,
+        "progress": progress_percent,
         "stages": [{"type": s.stage_type.value, "status": s.status.value, "notes": s.notes} for s in project.stages],
     }
 
@@ -103,12 +104,12 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             "active_projects": len(active), "archived_projects": len(archived),
             "completed_projects": sum(item.status is ProjectStatus.COMPLETED for item in active),
             "average_progress": round(sum(_project_json(item)["progress"] for item in active) / len(active)) if active else 0,
-            "recent_projects": [_project_json(item) for item in active[:5]],
+            "recent_projects": [_project_json(item, workflow.progress(item.project_id)["progress_percent"]) for item in active[:5]],
         }
 
     @app.get("/api/projects")
     def list_projects(archived: bool = False):
-        return [_project_json(item) for item in projects.list_projects(archived=archived)]
+        return [_project_json(item, workflow.progress(item.project_id)["progress_percent"]) for item in projects.list_projects(archived=archived)]
 
     @app.post("/api/projects", status_code=201)
     def create_project(payload: ProjectCreate):
@@ -127,7 +128,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         item = projects.get_project(project_id)
         if item is None:
             raise HTTPException(status_code=404, detail="Project not found")
-        return _project_json(item)
+        return _project_json(item, workflow.progress(project_id)["progress_percent"])
 
     @app.patch("/api/projects/{project_id}")
     def update_project(project_id: UUID, payload: ProjectUpdate):
@@ -144,19 +145,19 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except ProjectNotFoundError as exc:
             raise HTTPException(status_code=404, detail="Project not found") from exc
-        return _project_json(updated)
+        return _project_json(updated, workflow.progress(project_id)["progress_percent"])
 
     @app.post("/api/projects/{project_id}/archive")
     def archive_project(project_id: UUID):
         try:
-            return _project_json(projects.archive_project(project_id))
+            return _project_json(projects.archive_project(project_id), workflow.progress(project_id)["progress_percent"])
         except ProjectNotFoundError as exc:
             raise HTTPException(status_code=404, detail="Project not found") from exc
 
     @app.post("/api/projects/{project_id}/restore")
     def restore_project(project_id: UUID):
         try:
-            return _project_json(projects.unarchive_project(project_id))
+            return _project_json(projects.unarchive_project(project_id), workflow.progress(project_id)["progress_percent"])
         except ProjectNotFoundError as exc:
             raise HTTPException(status_code=404, detail="Project not found") from exc
 
