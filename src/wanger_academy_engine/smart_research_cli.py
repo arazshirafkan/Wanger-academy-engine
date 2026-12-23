@@ -224,11 +224,13 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
             print(f"Conflict: {item['conflict_id']} | {item['review_status']}")
             print(f"Reason: {item['reason']}")
             print(
-                f"First: {item['first_source_title']} page {item['first_page']}: "
+                f"First: {item['first_source_title']} page {item['first_page']} "
+                f"chars {item['first_start']}-{item['first_end']}: "
                 f"{item['first_statement']}"
             )
             print(
-                f"Second: {item['second_source_title']} page {item['second_page']}: "
+                f"Second: {item['second_source_title']} page {item['second_page']} "
+                f"chars {item['second_start']}-{item['second_end']}: "
                 f"{item['second_statement']}"
             )
             return 0
