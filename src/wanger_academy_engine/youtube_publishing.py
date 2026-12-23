@@ -383,7 +383,8 @@ class GoogleYouTubeProvider:
                 )
                 _api_retry(
                     lambda language=language, track_name=track_name,
-                    caption_media=caption_media, video_id=video_id: self.client.captions()
+                    caption_media=caption_media, video_id=video_id: (
+                        self.client.captions()
                     .insert(
                         part="snippet",
                         body={
@@ -396,6 +397,7 @@ class GoogleYouTubeProvider:
                         media_body=caption_media,
                     )
                     .execute(num_retries=0)
+                    )
                 )
 
     def reconcile(self, release_digest: str) -> str | None:
