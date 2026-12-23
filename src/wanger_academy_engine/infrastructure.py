@@ -111,6 +111,14 @@ class IdentityStore:
                     revoked_at TEXT
                 );
                 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+                CREATE TABLE IF NOT EXISTS account_events (
+                    event_id INTEGER PRIMARY KEY,
+                    actor_user_id TEXT,
+                    target_user_id TEXT NOT NULL,
+                    event_type TEXT NOT NULL,
+                    occurred_at TEXT NOT NULL,
+                    details_json TEXT NOT NULL DEFAULT '{}'
+                );
                 """
             )
 
@@ -241,6 +249,30 @@ class IdentityStore:
                 (_utc_text(_now()), hashlib.sha256(token.encode()).hexdigest()),
             )
 
+    def list_accounts(self) -> list[dict[str, str]]:
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT user_id,email,role,active,created_at FROM accounts ORDER BY created_at,email"
+            ).fetchall()
+        return [
+            {"user_id": row["user_id"], "email": row["email"],
+             "role": row["role"], "active": "true" if row["active"] else "false",
+             "created_at": row["created_at"]}
+            for row in rows
+        ]
+
+    def set_account_role(self, actor_user_id: str, user_id: str, role: str) -> None:
+        if role not in _ROLE_PERMISSIONS or role == "owner":
+            raise ValueError("unsupported role or owner promotion")
+        with self._connect() as db:
+            cursor = db.execute("UPDATE accounts SET role=? WHERE user_id=?", (role, user_id))
+            if cursor.rowcount != 1:
+                raise LookupError("account not found")
+            db.execute(
+                "INSERT INTO account_events(actor_user_id,target_user_id,event_type,occurred_at,details_json) VALUES (?,?,?,?,?)",
+                (actor_user_id, user_id, "role_changed", _utc_text(_now()),
+                 json.dumps({"role": role}, sort_keys=True)),
+            )
     def set_account_active(self, user_id: str, active: bool) -> None:
         with self._connect() as db:
             cursor = db.execute(
