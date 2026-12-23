@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
 
-SCHEMA_VERSION = 19
+SCHEMA_VERSION = 20
 
 
 class UnsupportedSchemaVersionError(RuntimeError):
@@ -179,6 +179,9 @@ def initialize_database(database_path: str | Path | None = None) -> None:
             if SCHEMA_VERSION >= 19:
                 _migrate_v18_to_v19(connection)
                 connection.execute("PRAGMA user_version = 19")
+            if SCHEMA_VERSION >= 20:
+                _migrate_v19_to_v20(connection)
+                connection.execute("PRAGMA user_version = 20")
             return
 
         if current_version == 1:
@@ -269,6 +272,11 @@ def initialize_database(database_path: str | Path | None = None) -> None:
         if current_version == 18:
             _migrate_v18_to_v19(connection)
             connection.execute("PRAGMA user_version = 19")
+            current_version = 19
+
+        if current_version == 19:
+            _migrate_v19_to_v20(connection)
+            connection.execute("PRAGMA user_version = 20")
 
 
 def _migrate_v2_to_v3(connection: sqlite3.Connection) -> None:
@@ -2243,6 +2251,60 @@ def _migrate_v17_to_v18(connection: sqlite3.Connection) -> None:
     if violations:
         raise DatabaseMigrationError(
             "Foreign-key integrity check failed during schema v18 migration: "
+            f"{violations!r}"
+        )
+
+
+def _migrate_v19_to_v20(connection: sqlite3.Connection) -> None:
+    """Distinguish provider-generated narration timing from human-reviewed timing."""
+    connection.execute("ALTER TABLE narration_segments RENAME TO narration_segments_v19")
+    connection.execute(
+        """
+        CREATE TABLE narration_segments (
+            segment_id TEXT PRIMARY KEY,
+            track_id TEXT NOT NULL,
+            revision_section_id TEXT NOT NULL,
+            section_key TEXT NOT NULL,
+            title TEXT NOT NULL,
+            text TEXT NOT NULL CHECK (length(trim(text)) > 0),
+            position INTEGER NOT NULL CHECK (position >= 0),
+            word_count INTEGER NOT NULL CHECK (word_count > 0),
+            start_ms INTEGER NOT NULL CHECK (start_ms >= 0),
+            end_ms INTEGER NOT NULL CHECK (end_ms > start_ms),
+            timing_source TEXT NOT NULL CHECK (
+                timing_source IN ('estimated', 'manual', 'tts')
+            ),
+            FOREIGN KEY (track_id)
+                REFERENCES narration_tracks(track_id) ON DELETE CASCADE,
+            FOREIGN KEY (revision_section_id)
+                REFERENCES document_revision_sections(revision_section_id)
+                ON DELETE RESTRICT,
+            UNIQUE (track_id, position)
+        )
+        """
+    )
+    connection.execute(
+        """
+        INSERT INTO narration_segments (
+            segment_id, track_id, revision_section_id, section_key, title,
+            text, position, word_count, start_ms, end_ms, timing_source
+        )
+        SELECT segment_id, track_id, revision_section_id, section_key, title,
+               text, position, word_count, start_ms, end_ms, timing_source
+        FROM narration_segments_v19
+        """
+    )
+    connection.execute("DROP TABLE narration_segments_v19")
+    connection.execute(
+        """
+        CREATE INDEX idx_narration_segments_order
+        ON narration_segments(track_id, position, segment_id)
+        """
+    )
+    violations = connection.execute("PRAGMA foreign_key_check").fetchall()
+    if violations:
+        raise DatabaseMigrationError(
+            "Foreign-key integrity check failed during schema v20 migration: "
             f"{violations!r}"
         )
 
