@@ -44,7 +44,7 @@ VISUAL_STYLES = {
         "Documentary realism",
         ("#17212b", "#d9c7a3", "#f4f1e8"),
         "photorealistic documentary photography, natural light, realistic materials, credible construction details, restrained color grading",  # noqa: E501
-        "cartoon, illustration, fantasy architecture, exaggerated proportions, text, watermark, logo",
+        "cartoon, illustration, fantasy architecture, exaggerated proportions, text, watermark, logo",  # noqa: E501
     ),  # noqa: E501
     "architectural": VisualStyle(
         "architectural",
