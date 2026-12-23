@@ -98,6 +98,7 @@ _CLAIM_CUES = (
     "نشان می‌دهد", "گزارش می‌کند", "نیاز دارد",
     "می‌شود", "می‌گردد", "رسید", "برابر است", "میانگین",
     "ظرفیت", "مقاومت", "فشار", "سرعت", "درصد",
+)
 _STOP_WORDS = frozenset(
     "a an and are as at be been by for from in into is it of on or that the "
     "their this to was were with without study results using based "
