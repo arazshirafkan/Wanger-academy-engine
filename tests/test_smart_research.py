@@ -8,7 +8,6 @@ from pypdf import PdfWriter
 from wanger_academy_engine.repositories import ResearchSourceRepository
 from wanger_academy_engine.research_intake_repositories import ResearchIntakeRepository
 from wanger_academy_engine.research_intake_services import ResearchIntakeService
-
 from wanger_academy_engine.smart_research import (
     CandidateClaim,
     CandidateEvidence,
