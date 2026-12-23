@@ -459,7 +459,7 @@ def test_schema_v15_migration_adds_smart_research_tables_and_preserves_data(
         }
         violations = connection.execute("PRAGMA foreign_key_check").fetchall()
 
-    assert version == SCHEMA_VERSION == 16
+    assert version == SCHEMA_VERSION == 17
     assert "smart_research_runs" in tables
     assert "smart_research_results" in tables
     assert "smart_research_candidates" in tables
