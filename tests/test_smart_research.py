@@ -237,9 +237,7 @@ def test_contradiction_detector_normalizes_units_and_overlapping_ranges():
             claim("Concrete compressive strength is 100 kN.", "source-b"),
         ),
     )
-    assert all(
-        detect_potential_contradictions(pair) == () for pair in equivalent_pairs
-    )
+    assert all(detect_potential_contradictions(pair) == () for pair in equivalent_pairs)
 
     pressure_conflict = detect_potential_contradictions(
         (
