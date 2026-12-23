@@ -55,12 +55,11 @@ normalization performed when the track snapshot is created.
 
 ## Optional speech synthesis
 
-The narration_providers module defines a small SpeechSynthesisProvider protocol
-and request/result records. No provider implementation is bundled or invoked.
-A future adapter must be explicitly configured, remain replaceable, disclose
-real provider/model metadata, and use only a provider the project owner has
-approved. The core engine does not require network access, credentials, paid
-APIs, or an audio-generation dependency.
+The narration_providers module defines a replaceable SpeechSynthesisProvider
+protocol and request/result records. The web application ships an offline
+eSpeak NG adapter; other adapters can be added without changing the narration
+domain. The core engine does not require network access, credentials, or paid
+APIs.
 
 ## CLI
 
@@ -93,12 +92,11 @@ wanger-academy narration subtitle export <track-uuid> --format vtt --output ./ou
 
 ## Boundaries
 
-This phase does not generate or store audio, clone voices, transcribe recordings,
-synchronize subtitles against waveform data, split cues using speech recognition,
-translate narration, or publish videos. It does not automatically decide how a
-technical term should be pronounced. Timing is estimated until an editor enters
-recording-based values. No paid service, external API, credential, or new
-runtime dependency is required.
+Narration planning does not clone voices, transcribe recordings, split cues using
+speech recognition, translate narration, or publish videos. eSpeak NG aligns
+subtitle cues to measured segment durations, not word-level phoneme boundaries.
+It does not automatically decide how a technical term should be pronounced.
+TTS timing must be reviewed manually before render approval.
 
 
 ## Phase 16: generated speech
