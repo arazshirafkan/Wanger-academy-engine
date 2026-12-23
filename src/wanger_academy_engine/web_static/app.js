@@ -6,15 +6,24 @@ en:{dashboard:"Dashboard",projects:"Projects",project:"Project details",research
 };
 const t=k=>words[lang][k]||k;
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-async function api(url,opts={}){const r=await fetch(url,{headers:{"Content-Type":"application/json",...(opts.headers||{})},...opts});if(!r.ok){let e={};try{e=await r.json()}catch{}throw Error(e.detail||"Request failed")}return r.json()}
+async function api(url,opts={}){const r=await fetch(url,{headers:{"Content-Type":"application/json",...(opts.headers||{})},...opts});if(!r.ok){let e={};try{e=await r.json()}catch{}const error=Error(e.detail||"Request failed");error.status=r.status;throw error}return r.json()}
 function metric(a,b){return '<article class="card"><div class="metric-label">'+a+'</div><div class="metric">'+b+'</div></article>'}
 function projectRows(items){if(!items.length)return '<div class="empty">'+t("empty")+'</div>';return '<div class="project-list">'+items.map(p=>'<article class="project"><div><h3>'+esc(p.title)+'</h3><div class="muted">'+esc(p.topic||"")+'</div></div><div class="meta"><span>'+p.progress+'%</span><div class="progress"><i style="width:'+p.progress+'%"></i></div><span>'+esc(p.status)+'</span><button data-open="'+p.id+'">Open</button><button data-archive="'+p.id+'">'+t("archive")+'</button></div></article>').join("")+'</div>'}
 function sourceRows(items){if(!items.length)return '<div class="empty">No sources found.</div>';return '<table class="table"><thead><tr><th>'+t("title")+'</th><th>DOI</th><th>Type</th></tr></thead><tbody>'+items.map(s=>'<tr><td>'+esc(s.title)+'</td><td>'+esc(s.doi||"—")+'</td><td>'+esc(s.type)+'</td></tr>').join("")+'</tbody></table>'}
 function stageOptions(){return '<option value="research">research</option><option value="writing">writing</option><option value="production">production</option><option value="review">review</option><option value="publication">publication</option>'}
+async function renderAuth(){
+ const status=await api("/api/auth/bootstrap/status");
+ const heading=status.required?(lang==="fa"?"ساخت حساب مالک":"Create owner account"):(lang==="fa"?"ورود به وانگر آکادمی":"Sign in to Wanger Academy");
+ const help=status.required?(lang==="fa"?"این اولین حساب و مدیر اصلی فضای کاری خواهد بود.":"This first account will own and administer this workspace."):(lang==="fa"?"برای ادامه وارد حساب خود شوید.":"Sign in to continue.");
+ $("#heading").textContent=heading;
+ $("#content").innerHTML='<section class="panel auth-panel"><h2>'+esc(heading)+'</h2><p class="muted">'+esc(help)+'</p><form id="auth-form"><label>Email<input name="email" type="email" autocomplete="username" required maxlength="254"></label><label>'+(lang==="fa"?"گذرواژه":"Password")+'<input name="password" type="password" autocomplete="'+(status.required?"new-password":"current-password")+'" minlength="12" maxlength="1024" required></label><button class="primary" type="submit">'+(status.required?(lang==="fa"?"ایجاد حساب مالک":"Create owner account"):(lang==="fa"?"ورود":"Sign in"))+'</button><p id="auth-error" role="alert"></p></form></section>';
+ $("#auth-form").onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);try{await api(status.required?"/api/auth/bootstrap":"/api/auth/login",{method:"POST",body:JSON.stringify({email:f.get("email"),password:f.get("password")})});render()}catch(error){$("#auth-error").textContent=error.message}};
+}
 async function render(){
  document.documentElement.lang=lang;document.documentElement.dir=lang==="fa"?"rtl":"ltr";$("#lang").textContent=lang==="fa"?"EN":"فا";$("#heading").textContent=t(view);
  document.querySelectorAll("nav button").forEach(b=>{b.classList.toggle("active",b.dataset.view===view);b.textContent=t(b.dataset.view)});
  const c=$("#content");
+ try{const me=await api("/api/auth/me");$("#account").textContent=me.email;$("#logout").hidden=false;$("#logout").onclick=async()=>{await api("/api/auth/logout",{method:"POST"});render()}}catch(error){if(error.status===401){$("#account").textContent="";$("#logout").hidden=true;await renderAuth();return}throw error}
  try{
   if(view==="dashboard"){
    const d=await api("/api/dashboard");
