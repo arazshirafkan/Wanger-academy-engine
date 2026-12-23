@@ -612,11 +612,14 @@ def improvement_recommendations(
 class GoogleAnalyticsProvider:
     """Read-only YouTube Analytics API v2 adapter."""
 
-    def __init__(self, credentials: Any):
+    def __init__(self, credentials: Any, channel_id: str | None = None):
         try:
             from googleapiclient.discovery import build
         except ImportError as exc:
             raise AnalyticsError("install the 'youtube' optional dependencies") from exc
+        self.channel_id = (
+            _validate_identifier(channel_id, "channel ID") if channel_id else None
+        )
         try:
             self.client = build(
                 "youtubeAnalytics", "v2", credentials=credentials, cache_discovery=False
@@ -643,7 +646,11 @@ class GoogleAnalyticsProvider:
                 response = (
                     self.client.reports()
                     .query(
-                        ids="channel==MINE",
+                        ids=(
+                            f"channel=={self.channel_id}"
+                            if self.channel_id
+                            else "channel==MINE"
+                        ),
                         startDate=start_date.isoformat(),
                         endDate=end_date.isoformat(),
                         metrics=",".join(API_METRICS),
