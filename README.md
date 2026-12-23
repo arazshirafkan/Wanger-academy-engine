@@ -427,3 +427,27 @@ Timing is not audio-synchronized until manually reviewed. The optional
 speech-synthesis interface is only an adapter contract; no provider, audio
 generation, network request, paid service, or credential is bundled. See
 [Audio and Narration](docs/architecture/audio-and-narration.md).
+
+
+## Video rendering
+
+Build a reproducible render manifest from an approved storyboard, an approved
+narration track with manually reviewed contiguous cue timings, and one
+project-owned narration recording. Each scene must have exactly one primary
+local visual asset with human-cleared rights and verified file content.
+
+~~~bash
+wanger-academy render plan <storyboard-uuid> <narration-track-uuid> <audio-asset-uuid> --output ./exports/bridge.mp4
+wanger-academy render run ./exports/bridge.render.json --ffmpeg ffmpeg --threads 2 --timeout-seconds 3600
+~~~
+
+The planning command does not render or modify media. The execution command
+requires a locally installed FFmpeg executable. It verifies the manifest and
+all input hashes, writes H.264/AAC MP4 with embedded SRT subtitles, applies
+resource limits, and refuses to overwrite an existing output. FFmpeg is an
+optional system dependency and is not installed or invoked by the normal test
+suite. The renderer uses existing local images, diagrams, video clips, or
+pre-rendered animations; it does not generate media, add motion graphics,
+synthesize speech, download remote files, or publish to YouTube.
+
+See [Video Rendering architecture](docs/architecture/video-rendering.md).
