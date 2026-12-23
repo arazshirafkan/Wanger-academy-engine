@@ -28,6 +28,10 @@ def add_smart_research_parser(commands: argparse._SubParsersAction) -> None:
     search = actions.add_parser("search", help="search public scholarly providers")
     search.add_argument("query")
     search.add_argument("--limit", type=int, default=20)
+    import_doi = actions.add_parser(
+        "import-doi", help="import a discovered result through the DOI intake workflow"
+    )
+    import_doi.add_argument("identifier")
     claims = actions.add_parser(
         "claims", help="extract candidate claims from an existing PDF intake"
     )
@@ -67,6 +71,21 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
                 "\nSearch ranking is heuristic metadata triage, not a measure "
                 "of scientific validity."
             )
+            return 0
+
+        if arguments.smart_command == "import-doi":
+            sources = ResearchSourceRepository(arguments.database)
+            intakes = ResearchIntakeRepository(arguments.database)
+            intake_service = ResearchIntakeService(
+                sources, intakes, arguments.database
+            )
+            intake = intake_service.import_doi(arguments.identifier)
+            source = sources.get_source(intake.source_id)
+            print("DOI imported into the research catalogue.")
+            print(f"Intake ID: {intake.intake_id}")
+            print(f"Source ID: {intake.source_id}")
+            print(f"Title: {source.title if source else '[missing source]'}")
+            print(f"Review status: {intake.review_status.value}")
             return 0
 
         sources = ResearchSourceRepository(arguments.database)
