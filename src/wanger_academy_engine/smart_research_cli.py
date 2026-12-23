@@ -22,6 +22,9 @@ from wanger_academy_engine.smart_research import (
 from wanger_academy_engine.smart_research_acquisition import (
     download_open_access_pdf,
 )
+from wanger_academy_engine.smart_research_repositories import (
+    SmartResearchRepository,
+)
 
 
 def add_smart_research_parser(commands: argparse._SubParsersAction) -> None:
@@ -52,6 +55,26 @@ def add_smart_research_parser(commands: argparse._SubParsersAction) -> None:
     )
     claims.add_argument("intake_ids", nargs="+", type=UUID)
     claims.add_argument("--query", required=True, help="topic used for gap suggestions")
+    history = actions.add_parser("history", help="list saved scholarly search runs")
+    history.add_argument("--limit", type=int, default=20)
+    candidate_review = actions.add_parser(
+        "review-candidate", help="accept or reject an extracted claim candidate"
+    )
+    candidate_review.add_argument("candidate_id", type=UUID)
+    candidate_review.add_argument("--decision", choices=("accept", "reject"), required=True)
+    candidate_review.add_argument("--note")
+    conflict_review = actions.add_parser(
+        "review-conflict", help="confirm or dismiss a potential contradiction"
+    )
+    conflict_review.add_argument("conflict_id", type=UUID)
+    conflict_review.add_argument("--decision", choices=("confirm", "dismiss"), required=True)
+    conflict_review.add_argument("--note")
+    recommendation_review = actions.add_parser(
+        "review-recommendation", help="accept or ignore a complementary topic"
+    )
+    recommendation_review.add_argument("recommendation_id", type=UUID)
+    recommendation_review.add_argument("--decision", choices=("accept", "ignore"), required=True)
+    recommendation_review.add_argument("--note")
 
 
 def handle_smart_research_command(arguments: argparse.Namespace) -> int:
@@ -60,6 +83,9 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
         if arguments.smart_command == "search":
             report = SmartResearchService().search(
                 arguments.query, limit=arguments.limit
+            )
+            run_id = SmartResearchRepository(arguments.database).save_search_report(
+                report
             )
             for failure in report.failures:
                 print(
@@ -79,11 +105,43 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
                 print(f"   Cited by: {cited_by}")
                 print(f"   URL: {hit.url or '-'}")
                 print(f"   Open-access PDF: {hit.pdf_url or '-'}")
+            print(f"Saved search run ID: {run_id}")
             print(
                 "\nSearch ranking is heuristic metadata triage, not a measure "
                 "of scientific validity."
             )
             return 0
+
+        repository = SmartResearchRepository(arguments.database)
+        if arguments.smart_command == "history":
+            for run in repository.list_search_runs(limit=arguments.limit):
+                print(
+                    f"{run['run_id']} | {run['started_at']} | "
+                    f"{run['result_count']} results | {run['query']}"
+                )
+            return 0
+        if arguments.smart_command == "review-candidate":
+            reviewed = repository.review_candidate(
+                arguments.candidate_id, arguments.decision, note=arguments.note
+            )
+            print("Candidate review saved." if reviewed else "Candidate not found.")
+            return 0 if reviewed else 1
+        if arguments.smart_command == "review-conflict":
+            reviewed = repository.review_conflict(
+                arguments.conflict_id, arguments.decision, note=arguments.note
+            )
+            print("Conflict review saved." if reviewed else "Conflict not found.")
+            return 0 if reviewed else 1
+        if arguments.smart_command == "review-recommendation":
+            reviewed = repository.review_recommendation(
+                arguments.recommendation_id, arguments.decision, note=arguments.note
+            )
+            print(
+                "Recommendation review saved."
+                if reviewed
+                else "Recommendation not found."
+            )
+            return 0 if reviewed else 1
 
         if arguments.smart_command == "fetch-pdf":
             payload = download_open_access_pdf(arguments.url)
@@ -154,9 +212,11 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
                     f"{index}. [page {claim.evidence.page}, "
                     f"chars {claim.evidence.start}-{claim.evidence.end}] {claim.text}"
                 )
+        candidate_ids = repository.save_candidate_claims(all_candidates)
         conflicts = detect_potential_contradictions(
             all_candidates, require_distinct_sources=True
         )
+        conflict_ids = repository.save_conflicts(conflicts, candidate_ids)
         print(
             f"\nPotential cross-source contradictions requiring human review: "
             f"{len(conflicts)}"
@@ -173,6 +233,14 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
             )
         recommendations = recommend_complementary_topics(
             arguments.query, all_candidates
+        )
+        recommendation_ids = repository.save_recommendations(
+            arguments.query, recommendations
+        )
+        print(
+            f"\nPersisted candidates: {len(candidate_ids)}; "
+            f"potential conflicts: {len(conflict_ids)}; "
+            f"recommendations: {len(recommendation_ids)}"
         )
         print("\nComplementary research topics:")
         for item in recommendations:
