@@ -166,6 +166,8 @@ class UploadStateStore:
                 """,
                 (digest,),
             ).fetchone()
+        if row is None:
+            return None
         return UploadState(*row[:3], None, row[3], *row[4:])
 
     def reserve(
