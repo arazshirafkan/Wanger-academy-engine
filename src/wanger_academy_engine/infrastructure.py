@@ -10,6 +10,7 @@ import hashlib
 import hmac
 import json
 import logging
+import math
 import os
 import re
 import secrets
@@ -974,6 +975,7 @@ class UsageLedger:
             if value is not None and (
                 isinstance(value, bool)
                 or not isinstance(value, (int, float))
+                or not math.isfinite(value)
                 or value < 0
             ):
                 raise ValueError(f"{name} must be a non-negative number or None")
