@@ -503,11 +503,16 @@ oversized downloads. Search ranking is deterministic metadata triage. The displa
 signal weights DOI, source type, citation metadata, publication date, authors,
 publisher/venue, and available URLs. It is a metadata-completeness heuristic,
 not a peer-review check or scientific quality certification. Claim extraction
-is a conservative sentence heuristic; potential cross-source contradictions
-are review leads, not verified conflicts. The current contradiction heuristic
+uses conservative Persian/English sentence cues with page-local source offsets;
+Persian/Arabic numerals and common Persian/English SI units are normalized for
+candidate comparison. It remains a sentence heuristic, not full semantic
+extraction. Potential cross-source contradictions are review leads, not verified
+conflicts. The current contradiction heuristic
 normalizes a limited set of common SI length, pressure, force, mass, and
 percentage units and checks interval overlap. It does not yet resolve
-population, date, time-scope, or domain-specific unit context. Candidate analysis persists reviewable candidates, evidence provenance, and
+population, date, time-scope, or domain-specific unit context. Distinct source
+IDs do not prove independent research provenance; shared datasets, authorship,
+and citation lineage are not yet modeled. Candidate analysis persists reviewable candidates, evidence provenance, and
 external source suggestions discovered by searching evidence-gap topic
 expansions. After the source intake and candidate are explicitly accepted, the promotion
 command creates or reuses a canonical claim and attaches its exact page/offset
