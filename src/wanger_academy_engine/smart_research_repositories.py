@@ -298,7 +298,9 @@ class SmartResearchRepository:
     def list_candidates(
         self, *, limit: int = 50, review_status: str | None = None
     ) -> tuple[dict, ...]:
-        _validate_list_filters(limit, review_status, {"pending", "accepted", "rejected"})
+        _validate_list_filters(
+            limit, review_status, {"pending", "accepted", "rejected"}
+        )
         query = """
             SELECT candidate.*, source.title AS source_title,
                    intake.review_status AS intake_review_status
@@ -312,7 +314,9 @@ class SmartResearchRepository:
         if review_status is not None:
             query += " WHERE candidate.review_status = ?"
             parameters.append(review_status)
-        query += " ORDER BY candidate.created_at DESC, candidate.candidate_id DESC LIMIT ?"
+        query += (
+            " ORDER BY candidate.created_at DESC, candidate.candidate_id DESC LIMIT ?"
+        )
         parameters.append(limit)
         with database_connection(self._database_path) as connection:
             connection.row_factory = sqlite3.Row
