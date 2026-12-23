@@ -1,8 +1,8 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–15 merged to main; Phase 16 audio generation is under implementation on a dedicated branch  
+**Roadmap status:** Phases 0–16 implemented and merged to main  
 **Current schema:** v20  
-**Current implementation baseline:** main after Phase 13 runtime infrastructure and user security  
+**Current implementation baseline:** main after Phase 16 audio generation  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
 
@@ -478,7 +478,7 @@ Automated integration tests have been added for project workspace aggregation, d
 
 ## Phase 16: Audio generation
 
-**Status: implementation in progress on `feat/phase-16-audio-generation`.**
+**Status: complete and merged to `main` via PR #59.**
 
 - Provider-neutral TTS adapter with offline eSpeak NG integration.
 - Local Persian and English voice discovery and voice selection.
