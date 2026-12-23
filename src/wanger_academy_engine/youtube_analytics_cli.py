@@ -150,7 +150,6 @@ def _authenticate(client_secrets: Path, account_key: str):
     return credentials
 
 
-
 def _resolve_channel_id(youtube, requested_id: str | None) -> str:
     page_token = None
     channels = []
@@ -186,6 +185,7 @@ def _resolve_channel_id(youtube, requested_id: str | None) -> str:
         "multiple YouTube channels are managed by this account; rerun with "
         "--channel-id. Available channels: " + "; ".join(choices)
     )
+
 
 def handle_analytics_command(args: argparse.Namespace) -> int:
     database_path = args.database
