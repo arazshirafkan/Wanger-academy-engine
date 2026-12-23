@@ -127,8 +127,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--safety-backup",
         type=Path,
         help=(
-            "required when the target database exists; "
-            "preserves its pre-restore state"
+            "required when the target database exists; preserves its pre-restore state"
         ),
     )
     enqueue_parser = infra_commands.add_parser(
