@@ -456,7 +456,7 @@ The implementation branch now exposes service-backed project workspace APIs for 
 Automated integration tests have been added for project workspace aggregation, document editing/revisions/quality, domain-guarded narration creation, project status/settings, render queue confinement/idempotency, and media rights. These tests are not yet reported as passing; GitHub Actions must run on the implementation PR before any completion claim. Full browser-level acceptance and a real FFmpeg worker run remain separate gates.
 
 
-## 18. Phase 15: Document management
+## Phase 15: Document management
 
 **Status: implementation in progress; merge gated on CI.**
 
