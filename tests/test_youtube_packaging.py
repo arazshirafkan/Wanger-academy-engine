@@ -169,3 +169,27 @@ def test_directory_publish_never_replaces_existing_empty_destination(tmp_path):
     assert source.is_dir()
     assert destination.is_dir()
     assert list(destination.iterdir()) == []
+
+
+
+def test_package_cleans_temporary_directory_if_destination_races(
+    tmp_path, monkeypatch
+):
+    from wanger_academy_engine import youtube_packaging
+
+    video = _video(tmp_path / "final.mp4")
+    render = _render(tmp_path / "render.json", video)
+    destination = tmp_path / "release"
+
+    def simulate_destination_race(source, target):
+        target.mkdir()
+        raise FileExistsError(target)
+
+    monkeypatch.setattr(
+        youtube_packaging, "_rename_no_replace", simulate_destination_race
+    )
+    with pytest.raises(ReleasePackageError, match="already exists"):
+        build_release_package(render, video, _metadata(), destination)
+
+    assert destination.is_dir()
+    assert list(tmp_path.glob(".wanger-release-*")) == []
