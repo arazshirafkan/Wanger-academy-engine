@@ -172,10 +172,9 @@ def handle_script_command(args: argparse.Namespace) -> int:
                 api_key=api_key,
                 timeout_seconds=args.timeout,
             )
-            runtime_database = (
-                args.database or default_database_path()
-            ).with_name(
-                (args.database or default_database_path()).name + ".runtime.sqlite3"
+            domain_database = args.database or default_database_path()
+            runtime_database = domain_database.with_name(
+                domain_database.name + ".runtime.sqlite3"
             )
             budgeted_provider = BudgetedProvider(
                 provider, UsageLedger(runtime_database)
