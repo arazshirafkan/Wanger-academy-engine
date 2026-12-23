@@ -87,3 +87,63 @@ def test_schedule_requires_future_and_timezone_aware_conversion():
     assert utc.endswith("+00:00")
     with pytest.raises(PublishingError):
         parse_schedule("2030-03-31T01:30:00", "Europe/London")
+
+
+class ChunkedProvider:
+    def __init__(self):
+        self.offset = 4
+        self.session = None
+        self.transfers = []
+
+    def begin(self, package, metadata, visibility):
+        return "session://fake", self.offset
+
+    def save_session(self, digest, uri):
+        self.session = uri
+
+    def load_session(self, digest):
+        return self.session
+
+    def clear_session(self, digest):
+        self.session = None
+
+    def transfer(self, session_uri, package, offset, visibility):
+        self.transfers.append(offset)
+        size = (package / "video.mp4").stat().st_size
+        next_offset = min(offset + 4, size)
+        video_id = "chunked-video" if next_offset == size else None
+        return next_offset, video_id
+
+    def reconcile(self, release_digest):
+        return None
+
+
+def test_resumable_upload_uses_acknowledged_initial_offset(tmp_path):
+    package = make_package(tmp_path)
+    provider = ChunkedProvider()
+    state = start_upload(
+        package, tmp_path / "chunked.db", provider, approved=True
+    )
+    assert state.status == "uploaded"
+    assert state.video_id == "chunked-video"
+    assert provider.transfers[0] == 4
+    assert provider.session is None
+
+
+def test_upload_rejects_non_advancing_chunk_offset(tmp_path):
+    package = make_package(tmp_path)
+
+    class StalledProvider(ChunkedProvider):
+        def begin(self, package, metadata, visibility):
+            return "session://stalled", 0
+
+        def transfer(self, session_uri, package, offset, visibility):
+            return offset, None
+
+    with pytest.raises(PublishingError, match="no forward progress"):
+        start_upload(
+            package,
+            tmp_path / "stalled.db",
+            StalledProvider(),
+            approved=True,
+        )
