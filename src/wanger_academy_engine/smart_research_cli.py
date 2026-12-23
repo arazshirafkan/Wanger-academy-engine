@@ -213,11 +213,6 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
                 f"({intake.source_id})"
             )
             print(f"Candidate claims: {len(candidates)}")
-            for index, claim in enumerate(candidates, start=1):
-                print(
-                    f"{index}. [page {claim.evidence.page}, "
-                    f"chars {claim.evidence.start}-{claim.evidence.end}] {claim.text}"
-                )
         candidate_ids = repository.save_candidate_claims(all_candidates)
         for claim in all_candidates:
             evidence = claim.evidence
@@ -227,7 +222,11 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
                 evidence.start,
                 evidence.end,
             )
-            print(f"Saved candidate ID: {candidate_ids[candidate_key]}")
+            print(
+                f"Candidate {candidate_ids[candidate_key]} | "
+                f"source {evidence.source_id} | page {evidence.page} | "
+                f"chars {evidence.start}-{evidence.end}: {claim.text}"
+            )
         conflicts = detect_potential_contradictions(
             all_candidates, require_distinct_sources=True
         )
