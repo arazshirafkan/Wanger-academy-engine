@@ -474,7 +474,7 @@ def test_persian_candidate_extraction_preserves_page_offsets_and_punctuation():
     first = "ظرفیت باربری پی برابر با ۱۲۰ تن است؛ این مقدار اندازه‌گیری شده است؟"
     claims = extract_candidate_claims([first])
     assert claims
-    assert claims[0].text == first.split("؛", 1)[0]
+    assert claims[0].text == first.split("؛", 1)[0] + "؛"
     assert claims[0].evidence.page == 1
     assert first[claims[0].evidence.start : claims[0].evidence.end] == claims[0].text
 
