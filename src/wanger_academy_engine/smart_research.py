@@ -15,7 +15,6 @@ from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import date
-from difflib import SequenceMatcher
 from typing import Protocol
 
 from wanger_academy_engine.models import ResearchSource, SourceType, normalize_doi
@@ -24,6 +23,39 @@ MAX_SEARCH_RESPONSE_BYTES = 2 * 1024 * 1024
 MAX_SEARCH_RESULTS = 50
 MAX_DOCUMENT_CHARACTERS = 10_000_000
 _NEGATIONS = frozenset({"not", "no", "never", "neither", "without", "cannot"})
+_MEASUREMENT_UNITS = {
+    "mm": ("length", 0.001),
+    "cm": ("length", 0.01),
+    "m": ("length", 1.0),
+    "km": ("length", 1000.0),
+    "pa": ("pressure", 1.0),
+    "kpa": ("pressure", 1000.0),
+    "mpa": ("pressure", 1_000_000.0),
+    "gpa": ("pressure", 1_000_000_000.0),
+    "n/m2": ("pressure", 1.0),
+    "n/m²": ("pressure", 1.0),
+    "kn/m2": ("pressure", 1000.0),
+    "kn/m²": ("pressure", 1000.0),
+    "n": ("force", 1.0),
+    "kn": ("force", 1000.0),
+    "mn": ("force", 1_000_000.0),
+    "g": ("mass", 0.001),
+    "kg": ("mass", 1.0),
+    "t": ("mass", 1000.0),
+    "ton": ("mass", 1000.0),
+    "tons": ("mass", 1000.0),
+    "tonne": ("mass", 1000.0),
+    "tonnes": ("mass", 1000.0),
+    "%": ("percentage", 0.01),
+}
+_MEASUREMENT_PATTERN = re.compile(
+    r"(?<![\w.])(?P<start>-?\d+(?:\.\d+)?)"
+    r"(?:\s*(?:-|–|—|to)\s*(?P<end>-?\d+(?:\.\d+)?))?"
+    r"\s*(?P<unit>kN/m(?:2|²)|N/m(?:2|²)|tonnes?|tons?|MPa|GPa|kPa|Pa|"
+    r"MN|kN|N|km|cm|mm|kg|g|m|t|%)?(?!\w)",
+    re.IGNORECASE,
+)
+_DATE_PATTERN = re.compile(r"\b\d{4}-\d{1,2}-\d{1,2}\b")
 _CLAIM_CUES = (
     "is",
     "are",
@@ -587,11 +619,56 @@ def extract_candidate_claims(
     return tuple(claims)
 
 
-def _claim_signature(text: str) -> tuple[set[str], set[str], bool]:
-    tokens = set(_tokens(text))
-    numbers = set(re.findall(r"(?<!\w)\d+(?:\.\d+)?", text))
-    negated = any(re.search(rf"\b{word}\b", text.casefold()) for word in _NEGATIONS)
-    return tokens, numbers, negated
+def _claim_signature(
+    text: str,
+) -> tuple[set[str], dict[str, tuple[tuple[float, float], ...]], bool]:
+    without_dates = _DATE_PATTERN.sub(" ", text)
+    measurements: dict[str, list[tuple[float, float]]] = {}
+    numeric_tokens: set[str] = set()
+    for match in _MEASUREMENT_PATTERN.finditer(without_dates):
+        start_value = float(match.group("start"))
+        end_value = (
+            float(match.group("end"))
+            if match.group("end") is not None
+            else start_value
+        )
+        unit = (match.group("unit") or "").casefold()
+        dimension, scale = _MEASUREMENT_UNITS.get(unit, ("unitless", 1.0))
+        if not unit and 1900 <= start_value <= 2100:
+            continue
+        lower, upper = sorted((start_value * scale, end_value * scale))
+        measurements.setdefault(dimension, []).append(
+            (round(lower, 9), round(upper, 9))
+        )
+        numeric_tokens.add(match.group("start"))
+        if match.group("end") is not None:
+            numeric_tokens.add(match.group("end"))
+        if unit:
+            numeric_tokens.add(unit)
+    tokens = set(_tokens(without_dates)) - numeric_tokens
+    negated = any(
+        re.search(rf"\b{word}\b", text.casefold()) for word in _NEGATIONS
+    )
+    return (
+        tokens,
+        {key: tuple(value) for key, value in measurements.items()},
+        negated,
+    )
+
+
+def _measurements_conflict(
+    first: dict[str, tuple[tuple[float, float], ...]],
+    second: dict[str, tuple[tuple[float, float], ...]],
+) -> str | None:
+    for dimension in sorted(set(first) & set(second)):
+        overlaps = any(
+            first_start <= second_end and second_start <= first_end
+            for first_start, first_end in first[dimension]
+            for second_start, second_end in second[dimension]
+        )
+        if not overlaps:
+            return dimension
+    return None
 
 
 def detect_potential_contradictions(
@@ -630,14 +707,15 @@ def detect_potential_contradictions(
                 and len(first_tokens & second_tokens) >= 3
             ):
                 reason = "similar statements have different explicit negation"
-            elif first_numbers and second_numbers and first_numbers != second_numbers:
-                ratio = SequenceMatcher(
-                    None,
-                    " ".join(sorted(first_tokens)),
-                    " ".join(sorted(second_tokens)),
-                ).ratio()
-                if ratio >= minimum_similarity:
-                    reason = "similar statements contain different numeric values"
+            else:
+                conflicting_dimension = _measurements_conflict(
+                    first_numbers, second_numbers
+                )
+                if conflicting_dimension is not None:
+                    reason = (
+                        "similar statements contain non-overlapping normalized "
+                        f"numeric values for {conflicting_dimension}"
+                    )
             if reason:
                 conflicts.append(PotentialContradiction(first, second, reason))
     return tuple(conflicts)
