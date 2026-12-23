@@ -1,5 +1,12 @@
 import pytest
 
+from wanger_academy_engine.infrastructure import FileStore
+from wanger_academy_engine.repositories import ProjectRepository
+from wanger_academy_engine.services import ProjectService
+from wanger_academy_engine.visual_models import RightsStatus, VisualAssetType
+from wanger_academy_engine.visual_repositories import VisualRepository
+from wanger_academy_engine.visual_services import VisualPlanningService
+
 from wanger_academy_engine.visual_generation import (
     VISUAL_STYLES,
     ComfyUIProvider,
@@ -7,6 +14,8 @@ from wanger_academy_engine.visual_generation import (
     build_visual_prompt,
     render_infographic,
     render_technical_diagram,
+    persist_generated_asset,
+    register_generated_svg,
 )
 
 
@@ -94,4 +103,62 @@ def test_comfyui_refuses_non_loopback_and_requires_workflow(tmp_path):
             base_url="http://127.0.0.1:8188",
             workflow_path=tmp_path / "missing.json",
             prompt_node_id="1",
+        )
+
+
+
+def test_generated_image_is_persisted_and_registered_pending_rights(tmp_path):
+    project = ProjectService(ProjectRepository(tmp_path / "assets.db")).create_project(
+        "Generated assets"
+    )
+    files = FileStore(tmp_path / "managed")
+    service = VisualPlanningService(VisualRepository(tmp_path / "assets.db"))
+    asset = persist_generated_asset(
+        files=files,
+        visual_service=service,
+        project_id=project.project_id,
+        title="Bridge concept",
+        content=b"\x89PNG\r\n\x1a\n" + b"test-image",
+        asset_type=VisualAssetType.IMAGE,
+        creator="Local model checkpoint",
+        notes="Model license pending review",
+    )
+    assert asset.rights_status is RightsStatus.PENDING
+    assert asset.sha256 is not None
+    assert asset.local_path is not None
+    assert files.read(asset.local_path).startswith(b"\x89PNG\r\n\x1a\n")
+
+
+def test_generated_svg_is_registered_as_diagram(tmp_path):
+    database = tmp_path / "svg-assets.db"
+    project = ProjectService(ProjectRepository(database)).create_project("SVG assets")
+    files = FileStore(tmp_path / "svg-managed")
+    service = VisualPlanningService(VisualRepository(database))
+    svg = render_infographic(title="Test", facts=[("Span", "120 m")])
+    asset = register_generated_svg(
+        files=files,
+        visual_service=service,
+        project_id=project.project_id,
+        title="Span infographic",
+        svg=svg,
+    )
+    assert asset.asset_type is VisualAssetType.DIAGRAM
+    assert asset.rights_status is RightsStatus.PENDING
+    assert files.read(asset.local_path).startswith(b"<svg")
+
+
+def test_generated_asset_rejects_mismatched_format(tmp_path):
+    database = tmp_path / "bad-assets.db"
+    project = ProjectService(ProjectRepository(database)).create_project("Bad assets")
+    files = FileStore(tmp_path / "bad-managed")
+    service = VisualPlanningService(VisualRepository(database))
+    with pytest.raises(ValueError, match="PNG or JPEG"):
+        persist_generated_asset(
+            files=files,
+            visual_service=service,
+            project_id=project.project_id,
+            title="Bad image",
+            content=b"not an image",
+            asset_type=VisualAssetType.IMAGE,
+            creator="Test provider",
         )
