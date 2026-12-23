@@ -124,7 +124,8 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     restore_parser.add_argument("backup", type=Path)
     restore_parser.add_argument(
-        "--safety-backup", type=Path,
+        "--safety-backup",
+        type=Path,
         help=(
             "required when the target database exists; "
             "preserves its pre-restore state"
@@ -160,9 +161,7 @@ def _build_parser() -> argparse.ArgumentParser:
     budget_parser = infra_commands.add_parser(
         "budget", help="configure monthly AI provider usage and cost limits"
     )
-    budget_commands = budget_parser.add_subparsers(
-        dest="budget_command", required=True
-    )
+    budget_commands = budget_parser.add_subparsers(dest="budget_command", required=True)
     budget_set = budget_commands.add_parser("set", help="set monthly provider limits")
     budget_set.add_argument("provider")
     budget_set.add_argument("--monthly-requests", type=int, default=100)
@@ -386,7 +385,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         if parsed_arguments.infra_command == "restore":
             result = DatabaseBackup.restore(
-                parsed_arguments.backup, database,
+                parsed_arguments.backup,
+                database,
                 safety_backup_path=parsed_arguments.safety_backup,
             )
             print(f"Database restored: {result['path']}")
@@ -499,7 +499,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return 0
             try:
                 worker.run_forever(
-                    threading.Event(), queue_name="render",
+                    threading.Event(),
+                    queue_name="render",
                     idle_sleep_seconds=parsed_arguments.idle_sleep,
                     lease_seconds=3700,
                 )
