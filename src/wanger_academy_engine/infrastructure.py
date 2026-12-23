@@ -737,9 +737,9 @@ class _RedactionFilter(logging.Filter):
         (re.compile(r"(?i)(authorization\s*[:=]\s*bearer\s+)\S+"), r"\1[REDACTED]"),
         (
             re.compile(
-                r"(?i)((?:api[_-]?key|access[_-]?token|password|secret)\\s*[:=]\\s*)\\S+"
+                r"(?i)((?:api[_-]?key|access[_-]?token|password|secret)\s*[:=]\s*)\S+"
             ),
-            r"\\1[REDACTED]",
+            r"\1[REDACTED]",
         ),
     )
 
