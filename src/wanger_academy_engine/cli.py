@@ -15,7 +15,7 @@ from wanger_academy_engine.citation_cli import (
     handle_document_command,
 )
 from wanger_academy_engine.claim_cli import add_claim_parser, handle_claim_command
-from wanger_academy_engine.infrastructure import DatabaseBackup, JobQueue, JobWorker
+from wanger_academy_engine.infrastructure import APIKeyStore, DatabaseBackup, JobQueue, JobWorker
 from wanger_academy_engine.models import ProjectStatus, SourceRelevance, SourceType
 from wanger_academy_engine.narration_cli import (
     add_narration_parser,
@@ -120,6 +120,14 @@ def _build_parser() -> argparse.ArgumentParser:
     worker_parser = infra_commands.add_parser("worker", help="run the render background worker")
     worker_parser.add_argument("--once", action="store_true", help="process at most one ready job")
     worker_parser.add_argument("--idle-sleep", type=float, default=1.0)
+    key_parser = infra_commands.add_parser("key", help="manage provider API keys in the OS keyring")
+    key_commands = key_parser.add_subparsers(dest="key_command", required=True)
+    key_set = key_commands.add_parser("set", help="securely enter or replace a provider key")
+    key_set.add_argument("provider")
+    key_delete = key_commands.add_parser("delete", help="delete a provider key")
+    key_delete.add_argument("provider")
+    key_status = key_commands.add_parser("status", help="check whether a provider key exists")
+    key_status.add_argument("provider")
     project_parser = top_level_commands.add_parser(
         "project", help="manage documentary projects"
     )
@@ -339,6 +347,20 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"Database restored: {result['path']}")
             print(f"Schema version: {result['schema_version']}")
             print(f"SHA-256: {result['sha256']}")
+            return 0
+        if parsed_arguments.infra_command == "key":
+            from getpass import getpass
+
+            secrets_store = APIKeyStore()
+            if parsed_arguments.key_command == "set":
+                secrets_store.set(parsed_arguments.provider, getpass("API key (input hidden): "))
+                print(f"API key saved in OS keyring for {parsed_arguments.provider}.")
+            elif parsed_arguments.key_command == "delete":
+                secrets_store.delete(parsed_arguments.provider)
+                print(f"API key deleted for {parsed_arguments.provider}.")
+            else:
+                status = "configured" if secrets_store.get(parsed_arguments.provider) else "not configured"
+                print(f"{parsed_arguments.provider}: {status}")
             return 0
         queue = JobQueue(runtime_database)
         if parsed_arguments.infra_command == "render-enqueue":
