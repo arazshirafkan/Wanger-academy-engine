@@ -286,7 +286,8 @@ averages and impression-weighted CTR; partial metric coverage is not shown as a
 complete total.
 
 Period comparison requires equal-length, non-overlapping windows for the same
-channel, same single video, and same project association. Deterministic
+channel and same scope (same single video or channel-wide aggregate), with the
+same project association. Deterministic
 diagnostics identify possible title/thumbnail clarity, opening/pacing, or
 distribution issues using conservative sample thresholds. They are prompts for
 human investigation, not causal findings or automatic changes. Factual
