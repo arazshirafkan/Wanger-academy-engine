@@ -415,10 +415,11 @@ class IdentityStore:
                 ),
             )
             if not active:
-                db.execute(
-                    "UPDATE sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL",
-                    (_utc_text(_now()), user_id),
+                revoke_query = (
+                    "UPDATE sessions SET revoked_at=? WHERE user_id=? "
+                    "AND revoked_at IS NULL"
                 )
+                db.execute(revoke_query, (_utc_text(_now()), user_id))
 
     @staticmethod
     def authorize(account: dict[str, str], permission: str) -> None:
