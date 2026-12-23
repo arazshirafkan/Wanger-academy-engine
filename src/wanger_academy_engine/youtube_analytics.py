@@ -511,6 +511,7 @@ def improvement_recommendations(
     if (
         old_impressions is not None
         and new_impressions is not None
+        and old_impressions >= 100
         and new_impressions >= 100
         and old_ctr is not None
         and new_ctr is not None
@@ -526,6 +527,7 @@ def improvement_recommendations(
         and new_retention is not None
         and old_views is not None
         and new_views is not None
+        and old_views >= 100
         and new_views >= 100
         and new_retention <= old_retention - 5.0
     ):
@@ -536,7 +538,8 @@ def improvement_recommendations(
     if (
         old_views is not None
         and new_views is not None
-        and old_views > 0
+        and old_views >= 100
+        and new_views >= 100
         and new_views < old_views * 0.7
     ):
         advice.append(
