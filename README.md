@@ -5,7 +5,9 @@ production, quality review, and publishing workflows for bilingual engineering
 documentaries.
 
 The current release includes project and workflow management; a reusable
-research-source catalogue; claims and evidence passages; structured documents,
+research-source catalogue; bilingual scholarly discovery; guarded PDF acquisition;
+page-addressable claim/evidence extraction; contradiction review and source
+recommendations; claims and evidence passages; structured documents,
 citations, and bibliographies; immutable document revisions with historical
 evidence snapshots; deterministic offline revision export; controlled research
 intake; structured educational content planning; offline outline-derived script
