@@ -655,7 +655,6 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="File not found")
         return {"deleted": True}
 
-
     # Project-scoped document library. File bytes stay in managed storage; the
     # sidecar catalogue keeps immutable version metadata and extracted text.
 
