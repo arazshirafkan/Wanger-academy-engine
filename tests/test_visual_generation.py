@@ -1,8 +1,8 @@
 import pytest
 
 from wanger_academy_engine.visual_generation import (
-    ComfyUIProvider,
     VISUAL_STYLES,
+    ComfyUIProvider,
     VisualGenerationError,
     build_visual_prompt,
     render_infographic,
