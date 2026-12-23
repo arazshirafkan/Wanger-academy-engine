@@ -1,6 +1,6 @@
 # Phase 1: Smart Research Engine
 
-**Status:** In progress  
+**Status:** Completed (Phase 1 v1)  
 **Target schema:** v16+  
 **Baseline:** main at b8187f976e19c12be0777d152dc8221dceb53072
 
@@ -112,41 +112,42 @@ The final command names may be refined during implementation, but must support:
 - Documentation and README match shipped behavior.
 - Changes are reviewed through a PR; no production upload, publishing, paid service, or secret is introduced.
 
-## Current implementation snapshot (work in progress)
+## Shipped implementation snapshot (Phase 1 v1)
 
 The current draft implements the first end-to-end slice:
 
-- OpenAlex and Crossref search adapters, including available PDF links with access status kept separate.
-- Search-run/result snapshots in schema v16, with immutable run and result records.
+- OpenAlex and Crossref scholarly search adapters with provider isolation,
+  deterministic ranking/deduplication, Persian-English query expansion, and
+  immutable search-run/result history in schema v16.
+- Transparent metadata-completeness signals using DOI, source type, citation
+  metadata, publication date, authors, publisher/venue, and available URLs.
+  These are not peer-review or scientific-validity scores.
 - DOI metadata handoff to the existing intake service.
-- Direct PDF download from a strict repository host allowlist
+- User-confirmed direct PDF download from a strict repository host allowlist
   (`arxiv.org`, `export.arxiv.org`, `europepmc.org`,
-  `pmc.ncbi.nlm.nih.gov`, `zenodo.org`, and `figshare.com`).
-- DNS resolution checks reject every non-global address and the HTTPS socket is
-  pinned to the selected validated IP. Redirects, non-PDF content, and
-  oversized responses are rejected. The CLI requires an explicit
-  `--confirm-open-access` acknowledgement.
-- Downloaded PDFs retain the original URL/provider provenance and reuse the
-  existing content-addressed PDF storage and page extraction.
-- Candidate claims retain intake/source IDs, page numbers, and page-local
-  character offsets. Candidate records, potential conflicts, and complementary
-  topic recommendations are persisted in SQLite.
-- Source intake review precedes candidate acceptance; both accepted sources and
-  accepted candidates are required before confirming a potential contradiction.
-- Accepted candidates can be explicitly promoted into the canonical claim and
-  evidence-passage catalogue. Promotion reuses exact matching claims and is
-  idempotent.
+  `pmc.ncbi.nlm.nih.gov`, `zenodo.org`, and `figshare.com`). DNS checks
+  reject every non-global address and HTTPS sockets are pinned to validated IPs.
+  Redirects, non-PDF content, and oversized responses are rejected. The CLI
+  requires an explicit `--confirm-open-access` user acknowledgement; it does
+  not bypass paywalls or independently certify licensing.
+- Downloaded PDFs retain original URL/provider provenance and reuse existing
+  content-addressed storage and page extraction.
+- Persian/English factual and technical sentence candidates retain source/intake
+  IDs, extraction-method version, confidence rationale, page numbers, and
+  page-local character offsets.
+- Candidate claims, potential cross-source conflicts, evidence-gap
+  recommendations, and concrete scholarly source suggestions are persisted.
+- Contradiction checks cover explicit negation and normalized numeric values
+  across common SI/Persian length, pressure, force, mass, and percentage units.
+  Overlapping ranges and incompatible dimensions are handled conservatively.
+- Human review precedes candidate acceptance and conflict confirmation. CLI
+  commands list and inspect candidates, conflicts, and recommendations.
+- Accepted candidates can be promoted into the canonical claim/evidence model.
+  Exact matching claims are reused, promotion is idempotent, and promotion is
+  audited.
 
-Still incomplete: richer candidate extraction; population-, date-, and
-time-aware contradiction analysis; broader unit coverage and engineering
-context; false-positive controls across technical contexts; independent-source/
-dependency analysis; broader bilingual terminology beyond the initial curated
-lexicon; and deeper end-to-end coverage. The current
-sentence extraction and contradiction rules remain deterministic heuristics,
-not scientific verification.
-
-The first contradiction detector now compares a limited set of normalized SI
-measurements (length, pressure, force, mass, and percentage) and respects
-overlapping numeric intervals. It deliberately avoids comparing incompatible
-dimensions. This remains a review heuristic, not a complete engineering
-unit/context solver.
+The sentence extraction and contradiction rules remain deterministic
+heuristics, not scientific verification. Scanned PDFs/OCR, figures, tables,
+equations, engineering drawings, full semantic claim understanding, temporal/
+population/geographic scope reasoning, and source-dependency analysis are
+future extensions, not capabilities claimed by Phase 1 v1.
