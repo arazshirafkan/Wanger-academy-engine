@@ -6,7 +6,12 @@ from uuid import UUID
 
 from wanger_academy_engine.citation_repositories import CitationRepository
 from wanger_academy_engine.claim_repositories import ClaimRepository
-from wanger_academy_engine.infrastructure import APIKeyStore, InfrastructureError
+from wanger_academy_engine.infrastructure import (
+    APIKeyStore,
+    BudgetedProvider,
+    InfrastructureError,
+    UsageLedger,
+)
 from wanger_academy_engine.planning_repositories import ContentPlanningRepository
 from wanger_academy_engine.script_generation import ScriptGenerationService
 from wanger_academy_engine.script_generation_repositories import (
@@ -16,6 +21,7 @@ from wanger_academy_engine.script_models import ScriptDraftStatus
 from wanger_academy_engine.script_providers import OpenAICompatibleProvider
 from wanger_academy_engine.script_repositories import ScriptDevelopmentRepository
 from wanger_academy_engine.script_services import ScriptDevelopmentService
+from wanger_academy_engine.storage import default_database_path
 
 
 def add_script_parser(commands: argparse._SubParsersAction) -> None:
@@ -166,13 +172,21 @@ def handle_script_command(args: argparse.Namespace) -> int:
                 api_key=api_key,
                 timeout_seconds=args.timeout,
             )
+            runtime_database = (
+                args.database or default_database_path()
+            ).with_name(
+                (args.database or default_database_path()).name + ".runtime.sqlite3"
+            )
+            budgeted_provider = BudgetedProvider(
+                provider, UsageLedger(runtime_database)
+            )
             generator = ScriptGenerationService(
                 scripts,
                 plans,
                 CitationRepository(args.database),
                 ClaimRepository(args.database),
                 ScriptGenerationRepository(args.database),
-                provider,
+                budgeted_provider,
             )
             result = generator.generate_script(
                 args.script_id,
