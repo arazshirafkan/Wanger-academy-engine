@@ -1905,7 +1905,7 @@ def _migrate_v15_to_v16(connection: sqlite3.Connection) -> None:
             FOREIGN KEY (run_id)
                 REFERENCES smart_research_runs(run_id) ON DELETE CASCADE,
             FOREIGN KEY (source_id)
-                REFERENCES research_sources(source_id) ON DELETE SET NULL,
+                REFERENCES research_sources(source_id) ON DELETE RESTRICT,
             UNIQUE (run_id, position)
         )
         """
@@ -2020,6 +2020,38 @@ def _migrate_v15_to_v16(connection: sqlite3.Connection) -> None:
             END
             """
         )
+    connection.execute(
+        """
+        CREATE TRIGGER smart_research_candidates_content_immutable
+        BEFORE UPDATE OF intake_id, source_id, page_number, start_offset,
+                         end_offset, statement, extraction_method
+        ON smart_research_candidates
+        BEGIN
+            SELECT RAISE(ABORT, 'smart research candidate evidence is immutable');
+        END
+        """
+    )
+    connection.execute(
+        """
+        CREATE TRIGGER smart_research_conflicts_content_immutable
+        BEFORE UPDATE OF first_candidate_id, second_candidate_id, reason
+        ON smart_research_conflicts
+        BEGIN
+            SELECT RAISE(ABORT, 'smart research conflict content is immutable');
+        END
+        """
+    )
+    connection.execute(
+        """
+        CREATE TRIGGER smart_research_recommendations_content_immutable
+        BEFORE UPDATE OF query, term, rationale, evidence_sources_json,
+                         evidence_pages_json
+        ON smart_research_recommendations
+        BEGIN
+            SELECT RAISE(ABORT, 'smart research recommendation content is immutable');
+        END
+        """
+    )
     connection.execute(
         """
         CREATE TRIGGER smart_research_review_events_no_update
