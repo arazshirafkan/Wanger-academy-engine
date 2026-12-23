@@ -351,10 +351,11 @@ class GoogleYouTubeProvider:
                 mimetype=info.get("media_type", "application/octet-stream"),
                 resumable=False,
             )
+            thumbnail_request = self.client.thumbnails().set(
+                videoId=video_id, media_body=media
+            )
             _api_retry(
-                lambda media=media, video_id=video_id: self.client.thumbnails()
-                .set(videoId=video_id, media_body=media)
-                .execute(num_retries=0)
+                lambda request=thumbnail_request: request.execute(num_retries=0)
             )
         if self.upload_captions:
             for name, _info in release.get("files", {}).items():
@@ -381,25 +382,20 @@ class GoogleYouTubeProvider:
                     mimetype="application/octet-stream",
                     resumable=False,
                 )
-                _api_retry(
-                    lambda language=language, track_name=track_name,
-                    caption_media=caption_media, video_id=video_id: (
-                        self.client.captions()
-                    .insert(
-                        part="snippet",
-                        body={
-                            "snippet": {
-                                "videoId": video_id,
-                                "language": language,
-                                "name": track_name,
-                            }
-                        },
-                        media_body=caption_media,
-                    )
-                    .execute(num_retries=0)
-                    )
+                caption_request = self.client.captions().insert(
+                    part="snippet",
+                    body={
+                        "snippet": {
+                            "videoId": video_id,
+                            "language": language,
+                            "name": track_name,
+                        }
+                    },
+                    media_body=caption_media,
                 )
-
+                _api_retry(
+                    lambda request=caption_request: request.execute(num_retries=0)
+                )
     def reconcile(self, release_digest: str) -> str | None:
         # YouTube has no idempotency key for videos.insert. Never guess based on
         # title; keep the upload blocked until the operator reconciles manually.
