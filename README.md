@@ -668,3 +668,16 @@ For a remote provider, use an HTTPS base URL. Plain HTTP is allowed only for loc
 Every generation records provider/model/prompt provenance, token usage when returned, output hashes, and per-section review state. Generated text remains unapproved until a human reviews each section and completes the existing script approval workflow. Evidence gaps are marked for editorial checking; model output is not scientific verification. If the plan or evidence is confidential, prefer a local endpoint because prompts include project and supporting-evidence content.
 
 See [Script Development and AI Generation](docs/architecture/script-development.md).
+
+## Local web interface (Phase 12.5)
+
+The optional web interface is being developed alongside the CLI. Install the web extra and start the local-only server:
+
+```bash
+python -m pip install -e ".[web]"
+wanger-academy web
+```
+
+Open http://127.0.0.1:8765 in a browser. The server binds to loopback only; non-loopback binding is intentionally rejected. The web interface uses the same local SQLite database as the CLI. The web extra is optional, so CLI-only installations do not need FastAPI or Uvicorn.
+
+Phase 12.5 is being delivered incrementally. The current web foundation includes the dashboard, project lifecycle, and research-source catalogue. Script, storyboard, media, publishing, and reporting screens are not yet represented as completed functionality.
