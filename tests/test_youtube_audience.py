@@ -16,7 +16,7 @@ from wanger_academy_engine.youtube_audience import (
 )
 
 
-def test_v17_database_migrates_to_v18_and_preserves_existing_data(tmp_path):
+def test_v17_database_migrates_to_v19_and_preserves_existing_data(tmp_path):
     database = tmp_path / "migration.db"
     initialize_database(database)
     with database_connection(database) as connection:

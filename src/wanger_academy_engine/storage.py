@@ -176,8 +176,9 @@ def initialize_database(database_path: str | Path | None = None) -> None:
             connection.execute("PRAGMA user_version = 17")
             _migrate_v17_to_v18(connection)
             connection.execute("PRAGMA user_version = 18")
-            _migrate_v18_to_v19(connection)
-            connection.execute("PRAGMA user_version = 19")
+            if SCHEMA_VERSION >= 19:
+                _migrate_v18_to_v19(connection)
+                connection.execute("PRAGMA user_version = 19")
             return
 
         if current_version == 1:
