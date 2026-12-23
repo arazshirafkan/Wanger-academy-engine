@@ -507,16 +507,16 @@ is merged to `main` in PR #59.
 - Local ComfyUI raster-image adapter using an operator-supplied API workflow.
 - Loopback-only ComfyUI access, bounded output retrieval, and PNG/JPEG validation.
 - Deterministic editable SVG generation for technical flow diagrams and fact-card infographics.
-- Existing project-scoped visual asset registry remains responsible for source,
-  creator, license, attribution, checksum, and human-reviewed rights status.
+- Generated raster and SVG files can be persisted through managed FileStore and
+  registered in the existing project-scoped asset registry with checksum,
+  creator, license, attribution, and pending rights status.
 - Generated content must remain rights-pending until a human reviews the model,
   workflow, source, and intended use.
 
 The initial implementation deliberately does not fetch models, scrape stock
 photography, infer licenses, or call hosted image services. The ComfyUI adapter
 is provider-local and requires a separately installed local runtime and a
-compatible API workflow. Full web-workspace controls, managed-file persistence
-and automatic asset registration remain acceptance work before this phase can
-be called complete.
+compatible API workflow. Full web-workspace generation controls and live ComfyUI verification remain
+acceptance work before this phase can be called complete.
 
 Delivery details: [Visual Generation architecture](architecture/visual-generation.md).
