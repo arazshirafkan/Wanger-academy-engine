@@ -615,13 +615,12 @@ class ResourceLimits:
     max_input_bytes: int = 100 * 1024 * 1024
     max_output_bytes: int = 500 * 1024 * 1024
     max_job_seconds: int = 3600
-    max_memory_mb: int = 1024
 
     def __post_init__(self) -> None:
         if not 1 <= self.max_parallel_jobs <= 64:
             raise ValueError("max_parallel_jobs must be between 1 and 64")
         if min(self.max_input_bytes, self.max_output_bytes, self.max_job_seconds,
-               self.max_memory_mb) <= 0:
+               self.max_job_seconds) <= 0:
             raise ValueError("resource limits must be positive")
 
 
@@ -647,6 +646,10 @@ class ResourceGovernor:
     def validate_output(self, size_bytes: int) -> None:
         if type(size_bytes) is not int or not 0 <= size_bytes <= self.limits.max_output_bytes:
             raise ValueError("output exceeds configured resource limit")
+
+    def validate_duration(self, seconds: int) -> None:
+        if type(seconds) is not int or not 1 <= seconds <= self.limits.max_job_seconds:
+            raise ValueError("job duration exceeds configured resource limit")
 
 
 class _RedactionFilter(logging.Filter):
