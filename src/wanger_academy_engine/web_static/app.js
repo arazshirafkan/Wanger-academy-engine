@@ -97,8 +97,9 @@ async function renderModuleList(c,module){
 }
 async function renderBoard(id){
  const b=await api("/api/storyboards/"+id);
- let html='<section class="panel"><div class="panel-head"><h2>'+esc(b.title)+'</h2><button id="board-back">'+t("back")+'</button></div><h3>Scenes</h3>'+b.scenes.map(s=>'<article class="project"><strong>'+esc(s.title)+'</strong><p>'+esc(s.visual_brief)+'</p><small>'+esc(s.key)+' · '+s.position+'</small></article>').join("")+'<h3>Readiness</h3>'+b.readiness.map(x=>'<p>'+esc(x.severity)+': '+esc(x.message||x.code)+'</p>').join("")+'</section>';
+ let html='<section class="panel"><div class="panel-head"><h2>'+esc(b.title)+'</h2><button id="board-back">'+t("back")+'</button></div><h3>Scenes</h3>'+b.scenes.map(s=>'<article class="project"><strong>'+esc(s.title)+'</strong><p>'+esc(s.visual_brief)+'</p><small>'+esc(s.key)+' · '+s.position+'</small></article>').join("")+'<form id="scene-form" class="toolbar"><select name="section_id">'+b.sections.map(s=>'<option value="'+s.id+'">'+esc(s.key)+' · '+esc(s.title)+'</option>').join("")+'</select><input name="scene_key" placeholder="scene-key" required maxlength="100"><input name="title" placeholder="'+t("title")+'" required maxlength="300"><input name="visual_brief" placeholder="Visual brief" required maxlength="4000"><input name="shot_type" value="medium" maxlength="100"><button class="primary">'+t("save")+'</button></form><h3>Readiness</h3>'+b.readiness.map(x=>'<p>'+esc(x.severity)+': '+esc(x.message||x.code)+'</p>').join("")+'</section>';
  $("#content").innerHTML=html;$("#board-back").onclick=()=>render();
+ $("#scene-form").onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target);try{await api("/api/storyboards/"+id+"/scenes",{method:"POST",body:JSON.stringify({section_id:fd.get("section_id"),scene_key:fd.get("scene_key"),title:fd.get("title"),visual_brief:fd.get("visual_brief"),shot_type:fd.get("shot_type")||"medium",position:b.scenes.length})});renderBoard(id)}catch(x){showToast(x.message)}};
 }
 async function renderTrack(id){
  const n=await api("/api/narration/"+id);
