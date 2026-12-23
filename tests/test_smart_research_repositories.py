@@ -200,9 +200,7 @@ def test_candidate_conflict_recommendation_persistence_and_review(tmp_path):
 
     listed_candidates = repository.list_candidates(review_status="accepted")
     listed_conflicts = repository.list_conflicts(review_status="confirmed")
-    listed_recommendations = repository.list_recommendations(
-        review_status="accepted"
-    )
+    listed_recommendations = repository.list_recommendations(review_status="accepted")
     assert len(listed_candidates) == 2
     assert len(listed_conflicts) == 1
     assert len(listed_recommendations) == 1
