@@ -11,6 +11,7 @@ import random
 import sqlite3
 import time
 from dataclasses import dataclass
+from email.utils import parsedate_to_datetime
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
@@ -85,7 +86,11 @@ def _api_retry(operation):
             try:
                 delay = float(retry_after)
             except (TypeError, ValueError):
-                delay = min(60.0, (2**attempt) + random.uniform(0, 1))
+                try:
+                    retry_time = parsedate_to_datetime(retry_after)
+                    delay = (retry_time - datetime.now(UTC)).total_seconds()
+                except (TypeError, ValueError, OverflowError):
+                    delay = min(60.0, (2**attempt) + random.uniform(0, 1))
             time.sleep(max(0.0, min(delay, 60.0)))
 
 
@@ -346,9 +351,11 @@ class GoogleYouTubeProvider:
                 mimetype=info.get("media_type", "application/octet-stream"),
                 resumable=False,
             )
-            self.client.thumbnails().set(
-                videoId=video_id, media_body=media
-            ).execute(num_retries=0)
+            _api_retry(
+                lambda: self.client.thumbnails()
+                .set(videoId=video_id, media_body=media)
+                .execute(num_retries=0)
+            )
         if self.upload_captions:
             for name, info in release.get("files", {}).items():
                 if not name.startswith("subtitles."):
@@ -357,9 +364,11 @@ class GoogleYouTubeProvider:
                 digest = hashlib.sha256(subtitle_path.read_bytes()).hexdigest()[:12]
                 language = release["metadata"]["language"]
                 track_name = f"Wanger {language} {digest}"
-                tracks = self.client.captions().list(
-                    part="snippet", videoId=video_id
-                ).execute(num_retries=0)
+                tracks = _api_retry(
+                    lambda: self.client.captions()
+                    .list(part="snippet", videoId=video_id)
+                    .execute(num_retries=0)
+                )
                 exists = any(
                     item.get("snippet", {}).get("name") == track_name
                     and item.get("snippet", {}).get("language") == language
@@ -372,17 +381,21 @@ class GoogleYouTubeProvider:
                     mimetype="application/octet-stream",
                     resumable=False,
                 )
-                self.client.captions().insert(
-                    part="snippet",
-                    body={
-                        "snippet": {
-                            "videoId": video_id,
-                            "language": language,
-                            "name": track_name,
-                        }
-                    },
-                    media_body=caption_media,
-                ).execute(num_retries=MAX_RETRIES)
+                _api_retry(
+                    lambda: self.client.captions()
+                    .insert(
+                        part="snippet",
+                        body={
+                            "snippet": {
+                                "videoId": video_id,
+                                "language": language,
+                                "name": track_name,
+                            }
+                        },
+                        media_body=caption_media,
+                    )
+                    .execute(num_retries=0)
+                )
 
     def reconcile(self, release_digest: str) -> str | None:
         # YouTube has no idempotency key for videos.insert. Never guess based on
