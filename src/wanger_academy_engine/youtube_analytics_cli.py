@@ -1,0 +1,182 @@
+"""CLI for importing, fetching, comparing, and reviewing YouTube analytics."""
+
+import argparse
+import json
+import sys
+from datetime import date
+from pathlib import Path
+
+from wanger_academy_engine.youtube_analytics import (
+    AnalyticsError,
+    GoogleAnalyticsProvider,
+    compare_reports,
+    fetch_video_report,
+    get_report,
+    import_csv_report,
+    list_reports,
+    summarize_report,
+)
+
+ANALYTICS_SCOPES = [
+    "https://www.googleapis.com/auth/yt-analytics.readonly",
+    "https://www.googleapis.com/auth/youtube.readonly",
+]
+
+
+def add_analytics_parser(commands: argparse._SubParsersAction) -> None:
+    analytics = commands.add_parser(
+        "analytics", help="collect and analyze YouTube performance data"
+    )
+    actions = analytics.add_subparsers(dest="analytics_command", required=True)
+
+    imported = actions.add_parser("import", help="import a UTF-8 analytics CSV")
+    imported.add_argument("csv_file", type=Path)
+    imported.add_argument("--channel-id", required=True)
+    imported.add_argument("--start-date", type=date.fromisoformat, required=True)
+    imported.add_argument("--end-date", type=date.fromisoformat, required=True)
+    imported.add_argument("--project-id")
+
+    fetch = actions.add_parser(
+        "fetch", help="fetch daily metrics for one video using read-only OAuth"
+    )
+    fetch.add_argument("--video-id", required=True)
+    fetch.add_argument("--start-date", type=date.fromisoformat, required=True)
+    fetch.add_argument("--end-date", type=date.fromisoformat, required=True)
+    fetch.add_argument("--client-secrets", type=Path, required=True)
+    fetch.add_argument("--account-key", default="default")
+    fetch.add_argument("--project-id")
+
+    report = actions.add_parser("report", help="summarize one immutable report")
+    report.add_argument("report_id")
+
+    compare = actions.add_parser("compare", help="compare two equal-length periods")
+    compare.add_argument("earlier_report_id")
+    compare.add_argument("later_report_id")
+
+    listing = actions.add_parser("list", help="list stored analytics snapshots")
+    listing.add_argument("--project-id")
+    listing.add_argument("--limit", type=int, default=20)
+
+
+def _authenticate(client_secrets: Path, account_key: str):
+    if client_secrets.is_symlink() or not client_secrets.is_file():
+        raise AnalyticsError("OAuth client secrets must be a regular non-symlink file")
+    try:
+        import keyring
+        from google.oauth2.credentials import Credentials
+        from google_auth_oauthlib.flow import InstalledAppFlow
+    except ImportError as exc:
+        raise AnalyticsError("install the 'youtube' optional dependencies") from exc
+    service = "wanger-academy-youtube-analytics"
+    token = keyring.get_password(service, account_key)
+    credentials = None
+    if token:
+        try:
+            payload = json.loads(token)
+            granted = set(payload.get("scopes", []))
+            if set(ANALYTICS_SCOPES).issubset(granted):
+                credentials = Credentials.from_authorized_user_info(
+                    payload, ANALYTICS_SCOPES
+                )
+        except (ValueError, TypeError):
+            keyring.delete_password(service, account_key)
+    if credentials and credentials.expired and credentials.refresh_token:
+        from google.auth.transport.requests import Request
+
+        credentials.refresh(Request())
+        keyring.set_password(service, account_key, credentials.to_json())
+    if not credentials or not credentials.valid:
+        flow = InstalledAppFlow.from_client_secrets_file(
+            str(client_secrets), ANALYTICS_SCOPES
+        )
+        credentials = flow.run_local_server(
+            host="localhost",
+            port=0,
+            open_browser=True,
+            access_type="offline",
+            prompt="consent",
+        )
+        keyring.set_password(service, account_key, credentials.to_json())
+    return credentials
+
+
+def handle_analytics_command(args: argparse.Namespace) -> int:
+    database_path = args.database
+    try:
+        if args.analytics_command == "import":
+            report = import_csv_report(
+                args.csv_file,
+                database_path,
+                channel_id=args.channel_id,
+                start_date=args.start_date,
+                end_date=args.end_date,
+                project_id=args.project_id,
+            )
+            print(f"Analytics report saved: {report.report_id}")
+            print(f"Rows: {report.row_count}")
+            print(f"SHA-256: {report.data_sha256}")
+            return 0
+        if args.analytics_command == "fetch":
+            credentials = _authenticate(args.client_secrets, args.account_key)
+            from googleapiclient.discovery import build
+
+            youtube = build(
+                "youtube", "v3", credentials=credentials, cache_discovery=False
+            )
+            channel_response = youtube.channels().list(
+                part="id", mine=True, maxResults=1
+            ).execute()
+            channels = channel_response.get("items", [])
+            if not channels:
+                raise AnalyticsError("the authenticated Google account has no channel")
+            provider = GoogleAnalyticsProvider(credentials)
+            report = fetch_video_report(
+                provider,
+                database_path,
+                channel_id=channels[0]["id"],
+                video_id=args.video_id,
+                start_date=args.start_date,
+                end_date=args.end_date,
+                project_id=args.project_id,
+            )
+            print(f"Analytics report saved: {report.report_id}")
+            print(f"Rows: {report.row_count}")
+            print(f"SHA-256: {report.data_sha256}")
+            print("Note: YouTube Analytics data is delayed and is not real-time.")
+            return 0
+        if args.analytics_command == "report":
+            report = get_report(database_path, args.report_id)
+            if report is None:
+                raise AnalyticsError("analytics report not found")
+            summary = summarize_report(database_path, args.report_id)
+            print(f"Report: {report.report_id}")
+            print(f"Period: {report.period_start} to {report.period_end}")
+            print(f"Video: {report.video_id or 'multiple'}")
+            print(f"Source: {report.source}")
+            print(f"Rows: {summary.row_count}")
+            print(json.dumps(summary.metrics, indent=2, sort_keys=True))
+            return 0
+        if args.analytics_command == "compare":
+            result = compare_reports(
+                database_path, args.earlier_report_id, args.later_report_id
+            )
+            print(json.dumps(result, indent=2, sort_keys=True))
+            return 0
+        if args.analytics_command == "list":
+            reports = list_reports(
+                database_path, project_id=args.project_id, limit=args.limit
+            )
+            if not reports:
+                print("No analytics reports found.")
+                return 0
+            for report in reports:
+                print(
+                    f"{report.report_id} | {report.period_start}.."
+                    f"{report.period_end} | {report.video_id or 'multiple'} | "
+                    f"{report.source} | rows={report.row_count}"
+                )
+            return 0
+        return 2
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        print(f"Analytics error: {exc}", file=sys.stderr)
+        return 2
