@@ -471,7 +471,9 @@ wanger-academy research smart claims <intake-uuid-1> <intake-uuid-2> --query "re
 ~~~
 
 The first provider adapters use the public OpenAlex and Crossref APIs without
-credentials. Search ranking is deterministic metadata triage, not a scientific
+credentials. Search results are discovery candidates; use the DOI import command
+to add a selected DOI to the provenance-aware intake catalogue. Search ranking
+is deterministic metadata triage, not a scientific
 quality score. Claim extraction is a conservative sentence heuristic;
 potential cross-source contradictions are review leads, not verified conflicts. The current heuristic does not yet resolve units, populations, or time scope. The current
 CLI analysis is read-only and does not automatically approve claims or add
