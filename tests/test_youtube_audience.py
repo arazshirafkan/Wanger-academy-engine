@@ -20,7 +20,7 @@ def test_v17_database_migrates_to_v19_and_preserves_existing_data(tmp_path):
     database = tmp_path / "migration.db"
     initialize_database(database)
     with database_connection(database) as connection:
-                for trigger in (
+        for trigger in (
             "script_generation_review_reset_on_section_edit",
             "script_generation_review_reset_on_citation_insert",
             "script_generation_review_reset_on_citation_update",
@@ -53,7 +53,7 @@ def test_audience_migration_rolls_back_atomically(tmp_path, monkeypatch):
     database = tmp_path / "rollback.db"
     initialize_database(database)
     with database_connection(database) as connection:
-                for trigger in (
+        for trigger in (
             "script_generation_review_reset_on_section_edit",
             "script_generation_review_reset_on_citation_insert",
             "script_generation_review_reset_on_citation_update",

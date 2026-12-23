@@ -103,7 +103,7 @@ def test_v11_migration_preserves_project_and_adds_workflow_tables(tmp_path):
             "visual_assets",
         ):
             connection.execute(f"DROP TABLE IF EXISTS {table}")
-                for trigger in (
+        for trigger in (
             "script_generation_review_reset_on_section_edit",
             "script_generation_review_reset_on_citation_insert",
             "script_generation_review_reset_on_citation_update",
@@ -171,7 +171,7 @@ def test_v11_migration_rolls_back_all_workflow_ddl_on_failure(tmp_path, monkeypa
             "visual_assets",
         ):
             connection.execute(f"DROP TABLE IF EXISTS {table}")
-                for trigger in (
+        for trigger in (
             "script_generation_review_reset_on_section_edit",
             "script_generation_review_reset_on_citation_insert",
             "script_generation_review_reset_on_citation_update",

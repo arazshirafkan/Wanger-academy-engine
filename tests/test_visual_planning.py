@@ -244,7 +244,7 @@ def test_v13_to_v15_migration_preserves_existing_project(tmp_path):
             "visual_assets",
         ):
             connection.execute(f"DROP TABLE {table}")
-                for trigger in (
+        for trigger in (
             "script_generation_review_reset_on_section_edit",
             "script_generation_review_reset_on_citation_insert",
             "script_generation_review_reset_on_citation_update",
