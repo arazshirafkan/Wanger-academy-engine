@@ -1,0 +1,100 @@
+"""Security and determinism tests for YouTube release packaging."""
+import hashlib
+import json
+
+import pytest
+
+from wanger_academy_engine.youtube_packaging import (
+    ReleasePackageError,
+    build_release_package,
+)
+
+
+def _render(path, video):
+    manifest = {
+        "manifest_version": 1,
+        "project_id": "project-1",
+        "script_document_id": "doc-1",
+        "script_revision_id": "revision-1",
+        "narration_track_id": "track-1",
+        "language": "en",
+        "output_path": str(video),
+    }
+    manifest["manifest_sha256"] = hashlib.sha256(
+        json.dumps(manifest, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    return path
+
+
+def _video(path):
+    path.write_bytes(b"\x00\x00\x00\x18ftypisom" + b"fake-mp4-payload")
+    return path
+
+
+def _metadata():
+    return {
+        "title": "Architecture documentary",
+        "description": "A reviewed engineering documentary.",
+        "language": "en",
+        "category_id": "27",
+        "tags": ["architecture", "civil engineering"],
+        "chapters": [{"start_seconds": 0, "title": "Introduction"}],
+    }
+
+
+def test_builds_private_reviewable_package_with_hashes(tmp_path):
+    video = _video(tmp_path / "final.mp4")
+    render = _render(tmp_path / "render.json", video)
+    output = build_release_package(render, video, _metadata(), tmp_path / "release")
+    release = json.loads((output / "release.json").read_text(encoding="utf-8"))
+    manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
+    assert release["visibility"] == "private"
+    assert release["publication_status"] == "not_published"
+    assert release["approval_required"] is True
+    assert manifest["files"]["video.mp4"]["sha256"] == hashlib.sha256(video.read_bytes()).hexdigest()
+    assert (output / "REVIEW.md").is_file()
+    assert (output / "description.txt").read_text(encoding="utf-8") == _metadata()["description"]
+
+
+def test_rejects_tampered_render_manifest(tmp_path):
+    video = _video(tmp_path / "final.mp4")
+    render = _render(tmp_path / "render.json", video)
+    data = json.loads(render.read_text())
+    data["project_id"] = "tampered"
+    render.write_text(json.dumps(data))
+    with pytest.raises(ReleasePackageError, match="SHA-256"):
+        build_release_package(render, video, _metadata(), tmp_path / "release")
+
+
+@pytest.mark.parametrize("change", [
+    {"title": "x" * 101},
+    {"language": "xx"},
+    {"category_id": "999"},
+    {"tags": ["x" * 501]},
+    {"chapters": [{"start_seconds": -1, "title": "Bad"}]},
+])
+def test_rejects_invalid_youtube_metadata(tmp_path, change):
+    video = _video(tmp_path / "final.mp4")
+    render = _render(tmp_path / "render.json", video)
+    metadata = {**_metadata(), **change}
+    with pytest.raises(ReleasePackageError):
+        build_release_package(render, video, metadata, tmp_path / "release")
+
+
+def test_never_overwrites_existing_destination(tmp_path):
+    video = _video(tmp_path / "final.mp4")
+    render = _render(tmp_path / "render.json", video)
+    destination = tmp_path / "release"
+    destination.mkdir()
+    with pytest.raises(ReleasePackageError, match="already exists"):
+        build_release_package(render, video, _metadata(), destination)
+
+
+def test_rejects_symlink_video(tmp_path):
+    video = _video(tmp_path / "real.mp4")
+    link = tmp_path / "linked.mp4"
+    link.symlink_to(video)
+    render = _render(tmp_path / "render.json", video)
+    with pytest.raises(ReleasePackageError, match="symlink"):
+        build_release_package(render, link, _metadata(), tmp_path / "release")
