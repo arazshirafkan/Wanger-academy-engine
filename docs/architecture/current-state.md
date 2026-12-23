@@ -218,3 +218,25 @@ granular audience-retention curves, revenue, and automated optimization remain
 outside scope. CI passed on Ubuntu/Windows × Python 3.11/3.14 with 519 passed
 and 2 opt-in live tests skipped per matrix leg. See
 [youtube-analytics.md](youtube-analytics.md).
+
+
+## Phase 12.5 / Phase 13 development branches
+
+The current web/runtime development stack is not part of main until its PRs are
+reviewed, merged, and the required CI matrix passes.
+
+- PR #53 adds the optional local bilingual web application. Its current branch
+  still does not complete all script, storyboard, media, publishing, and
+  reporting screens.
+- PR #54 builds on PR #53 and introduces the first runtime infrastructure
+  increment: account/session authentication, workspace roles, managed file
+  storage, optional encrypted file storage, database backup/restore, a
+  single-host SQLite job queue and render worker, resource limits, rotating
+  redacted logs, keyring-backed API key management, and guarded hosted binding.
+- These branches use a separate operational database for identity and jobs;
+  the documentary domain schema remains v19.
+- Production hardening still requires restore drills, host-level resource and
+  network controls, keyring/secret provisioning, TLS/reverse-proxy validation,
+  and a complete security review. MFA, password recovery, project-level
+  multi-tenancy, distributed queues, and automated encrypted off-site backup
+  are not implemented.
