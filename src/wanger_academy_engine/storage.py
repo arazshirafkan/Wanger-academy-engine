@@ -1934,6 +1934,7 @@ def _migrate_v15_to_v16(connection: sqlite3.Connection) -> None:
             end_offset INTEGER NOT NULL CHECK (end_offset > start_offset),
             statement TEXT NOT NULL CHECK (length(trim(statement)) > 0),
             extraction_method TEXT NOT NULL,
+            confidence_rationale TEXT NOT NULL,
             review_status TEXT NOT NULL CHECK (
                 review_status IN ('pending', 'accepted', 'rejected')
             ),
@@ -2037,7 +2038,8 @@ def _migrate_v15_to_v16(connection: sqlite3.Connection) -> None:
         """
         CREATE TRIGGER IF NOT EXISTS smart_research_candidates_content_immutable
         BEFORE UPDATE OF intake_id, source_id, page_number, start_offset,
-                         end_offset, statement, extraction_method
+                         end_offset, statement, extraction_method,
+                         confidence_rationale
         ON smart_research_candidates
         BEGIN
             SELECT RAISE(ABORT, 'smart research candidate evidence is immutable');
