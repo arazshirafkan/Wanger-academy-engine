@@ -891,9 +891,7 @@ class NarrationRepository:
                 lines.extend((f"{start} --> {end}", segment.text, ""))
         return "\n".join(lines).rstrip() + "\n"
 
-    def record_audio_event(
-        self, track_id: UUID, *, event_type: str, note: str
-    ) -> None:
+    def record_audio_event(self, track_id: UUID, *, event_type: str, note: str) -> None:
         if event_type not in {"audio_segment_generated", "audio_track_generated"}:
             raise ValueError("unsupported narration audio event")
         note = _required(note, "audio event metadata")
