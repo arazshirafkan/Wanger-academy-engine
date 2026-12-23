@@ -506,3 +506,14 @@ def test_persian_negation_is_detected_in_candidate_conflicts():
     )
     conflicts = detect_potential_contradictions(claims)
     assert any("negation" in conflict.reason for conflict in conflicts)
+
+
+def test_bilingual_query_expansion_covers_structural_and_geotechnical_terms():
+    assert build_bilingual_query_variants("seismic retrofit of shear walls") == (
+        "seismic retrofit of shear walls",
+        "بهسازی لرزه ای of دیوار برشی",
+    )
+    assert build_bilingual_query_variants("liquefaction and pile foundation") == (
+        "liquefaction and pile foundation",
+        "روانگرایی and پی شمعی",
+    )
