@@ -181,7 +181,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             account = identity.resolve_session(request.cookies.get("wanger_session"))
             if account is None:
                 return Response(status_code=401, content="Authentication required")
-            permission = "read" if request.method in {"GET", "HEAD", "OPTIONS"} else "write"
+            permission = "read" if request.method in {"GET", "HEAD", "OPTIONS"} or request.url.path == "/api/auth/logout" else "write"
             try:
                 identity.authorize(account, permission)
             except PermissionDeniedError:
