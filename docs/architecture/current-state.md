@@ -3,7 +3,7 @@
 **Baseline date:** 2026-12-22  
 **Default branch baseline:** `main` after Phase 8 Video Rendering  
 **Current database schema:** v15  
-**Runtime:** Python 3.11+, SQLite, and the open-source `pypdf` runtime dependency
+**Runtime:** Python 3.11+, SQLite, `pypdf`, and `tzdata` for portable IANA timezone support
 
 This document is the authoritative snapshot of what exists in the repository. It distinguishes implemented behavior from planned product capabilities. A design document, open pull request, or roadmap item is not an implemented feature.
 
@@ -32,7 +32,7 @@ The engine should remain modular and provider-independent. AI, research retrieva
 | Revision export | Deterministic offline package with Markdown, canonical JSON, SHA-256 manifest, atomic no-replace publication on supported Windows/Linux paths | Export is not media production or YouTube publishing |
 | Visual planning and asset management | Storyboards from approved scripts; ordered scenes linked to script sections; scene-to-claim traceability; project-scoped asset metadata, rights/attribution, and readiness checks | No file ingestion, license interpretation, media generation, or publishing |
 | Audio and narration | Narration tracks snapshotted from approved immutable script revisions; paragraph-level segments; project/language pronunciation dictionaries with human review; estimated and manually editable cue timing; deterministic SRT/WebVTT export after approval | No audio generation/storage, transcription, waveform synchronization, automatic pronunciation inference, or bundled TTS provider |
-| Video rendering | Canonical SHA-256 manifests and optional local FFmpeg rendering of existing images, diagrams, video clips, pre-rendered animations, one narration recording, and SRT subtitles to MP4 | No generated media, motion graphics/transitions, music/effects, remote downloads, or publishing |
+| Video rendering | Canonical SHA-256 manifests and optional local FFmpeg rendering of existing images, diagrams, video clips, pre-rendered animations, one narration recording, and SRT subtitles to MP4 | No generated media, motion graphics/transitions, music/effects, remote downloads, or publishing |\n| YouTube release packaging | Phase 9 implementation on PR #49 (feature branch) | Not merged to main yet; release package builder, OAuth uploader, scheduling, and publishing are not part of the released baseline |
 | Editorial quality review | Deterministic, read-only checks over immutable revisions for evidence gaps, contradictions, traceability, repetition, supplied term variants, bilingual structure/claim parity, and approximate pacing | No truth verdict, source credibility score, semantic translation assessment, or automatic approval |
 | Quality automation | Ruff lint/format and pytest in GitHub Actions | No automated scientific fact-checking or grammar correction |
 
@@ -178,3 +178,4 @@ media, interpret animation briefs, add motion graphics/transitions/music/effects
 download remote assets, or publish. Output is reproducible from its manifest
 and inputs, but not promised bit-identical across different FFmpeg/codec builds.
 See [video-rendering.md](video-rendering.md).
+\n\n## Phase 9 design in progress\n\nThe proposed YouTube release and publishing boundary is specified in [youtube-packaging-publishing.md](youtube-packaging-publishing.md). This is a design artifact on the Phase 9 feature branch, not a released capability. Do not describe the repository as supporting YouTube packaging or publishing until implementation and acceptance tests are merged to main.\n

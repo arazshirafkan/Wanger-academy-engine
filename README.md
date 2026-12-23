@@ -18,8 +18,7 @@ deterministic SRT/WebVTT export; and manifest-driven local MP4 rendering from
 rights-cleared existing images, diagrams, video clips, pre-rendered animations,
 and a recorded narration track.
 
-Audio generation, media generation, motion graphics, and YouTube publishing
-remain future capabilities.
+Audio generation, media generation, and motion graphics remain future capabilities. Offline YouTube release packaging and an optional approval-gated uploader are available. Uploads require a configured Google OAuth desktop client, local OS keyring, and explicit operator approval.
 
 ## Requirements
 
@@ -229,6 +228,16 @@ to H.264/AAC MP4. It does not generate images, animation, speech, music, or
 effects, and does not download remote assets. See
 [Video Rendering architecture](docs/architecture/video-rendering.md).
 
+## YouTube release packaging
+
+Prepare an offline, private-by-default release package from a verified render manifest and MP4. Supply editor-reviewed metadata as UTF-8 JSON with `title`, `description`, `language` (`en` or `fa`), optional `category_id`, `tags`, and `chapters` (each with `start_seconds` and `title`). Optional thumbnail files must be PNG/JPEG; subtitles must be SRT/VTT.
+
+~~~bash
+wanger-academy youtube package ./exports/bridge.render.json ./exports/bridge.mp4 --metadata ./release-metadata.json --thumbnail ./exports/thumbnail.jpg --subtitles ./exports/subtitles.srt --output ./exports/bridge-youtube-release
+~~~
+
+The new output directory contains `release.json`, `manifest.json`, `description.txt`, `REVIEW.md`, and verified copies of the release files. SHA-256 hashes and script/render provenance are recorded. Existing destinations are rejected. Package creation never contacts YouTube. Optional upload support is available with `pip install -e '.[youtube]'` and Google OAuth desktop client credentials. OAuth refresh tokens and resumable session URLs are stored in the operating-system keyring, while non-secret upload state is kept in a separate SQLite database. Uploads require `youtube upload start ... --approve`; visibility defaults to private. If an upload outcome is ambiguous, the engine searches the channel's recent uploads for an exact release marker before allowing any further action. Scheduling uses YouTube's private-only publishAt field.
+
 ## Development checks
 
 ```bash
@@ -256,7 +265,7 @@ Architecture and product planning:
 - [Document revision and versioning](docs/architecture/document-revision-versioning.md)
 - [Revision evidence snapshots](docs/architecture/revision-evidence-snapshots.md)
 - [Revision export package](docs/architecture/revision-export-package.md)
-- [Video Rendering](docs/architecture/video-rendering.md)
+- [Video Rendering](docs/architecture/video-rendering.md)\n- [YouTube Packaging and Publishing design](docs/architecture/youtube-packaging-publishing.md)
 - [Development roadmap](docs/ROADMAP.md)
 
 ## Current limitations
@@ -520,3 +529,61 @@ passage to the existing evidence catalogue. This records traceability; it does
 not certify scientific truth.
 
 See [Smart Research Engine design](docs/superpowers/specs/2026-12-23-smart-research-design.md).
+
+
+## YouTube release packaging and publishing
+
+Build a private, reviewable release package from a verified render manifest and MP4.
+Optional thumbnail and subtitle files are copied into the package and included in
+its SHA-256 inventory:
+
+~~~bash
+wanger-academy youtube package ./exports/bridge.render.json ./exports/bridge.mp4 --metadata ./metadata/youtube.json --thumbnail ./assets/thumbnail.jpg --subtitles ./exports/bridge.fa.srt --output ./releases/bridge
+~~~
+
+Install the optional Google API dependencies before uploading:
+
+~~~bash
+python -m pip install -e ".[youtube]"
+~~~
+
+Create a Google Cloud OAuth Desktop application, enable YouTube Data API v3,
+and keep the downloaded client-secrets JSON outside the repository. Uploading
+requires explicit approval and defaults to private. Scheduling requires a
+future RFC3339 timestamp and keeps the video private until YouTube's scheduler
+publishes it:
+
+~~~bash
+wanger-academy youtube upload status ./releases/bridge --state-db ./data/youtube_uploads.db
+wanger-academy youtube upload start ./releases/bridge --client-secrets ./secrets/client_secret.json --state-db ./data/youtube_uploads.db --approve
+wanger-academy youtube upload start ./releases/bridge --client-secrets ./secrets/client_secret.json --state-db ./data/youtube_uploads.db --upload-captions --approve
+wanger-academy youtube upload start ./releases/bridge --client-secrets ./secrets/client_secret.json --state-db ./data/youtube_uploads.db --visibility private --schedule-at 2027-01-15T18:00:00+00:00 --approve
+~~~
+
+OAuth refresh tokens and resumable session URLs are stored in the operating
+system keyring, not in SQLite or release packages. SQLite contains only
+non-secret upload state. OAuth requests youtube.upload and youtube.readonly.
+The uploader adds an exact SHA-256 release marker to the uploaded description
+and scans the channel's 500 most recent uploads when an ambiguous result has no
+resumable session. If the marker is missing or multiple matches exist, it
+blocks duplicate creation and requires manual reconciliation in YouTube Studio.
+Custom thumbnails are uploaded automatically. Subtitle tracks are uploaded
+only when --upload-captions is supplied; this explicitly requests the broader
+youtube.force-ssl permission and may trigger a fresh Google consent screen.
+
+See [YouTube Packaging and Publishing](docs/architecture/youtube-packaging-publishing.md).
+
+
+The opt-in live smoke test uploads one private video to the configured channel.
+Run it only when you explicitly intend to create that private test upload:
+
+~~~bash
+export WANGER_YOUTUBE_LIVE_TEST_APPROVED=1
+export WANGER_YOUTUBE_CLIENT_SECRETS=/path/to/client_secret.json
+export WANGER_YOUTUBE_PACKAGE=/path/to/release
+export WANGER_YOUTUBE_STATE_DB=/path/to/youtube_uploads.db
+pytest -m not slow tests/test_youtube_live.py
+~~~
+
+On PowerShell, set the same environment variables with $env:NAME = "value"
+before running pytest. The normal CI suite leaves this live test skipped.
