@@ -468,10 +468,10 @@ def compare_reports(
         raise AnalyticsError("both analytics report IDs must exist")
     if earlier.channel_id != later.channel_id:
         raise AnalyticsError("cannot compare reports from different channels")
-    if earlier.video_id is None or later.video_id is None:
-        raise AnalyticsError("compare reports must each cover exactly one video")
     if earlier.video_id != later.video_id:
-        raise AnalyticsError("compare reports must cover the same single video")
+        raise AnalyticsError(
+            "compare reports must cover the same video or channel-wide scope"
+        )
     if earlier.project_id != later.project_id:
         raise AnalyticsError("cannot compare reports from different projects")
     if (earlier.period_end - earlier.period_start).days != (
