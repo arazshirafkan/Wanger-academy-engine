@@ -20,6 +20,8 @@ from wanger_academy_engine.narration_audio import (
     synthesize_narration_track,
 )
 from wanger_academy_engine.narration_providers import (
+    EdgeTTSProvider,
+    SpeechSynthesisRequest,
     SpeechSynthesisResult,
     SpeechWordBoundary,
 )
@@ -430,3 +432,72 @@ def test_v19_database_migrates_narration_timing_without_data_loss(tmp_path):
         after[0].end_ms,
         timing_source="tts",
     ).timing_source == "tts"
+
+
+
+def test_edge_tts_adapter_discovers_language_voices_and_returns_word_timing(
+    monkeypatch,
+):
+    import sys
+    import types
+
+    calls = {"voices": 0, "settings": None}
+
+    async def list_voices():
+        calls["voices"] += 1
+        return [
+            {
+                "Locale": "fa-IR",
+                "ShortName": "fa-IR-DilaraNeural",
+                "FriendlyName": "Persian Dilara",
+                "Gender": "Female",
+            },
+            {
+                "Locale": "en-US",
+                "ShortName": "en-US-AriaNeural",
+                "FriendlyName": "English Aria",
+                "Gender": "Female",
+            },
+        ]
+
+    class FakeCommunicate:
+        def __init__(self, text, voice, *, rate, pitch):
+            calls["settings"] = (text, voice, rate, pitch)
+
+        async def stream(self):
+            yield {"type": "audio", "data": b"fake-mp3"}
+            yield {
+                "type": "WordBoundary",
+                "offset": 0,
+                "duration": 2_500_000,
+                "text": "سلام",
+            }
+
+    monkeypatch.setitem(
+        sys.modules,
+        "edge_tts",
+        types.SimpleNamespace(
+            list_voices=list_voices,
+            Communicate=FakeCommunicate,
+        ),
+    )
+    provider = EdgeTTSProvider()
+    voices = provider.list_voices("fa")
+    assert [item["id"] for item in voices] == ["fa-IR-DilaraNeural"]
+    assert provider.list_voices("fa") == voices
+    assert calls["voices"] == 1
+
+    result = provider.synthesize(
+        SpeechSynthesisRequest(
+            track_id=__import__("uuid").uuid4(),
+            language="fa",
+            text="سلام به وانگر",
+            voice="fa-IR-DilaraNeural",
+            speed=1.15,
+            tone="warm",
+        )
+    )
+    assert result.audio_bytes == b"fake-mp3"
+    assert result.duration_ms == 430
+    assert result.word_boundaries[0].text == "سلام"
+    assert calls["settings"] == ("سلام به وانگر", "fa-IR-DilaraNeural", "+15%", "-5Hz")
