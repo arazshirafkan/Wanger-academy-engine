@@ -1,3 +1,4 @@
+# fmt: off
 from __future__ import annotations
 
 import sqlite3
@@ -20,14 +21,14 @@ def test_v17_database_migrates_to_v18_and_preserves_existing_data(tmp_path):
     initialize_database(database)
     with database_connection(database) as connection:
         connection.execute("PRAGMA user_version=17")
-        connection.execute("DROP TRIGGER IF EXISTS youtube_audience_snapshots_no_update")
-        connection.execute("DROP TRIGGER IF EXISTS youtube_audience_snapshots_no_delete")
+        connection.execute("DROP TRIGGER IF EXISTS youtube_audience_snapshots_no_update")  # noqa: E501
+        connection.execute("DROP TRIGGER IF EXISTS youtube_audience_snapshots_no_delete")  # noqa: E501
         connection.execute("DROP TABLE IF EXISTS youtube_audience_snapshots")
     initialize_database(database)
     with database_connection(database) as connection:
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 18
         assert connection.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='youtube_audience_snapshots'"
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='youtube_audience_snapshots'"  # noqa: E501
         ).fetchone()
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
 
@@ -54,7 +55,7 @@ def test_audience_migration_rolls_back_atomically(tmp_path, monkeypatch):
     with database_connection(database) as connection:
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 17
         assert connection.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='youtube_audience_snapshots'"
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='youtube_audience_snapshots'"  # noqa: E501
         ).fetchone() is None
 
 
@@ -76,7 +77,7 @@ def test_traffic_source_snapshot_is_immutable_and_integrity_checked(tmp_path):
     with pytest.raises(sqlite3.IntegrityError, match="immutable"):
         with database_connection(database) as connection:
             connection.execute(
-                "UPDATE youtube_audience_snapshots SET channel_id='other' WHERE report_id=?",
+                "UPDATE youtube_audience_snapshots SET channel_id='other' WHERE report_id=?",  # noqa: E501
                 (report.report_id,),
             )
 
@@ -89,7 +90,7 @@ def test_retention_snapshot_reports_sampled_segments_without_causal_claims(tmp_p
         kind="retention",
         start_date=date(2026, 1, 1),
         end_date=date(2026, 1, 31),
-        headers=["elapsedVideoTimeRatio", "audienceWatchRatio", "relativeRetentionPerformance"],
+        headers=["elapsedVideoTimeRatio", "audienceWatchRatio", "relativeRetentionPerformance"],  # noqa: E501
         rows=[[0.0, 1.0, 1.1], [0.25, 0.4, 0.9], [0.5, 0.3, 1.2]],
     )
     result = get_audience_report(tmp_path / "retention.db", report.report_id)
@@ -103,11 +104,11 @@ def test_retention_snapshot_reports_sampled_segments_without_causal_claims(tmp_p
 @pytest.mark.parametrize(
     ("kind", "headers", "rows", "message"),
     [
-        ("other", ["elapsedVideoTimeRatio", "audienceWatchRatio"], [[0.2, 0.5]], "kind"),
-        ("retention", ["elapsedVideoTimeRatio", "audienceWatchRatio"], [[1.1, 0.5]], "between 0 and 1"),
-        ("traffic_sources", ["insightTrafficSourceType", "views"], [["SEARCH", -1]], "non-negative"),
-        ("traffic_sources", ["insightTrafficSourceType", "views"], [["SEARCH", 1], ["SEARCH", 2]], "duplicate"),
-        ("traffic_sources", ["insightTrafficSourceType", "views"], [["SEARCH"]], "row length"),
+        ("other", ["elapsedVideoTimeRatio", "audienceWatchRatio"], [[0.2, 0.5]], "kind"),  # noqa: E501
+        ("retention", ["elapsedVideoTimeRatio", "audienceWatchRatio"], [[1.1, 0.5]], "between 0 and 1"),  # noqa: E501
+        ("traffic_sources", ["insightTrafficSourceType", "views"], [["SEARCH", -1]], "non-negative"),  # noqa: E501
+        ("traffic_sources", ["insightTrafficSourceType", "views"], [["SEARCH", 1], ["SEARCH", 2]], "duplicate"),  # noqa: E501
+        ("traffic_sources", ["insightTrafficSourceType", "views"], [["SEARCH"]], "row length"),  # noqa: E501
     ],
 )
 def test_invalid_audience_data_is_rejected(tmp_path, kind, headers, rows, message):
@@ -171,7 +172,7 @@ def test_provider_uses_official_dimension_and_header_order(monkeypatch):
     monkeypatch.setitem(sys.modules, "googleapiclient.discovery", discovery)
 
     provider = GoogleAudienceAnalyticsProvider(object(), "UC123")
-    headers, rows = provider.report("traffic_sources", date(2026, 1, 1), date(2026, 1, 7))
+    headers, rows = provider.report("traffic_sources", date(2026, 1, 1), date(2026, 1, 7))  # noqa: E501
     assert headers == ["views", "insightTrafficSourceType", "estimatedMinutesWatched"]
     assert rows == [[17, "YT_SEARCH", 9.5]]
     assert calls[0]["ids"] == "channel==UC123"

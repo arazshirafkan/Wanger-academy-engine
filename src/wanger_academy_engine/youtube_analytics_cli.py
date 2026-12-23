@@ -6,12 +6,6 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from wanger_academy_engine.youtube_audience import (
-    AudienceAnalyticsError,
-    GoogleAudienceAnalyticsProvider,
-    fetch_audience_report,
-    get_audience_report,
-)
 from wanger_academy_engine.youtube_analytics import (
     AnalyticsError,
     GoogleAnalyticsProvider,
@@ -21,6 +15,12 @@ from wanger_academy_engine.youtube_analytics import (
     import_csv_report,
     list_reports,
     summarize_report,
+)
+from wanger_academy_engine.youtube_audience import (
+    AudienceAnalyticsError,
+    GoogleAudienceAnalyticsProvider,
+    fetch_audience_report,
+    get_audience_report,
 )
 
 
@@ -71,8 +71,12 @@ def add_analytics_parser(commands: argparse._SubParsersAction) -> None:
         "audience-fetch",
         help="fetch read-only traffic-source or audience-retention analytics",
     )
-    audience_fetch.add_argument("--kind", choices=("traffic_sources", "retention"), required=True)
-    audience_fetch.add_argument("--video-id", help="required for retention; optional for traffic sources")
+    audience_fetch.add_argument(
+        "--kind", choices=("traffic_sources", "retention"), required=True
+    )
+    audience_fetch.add_argument(
+        "--video-id", help="required for retention; optional for traffic sources"
+    )
     audience_fetch.add_argument("--channel-id", help="select a managed channel")
     audience_fetch.add_argument("--start-date", type=_parse_iso_date, required=True)
     audience_fetch.add_argument("--end-date", type=_parse_iso_date, required=True)
@@ -297,7 +301,10 @@ def handle_analytics_command(args: argparse.Namespace) -> int:
             print(f"Kind: {report.kind}")
             print(f"Rows: {report.row_count}")
             print(f"SHA-256: {report.data_sha256}")
-            print("Note: YouTube Analytics data is delayed and may be privacy-thresholded.")
+            print(
+                "Note: YouTube Analytics data is delayed and may be "
+                "privacy-thresholded."
+            )
             return 0
         if args.analytics_command == "audience-report":
             print(json.dumps(
