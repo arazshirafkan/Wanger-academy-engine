@@ -1056,8 +1056,10 @@ class UsageLedger:
             )
             rows = db.execute(
                 """SELECT COUNT(*) AS requests,
-                    COALESCE(SUM(input_tokens),0) AS input_tokens,
-                    COALESCE(SUM(output_tokens),0) AS output_tokens,
+                    COALESCE(SUM(CASE WHEN status IN ('reserved','completed')
+                        THEN input_tokens ELSE 0 END),0) AS input_tokens,
+                    COALESCE(SUM(CASE WHEN status IN ('reserved','completed')
+                        THEN output_tokens ELSE 0 END),0) AS output_tokens,
                     COALESCE(SUM(cost_usd),0) AS cost_usd
                 FROM usage_events
                 WHERE provider_id=? AND created_at>=?""",
@@ -1155,8 +1157,10 @@ class UsageLedger:
             usage = db.execute(
                 """SELECT COUNT(*) AS requests,
                     SUM(CASE WHEN status='failed' THEN 1 ELSE 0 END) AS failed_requests,
-                    COALESCE(SUM(input_tokens),0) AS input_tokens,
-                    COALESCE(SUM(output_tokens),0) AS output_tokens,
+                    COALESCE(SUM(CASE WHEN status IN ('reserved','completed')
+                        THEN input_tokens ELSE 0 END),0) AS input_tokens,
+                    COALESCE(SUM(CASE WHEN status IN ('reserved','completed')
+                        THEN output_tokens ELSE 0 END),0) AS output_tokens,
                     COUNT(cost_usd) AS priced_requests,
                     SUM(cost_usd) AS cost_usd
                 FROM usage_events
