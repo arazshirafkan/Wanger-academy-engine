@@ -33,7 +33,10 @@ def test_upload_extract_search_and_technical_analysis(tmp_path):
 
     analysis = store.analyze_technical(UUID(doc["id"]))
     assert "structural" in analysis["detected_disciplines"]
-    assert any(item["unit"].lower() == "mpa" for item in analysis["dimensions_and_units"])
+    assert any(
+        item["unit"].lower() == "mpa"
+        for item in analysis["dimensions_and_units"]
+    )
     assert analysis["scales"] == ["1:100"]
     assert analysis["limitations"]
 
@@ -89,7 +92,10 @@ def test_managed_document_http_upload_preview_search_and_versioning(tmp_path):
     boot = client.post(
         "/api/auth/bootstrap",
         headers=origin,
-        json={"email": "owner@example.test", "password": "correct horse battery staple"},
+        json={
+            "email": "owner@example.test",
+            "password": "correct horse battery staple",
+        },
     )
     assert boot.status_code == 201
     project = client.post(
@@ -98,7 +104,10 @@ def test_managed_document_http_upload_preview_search_and_versioning(tmp_path):
     project_id = project.json()["id"]
 
     uploaded = client.post(
-        f"/api/projects/{project_id}/documents/files?filename=plan-notes.txt&title=Plan%20notes",
+        (
+            f"/api/projects/{project_id}/documents/files?"
+            "filename=plan-notes.txt&title=Plan%20notes"
+        ),
         headers={**origin, "content-type": "text/plain"},
         content=b"Foundation plan: footing width 1200 mm and concrete strength 30 MPa.",
     )
