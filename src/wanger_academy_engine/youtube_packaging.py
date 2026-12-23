@@ -172,7 +172,11 @@ def _validate_subtitle(path: Path) -> None:
         if not lines or not lines[0].startswith("WEBVTT"):
             raise ReleasePackageError("WebVTT subtitle must start with WEBVTT")
         header_end = next(
-            (index for index, line in enumerate(lines[1:], start=1) if not line.strip()),
+            (
+                index
+                for index, line in enumerate(lines[1:], start=1)
+                if not line.strip()
+            ),
             len(lines),
         )
         lines = lines[header_end + 1 :]
