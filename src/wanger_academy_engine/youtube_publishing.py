@@ -177,7 +177,12 @@ class GoogleYouTubeProvider:
             "tags": metadata.get("tags", []),
             "categoryId": str(metadata.get("category_id", "27")),
             "defaultLanguage": metadata.get("language", "en"),
-        }, "status": {"privacyStatus": visibility, "selfDeclaredMadeForKids": bool(metadata.get("made_for_kids", False))}}
+        }, "status": {
+            "privacyStatus": visibility,
+            "selfDeclaredMadeForKids": bool(metadata.get("made_for_kids", False)),
+        }}
+        if metadata.get("publish_at"):
+            body["status"]["publishAt"] = metadata["publish_at"]
         media = MediaFileUpload(str(package / "video.mp4"), chunksize=CHUNK_SIZE, resumable=True, mimetype="video/mp4")
         return self.client.videos().insert(part="snippet,status", body=body, media_body=media)
 
@@ -264,7 +269,7 @@ def start_upload(package_path: str | Path, database_path: str | Path, provider: 
         if parsed.tzinfo is None or parsed <= datetime.now(timezone.utc):
             raise PublishingError("schedule_at must be a future timezone-aware timestamp")
         if visibility != "private":
-            raise PublishingError("scheduled uploads must remain private until YouTube scheduling is explicitly supported")
+            raise PublishingError("YouTube scheduled publishing requires private visibility")
     store = UploadStateStore(database_path)
     state = store.reserve(digest, package, visibility, schedule_at)
     if state.status == "uploaded":
@@ -283,7 +288,10 @@ def start_upload(package_path: str | Path, database_path: str | Path, provider: 
     store.update(digest, status="uploading")
     try:
         if not session:
-            begun = provider.begin(package, release["metadata"], visibility)
+            upload_metadata = dict(release["metadata"])
+            if schedule_at:
+                upload_metadata["publish_at"] = parsed.astimezone(UTC).isoformat()
+            begun = provider.begin(package, upload_metadata, visibility)
             if isinstance(begun, str):
                 session, initial_offset = begun, 0
             else:
