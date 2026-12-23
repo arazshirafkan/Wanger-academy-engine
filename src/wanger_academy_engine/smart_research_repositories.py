@@ -196,6 +196,7 @@ class SmartResearchRepository:
         if not isinstance(query, str) or not query.strip():
             raise ValueError("query must be a non-empty string")
         saved: list[UUID] = []
+        analysis_id = str(uuid4())
         now = datetime.now(UTC).isoformat()
         with database_connection(self._database_path, immediate=True) as connection:
             for item in recommendations:
@@ -203,14 +204,15 @@ class SmartResearchRepository:
                 connection.execute(
                     """
                     INSERT INTO smart_research_recommendations (
-                        recommendation_id, query, term, rationale,
+                        recommendation_id, analysis_id, query, term, rationale,
                         evidence_sources_json, evidence_pages_json, review_status,
                         created_at, reviewed_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, NULL)
-                    ON CONFLICT(query, term) DO NOTHING
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, NULL)
+                    ON CONFLICT(analysis_id, term) DO NOTHING
                     """,
                     (
                         str(recommendation_id),
+                        analysis_id,
                         query.strip(),
                         item.term,
                         item.reason,
@@ -223,9 +225,9 @@ class SmartResearchRepository:
                     """
                     SELECT recommendation_id
                     FROM smart_research_recommendations
-                    WHERE query = ? AND term = ?
+                    WHERE analysis_id = ? AND term = ?
                     """,
-                    (query.strip(), item.term),
+                    (analysis_id, item.term),
                 ).fetchone()
                 if row is None:
                     raise RuntimeError("research recommendation was not persisted")
