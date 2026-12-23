@@ -12,6 +12,15 @@ from wanger_academy_engine.narration_models import (
     PronunciationNotation,
     PronunciationReviewStatus,
 )
+from wanger_academy_engine.narration_audio import (
+    latest_segment_audio,
+    latest_track_audio,
+    synthesize_narration_track,
+)
+from wanger_academy_engine.narration_providers import (
+    SpeechSynthesisResult,
+    SpeechWordBoundary,
+)
 from wanger_academy_engine.narration_repositories import NarrationRepository
 from wanger_academy_engine.narration_services import NarrationService
 from wanger_academy_engine.planning_models import ContentPlanStatus
@@ -25,7 +34,11 @@ from wanger_academy_engine.script_models import ScriptDraftStatus
 from wanger_academy_engine.script_repositories import ScriptDevelopmentRepository
 from wanger_academy_engine.script_services import ScriptDevelopmentService
 from wanger_academy_engine.services import ProjectService, ResearchService
+from wanger_academy_engine.infrastructure import FileStore
 from wanger_academy_engine.storage import database_connection
+from wanger_academy_engine.visual_models import VisualAssetType
+from wanger_academy_engine.visual_repositories import VisualRepository
+from wanger_academy_engine.visual_services import VisualPlanningService
 
 
 def _approved_script(database):
@@ -240,3 +253,106 @@ def test_narration_cli_creates_and_lists_tracks(tmp_path, capsys):
     )
     assert result == 0
     assert "revision" in capsys.readouterr().out
+
+
+
+class _FakeSpeechProvider:
+    def __init__(self):
+        self.requests = []
+
+    def synthesize(self, request):
+        self.requests.append(request)
+        payload = ("MP3:" + request.text).encode("utf-8")
+        return SpeechSynthesisResult(
+            provider_id="fake-tts",
+            model_id=request.voice,
+            audio_bytes=payload,
+            media_type="audio/mpeg",
+            duration_ms=2400 + len(self.requests) * 100,
+            word_boundaries=(
+                SpeechWordBoundary("spoken", 0, 1800),
+                SpeechWordBoundary("word", 1800, 500),
+            ),
+        )
+
+    def list_voices(self, language):
+        return ({"id": "fake-voice", "name": "Fake Voice", "locale": language},)
+
+
+def test_tts_generates_track_audio_and_regenerates_one_segment(tmp_path, monkeypatch):
+    from wanger_academy_engine import narration_audio
+
+    database = tmp_path / "tts.sqlite3"
+    project, _, revision = _approved_script(database)
+    narration = NarrationService(NarrationRepository(database))
+    track = narration.create_track(revision.revision_id)
+    segments = narration.list_segments(track.track_id)
+    files = FileStore(tmp_path / "managed")
+    visuals = VisualPlanningService(VisualRepository(database))
+    provider = _FakeSpeechProvider()
+    monkeypatch.setattr(
+        narration_audio, "_concat_mp3", lambda parts: b"".join(parts)
+    )
+
+    generated = synthesize_narration_track(
+        narration=narration,
+        provider=provider,
+        files=files,
+        visual_service=visuals,
+        track_id=track.track_id,
+        voice="fake-voice",
+        speed=1.0,
+        tone="warm",
+    )
+
+    assert generated["duration_ms"] == 5100
+    assert generated["rights_status"] == "pending"
+    assert len(provider.requests) == 2
+    assert all(item.timing_source == "tts" for item in narration.list_segments(track.track_id))
+    assert files.read(latest_segment_audio(narration, track.track_id)[str(segments[0].segment_id)]["path"]).startswith(b"MP3:")
+    assert latest_track_audio(narration, visuals, track)["asset_id"] == generated["asset_id"]
+    audio_asset = next(
+        item for item in visuals.list_assets(project.project_id)
+        if item.asset_id.hex == generated["asset_id"].replace("-", "")
+    )
+    assert audio_asset.asset_type is VisualAssetType.AUDIO
+
+    regenerated = synthesize_narration_track(
+        narration=narration,
+        provider=provider,
+        files=files,
+        visual_service=visuals,
+        track_id=track.track_id,
+        voice="fake-voice",
+        speed=1.1,
+        tone="energetic",
+        segment_id=segments[0].segment_id,
+    )
+    assert len(provider.requests) == 3
+    assert regenerated["asset_id"] != generated["asset_id"]
+    latest = latest_segment_audio(narration, track.track_id)
+    assert latest[str(segments[0].segment_id)]["speed"] == 1.1
+    assert latest[str(segments[1].segment_id)]["speed"] == 1.0
+    assert latest_track_audio(narration, visuals, track)["asset_id"] == regenerated["asset_id"]
+
+
+def test_tts_generation_requires_full_track_before_partial_regeneration(tmp_path):
+    from wanger_academy_engine import narration_audio
+
+    database = tmp_path / "tts-partial.sqlite3"
+    _, _, revision = _approved_script(database)
+    narration = NarrationService(NarrationRepository(database))
+    track = narration.create_track(revision.revision_id)
+    segment = narration.list_segments(track.track_id)[0]
+    with pytest.raises(ValueError, match="complete narration once"):
+        synthesize_narration_track(
+            narration=narration,
+            provider=_FakeSpeechProvider(),
+            files=FileStore(tmp_path / "managed"),
+            visual_service=VisualPlanningService(VisualRepository(database)),
+            track_id=track.track_id,
+            voice="fake-voice",
+            speed=1.0,
+            tone="neutral",
+            segment_id=segment.segment_id,
+        )
