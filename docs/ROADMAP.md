@@ -299,7 +299,8 @@ traffic-source/geography/demographic breakdowns, audience-retention curves,
 revenue, experiments/A-B testing, automated scheduling, and automatic
 content edits remain outside scope. YouTube Analytics data is delayed and
 daily boundaries use Pacific time. API credentials are stored in the OS
-keyring; no live API call is required by CI.
+keyring; CI uses a fake API client. An opt-in read-only live smoke test is
+available for an operator-configured Google account; it performs no writes.
 
 See [YouTube Analytics architecture](architecture/youtube-analytics.md).
 
