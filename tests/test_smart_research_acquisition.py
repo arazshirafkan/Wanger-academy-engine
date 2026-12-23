@@ -173,7 +173,6 @@ def test_download_rejects_non_pdf_body_even_when_content_type_claims_pdf():
         )
 
 
-
 def test_pdf_intake_preserves_download_url_and_provider_provenance(tmp_path):
     pdf_path = tmp_path / "downloaded.pdf"
     writer = PdfWriter()
