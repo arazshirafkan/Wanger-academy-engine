@@ -236,7 +236,7 @@ Prepare an offline, private-by-default release package from a verified render ma
 wanger-academy youtube package ./exports/bridge.render.json ./exports/bridge.mp4 --metadata ./release-metadata.json --thumbnail ./exports/thumbnail.jpg --subtitles ./exports/subtitles.srt --output ./exports/bridge-youtube-release
 ~~~
 
-The new output directory contains `release.json`, `manifest.json`, `description.txt`, `REVIEW.md`, and verified copies of the release files. SHA-256 hashes and script/render provenance are recorded. Existing destinations are rejected. This command never contacts YouTube, stores credentials, uploads, schedules, or publishes; live upload remains a separate future capability and requires explicit operator approval.
+The new output directory contains `release.json`, `manifest.json`, `description.txt`, `REVIEW.md`, and verified copies of the release files. SHA-256 hashes and script/render provenance are recorded. Existing destinations are rejected. Package creation never contacts YouTube. Optional upload support is available with `pip install -e '.[youtube]'` and Google OAuth desktop client credentials. OAuth refresh tokens and resumable session URLs are stored in the operating-system keyring, while non-secret upload state is kept in a separate SQLite database. Uploads require `youtube upload start ... --approve`; visibility defaults to private. If an upload outcome is ambiguous and cannot be reconciled automatically, the engine blocks duplicate retries and requires manual reconciliation in YouTube Studio. Scheduling is not yet enabled.
 
 ## Development checks
 
