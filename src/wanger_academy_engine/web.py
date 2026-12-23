@@ -1591,8 +1591,16 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         }
 
     @app.get("/api/render/jobs")
-    def render_job_status():
-        return {"counts": job_queue.counts(), "queue": "render"}
+    def render_job_status(limit: int = 50):
+        try:
+            jobs = [
+                item
+                for item in job_queue.recent(limit)
+                if item["queue_name"] == "render"
+            ]
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {"counts": job_queue.counts(), "queue": "render", "jobs": jobs}
 
     @app.post("/api/render/jobs", status_code=202)
     def enqueue_render(payload: RenderEnqueue):
