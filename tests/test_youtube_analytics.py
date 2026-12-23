@@ -696,3 +696,13 @@ def test_google_analytics_adapter_queries_selected_channel_id(monkeypatch):
         "video-selected", date(2026, 9, 1), date(2026, 9, 2)
     )
     assert rows[0].metrics["views"] == 5
+
+
+
+def test_analytics_oauth_requests_read_only_scopes_only():
+    from wanger_academy_engine.youtube_analytics_cli import ANALYTICS_SCOPES
+
+    assert set(ANALYTICS_SCOPES) == {
+        "https://www.googleapis.com/auth/yt-analytics.readonly",
+        "https://www.googleapis.com/auth/youtube.readonly",
+    }
