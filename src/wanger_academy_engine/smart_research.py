@@ -503,9 +503,7 @@ def extract_candidate_claims(
             claims.append(
                 CandidateClaim(
                     sentence,
-                    CandidateEvidence(
-                    page_number, start, end, sentence, source_id, intake_id
-                ),
+                    CandidateEvidence(page_number, start, end, sentence, source_id, intake_id),
                 )
             )
     return tuple(claims)
