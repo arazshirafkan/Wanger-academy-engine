@@ -105,6 +105,7 @@ def test_api_requires_login_and_bootstrap_is_one_time(tmp_path):
     pytest.importorskip("fastapi")
     pytest.importorskip("httpx")
     from fastapi.testclient import TestClient
+
     from wanger_academy_engine.web import create_app
 
     client = TestClient(create_app(tmp_path / "auth.sqlite"))
@@ -180,6 +181,7 @@ def test_https_public_origin_marks_session_cookie_secure(tmp_path, monkeypatch):
     pytest.importorskip("fastapi")
     pytest.importorskip("httpx")
     from fastapi.testclient import TestClient
+
     from wanger_academy_engine.web import create_app
 
     monkeypatch.setenv("WANGER_PUBLIC_ORIGIN", "https://academy.example")
