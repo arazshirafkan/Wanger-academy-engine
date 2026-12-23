@@ -15,10 +15,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from wanger_academy_engine.infrastructure import (
     APIKeyStore,
     AuthenticationError,
+    EncryptedFileStore,
+    FileStore,
     configure_logging,
     IdentityStore,
     InfrastructureError,
     PermissionDeniedError,
+    UnsafePathError,
 )
 from wanger_academy_engine.models import DocumentaryProject, ProjectStatus, StageType
 from wanger_academy_engine.repositories import (
@@ -168,7 +171,20 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     domain_database = Path(database_path) if database_path is not None else default_database_path()
     identity = IdentityStore(domain_database.with_name(domain_database.name + ".identity.sqlite3"))
     api_keys = APIKeyStore()
+    storage_root = Path(
+        os.environ.get(
+            "WANGER_FILE_STORAGE_ROOT",
+            str(domain_database.with_name(domain_database.name + ".files")),
+        )
+    )
+    encryption_key = os.environ.get("WANGER_FILE_ENCRYPTION_KEY")
+    files = (
+        EncryptedFileStore(storage_root, encryption_key.encode("ascii"))
+        if encryption_key
+        else FileStore(storage_root)
+    )
     app.state.identity_store = identity
+    app.state.file_store = files
     logger = configure_logging(
         domain_database.with_name(domain_database.name + ".logs") / "web.log",
         logger_name="wanger_academy.web." + str(domain_database.resolve()),
@@ -309,6 +325,47 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         except InfrastructureError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         return {"provider": provider, "configured": False}
+
+    @app.put("/api/files/{relative_path:path}")
+    async def upload_managed_file(relative_path: str, request: Request):
+        raw_length = request.headers.get("content-length")
+        if raw_length is None:
+            raise HTTPException(status_code=411, detail="Content-Length is required")
+        try:
+            content_length = int(raw_length)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="Invalid Content-Length") from exc
+        if content_length < 0 or content_length > files.max_file_bytes:
+            raise HTTPException(status_code=413, detail="File exceeds configured size limit")
+        data = await request.body()
+        if len(data) != content_length or len(data) > files.max_file_bytes:
+            raise HTTPException(status_code=413, detail="File size does not match allowed limits")
+        try:
+            return files.put(relative_path, data)
+        except UnsafePathError as exc:
+            raise HTTPException(status_code=400, detail="Unsafe file path") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=413, detail=str(exc)) from exc
+
+    @app.get("/api/files/{relative_path:path}")
+    def download_managed_file(relative_path: str):
+        try:
+            data = files.read(relative_path)
+        except UnsafePathError as exc:
+            raise HTTPException(status_code=400, detail="Unsafe file path") from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail="File not found") from exc
+        return Response(content=data, media_type="application/octet-stream")
+
+    @app.delete("/api/files/{relative_path:path}")
+    def delete_managed_file(relative_path: str):
+        try:
+            deleted = files.delete(relative_path)
+        except UnsafePathError as exc:
+            raise HTTPException(status_code=400, detail="Unsafe file path") from exc
+        if not deleted:
+            raise HTTPException(status_code=404, detail="File not found")
+        return {"deleted": True}
 
     @app.get("/api/admin/users")
     def list_accounts(request: Request):
