@@ -322,7 +322,8 @@ def test_budgeted_provider_releases_failed_reservations(tmp_path: Path):
     with pytest.raises(ProviderRequestError):
         provider.generate(failed_request)
     summary = ledger.summary("fake")
-    assert summary["usage"]["requests"] == 1
+    assert summary["usage"]["requests"] == 2
+    assert summary["usage"]["failed_requests"] == 1
     assert summary["usage"]["input_tokens"] == 7
     assert summary["usage"]["output_tokens"] == 3
 
