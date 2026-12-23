@@ -61,6 +61,7 @@ from wanger_academy_engine.workflow import (
     WorkflowService,
 )
 
+
 class AuthCredentials(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
