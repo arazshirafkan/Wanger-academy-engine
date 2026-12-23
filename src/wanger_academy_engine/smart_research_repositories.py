@@ -472,6 +472,14 @@ class SmartResearchRepository:
                 """,
                 (str(claim_id), now, str(candidate_id)),
             )
+            connection.execute(
+                """
+                INSERT INTO smart_research_review_events (
+                    entity_type, entity_id, decision, note, occurred_at
+                ) VALUES ('candidate', ?, 'promote', ?, ?)
+                """,
+                (str(candidate_id), f"canonical claim {claim_id}", now),
+            )
         return claim_id
 
     def review_candidate(
