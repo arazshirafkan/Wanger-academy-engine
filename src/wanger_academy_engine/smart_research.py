@@ -394,9 +394,7 @@ def build_bilingual_query_variants(query: str) -> tuple[str, ...]:
     if not isinstance(query, str) or not query.strip():
         raise ValueError("query must be a non-empty string")
     original = query.strip()
-    normalized = (
-        original.replace("ي", "ی").replace("ك", "ک").replace("\u200c", " ")
-    )
+    normalized = original.replace("ي", "ی").replace("ك", "ک").replace("\u200c", " ")
     translations = {}
     for english, persian in _BILINGUAL_TERM_PAIRS:
         translations[english.casefold()] = persian
