@@ -481,6 +481,24 @@ def test_persian_candidate_extraction_preserves_page_offsets_and_punctuation():
     assert first[claims[0].evidence.start : claims[0].evidence.end] == claims[0].text
 
 
+def test_persian_digits_and_mass_units_are_normalized_for_conflicts():
+    equivalent = extract_candidate_claims(
+        [
+            "ظرفیت باربری پی برابر با ۱۲۰ تن است.",
+            "ظرفیت باربری پی برابر با ۱۲۰۰۰۰ کیلوگرم است.",
+        ]
+    )
+    conflicting = extract_candidate_claims(
+        [
+            "ظرفیت باربری پی برابر با ۱۲۰ تن است.",
+            "ظرفیت باربری پی برابر با ۱۵۰۰۰۰ کیلوگرم است.",
+        ]
+    )
+
+    assert detect_potential_contradictions(equivalent) == ()
+    assert detect_potential_contradictions(conflicting)
+
+
 def test_persian_negation_is_detected_in_candidate_conflicts():
     claims = extract_candidate_claims([
         "ظرفیت باربری پی برابر با ۱۰۰ تن است.",
