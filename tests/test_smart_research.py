@@ -33,6 +33,12 @@ def test_crossref_provider_normalizes_scholarly_metadata():
                     "author": [{"given": "Ada", "family": "Lovelace"}],
                     "published": {"date-parts": [[2024, 5, 2]]},
                     "URL": "https://doi.org/10.5555/bridge.2024",
+                    "link": [
+                        {
+                            "URL": "https://arxiv.org/pdf/2401.00001.pdf",
+                            "content-type": "application/pdf",
+                        }
+                    ],
                     "type": "journal-article",
                 }
             ]
@@ -44,6 +50,7 @@ def test_crossref_provider_normalizes_scholarly_metadata():
 
     assert len(results) == 1
     assert results[0].doi == "10.5555/bridge.2024"
+    assert results[0].pdf_url == "https://arxiv.org/pdf/2401.00001.pdf"
     assert results[0].authors == ("Ada Lovelace",)
     assert results[0].publication_date.isoformat() == "2024-05-02"
 
@@ -57,6 +64,9 @@ def test_openalex_provider_extracts_authorship_and_citation_count():
                 "publication_date": "2022-03-01",
                 "authorships": [{"author": {"display_name": "Research Group"}}],
                 "primary_location": {"landing_page_url": "https://example.org/paper"},
+                "best_oa_location": {
+                    "pdf_url": "https://arxiv.org/pdf/2401.00001.pdf"
+                },
                 "cited_by_count": 12,
             }
         ]
@@ -67,6 +77,7 @@ def test_openalex_provider_extracts_authorship_and_citation_count():
 
     assert hit.doi == "10.1234/concrete"
     assert hit.authors == ("Research Group",)
+    assert hit.pdf_url == "https://arxiv.org/pdf/2401.00001.pdf"
     assert hit.cited_by_count == 12
     assert hit.publication_date.isoformat() == "2022-03-01"
 
