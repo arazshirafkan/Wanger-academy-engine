@@ -1714,10 +1714,21 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         if asset is None or asset.asset_type is not VisualAssetType.AUDIO:
             raise HTTPException(status_code=404, detail="Narration audio not found")
         try:
-            metadata = json.loads(asset.notes or "{}").get("wanger_tts", {})
-            if metadata.get("kind") != "track" or metadata.get("track_id") != str(
-                track_id
-            ):
+            belongs_to_track = False
+            for event in narration_service.history(track_id):
+                if event["event_type"] != "audio_track_generated":
+                    continue
+                try:
+                    metadata = json.loads(str(event["note"]))
+                except (TypeError, json.JSONDecodeError):
+                    continue
+                if (
+                    metadata.get("track_id") == str(track_id)
+                    and metadata.get("asset_id") == str(asset_id)
+                ):
+                    belongs_to_track = True
+                    break
+            if not belongs_to_track:
                 raise HTTPException(status_code=404, detail="Narration audio not found")
             relative = (
                 Path(asset.local_path).resolve().relative_to(files.root.resolve())
