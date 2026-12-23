@@ -150,7 +150,8 @@ class DocumentStore:
         allowed = {
             "application/pdf", "image/png", "image/jpeg", "image/webp",
             "image/tiff", "text/plain", "text/markdown",
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/vnd.openxmlformats-officedocument."
+                "wordprocessingml.document",
         }
         if media_type not in allowed:
             raise DocumentError("Unsupported document type")
@@ -170,7 +171,8 @@ class DocumentStore:
                      current_version, created_at, updated_at)
                     VALUES (?, ?, ?, ?, ?, 1, ?, ?)""",
                     (
-                        document_id, str(project_id), label, safe_name, media_type, now, now
+                        document_id, str(project_id), label, safe_name,
+                        media_type, now, now
                     ),
                 )
                 db.execute(
