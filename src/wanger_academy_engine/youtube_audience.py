@@ -17,7 +17,7 @@ from typing import Any
 
 from wanger_academy_engine.storage import database_connection, initialize_database
 
-TRAFFIC_METRICS = ("views", "estimatedMinutesWatched", "averageViewDuration")
+TRAFFIC_METRICS = ("engagedViews", "views", "estimatedMinutesWatched")
 RETENTION_METRICS = (
     "audienceWatchRatio",
     "relativeRetentionPerformance",
