@@ -917,6 +917,8 @@ class UsageLedger:
                     input_tokens INTEGER NOT NULL,
                     output_tokens INTEGER NOT NULL,
                     cost_usd REAL,
+                    input_price_per_million REAL,
+                    output_price_per_million REAL,
                     status TEXT NOT NULL CHECK(status IN ('reserved','completed','failed')),
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
@@ -1063,11 +1065,13 @@ class UsageLedger:
             db.execute(
                 """INSERT INTO usage_events (
                     reservation_id,provider_id,model_id,input_tokens,output_tokens,
-                    cost_usd,status,created_at,updated_at
-                ) VALUES (?,?,?,?,?,?,'reserved',?,?)""",
+                    cost_usd,input_price_per_million,output_price_per_million,
+                    status,created_at,updated_at
+                ) VALUES (?,?,?,?,?,?,?,?,?, 'reserved',?,?)""",
                 (
                     reservation_id, provider_id, model_id, estimated_input_tokens,
-                    max_output_tokens, estimated_cost, _utc_text(now), _utc_text(now),
+                    max_output_tokens, estimated_cost, input_price, output_price,
+                    _utc_text(now), _utc_text(now),
                 ),
             )
         return reservation_id
@@ -1087,11 +1091,9 @@ class UsageLedger:
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
-                """SELECT e.provider_id,e.status,l.input_price_per_million,
-                    l.output_price_per_million
-                FROM usage_events e LEFT JOIN usage_limits l
-                    ON l.provider_id=e.provider_id
-                WHERE e.reservation_id=?""",
+                """SELECT provider_id,status,input_price_per_million,
+                    output_price_per_million
+                FROM usage_events WHERE reservation_id=?""",
                 (reservation_id,),
             ).fetchone()
             if row is None or row["status"] != "reserved":
