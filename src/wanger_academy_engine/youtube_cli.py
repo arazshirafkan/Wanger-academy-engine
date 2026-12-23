@@ -1,4 +1,5 @@
 """Command-line interface for offline YouTube release packaging."""
+
 import argparse
 import json
 import sys
