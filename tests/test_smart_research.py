@@ -88,7 +88,10 @@ def test_search_isolates_provider_failure_and_deduplicates_by_doi():
 
     providers = [
         Provider("first", [SearchHit("Bridge design", "first", doi="10.1234/a")]),
-        Provider("second", [SearchHit("Bridge design research", "second", doi="10.1234/a")]),
+        Provider(
+            "second",
+            [SearchHit("Bridge design research", "second", doi="10.1234/a")],
+        ),
         Provider("offline", error=True),
     ]
     report = SmartResearchService(providers).search("bridge design", limit=10)
@@ -110,7 +113,10 @@ def test_search_validates_query_and_limit():
 
 def test_candidate_extraction_preserves_exact_page_and_offsets():
     first = "The bridge has a measured maximum load capacity of 120 tons."
-    second = "A descriptive paragraph containing no technical finding or numerical observation."
+    second = (
+        "A descriptive paragraph containing no technical finding "
+        "or numerical observation."
+    )
     claims = extract_candidate_claims([first, second])
 
     assert len(claims) == 1
@@ -142,8 +148,14 @@ def test_contradiction_detector_flags_polarity_and_numeric_conflicts():
 
 def test_contradiction_detector_ignores_unrelated_claims():
     claims = (
-        CandidateClaim("Concrete gains strength over time.", CandidateEvidence(1, 0, 37, "Concrete gains strength over time.")),
-        CandidateClaim("Wind speed increased in the region.", CandidateEvidence(2, 0, 37, "Wind speed increased in the region.")),
+        CandidateClaim(
+            "Concrete gains strength over time.",
+            CandidateEvidence(1, 0, 37, "Concrete gains strength over time."),
+        ),
+        CandidateClaim(
+            "Wind speed increased in the region.",
+            CandidateEvidence(2, 0, 37, "Wind speed increased in the region."),
+        ),
     )
 
     assert detect_potential_contradictions(claims) == ()
@@ -158,7 +170,9 @@ def test_recommendations_are_deterministic_and_include_page_rationale():
     recommendations = recommend_complementary_topics("bridge foundations", claims)
 
     assert recommendations
-    assert recommendations == recommend_complementary_topics("bridge foundations", claims)
+    assert recommendations == recommend_complementary_topics(
+        "bridge foundations", claims
+    )
     assert all(item.evidence_pages for item in recommendations)
     assert all(item.term not in {"bridge", "foundations"} for item in recommendations)
 
@@ -194,15 +208,27 @@ def test_research_intake_can_recover_exact_pdf_page_boundaries(tmp_path):
 def test_cross_source_mode_ignores_same_source_and_flags_independent_sources():
     first = CandidateClaim(
         "The bridge has a maximum load capacity of 100 tons.",
-        CandidateEvidence(1, 0, 55, "The bridge has a maximum load capacity of 100 tons.", "source-a"),
+        CandidateEvidence(
+            1, 0, 55,
+            "The bridge has a maximum load capacity of 100 tons.",
+            "source-a",
+        ),
     )
     same_source = CandidateClaim(
         "The bridge does not have a maximum load capacity of 100 tons.",
-        CandidateEvidence(2, 0, 63, "The bridge does not have a maximum load capacity of 100 tons.", "source-a"),
+        CandidateEvidence(
+            2, 0, 63,
+            "The bridge does not have a maximum load capacity of 100 tons.",
+            "source-a",
+        ),
     )
     other_source = CandidateClaim(
         "The bridge does not have a maximum load capacity of 100 tons.",
-        CandidateEvidence(1, 0, 63, "The bridge does not have a maximum load capacity of 100 tons.", "source-b"),
+        CandidateEvidence(
+            1, 0, 63,
+            "The bridge does not have a maximum load capacity of 100 tons.",
+            "source-b",
+        ),
     )
 
     assert detect_potential_contradictions(
