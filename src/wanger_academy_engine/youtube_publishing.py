@@ -11,8 +11,8 @@ import random
 import sqlite3
 import time
 from dataclasses import dataclass
-from email.utils import parsedate_to_datetime
 from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any, Protocol
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -469,7 +469,7 @@ def start_upload(
         raise PublishingError("release package is not a supported review-gated package")
     if schedule_at:
         parsed = datetime.fromisoformat(schedule_at)
-        if parsed.tzinfo is None or parsed <= datetime.now(timezone.utc):
+        if parsed.tzinfo is None or parsed <= datetime.now(UTC):
             raise PublishingError(
                 "schedule_at must be a future timezone-aware timestamp"
             )
