@@ -103,4 +103,36 @@ runtime dependency is required.
 
 ## Phase 16: generated speech
 
-undefined
+The narration domain remains provider-neutral. `SpeechSynthesisProvider`
+defines the adapter contract; the default `EspeakNGProvider` invokes the local
+open-source eSpeak NG executable and discovers installed voices for Persian
+and English. No API key, network access, Python TTS extra, or hosted speech
+service is required.
+
+The web workspace exposes local voice discovery, full-track WAV synthesis,
+playback, speed control, pitch presets, and per-segment regeneration. Segment
+WAV files and the assembled track are stored through the configured managed
+file store. The generated track is registered as a project audio asset so the
+existing render-manifest workflow can consume it after rights review.
+
+Each subtitle cue is aligned to the measured duration of its generated WAV
+segment and recorded with the distinct `tts` provenance value. It is not
+treated as human-reviewed timing: render planning continues to require manual
+timing review. Schema v20 adds this provenance value through an in-place,
+data-preserving migration from v19.
+
+Operational boundaries:
+- Install the eSpeak NG system executable and ensure it is available on PATH.
+  Speech generation is fully offline and has no per-request API cost.
+- eSpeak NG speech is more synthetic than current neural cloud voices; the
+  provider contract allows a future local neural adapter without changing
+  narration workflows.
+- Generated audio assets start with pending usage rights. Review the voice
+  package license and intended usage before clearing rights for rendering or
+  publishing.
+- When encrypted file storage is enabled, browser playback decrypts through
+  the managed-file API. The existing FFmpeg renderer reads registered asset
+  paths directly and does not yet decrypt encrypted media inputs; encrypted
+  storage deployments must not assume generated assets are render-ready.
+- The tone presets adjust pitch only. They do not claim emotion-aware acting.
+- CI uses deterministic fake adapters and does not call external TTS services.
