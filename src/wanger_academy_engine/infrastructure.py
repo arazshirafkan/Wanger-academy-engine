@@ -187,40 +187,68 @@ class IdentityStore:
     def authenticate(self, email: str, password: str) -> dict[str, str]:
         email = self._normalize_email(email)
         now = _now()
+        failure: AuthenticationError | None = None
+        account: dict[str, str] | None = None
         with self._connect() as db:
             row = db.execute("SELECT * FROM accounts WHERE email=?", (email,)).fetchone()
             if row is None:
                 # Perform a dummy scrypt to reduce account-enumeration timing differences.
-                _password_digest(password if isinstance(password, str) else "", b"\0" * 16)
-                raise AuthenticationError("invalid email or password")
-            if not row["active"]:
-                raise AuthenticationError("invalid email or password")
-            if row["locked_until"]:
-                locked_until = datetime.fromisoformat(row["locked_until"])
-                if locked_until > now:
-                    raise AccountLockedError("account temporarily locked; try again later")
-                row = dict(row)
-                row["failed_attempts"] = 0
-                db.execute(
-                    "UPDATE accounts SET failed_attempts=0, locked_until=NULL WHERE user_id=?",
-                    (row["user_id"],),
-                )
-            candidate = _password_digest(password, row["password_salt"])
-            if not hmac.compare_digest(candidate, row["password_hash"]):
-                attempts = int(row["failed_attempts"]) + 1
-                locked_until = _utc_text(now + timedelta(seconds=_LOCK_SECONDS)) if attempts >= _LOCK_THRESHOLD else None
-                db.execute(
-                    "UPDATE accounts SET failed_attempts=?, locked_until=? WHERE user_id=?",
-                    (attempts, locked_until, row["user_id"]),
-                )
-                if locked_until:
-                    raise AccountLockedError("account temporarily locked; try again later")
-                raise AuthenticationError("invalid email or password")
-            db.execute(
-                "UPDATE accounts SET failed_attempts=0, locked_until=NULL WHERE user_id=?",
-                (row["user_id"],),
-            )
-            return {"user_id": row["user_id"], "email": row["email"], "role": row["role"]}
+                _password_digest(password if isinstance(password, str) else "", b"\\0" * 16)
+                failure = AuthenticationError("invalid email or password")
+            elif not row["active"]:
+                failure = AuthenticationError("invalid email or password")
+            else:
+                attempts = int(row["failed_attempts"])
+                if row["locked_until"]:
+                    locked_until = datetime.fromisoformat(row["locked_until"])
+                    if locked_until > now:
+                        failure = AccountLockedError(
+                            "account temporarily locked; try again later"
+                        )
+                    else:
+                        attempts = 0
+                        db.execute(
+                            "UPDATE accounts SET failed_attempts=0, locked_until=NULL "
+                            "WHERE user_id=?",
+                            (row["user_id"],),
+                        )
+                if failure is None:
+                    candidate = _password_digest(password, row["password_salt"])
+                    if not hmac.compare_digest(candidate, row["password_hash"]):
+                        attempts += 1
+                        locked_until_text = (
+                            _utc_text(now + timedelta(seconds=_LOCK_SECONDS))
+                            if attempts >= _LOCK_THRESHOLD
+                            else None
+                        )
+                        db.execute(
+                            "UPDATE accounts SET failed_attempts=?, locked_until=? "
+                            "WHERE user_id=?",
+                            (attempts, locked_until_text, row["user_id"]),
+                        )
+                        failure = (
+                            AccountLockedError(
+                                "account temporarily locked; try again later"
+                            )
+                            if locked_until_text
+                            else AuthenticationError("invalid email or password")
+                        )
+                    else:
+                        db.execute(
+                            "UPDATE accounts SET failed_attempts=0, locked_until=NULL "
+                            "WHERE user_id=?",
+                            (row["user_id"],),
+                        )
+                        account = {
+                            "user_id": row["user_id"],
+                            "email": row["email"],
+                            "role": row["role"],
+                        }
+        if failure is not None:
+            raise failure
+        if account is None:
+            raise AuthenticationError("invalid email or password")
+        return account
 
     def create_session(self, user_id: str, *, ttl_seconds: int = 43200) -> tuple[str, datetime]:
         if not 60 <= ttl_seconds <= 2_592_000:
