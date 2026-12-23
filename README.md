@@ -479,7 +479,8 @@ wanger-academy research smart review-recommendation <recommendation-uuid> --deci
 The first provider adapters use the public OpenAlex and Crossref APIs without
 credentials. Search results are discovery candidates; use the DOI import command
 to add a selected DOI to the provenance-aware intake catalogue. Search runs, candidate claims, potential conflicts, and complementary
-topics are persisted in SQLite with review history. A source intake must be
+topics and the concrete scholarly results found for each evidence gap are
+persisted in SQLite with review history. A source intake must be
 accepted before its candidate claim can be accepted; both source intakes and
 candidate claims must be accepted before a potential contradiction can be
 confirmed. The PDF command requires an explicit open-access confirmation and accepts only direct HTTPS PDF
@@ -488,7 +489,9 @@ addresses, non-PDF responses, and oversized downloads. Search ranking is
 deterministic metadata triage, not a scientific quality score. Claim extraction
 is a conservative sentence heuristic; potential cross-source contradictions
 are review leads, not verified conflicts. The current heuristic does not yet
-resolve units, populations, or time scope. Candidate analysis persists reviewable candidates and evidence provenance.
+resolve units, populations, or time scope. Candidate analysis persists reviewable candidates, evidence provenance, and
+external source suggestions discovered by searching evidence-gap topic
+expansions.
 After the source intake and candidate are explicitly accepted, the promotion
 command creates or reuses a canonical claim and attaches its exact page/offset
 passage to the existing evidence catalogue. This records traceability; it does
