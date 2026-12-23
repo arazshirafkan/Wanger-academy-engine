@@ -20,10 +20,9 @@ from wanger_academy_engine.narration_audio import (
     synthesize_narration_track,
 )
 from wanger_academy_engine.narration_providers import (
-    EdgeTTSProvider,
+    EspeakNGProvider,
     SpeechSynthesisRequest,
     SpeechSynthesisResult,
-    SpeechWordBoundary,
 )
 from wanger_academy_engine.narration_repositories import NarrationRepository
 from wanger_academy_engine.narration_services import NarrationService
@@ -271,12 +270,8 @@ class _FakeSpeechProvider:
             provider_id="fake-tts",
             model_id=request.voice,
             audio_bytes=payload,
-            media_type="audio/mpeg",
+            media_type="audio/wav",
             duration_ms=2400 + len(self.requests) * 100,
-            word_boundaries=(
-                SpeechWordBoundary("spoken", 0, 1800),
-                SpeechWordBoundary("word", 1800, 500),
-            ),
         )
 
     def list_voices(self, language):
@@ -295,7 +290,7 @@ def test_tts_generates_track_audio_and_regenerates_one_segment(tmp_path, monkeyp
     visuals = VisualPlanningService(VisualRepository(database))
     provider = _FakeSpeechProvider()
     monkeypatch.setattr(
-        narration_audio, "_concat_mp3", lambda parts: b"".join(parts)
+        narration_audio, "_concat_wav", lambda parts: b"".join(parts)
     )
 
     generated = synthesize_narration_track(
@@ -447,73 +442,57 @@ def test_v19_database_migrates_narration_timing_without_data_loss(tmp_path):
 
 
 
-def test_edge_tts_adapter_discovers_language_voices_and_returns_word_timing(
+def test_espeak_adapter_discovers_local_voices_and_generates_measured_wav(
     monkeypatch,
 ):
-    import sys
-    import types
+    import subprocess
+    import wave
 
-    calls = {"voices": 0, "settings": None}
+    calls = {"synthesis": None}
 
-    async def list_voices():
-        calls["voices"] += 1
-        return [
-            {
-                "Locale": "fa-IR",
-                "ShortName": "fa-IR-DilaraNeural",
-                "FriendlyName": "Persian Dilara",
-                "Gender": "Female",
-            },
-            {
-                "Locale": "en-US",
-                "ShortName": "en-US-AriaNeural",
-                "FriendlyName": "English Aria",
-                "Gender": "Female",
-            },
-        ]
+    def fake_run(args, **kwargs):
+        if "--voices=fa" in args:
+            return subprocess.CompletedProcess(
+                args,
+                0,
+                stdout=(
+                    "Pty Language Age/Gender VoiceName File Other Languages\\n"
+                    " 5 fa M Persian fa\\n"
+                    " 5 en-us F English_US en-us\\n"
+                ),
+                stderr="",
+            )
+        calls["synthesis"] = args
+        output_path = args[args.index("-w") + 1]
+        with wave.open(output_path, "wb") as stream:
+            stream.setnchannels(1)
+            stream.setsampwidth(2)
+            stream.setframerate(22050)
+            stream.writeframes(b"\\x00\\x00" * 2205)
+        return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
 
-    class FakeCommunicate:
-        def __init__(self, text, voice, *, rate, pitch):
-            calls["settings"] = (text, voice, rate, pitch)
-
-        async def stream(self):
-            yield {"type": "audio", "data": b"fake-mp3"}
-            yield {
-                "type": "WordBoundary",
-                "offset": 0,
-                "duration": 2_500_000,
-                "text": "سلام",
-            }
-
-    monkeypatch.setitem(
-        sys.modules,
-        "edge_tts",
-        types.SimpleNamespace(
-            list_voices=list_voices,
-            Communicate=FakeCommunicate,
-        ),
-    )
-    provider = EdgeTTSProvider()
+    monkeypatch.setattr("wanger_academy_engine.narration_providers.subprocess.run", fake_run)
+    provider = EspeakNGProvider(binary="espeak-ng")
     voices = provider.list_voices("fa")
-    assert [item["id"] for item in voices] == ["fa-IR-DilaraNeural"]
+    assert [item["id"] for item in voices] == ["fa"]
     assert provider.list_voices("fa") == voices
-    assert calls["voices"] == 1
 
     result = provider.synthesize(
         SpeechSynthesisRequest(
             track_id=__import__("uuid").uuid4(),
             language="fa",
             text="سلام به وانگر",
-            voice="fa-IR-DilaraNeural",
+            voice="fa",
             speed=1.15,
             tone="warm",
         )
     )
-    assert result.audio_bytes == b"fake-mp3"
-    assert result.duration_ms == 430
-    assert result.word_boundaries[0].text == "سلام"
-    assert calls["settings"] == ("سلام به وانگر", "fa-IR-DilaraNeural", "+15%", "-5Hz")
-
+    assert result.provider_id == "espeak-ng"
+    assert result.media_type == "audio/wav"
+    assert result.duration_ms == 100
+    assert result.audio_bytes.startswith(b"RIFF")
+    assert calls["synthesis"][calls["synthesis"].index("-s") + 1] == "150"
+    assert calls["synthesis"][calls["synthesis"].index("-p") + 1] == "45"
 
 
 def test_tts_web_api_lists_voices_generates_and_streams_audio(tmp_path, monkeypatch):
