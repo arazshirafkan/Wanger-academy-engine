@@ -365,10 +365,11 @@ class GoogleYouTubeProvider:
                 digest = hashlib.sha256(subtitle_path.read_bytes()).hexdigest()[:12]
                 language = release["metadata"]["language"]
                 track_name = f"Wanger {language} {digest}"
+                list_request = self.client.captions().list(
+                    part="snippet", videoId=video_id
+                )
                 tracks = _api_retry(
-                    lambda: self.client.captions()
-                    .list(part="snippet", videoId=video_id)
-                    .execute(num_retries=0)
+                    lambda request=list_request: request.execute(num_retries=0)
                 )
                 exists = any(
                     item.get("snippet", {}).get("name") == track_name
@@ -396,6 +397,7 @@ class GoogleYouTubeProvider:
                 _api_retry(
                     lambda request=caption_request: request.execute(num_retries=0)
                 )
+
     def reconcile(self, release_digest: str) -> str | None:
         # YouTube has no idempotency key for videos.insert. Never guess based on
         # title; keep the upload blocked until the operator reconciles manually.
