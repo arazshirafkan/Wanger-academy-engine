@@ -637,3 +637,25 @@ def test_channel_resolution_accepts_single_managed_channel():
             return FakeChannels()
 
     assert _resolve_channel_id(FakeYouTube(), None) == "only-channel"
+
+
+
+def test_project_with_analytics_history_cannot_be_deleted(tmp_path):
+    database = tmp_path / "project-retention.db"
+    project = DocumentaryProject(title="Analytics retention")
+    ProjectRepository(database).save(project)
+    save_report(
+        database,
+        channel_id="channel",
+        project_id=project.project_id,
+        start_date="2026-08-01",
+        end_date="2026-08-01",
+        source="csv_import",
+        rows=[_row("2026-08-01", "v1", 1)],
+    )
+    with pytest.raises(sqlite3.IntegrityError, match="FOREIGN KEY"):
+        with database_connection(database) as connection:
+            connection.execute(
+                "DELETE FROM projects WHERE project_id=?",
+                (project.project_id,),
+            )
