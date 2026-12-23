@@ -22,6 +22,40 @@ async function renderAuth(){
  $("#auth-form").onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);try{await api(status.required?"/api/auth/bootstrap":"/api/auth/login",{method:"POST",body:JSON.stringify({email:f.get("email"),password:f.get("password")})});render()}catch(error){$("#auth-error").textContent=error.message}};
 }
 async function ensureProject(){if(selectedProject)return selectedProject;const items=await api("/api/projects");if(items.length){selectedProject=items[0].id;return selectedProject}throw Error(lang==="fa"?"ابتدا یک پروژه بسازید.":"Create a project first.")}
+async function renderMotion(c){
+ const projectId=await ensureProject();
+ const ws=await api("/api/projects/"+projectId+"/workspace");
+ const boards=ws.storyboards||[];
+ const tracks=(ws.narration_tracks||[]).filter(x=>x.status==="approved");
+ const audios=(ws.assets||[]).filter(x=>x.type==="audio"&&x.rights_status==="cleared");
+ const fa=lang==="fa";
+ if(!boards.length){c.innerHTML=panel(t("motion"),'<div class="empty">'+(fa?"ابتدا استوری‌بورد بسازید.":"Create a storyboard first.")+'</div>');return}
+ const options='<option value="slow">Slow zoom</option><option value="static">Static</option><option value="zoom_out">Zoom out</option><option value="pan_left">Pan left</option><option value="pan_right">Pan right</option><option value="pan_up">Pan up</option><option value="pan_down">Pan down</option>';
+ const transitions='<option value="fade">Fade</option><option value="wipeleft">Wipe left</option><option value="slideright">Slide right</option><option value="smoothleft">Smooth left</option><option value="circleopen">Circle open</option><option value="pixelize">Pixelize</option><option value="cut">Cut</option>';
+ const effects='<option value="none">None</option><option value="grayscale">Grayscale</option><option value="sepia">Sepia</option><option value="contrast">Contrast</option><option value="vignette">Vignette</option>';
+ c.innerHTML=panel(t("motion"),'<p class="muted">'+(fa?"حرکت دوربین، افکت، ترنزیشن و نمایش مرحله‌ای اجزای سازه را تنظیم کنید.":"Configure camera motion, effects, transitions and progressive structural overlays.")+'</p><form id="motion-form" class="motion-editor"><label>Storyboard<select name="storyboard_id">'+boards.map(x=>'<option value="'+x.id+'">'+esc(x.title)+'</option>').join("")+'</select></label><label>Camera<select name="camera_motion">'+options+'</select></label><label>Transition<select name="transition">'+transitions+'</select></label><label>Transition ms<input name="transition_ms" type="number" min="100" max="2000" value="500"></label><label>Effect<select name="effect">'+effects+'</select></label><label>Background music<select name="background_music_asset_id"><option value="">None</option>'+audios.map(x=>'<option value="'+x.id+'">'+esc(x.title)+'</option>').join("")+'</select></label><label class="construction">Per-scene settings JSON (optional)<textarea name="scene_settings" placeholder="{ &quot;SCENE_UUID&quot;: { &quot;camera_motion&quot;: &quot;pan_left&quot;, &quot;effect&quot;: &quot;sepia&quot;, &quot;construction_elements&quot;: [{&quot;x&quot;:0.1,&quot;y&quot;:0.7,&quot;width&quot;:0.8,&quot;height&quot;:0.05,&quot;start_ms&quot;:0,&quot;end_ms&quot;:1800,&quot;color&quot;:&quot;concrete&quot;}] }"></textarea></label><button class="primary">'+(fa?"ساخت تایم‌لاین":"Create motion timeline")+'</button></form><div id="motion-result"></div>');
+ const form=$("#motion-form");
+ form.onsubmit=async e=>{
+  e.preventDefault();
+  try{
+   const fd=new FormData(form);
+   const settings=JSON.parse(fd.get("scene_settings")||"{}");
+   const timeline=await api("/api/projects/"+projectId+"/motion-timelines",{method:"POST",body:JSON.stringify({storyboard_id:fd.get("storyboard_id"),camera_motion:fd.get("camera_motion"),transition:fd.get("transition"),transition_ms:Number(fd.get("transition_ms")),effect:fd.get("effect"),background_music_asset_id:fd.get("background_music_asset_id")||null,scene_settings:settings})});
+   selectedMotionTimeline=timeline.timeline_id;
+   $("#motion-result").innerHTML=panel(fa?"تایم‌لاین ذخیره شد":"Timeline saved",'<p class="motion-output">'+esc(timeline.timeline_id)+'</p><p>'+timeline.scenes.length+' scenes</p><form id="motion-render-form" class="motion-editor"><input type="hidden" name="storyboard_id" value="'+esc(timeline.storyboard_id)+'"><label>Narration<select name="narration_track_id">'+tracks.map(x=>'<option value="'+x.id+'">'+esc(x.title)+'</option>').join("")+'</select></label><label>Approved audio<select name="audio_asset_id">'+audios.map(x=>'<option value="'+x.id+'">'+esc(x.title)+'</option>').join("")+'</select></label><label>Output path<input name="output_path" value="renders/motion-output.mp4" required></label><button class="primary" '+(!tracks.length||!audios.length?"disabled":"")+'>'+(fa?"ساخت و افزودن به صف رندر":"Build manifest and queue render")+'</button></form>');
+   $("#motion-render-form").onsubmit=async event=>{
+    event.preventDefault();
+    const rf=new FormData(event.target);
+    try{
+     const manifest=await api("/api/projects/"+projectId+"/render-manifests",{method:"POST",body:JSON.stringify({storyboard_id:rf.get("storyboard_id"),narration_track_id:rf.get("narration_track_id"),audio_asset_id:rf.get("audio_asset_id"),motion_timeline_id:selectedMotionTimeline,output_path:rf.get("output_path")})});
+     const job=await api("/api/render/jobs",{method:"POST",body:JSON.stringify({manifest_path:manifest.manifest_path,idempotency_key:manifest.manifest_sha256})});
+     showToast("Queued: "+job.job_id);
+    }catch(error){showToast(error.message)}
+   };
+   showToast(fa?"تایم‌لاین ذخیره شد":"Timeline saved");
+  }catch(error){showToast(error.message)}
+ };
+}
 async function render(){
  document.documentElement.lang=lang;document.documentElement.dir=lang==="fa"?"rtl":"ltr";$("#lang").textContent=lang==="fa"?"EN":"فا";$("#heading").textContent=t(view);
  document.querySelectorAll("nav button").forEach(b=>{b.classList.toggle("active",b.dataset.view===view);b.textContent=t(b.dataset.view)});
@@ -53,6 +87,8 @@ async function render(){
    c.innerHTML=panel(t("jobs"),'<pre>'+esc(JSON.stringify(d.counts,null,2))+'</pre><div class="project-list">'+d.jobs.map(j=>'<article class="project"><div><strong>'+esc(j.status)+'</strong><div class="muted">'+esc(j.job_id)+' · '+esc(j.attempts)+'/'+esc(j.max_attempts)+'</div>'+(j.last_error?'<p role="alert">'+esc(j.last_error)+'</p>':'')+'</div></article>').join("")+'</div><form id="manifest-form"><h3>'+(lang==="fa"?"ساخت manifest رندر":"Build render manifest")+'</h3><label>Storyboard<select name="storyboard_id">'+ws.storyboards.map(x=>'<option value="'+x.id+'">'+esc(x.title)+'</option>').join("")+'</select></label><label>Narration<select name="narration_track_id">'+ws.narration_tracks.filter(x=>x.status==="approved").map(x=>'<option value="'+x.id+'">'+esc(x.title)+'</option>').join("")+'</select></label><label>Audio asset<select name="audio_asset_id">'+ws.assets.filter(x=>x.type==="audio"&&x.rights_status==="cleared").map(x=>'<option value="'+x.id+'">'+esc(x.title)+'</option>').join("")+'</select></label><label>Output path<input name="output_path" value="renders/output.mp4" required maxlength="500"></label><button class="primary" '+(!ws.storyboards.length||!ws.narration_tracks.some(x=>x.status==="approved")||!ws.assets.some(x=>x.type==="audio"&&x.rights_status==="cleared")?'disabled':'')+'>'+(lang==="fa"?"ساخت و افزودن به صف":"Build and queue")+'</button></form><hr><form id="render-form"><label>'+t("manifest")+'<input name="manifest_path" required maxlength="500" placeholder=".render-manifests/example.json"></label><button>'+t("enqueue")+'</button></form><p class="muted">'+(lang==="fa"?"Worker رندر باید جداگانه فعال باشد. ایجاد صف به معنی پایان رندر نیست.":"A separate render worker must be running. Queueing is not render completion.")+'</p>');
    $("#manifest-form").onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);try{const m=await api("/api/projects/"+projectId+"/render-manifests",{method:"POST",body:JSON.stringify({storyboard_id:f.get("storyboard_id"),narration_track_id:f.get("narration_track_id"),audio_asset_id:f.get("audio_asset_id"),output_path:f.get("output_path")})});const j=await api("/api/render/jobs",{method:"POST",body:JSON.stringify({manifest_path:m.manifest_path,idempotency_key:m.manifest_sha256})});showToast("Queued: "+j.job_id);render()}catch(x){showToast(x.message)}};
    $("#render-form").onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);try{const j=await api("/api/render/jobs",{method:"POST",body:JSON.stringify({manifest_path:f.get("manifest_path")})});showToast("Queued: "+j.job_id);render()}catch(x){showToast(x.message)}};
+  }else if(view==="motion"){
+   await renderMotion(c);
   }else if(view==="settings"){
    await renderSettings(c);
   }else{
