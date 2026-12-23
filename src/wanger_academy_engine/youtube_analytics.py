@@ -367,18 +367,38 @@ def list_reports(
 
 
 def summarize_report(database_path: str | Path, report_id: str) -> AnalyticsSummary:
-    initialize_database(database_path)
+    report = get_report(database_path, report_id)
+    if report is None:
+        raise AnalyticsError("analytics report not found")
     with database_connection(database_path) as connection:
         rows = connection.execute(
             """
-            SELECT metrics_json FROM youtube_analytics_daily_metrics
+            SELECT day, video_id, video_title, metrics_json
+            FROM youtube_analytics_daily_metrics
             WHERE report_id=? ORDER BY day, video_id
             """,
             (report_id,),
         ).fetchall()
-    if not rows:
-        raise AnalyticsError("analytics report not found or has no rows")
-    values = [json.loads(row[0]) for row in rows]
+    if not rows or len(rows) != report.row_count:
+        raise AnalyticsError("analytics snapshot row count does not match provenance")
+    values = []
+    canonical_rows = []
+    for day, video_id, video_title, metrics_json in rows:
+        metrics = json.loads(metrics_json)
+        values.append(metrics)
+        canonical_rows.append(
+            {
+                "day": day,
+                "video_id": video_id,
+                "video_title": video_title,
+                "metrics": metrics,
+            }
+        )
+    serialized = json.dumps(
+        canonical_rows, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
+    if hashlib.sha256(serialized.encode("utf-8")).hexdigest() != report.data_sha256:
+        raise AnalyticsError("analytics snapshot SHA-256 integrity check failed")
     totals: dict[str, int | float | None] = {}
     for metric in METRICS:
         present = [item[metric] for item in values if item.get(metric) is not None]
