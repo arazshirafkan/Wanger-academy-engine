@@ -213,8 +213,7 @@ def synthesize_narration_track(
         else previous[str(segments[0].segment_id)]["provider"]
     )
     relative_path = (
-        f"projects/{track.project_id}/narration/{track_id}/"
-        f"track-{uuid4().hex}.wav"
+        f"projects/{track.project_id}/narration/{track_id}/track-{uuid4().hex}.wav"
     )
     stored_track = files.put(relative_path, combined_audio)
     asset_notes = {
