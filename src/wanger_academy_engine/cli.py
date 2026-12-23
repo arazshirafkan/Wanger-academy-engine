@@ -22,6 +22,7 @@ from wanger_academy_engine.infrastructure import (
     JobWorker,
     ResourceGovernor,
     ResourceLimits,
+    InfrastructureError,
 )
 from wanger_academy_engine.models import ProjectStatus, SourceRelevance, SourceType
 from wanger_academy_engine.narration_cli import (
@@ -378,20 +379,24 @@ def main(argv: Sequence[str] | None = None) -> int:
             from getpass import getpass
 
             secrets_store = APIKeyStore()
-            if parsed_arguments.key_command == "set":
-                secret = getpass("API key (input hidden): ")
-                secrets_store.set(parsed_arguments.provider, secret)
-                print(f"API key saved in OS keyring for {parsed_arguments.provider}.")
-            elif parsed_arguments.key_command == "delete":
-                secrets_store.delete(parsed_arguments.provider)
-                print(f"API key deleted for {parsed_arguments.provider}.")
-            else:
-                status = (
-                    "configured"
-                    if secrets_store.get(parsed_arguments.provider)
-                    else "not configured"
-                )
-                print(f"{parsed_arguments.provider}: {status}")
+            try:
+                if parsed_arguments.key_command == "set":
+                    secret = getpass("API key (input hidden): ")
+                    secrets_store.set(parsed_arguments.provider, secret)
+                    print(f"API key saved in OS keyring for {parsed_arguments.provider}.")
+                elif parsed_arguments.key_command == "delete":
+                    secrets_store.delete(parsed_arguments.provider)
+                    print(f"API key deleted for {parsed_arguments.provider}.")
+                else:
+                    status = (
+                        "configured"
+                        if secrets_store.get(parsed_arguments.provider)
+                        else "not configured"
+                    )
+                    print(f"{parsed_arguments.provider}: {status}")
+            except (InfrastructureError, ValueError) as exc:
+                print(f"API key operation failed: {exc}", file=sys.stderr)
+                return 1
             return 0
         queue = JobQueue(runtime_database)
         if parsed_arguments.infra_command == "render-enqueue":
