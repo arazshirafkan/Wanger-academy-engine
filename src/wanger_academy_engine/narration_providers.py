@@ -63,6 +63,9 @@ class EdgeTTSProvider:
 
     provider_id = "edge-tts"
 
+    def __init__(self) -> None:
+        self._voice_cache: dict[str, tuple[dict[str, str], ...]] = {}
+
     @staticmethod
     def _module():
         try:
@@ -76,6 +79,8 @@ class EdgeTTSProvider:
     def list_voices(self, language: str) -> tuple[dict[str, str], ...]:
         if language not in {"fa", "en"}:
             raise ValueError("language must be fa or en")
+        if language in self._voice_cache:
+            return self._voice_cache[language]
         edge_tts = self._module()
         try:
             voices = asyncio.run(edge_tts.list_voices())
@@ -97,7 +102,9 @@ class EdgeTTSProvider:
                         "gender": str(voice.get("Gender", "Unknown")),
                     }
                 )
-        return tuple(sorted(result, key=lambda item: (item["locale"], item["id"])))
+        available = tuple(sorted(result, key=lambda item: (item["locale"], item["id"])))
+        self._voice_cache[language] = available
+        return available
 
     def synthesize(self, request: SpeechSynthesisRequest) -> SpeechSynthesisResult:
         if request.language not in {"fa", "en"}:
