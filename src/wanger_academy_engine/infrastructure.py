@@ -72,6 +72,14 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
+def _file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def _password_digest(password: str, salt: bytes) -> bytes:
     return hashlib.scrypt(
         password.encode("utf-8"),
@@ -154,7 +162,9 @@ class IdentityStore:
         self._validate_password(password)
         with self._connect() as db:
             count = int(db.execute("SELECT COUNT(*) FROM accounts").fetchone()[0])
-            assigned_role = role or ("owner" if count == 0 else "editor")
+            if role is None and count > 0:
+                raise ValueError("initial owner bootstrap is already complete")
+            assigned_role = role or "owner"
             if assigned_role not in _ROLE_PERMISSIONS:
                 raise ValueError("unsupported account role")
             if count == 0 and assigned_role != "owner":
@@ -285,6 +295,10 @@ class IdentityStore:
             )
             if cursor.rowcount != 1:
                 raise LookupError("account not found")
+            db.execute(
+                "INSERT INTO account_events(target_user_id,event_type,occurred_at) VALUES (?,?,?)",
+                (user_id, "account_enabled" if active else "account_disabled", _utc_text(_now())),
+            )
             if not active:
                 db.execute(
                     "UPDATE sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL",
@@ -386,11 +400,12 @@ class DatabaseBackup:
                 result = dst.execute("PRAGMA integrity_check").fetchone()[0]
                 if result != "ok":
                     raise InfrastructureError(f"backup integrity check failed: {result}")
-            os.replace(temp_name, target)
+            os.link(temp_name, target)
+            os.unlink(temp_name)
         finally:
             if os.path.exists(temp_name):
                 os.unlink(temp_name)
-        digest = hashlib.sha256(target.read_bytes()).hexdigest()
+        digest = _file_sha256(target)
         return {"path": str(target), "size": target.stat().st_size, "sha256": digest}
 
     @staticmethod
@@ -419,7 +434,7 @@ class DatabaseBackup:
             if os.path.exists(temp_name):
                 os.unlink(temp_name)
         return {"path": str(target), "schema_version": version,
-                "sha256": hashlib.sha256(target.read_bytes()).hexdigest()}
+                "sha256": _file_sha256(target)}
 
 
 class JobQueue:
