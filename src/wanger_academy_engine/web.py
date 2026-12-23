@@ -16,44 +16,43 @@ from pydantic import BaseModel, ConfigDict, Field
 from wanger_academy_engine.citation_repositories import CitationRepository
 from wanger_academy_engine.citation_services import CitationService
 from wanger_academy_engine.claim_repositories import ClaimRepository
-from wanger_academy_engine.narration_models import NarrationStatus
-from wanger_academy_engine.narration_repositories import NarrationRepository
-from wanger_academy_engine.narration_services import NarrationService
-from wanger_academy_engine.planning_repositories import ContentPlanningRepository
-from wanger_academy_engine.quality_services import EditorialQualityService
-from wanger_academy_engine.script_models import ScriptDraftStatus
-from wanger_academy_engine.script_repositories import ScriptDevelopmentRepository
-from wanger_academy_engine.script_services import ScriptDevelopmentService
-from wanger_academy_engine.visual_repositories import VisualRepository
-from wanger_academy_engine.visual_services import VisualPlanningService
-from wanger_academy_engine.visual_models import RightsStatus, VisualAssetType
-
 from wanger_academy_engine.infrastructure import (
     APIKeyStore,
     AuthenticationError,
     EncryptedFileStore,
     FileStore,
     IdentityStore,
-    JobQueue,
     InfrastructureError,
+    JobQueue,
     PermissionDeniedError,
     UnsafePathError,
     UsageLedger,
     configure_logging,
 )
 from wanger_academy_engine.models import DocumentaryProject, ProjectStatus, StageType
-from wanger_academy_engine.research_intake_repositories import ResearchIntakeRepository
-from wanger_academy_engine.research_intake_services import ResearchIntakeService
+from wanger_academy_engine.narration_models import NarrationStatus
+from wanger_academy_engine.narration_repositories import NarrationRepository
+from wanger_academy_engine.narration_services import NarrationService
+from wanger_academy_engine.planning_repositories import ContentPlanningRepository
+from wanger_academy_engine.quality_services import EditorialQualityService
 from wanger_academy_engine.repositories import (
     ProjectRepository,
     ResearchSourceRepository,
 )
+from wanger_academy_engine.research_intake_repositories import ResearchIntakeRepository
+from wanger_academy_engine.research_intake_services import ResearchIntakeService
+from wanger_academy_engine.script_models import ScriptDraftStatus
+from wanger_academy_engine.script_repositories import ScriptDevelopmentRepository
+from wanger_academy_engine.script_services import ScriptDevelopmentService
 from wanger_academy_engine.services import (
     ProjectNotFoundError,
     ProjectService,
     ResearchService,
 )
 from wanger_academy_engine.storage import default_database_path
+from wanger_academy_engine.visual_models import RightsStatus, VisualAssetType
+from wanger_academy_engine.visual_repositories import VisualRepository
+from wanger_academy_engine.visual_services import VisualPlanningService
 from wanger_academy_engine.workflow import (
     TaskPriority,
     TaskStatus,
@@ -61,7 +60,6 @@ from wanger_academy_engine.workflow import (
     WorkflowRepository,
     WorkflowService,
 )
-
 
 class AuthCredentials(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -978,7 +976,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 path = (files.root / payload.storage_path).resolve(strict=True)
                 path.relative_to(files.root.resolve(strict=True))
             except (OSError, ValueError, UnsafePathError) as exc:
-                raise HTTPException(status_code=400, detail="Invalid managed asset path") from exc
+                raise HTTPException(
+                    status_code=400, detail="Invalid managed asset path"
+                ) from exc
             local_path = str(path)
             digest = hashlib.sha256(content).hexdigest()
         if not payload.source_uri and not local_path:
@@ -1382,7 +1382,11 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             )
         except (LookupError, TypeError, ValueError) as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
-        return {"id": str(updated.segment_id), "start_ms": updated.start_ms, "end_ms": updated.end_ms}
+        return {
+            "id": str(updated.segment_id),
+            "start_ms": updated.start_ms,
+            "end_ms": updated.end_ms,
+        }
 
     @app.patch("/api/narration/{track_id}/status")
     def update_narration_status(
@@ -1466,9 +1470,14 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             manifest_path = (files.root / candidate).resolve(strict=True)
             manifest_path.relative_to(files.root.resolve(strict=True))
         except (OSError, ValueError) as exc:
-            raise HTTPException(status_code=404, detail="Render manifest not found") from exc
+            raise HTTPException(
+                status_code=404, detail="Render manifest not found"
+            ) from exc
         if not manifest_path.is_file() or manifest_path.suffix.lower() != ".json":
-            raise HTTPException(status_code=422, detail="A managed JSON render manifest is required")
+            raise HTTPException(
+                status_code=422,
+                detail="A managed JSON render manifest is required",
+            )
         try:
             job_id = job_queue.enqueue(
                 "render",
