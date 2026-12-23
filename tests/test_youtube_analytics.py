@@ -591,7 +591,6 @@ def test_analytics_cli_rejects_noncanonical_dates(tmp_path):
     assert not database.exists()
 
 
-
 def test_channel_resolution_requires_selection_when_account_has_multiple_channels():
     from wanger_academy_engine.youtube_analytics_cli import (
         _resolve_channel_id,
@@ -640,7 +639,6 @@ def test_channel_resolution_accepts_single_managed_channel():
     assert _resolve_channel_id(FakeYouTube(), None) == "only-channel"
 
 
-
 def test_project_with_analytics_history_cannot_be_deleted(tmp_path):
     database = tmp_path / "project-retention.db"
     project = DocumentaryProject(title="Analytics retention")
@@ -660,7 +658,6 @@ def test_project_with_analytics_history_cannot_be_deleted(tmp_path):
                 "DELETE FROM projects WHERE project_id=?",
                 (project.project_id,),
             )
-
 
 
 def test_google_analytics_adapter_queries_selected_channel_id(monkeypatch):
@@ -696,7 +693,6 @@ def test_google_analytics_adapter_queries_selected_channel_id(monkeypatch):
         "video-selected", date(2026, 9, 1), date(2026, 9, 2)
     )
     assert rows[0].metrics["views"] == 5
-
 
 
 def test_analytics_oauth_requests_read_only_scopes_only():
