@@ -54,6 +54,7 @@ from wanger_academy_engine.smart_research_cli import (
     handle_smart_research_command,
 )
 from wanger_academy_engine.visual_cli import add_visual_parser, handle_visual_command
+from wanger_academy_engine.youtube_cli import add_youtube_parser, handle_youtube_command
 from wanger_academy_engine.workflow_cli import (
     add_workflow_parser,
     handle_workflow_command,
@@ -199,6 +200,7 @@ def _build_parser() -> argparse.ArgumentParser:
     add_visual_parser(top_level_commands)
     add_narration_parser(top_level_commands)
     add_render_parser(top_level_commands)
+    add_youtube_parser(top_level_commands)
 
     research_parser = top_level_commands.add_parser(
         "research", help="manage research sources and project references"
@@ -317,6 +319,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return handle_narration_command(parsed_arguments)
     if parsed_arguments.command == "render":
         return handle_render_command(parsed_arguments)
+    if parsed_arguments.command == "youtube":
+        return handle_youtube_command(parsed_arguments)
 
     if parsed_arguments.command == "project":
         if parsed_arguments.project_command == "list":
