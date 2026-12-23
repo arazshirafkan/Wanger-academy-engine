@@ -225,7 +225,10 @@ def build_motion_timeline(
     with database_connection(database_path) as db:
         db.row_factory = sqlite3.Row
         board = db.execute(
-            "SELECT storyboard_id, project_id FROM visual_storyboards WHERE storyboard_id=?",
+            """
+            SELECT storyboard_id, project_id
+            FROM visual_storyboards WHERE storyboard_id=?
+            """,
             (str(storyboard_id),),
         ).fetchone()
         if board is None:
@@ -257,7 +260,9 @@ def build_motion_timeline(
     overrides = scene_settings or {}
     scene_ids = {str(row["scene_id"]) for row in rows}
     if set(overrides) - scene_ids:
-        raise MotionTimelineError("scene settings contain an ID outside this storyboard")
+        raise MotionTimelineError(
+            "scene settings contain an ID outside this storyboard"
+        )
     scenes = []
     for index, row in enumerate(rows):
         override = overrides.get(str(row["scene_id"]), {})
@@ -269,7 +274,9 @@ def build_motion_timeline(
                 "camera_motion": override.get(
                     "camera_motion", camera_aliases[camera_motion]
                 ),
-                "transition": "cut" if index == 0 else override.get("transition", transition),
+                "transition": (
+                    "cut" if index == 0 else override.get("transition", transition)
+                ),
                 "transition_ms": (
                     0
                     if index == 0 or override.get("transition", transition) == "cut"
