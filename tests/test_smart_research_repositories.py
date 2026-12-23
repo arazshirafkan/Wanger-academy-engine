@@ -2,7 +2,7 @@
 
 import json
 import sqlite3
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from uuid import UUID, uuid4
 
 import pytest
@@ -44,7 +44,12 @@ def test_search_runs_are_persisted_as_immutable_history(tmp_path):
                 "Bridge engineering research",
                 "openalex",
                 doi="10.1234/bridge",
+                url="https://doi.org/10.1234/bridge",
                 pdf_url="https://arxiv.org/pdf/2401.00001.pdf",
+                publisher="ASCE",
+                authors=("A. Author",),
+                publication_date=date(2024, 1, 1),
+                source_type=SourceType.JOURNAL_ARTICLE,
                 cited_by_count=17,
             ),
         ),
@@ -66,7 +71,7 @@ def test_search_runs_are_persisted_as_immutable_history(tmp_path):
     with sqlite3.connect(database) as connection:
         result = connection.execute(
             """
-            SELECT provider, doi, pdf_url, cited_by_count
+            SELECT provider, doi, pdf_url, publisher, cited_by_count, quality_score
             FROM smart_research_results WHERE run_id = ?
             """,
             (str(run_id),),
@@ -75,7 +80,9 @@ def test_search_runs_are_persisted_as_immutable_history(tmp_path):
             "openalex",
             "10.1234/bridge",
             "https://arxiv.org/pdf/2401.00001.pdf",
+            "ASCE",
             17,
+            86,
         )
         with pytest.raises(sqlite3.IntegrityError):
             connection.execute(
