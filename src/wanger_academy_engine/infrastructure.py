@@ -7,6 +7,7 @@ Secrets are never written to either SQLite database.
 
 from __future__ import annotations
 
+from contextlib import closing
 import hashlib
 import hmac
 import json
@@ -538,7 +539,10 @@ class DatabaseBackup:
         fd, temp_name = tempfile.mkstemp(prefix=".wanger-backup-", dir=target.parent)
         os.close(fd)
         try:
-            with closing(sqlite3.connect(source)) as src, closing(sqlite3.connect(temp_name)) as dst:
+            with (
+                closing(sqlite3.connect(source)) as src,
+                closing(sqlite3.connect(temp_name)) as dst,
+            ):
                 src.backup(dst)
                 result = dst.execute("PRAGMA integrity_check").fetchone()[0]
                 if result != "ok":
@@ -580,7 +584,10 @@ class DatabaseBackup:
         fd, temp_name = tempfile.mkstemp(prefix=".wanger-restore-", dir=target.parent)
         os.close(fd)
         try:
-            with closing(sqlite3.connect(backup)) as src, closing(sqlite3.connect(temp_name)) as dst:
+            with (
+                closing(sqlite3.connect(backup)) as src,
+                closing(sqlite3.connect(temp_name)) as dst,
+            ):
                 src.backup(dst)
                 if dst.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
                     raise InfrastructureError(
