@@ -548,3 +548,28 @@ def test_comparison_supports_channel_wide_snapshots(tmp_path):
     result = compare_reports(database, earlier.report_id, later.report_id)
     assert result["deltas"]["views"]["earlier"] == 300
     assert result["deltas"]["views"]["later"] == 400
+
+
+
+def test_analytics_cli_rejects_noncanonical_dates(tmp_path):
+    from wanger_academy_engine.cli import main
+
+    database = tmp_path / "must-not-exist.db"
+    with pytest.raises(SystemExit) as result:
+        main(
+            [
+                "--database",
+                str(database),
+                "analytics",
+                "import",
+                str(tmp_path / "missing.csv"),
+                "--channel-id",
+                "channel",
+                "--start-date",
+                "20260101",
+                "--end-date",
+                "2026-01-02",
+            ]
+        )
+    assert result.value.code == 2
+    assert not database.exists()
