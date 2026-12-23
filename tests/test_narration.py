@@ -43,7 +43,7 @@ from wanger_academy_engine.script_repositories import ScriptDevelopmentRepositor
 from wanger_academy_engine.script_services import ScriptDevelopmentService
 from wanger_academy_engine.services import ProjectService, ResearchService
 from wanger_academy_engine.storage import database_connection
-from wanger_academy_engine.visual_models import VisualAssetType
+from wanger_academy_engine.visual_models import RightsStatus, VisualAssetType
 from wanger_academy_engine.visual_repositories import VisualRepository
 from wanger_academy_engine.visual_services import VisualPlanningService
 
@@ -551,6 +551,12 @@ def test_tts_web_api_lists_voices_generates_and_streams_audio(tmp_path, monkeypa
     assert generated.status_code == 200
     result = generated.json()
     assert result["rights_status"] == "pending"
+    visual_service = VisualPlanningService(VisualRepository(database))
+    visual_service.set_rights(
+        __import__("uuid").UUID(result["asset_id"]),
+        RightsStatus.CLEARED,
+        note="Reviewed local eSpeak NG voice license.",
+    )
     assert client.get(result["audio_url"]).content.startswith(b"WAV:")
     assert client.get(
         f"/api/narration/{track.track_id}/segments/"
