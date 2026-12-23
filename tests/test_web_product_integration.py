@@ -211,7 +211,6 @@ def test_uploaded_managed_file_can_become_a_render_asset(tmp_path):
     assert asset.json()["sha256"] == uploaded.json()["sha256"]
 
 
-
 def test_render_preview_is_confined_to_managed_mp4_files(tmp_path):
     client = make_client(tmp_path / "preview.sqlite")
     client.app.state.file_store.put("renders/preview.mp4", b"fake mp4 bytes")
