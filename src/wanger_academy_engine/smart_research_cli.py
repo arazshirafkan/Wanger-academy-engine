@@ -2,6 +2,8 @@
 
 import argparse
 import sys
+import tempfile
+from pathlib import Path
 from uuid import UUID
 
 from wanger_academy_engine.repositories import ResearchSourceRepository
@@ -16,6 +18,9 @@ from wanger_academy_engine.smart_research import (
     detect_potential_contradictions,
     extract_candidate_claims,
     recommend_complementary_topics,
+)
+from wanger_academy_engine.smart_research_acquisition import (
+    download_open_access_pdf,
 )
 
 
@@ -32,6 +37,16 @@ def add_smart_research_parser(commands: argparse._SubParsersAction) -> None:
         "import-doi", help="import a discovered result through the DOI intake workflow"
     )
     import_doi.add_argument("identifier")
+    fetch_pdf = actions.add_parser(
+        "fetch-pdf", help="download a permitted PDF from an approved open-access host"
+    )
+    fetch_pdf.add_argument("url")
+    fetch_pdf.add_argument("--title", required=True)
+    fetch_pdf.add_argument("--doi")
+    fetch_pdf.add_argument("--author", action="append", default=[])
+    fetch_pdf.add_argument("--publisher")
+    fetch_pdf.add_argument("--language", choices=("fa", "en"))
+    fetch_pdf.add_argument("--confirm-open-access", action="store_true", required=True)
     claims = actions.add_parser(
         "claims", help="extract candidate claims from an existing PDF intake"
     )
@@ -67,6 +82,32 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
                 "\nSearch ranking is heuristic metadata triage, not a measure "
                 "of scientific validity."
             )
+            return 0
+
+        if arguments.smart_command == "fetch-pdf":
+            payload = download_open_access_pdf(arguments.url)
+            sources = ResearchSourceRepository(arguments.database)
+            intakes = ResearchIntakeRepository(arguments.database)
+            intake_service = ResearchIntakeService(sources, intakes, arguments.database)
+            with tempfile.TemporaryDirectory() as temporary_directory:
+                pdf_path = Path(temporary_directory) / "open-access-source.pdf"
+                pdf_path.write_bytes(payload)
+                intake = intake_service.import_pdf(
+                    pdf_path,
+                    title=arguments.title,
+                    authors=tuple(arguments.author),
+                    doi=arguments.doi,
+                    url=arguments.url,
+                    publisher=arguments.publisher,
+                    language=arguments.language,
+                    submitted_value=arguments.url,
+                    provider="open_access_pdf",
+                )
+            print("Open-access PDF imported with content-addressed provenance.")
+            print(f"Intake ID: {intake.intake_id}")
+            print(f"Source ID: {intake.source_id}")
+            print(f"SHA-256: {intake.sha256}")
+            print(f"Review status: {intake.review_status.value}")
             return 0
 
         if arguments.smart_command == "import-doi":
