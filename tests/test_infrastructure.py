@@ -247,7 +247,10 @@ def test_api_key_store_uses_keyring_without_echoing_secret(monkeypatch):
 
     values = {}
     fake = types.ModuleType("keyring")
-    fake.set_password = lambda service, account, secret: values.__setitem__((service, account), secret)
+    def fake_set_password(service, account, secret):
+        values[(service, account)] = secret
+
+    fake.set_password = fake_set_password
     fake.get_password = lambda service, account: values.get((service, account))
     fake.delete_password = lambda service, account: values.pop((service, account), None)
     fake.errors = types.SimpleNamespace(
