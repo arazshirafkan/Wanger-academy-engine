@@ -397,6 +397,7 @@ def build_release_package(
         # Atomic directory publication without replacing an existing target.
         _rename_no_replace(temp, output)
     except FileExistsError as exc:
+        shutil.rmtree(temp, ignore_errors=True)
         raise ReleasePackageError(
             f"release destination already exists: {output}"
         ) from exc
