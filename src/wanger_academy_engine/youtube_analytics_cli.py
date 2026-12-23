@@ -230,7 +230,7 @@ def handle_analytics_command(args: argparse.Namespace) -> int:
                     "YouTube channel lookup failed "
                     f"(HTTP {status or 'unknown'}); check read-only OAuth access"
                 ) from exc
-            provider = GoogleAnalyticsProvider(credentials)
+            provider = GoogleAnalyticsProvider(credentials, channel_id=channel_id)
             report = fetch_video_report(
                 provider,
                 database_path,
