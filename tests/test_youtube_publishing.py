@@ -256,3 +256,50 @@ def test_upload_manifest_rejects_path_traversal(tmp_path):
 
     with pytest.raises(PublishingError, match="unsafe release path"):
         _load_release(package)
+
+
+def test_api_retry_honors_retry_after(monkeypatch):
+    from wanger_academy_engine import youtube_publishing
+
+    class Response(dict):
+        status = 429
+
+    class RateLimitError(Exception):
+        resp = Response({"retry-after": "0"})
+        content = b'{"error":{"errors":[{"reason":"rateLimitExceeded"}]}}'
+
+    calls = []
+    sleeps = []
+    monkeypatch.setattr(youtube_publishing.time, "sleep", sleeps.append)
+
+    def operation():
+        calls.append(True)
+        if len(calls) == 1:
+            raise RateLimitError()
+        return "ok"
+
+    assert youtube_publishing._api_retry(operation) == "ok"
+    assert len(calls) == 2
+    assert sleeps == [0.0]
+
+
+def test_api_retry_does_not_retry_hard_quota_exhaustion(monkeypatch):
+    from wanger_academy_engine import youtube_publishing
+
+    class Response(dict):
+        status = 403
+
+    class QuotaError(Exception):
+        resp = Response({})
+        content = b'{"error":{"errors":[{"reason":"quotaExceeded"}]}}'
+
+    calls = []
+
+    def operation():
+        calls.append(True)
+        raise QuotaError()
+
+    monkeypatch.setattr(youtube_publishing.time, "sleep", lambda _delay: None)
+    with pytest.raises(QuotaError):
+        youtube_publishing._api_retry(operation)
+    assert len(calls) == 1
