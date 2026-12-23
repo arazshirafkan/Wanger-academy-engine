@@ -1,6 +1,6 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–14 merged to main; Phase 15 document management is under implementation on a dedicated branch  
+**Roadmap status:** Phases 0–15 merged to main; Phase 16 audio generation is under implementation on a dedicated branch  
 **Current schema:** v20  
 **Current implementation baseline:** main after Phase 13 runtime infrastructure and user security  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
@@ -474,3 +474,26 @@ Automated integration tests have been added for project workspace aggregation, d
   compliance checker.
 - Existing domain schema v19 remains unchanged; document metadata lives in a
   dedicated sidecar SQLite catalogue.
+
+
+## Phase 16: Audio generation
+
+**Status: implementation in progress on `feat/phase-16-audio-generation`.**
+
+- Provider-neutral TTS adapter with optional no-key Edge TTS integration.
+- Live Persian and English voice discovery and voice selection.
+- Configurable speech speed and neutral/warm/energetic pitch presets.
+- MP3 generation per narration segment, managed storage, track assembly, and
+  authenticated playback.
+- Word-boundary-based subtitle cue alignment, explicitly marked as TTS-derived
+  until manually reviewed.
+- Regeneration of one selected segment while reusing the other generated
+  segments and producing a new assembled track.
+- Generated audio is registered as a project audio asset with pending rights.
+- Schema v20 preserves existing narration rows while adding a distinct TTS
+  timing provenance value.
+
+The default Edge TTS adapter is online and free to access without an API key;
+it is not an offline model or guaranteed API. FFmpeg is required for assembly.
+Generated audio rights require human review. CI uses fake TTS adapters and
+does not make live provider calls.
