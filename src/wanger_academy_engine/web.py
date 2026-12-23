@@ -23,7 +23,6 @@ from wanger_academy_engine.quality_services import EditorialQualityService
 from wanger_academy_engine.script_models import ScriptDraftStatus
 from wanger_academy_engine.script_repositories import ScriptDevelopmentRepository
 from wanger_academy_engine.script_services import ScriptDevelopmentService
-from wanger_academy_engine.visual_models import VisualAssetType
 from wanger_academy_engine.visual_repositories import VisualRepository
 from wanger_academy_engine.visual_services import VisualPlanningService
 
@@ -895,8 +894,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                     "language": item.language,
                     "status": item.status.value,
                 }
-                for script in scripts
-                for item in _storyboards_for_script(script.script_id)
+                for item in visual_repository.list_storyboards(project_id)
             ],
             "assets": [
                 {
@@ -919,9 +917,6 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 for item in tracks
             ],
         }
-
-    def _storyboards_for_script(script_id: UUID):
-        return visual_repository.list_storyboards(script_id)
 
     @app.get("/api/projects/{project_id}/documents")
     def project_documents(project_id: UUID):
@@ -1106,8 +1101,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 "language": board.language,
                 "status": board.status.value,
             }
-            for script in script_service.list_for_project(project_id)
-            for board in visual_repository.list_storyboards(script.script_id)
+            for board in visual_repository.list_storyboards(project_id)
         ]
 
     @app.post("/api/projects/{project_id}/storyboards", status_code=201)
