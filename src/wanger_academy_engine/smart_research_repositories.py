@@ -394,9 +394,7 @@ class SmartResearchRepository:
     def list_recommendations(
         self, *, limit: int = 50, review_status: str | None = None
     ) -> tuple[dict, ...]:
-        _validate_list_filters(
-            limit, review_status, {"pending", "accepted", "ignored"}
-        )
+        _validate_list_filters(limit, review_status, {"pending", "accepted", "ignored"})
         query = """
             SELECT recommendation_id, query, term, rationale,
                    review_status, created_at, suggested_sources_json
@@ -406,9 +404,7 @@ class SmartResearchRepository:
         if review_status is not None:
             query += " WHERE review_status = ?"
             parameters.append(review_status)
-        query += (
-            " ORDER BY created_at DESC, recommendation_id DESC LIMIT ?"
-        )
+        query += " ORDER BY created_at DESC, recommendation_id DESC LIMIT ?"
         parameters.append(limit)
         with database_connection(self._database_path) as connection:
             connection.row_factory = sqlite3.Row
