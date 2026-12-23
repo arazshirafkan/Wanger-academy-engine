@@ -1,0 +1,436 @@
+"""Provider-neutral scholarly discovery and deterministic evidence analysis.
+
+This module deliberately labels extracted statements as candidates. It does not
+perform scientific verification or silently promote generated material.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections import Counter
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from datetime import date
+from difflib import SequenceMatcher
+from typing import Protocol
+
+from wanger_academy_engine.models import ResearchSource, SourceType, normalize_doi
+
+MAX_SEARCH_RESPONSE_BYTES = 2 * 1024 * 1024
+MAX_SEARCH_RESULTS = 50
+MAX_DOCUMENT_CHARACTERS = 10_000_000
+_NEGATIONS = frozenset({"not", "no", "never", "neither", "without", "cannot"})
+_CLAIM_CUES = (
+    "is", "are", "was", "were", "has", "have", "increases", "decreases",
+    "causes", "caused", "reduces", "improves", "requires", "reached",
+    "measured", "found", "shows", "demonstrates", "approximately",
+)
+_STOP_WORDS = frozenset(
+    "a an and are as at be been by for from in into is it of on or that the "
+    "their this to was were with without study results using based".split()
+)
+
+
+class SmartResearchError(RuntimeError):
+    """Base error for smart-research operations."""
+
+
+class SearchProviderError(SmartResearchError):
+    """A search provider returned an unusable response."""
+
+
+class SearchProvider(Protocol):
+    """Small adapter contract implemented by scholarly search providers."""
+
+    name: str
+
+    def search(self, query: str, limit: int) -> list[SearchHit]: ...
+
+
+@dataclass(frozen=True, slots=True)
+class SearchHit:
+    """Normalized scholarly search result; not yet a reviewed source."""
+
+    title: str
+    provider: str
+    url: str | None = None
+    doi: str | None = None
+    authors: tuple[str, ...] = ()
+    publication_date: date | None = None
+    source_type: SourceType = SourceType.OTHER
+    cited_by_count: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ProviderFailure:
+    provider: str
+    message: str
+
+
+@dataclass(frozen=True, slots=True)
+class SearchReport:
+    query: str
+    results: tuple[SearchHit, ...]
+    failures: tuple[ProviderFailure, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class CandidateEvidence:
+    page: int
+    start: int
+    end: int
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
+class CandidateClaim:
+    text: str
+    evidence: CandidateEvidence
+    method: str = "rule_based_sentence_candidate_v1"
+
+
+@dataclass(frozen=True, slots=True)
+class PotentialContradiction:
+    first: CandidateClaim
+    second: CandidateClaim
+    reason: str
+    review_required: bool = True
+
+
+@dataclass(frozen=True, slots=True)
+class ResearchRecommendation:
+    term: str
+    reason: str
+    evidence_pages: tuple[int, ...]
+
+
+def _http_get(url: str) -> bytes:
+    request = urllib.request.Request(
+        url,
+        headers={
+            "Accept": "application/json",
+            "User-Agent": "WangerAcademyEngine/0.1.0 (scholarly discovery)",
+        },
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=12) as response:
+            if response.status != 200:
+                raise SearchProviderError(
+                    f"Provider returned HTTP status {response.status}"
+                )
+            if response.headers.get_content_type() not in (
+                "application/json", "application/vnd.api+json"
+            ):
+                raise SearchProviderError("Provider returned a non-JSON response")
+            payload = response.read(MAX_SEARCH_RESPONSE_BYTES + 1)
+    except urllib.error.HTTPError as exc:
+        raise SearchProviderError(f"Provider returned HTTP {exc.code}") from exc
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise SearchProviderError(f"Provider request failed: {exc}") from exc
+    if len(payload) > MAX_SEARCH_RESPONSE_BYTES:
+        raise SearchProviderError("Provider response exceeded the 2 MiB limit")
+    return payload
+
+
+def _date_from_parts(value: object) -> date | None:
+    if not isinstance(value, list) or not value or not isinstance(value[0], list):
+        return None
+    parts = value[0]
+    try:
+        return date(int(parts[0]), int(parts[1]) if len(parts) > 1 else 1,
+                    int(parts[2]) if len(parts) > 2 else 1)
+    except (IndexError, TypeError, ValueError):
+        return None
+
+
+def _date_from_iso(value: object) -> date | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        return date.fromisoformat(value[:10])
+    except ValueError:
+        return None
+
+
+def _normalise_hit(hit: SearchHit) -> SearchHit:
+    doi = normalize_doi(hit.doi) if hit.doi else None
+    return SearchHit(
+        title=hit.title.strip(),
+        provider=hit.provider,
+        url=hit.url.strip() if hit.url else None,
+        doi=doi,
+        authors=tuple(author.strip() for author in hit.authors if author.strip()),
+        publication_date=hit.publication_date,
+        source_type=hit.source_type,
+        cited_by_count=hit.cited_by_count,
+    )
+
+
+class CrossrefSearchProvider:
+    """Anonymous Crossref bibliographic search adapter."""
+
+    name = "crossref"
+
+    def __init__(self, http_get: Callable[[str], bytes] = _http_get) -> None:
+        self._http_get = http_get
+
+    def search(self, query: str, limit: int) -> list[SearchHit]:
+        url = "https://api.crossref.org/works?" + urllib.parse.urlencode(
+            {"query": query, "rows": min(limit, 50), "select":
+             "DOI,title,author,publisher,published,URL,type"}
+        )
+        try:
+            payload = json.loads(self._http_get(url))
+            items = payload["message"]["items"]
+        except (KeyError, TypeError, ValueError, UnicodeDecodeError) as exc:
+            raise SearchProviderError(f"Invalid Crossref search response: {exc}") from exc
+        results = []
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            titles = item.get("title")
+            title = titles[0].strip() if isinstance(titles, list) and titles else ""
+            if not title:
+                continue
+            authors = []
+            for author in item.get("author", []):
+                if isinstance(author, dict):
+                    name = " ".join(
+                        part for part in (author.get("given"), author.get("family"))
+                        if isinstance(part, str) and part.strip()
+                    )
+                    if name:
+                        authors.append(name)
+            kind = item.get("type")
+            source_type = {
+                "journal-article": SourceType.JOURNAL_ARTICLE,
+                "book": SourceType.BOOK,
+                "book-chapter": SourceType.BOOK_CHAPTER,
+                "proceedings-article": SourceType.CONFERENCE_PAPER,
+                "report": SourceType.TECHNICAL_REPORT,
+            }.get(kind, SourceType.OTHER)
+            results.append(_normalise_hit(SearchHit(
+                title=title, provider=self.name, doi=item.get("DOI"),
+                url=item.get("URL"), authors=tuple(authors),
+                publication_date=_date_from_parts(
+                    item.get("published", {}).get("date-parts")
+                    if isinstance(item.get("published"), dict) else None
+                ),
+                source_type=source_type,
+            )))
+        return results[:limit]
+
+
+class OpenAlexSearchProvider:
+    """Public OpenAlex works search adapter; no API key is required."""
+
+    name = "openalex"
+
+    def __init__(self, http_get: Callable[[str], bytes] = _http_get) -> None:
+        self._http_get = http_get
+
+    def search(self, query: str, limit: int) -> list[SearchHit]:
+        url = "https://api.openalex.org/works?" + urllib.parse.urlencode(
+            {"search": query, "per-page": min(limit, 50),
+             "select": "id,doi,title,publication_date,authorships,"
+                       "primary_location,cited_by_count,type"}
+        )
+        try:
+            payload = json.loads(self._http_get(url))
+            items = payload["results"]
+        except (KeyError, TypeError, ValueError, UnicodeDecodeError) as exc:
+            raise SearchProviderError(f"Invalid OpenAlex search response: {exc}") from exc
+        results = []
+        for item in items:
+            if not isinstance(item, dict) or not isinstance(item.get("title"), str):
+                continue
+            authors = []
+            for authorship in item.get("authorships", []):
+                author = authorship.get("author") if isinstance(authorship, dict) else None
+                name = author.get("display_name") if isinstance(author, dict) else None
+                if isinstance(name, str) and name.strip():
+                    authors.append(name.strip())
+            location = item.get("primary_location")
+            source = location.get("landing_page_url") if isinstance(location, dict) else None
+            results.append(_normalise_hit(SearchHit(
+                title=item["title"], provider=self.name, doi=item.get("doi"),
+                url=source or item.get("id"), authors=tuple(authors),
+                publication_date=_date_from_iso(item.get("publication_date")),
+                cited_by_count=item.get("cited_by_count")
+                if isinstance(item.get("cited_by_count"), int) else None,
+            )))
+        return results[:limit]
+
+
+class SmartResearchService:
+    """Coordinate public providers and deterministic candidate analysis."""
+
+    def __init__(
+        self,
+        providers: Iterable[SearchProvider] | None = None,
+    ) -> None:
+        self._providers = tuple(providers or (
+            OpenAlexSearchProvider(), CrossrefSearchProvider()
+        ))
+
+    def search(self, query: str, *, limit: int = 20) -> SearchReport:
+        if not isinstance(query, str) or not query.strip():
+            raise ValueError("query must be a non-empty string")
+        if type(limit) is not int or not 1 <= limit <= MAX_SEARCH_RESULTS:
+            raise ValueError("limit must be between 1 and 50")
+        results: list[SearchHit] = []
+        failures: list[ProviderFailure] = []
+        for provider in self._providers:
+            try:
+                results.extend(provider.search(query.strip(), limit))
+            except SearchProviderError as exc:
+                failures.append(ProviderFailure(provider.name, str(exc)))
+        unique: dict[str, SearchHit] = {}
+        for hit in results:
+            key = f"doi:{hit.doi}" if hit.doi else (
+                f"url:{hit.url}" if hit.url else f"title:{hit.title.casefold()}"
+            )
+            current = unique.get(key)
+            if current is None or (
+                hit.cited_by_count or 0
+            ) > (current.cited_by_count or 0):
+                unique[key] = hit
+        terms = set(_tokens(query))
+        ranked = sorted(
+            unique.values(),
+            key=lambda hit: (
+                -len(terms.intersection(_tokens(hit.title))),
+                -(hit.cited_by_count or 0),
+                hit.title.casefold(),
+                hit.provider,
+            ),
+        )
+        return SearchReport(query.strip(), tuple(ranked[:limit]), tuple(failures))
+
+    @staticmethod
+    def to_source(hit: SearchHit) -> ResearchSource:
+        """Convert reviewed search metadata into the existing catalogue model."""
+        if not isinstance(hit, SearchHit):
+            raise TypeError("hit must be a SearchHit")
+        return ResearchSource(
+            title=hit.title,
+            source_type=hit.source_type,
+            authors=hit.authors,
+            publication_date=hit.publication_date,
+            doi=hit.doi,
+            url=hit.url,
+        )
+
+
+def _tokens(value: str) -> list[str]:
+    return [
+        token.casefold() for token in re.findall(r"[\w-]{3,}", value, re.UNICODE)
+        if token.casefold() not in _STOP_WORDS
+    ]
+
+
+def extract_candidate_claims(
+    pages: Iterable[str], *, max_characters: int = MAX_DOCUMENT_CHARACTERS
+) -> tuple[CandidateClaim, ...]:
+    """Extract sentence candidates with exact page-local character offsets.
+
+    The heuristic intentionally favours precision over recall. It does not
+    paraphrase, infer missing context, or claim that a sentence is true.
+    """
+    claims: list[CandidateClaim] = []
+    consumed = 0
+    for page_number, page_text in enumerate(pages, start=1):
+        if not isinstance(page_text, str):
+            raise TypeError("each page must be text")
+        consumed += len(page_text)
+        if consumed > max_characters:
+            raise ValueError("document text exceeds the configured character limit")
+        for match in re.finditer(r"[^.!?\n]+[.!?]?", page_text):
+            sentence = match.group().strip()
+            if len(sentence) < 35 or len(sentence) > 1200:
+                continue
+            lowered = sentence.casefold()
+            if not any(re.search(rf"\b{re.escape(cue)}\b", lowered)
+                       for cue in _CLAIM_CUES):
+                continue
+            leading = len(match.group()) - len(match.group().lstrip())
+            start = match.start() + leading
+            end = start + len(sentence)
+            claims.append(CandidateClaim(
+                sentence, CandidateEvidence(page_number, start, end, sentence)
+            ))
+    return tuple(claims)
+
+
+def _claim_signature(text: str) -> tuple[set[str], set[str], bool]:
+    tokens = set(_tokens(text))
+    numbers = set(re.findall(r"(?<!\w)\d+(?:\.\d+)?", text))
+    negated = any(re.search(rf"\b{word}\b", text.casefold()) for word in _NEGATIONS)
+    return tokens, numbers, negated
+
+
+def detect_potential_contradictions(
+    claims: Iterable[CandidateClaim], *, minimum_similarity: float = 0.55
+) -> tuple[PotentialContradiction, ...]:
+    """Flag possible polarity or numeric conflicts for human review."""
+    items = tuple(claims)
+    if not 0.0 <= minimum_similarity <= 1.0:
+        raise ValueError("minimum_similarity must be between 0 and 1")
+    conflicts = []
+    for index, first in enumerate(items):
+        first_tokens, first_numbers, first_negated = _claim_signature(first.text)
+        for second in items[index + 1:]:
+            second_tokens, second_numbers, second_negated = _claim_signature(second.text)
+            if not first_tokens or not second_tokens:
+                continue
+            similarity = len(first_tokens & second_tokens) / len(first_tokens | second_tokens)
+            if similarity < minimum_similarity:
+                continue
+            reason = None
+            if first_negated != second_negated and len(first_tokens & second_tokens) >= 3:
+                reason = "similar statements have different explicit negation"
+            elif first_numbers and second_numbers and first_numbers != second_numbers:
+                ratio = SequenceMatcher(
+                    None, " ".join(sorted(first_tokens)),
+                    " ".join(sorted(second_tokens))
+                ).ratio()
+                if ratio >= minimum_similarity:
+                    reason = "similar statements contain different numeric values"
+            if reason:
+                conflicts.append(PotentialContradiction(first, second, reason))
+    return tuple(conflicts)
+
+
+def recommend_complementary_topics(
+    query: str, claims: Iterable[CandidateClaim], *, limit: int = 8
+) -> tuple[ResearchRecommendation, ...]:
+    """Suggest underrepresented technical terms visible in extracted evidence."""
+    if not isinstance(query, str) or not query.strip():
+        raise ValueError("query must be a non-empty string")
+    if type(limit) is not int or not 1 <= limit <= 30:
+        raise ValueError("limit must be between 1 and 30")
+    items = tuple(claims)
+    query_terms = set(_tokens(query))
+    frequencies: Counter[str] = Counter()
+    pages: dict[str, set[int]] = {}
+    for claim in items:
+        for term in set(_tokens(claim.text)) - query_terms:
+            frequencies[term] += 1
+            pages.setdefault(term, set()).add(claim.evidence.page)
+    ranked = sorted(
+        frequencies,
+        key=lambda term: (-len(pages[term]), -frequencies[term], term),
+    )
+    return tuple(
+        ResearchRecommendation(
+            term=term,
+            reason="appears in extracted claims but is not covered by the original query",
+            evidence_pages=tuple(sorted(pages[term])),
+        )
+        for term in ranked[:limit]
+    )
