@@ -2,14 +2,13 @@
 
 import argparse
 import sys
-
-from wanger_academy_engine.claim_models import EvidenceRelationship
-from wanger_academy_engine.claim_repositories import ClaimRepository
-from wanger_academy_engine.claim_services import ClaimService
 import tempfile
 from pathlib import Path
 from uuid import UUID
 
+from wanger_academy_engine.claim_models import EvidenceRelationship
+from wanger_academy_engine.claim_repositories import ClaimRepository
+from wanger_academy_engine.claim_services import ClaimService
 from wanger_academy_engine.repositories import ResearchSourceRepository
 from wanger_academy_engine.research_intake_repositories import ResearchIntakeRepository
 from wanger_academy_engine.research_intake_services import (
