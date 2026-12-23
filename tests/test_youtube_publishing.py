@@ -298,3 +298,87 @@ def test_api_retry_does_not_retry_hard_quota_exhaustion(monkeypatch):
     with pytest.raises(QuotaError):
         youtube_publishing._api_retry(operation)
     assert len(calls) == 1
+
+
+
+def test_google_provider_resumable_and_asset_calls_are_fakeable(tmp_path, monkeypatch):
+    pytest.importorskip("googleapiclient")
+    from googleapiclient import discovery, http
+
+    from wanger_academy_engine.youtube_publishing import GoogleYouTubeProvider
+
+    thumbnail = tmp_path / "thumbnail.jpg"
+    thumbnail.write_bytes(b"\xff\xd8\xfffake-jpeg")
+    subtitle = tmp_path / "captions.srt"
+    subtitle.write_text(
+        "1\n00:00:00,000 --> 00:00:01,000\nHello\n",
+        encoding="utf-8",
+    )
+    package = make_package(
+        tmp_path, thumbnail_path=thumbnail, subtitle_path=subtitle
+    )
+    release = json.loads((package / "release.json").read_text(encoding="utf-8"))
+
+    calls = []
+
+    class FakeRequest:
+        def __init__(self, response=None):
+            self.resumable_uri = None
+            self.resumable_progress = 0
+            self.response = response or {}
+
+        def next_chunk(self, num_retries):
+            assert num_retries == 0
+            if self.resumable_uri is None:
+                self.resumable_uri = "https://upload.example/session"
+                self.resumable_progress = 4096
+            else:
+                self.resumable_progress += 4096
+            return None, None
+
+        def execute(self, num_retries):
+            assert num_retries == 0
+            return self.response
+
+    class FakeResource:
+        def insert(self, **kwargs):
+            calls.append(("insert", kwargs))
+            return FakeRequest()
+
+        def set(self, **kwargs):
+            calls.append(("thumbnail", kwargs))
+            return FakeRequest({"ok": True})
+
+        def list(self, **kwargs):
+            calls.append(("list", kwargs))
+            return FakeRequest({"items": []})
+
+    fake_client = type(
+        "FakeClient",
+        (),
+        {
+            "videos": lambda self: FakeResource(),
+            "thumbnails": lambda self: FakeResource(),
+            "captions": lambda self: FakeResource(),
+        },
+    )()
+    monkeypatch.setattr(discovery, "build", lambda *args, **kwargs: fake_client)
+    monkeypatch.setattr(http, "MediaFileUpload", lambda *args, **kwargs: args[0])
+
+    provider = GoogleYouTubeProvider(object(), upload_captions=True)
+    session, initial_offset = provider.begin(
+        package, release["metadata"], "private"
+    )
+    assert session == "https://upload.example/session"
+    assert initial_offset == 4096
+
+    next_offset, video_id = provider.transfer(
+        session, package, initial_offset, "private"
+    )
+    assert next_offset == 8192
+    assert video_id is None
+
+    provider.finalize_assets(package, "video-123", release)
+    assert any(call[0] == "thumbnail" for call in calls)
+    assert any(call[0] == "list" for call in calls)
+    assert any(call[0] == "insert" for call in calls)
