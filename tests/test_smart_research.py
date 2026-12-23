@@ -11,7 +11,6 @@ from wanger_academy_engine.repositories import (
     ProjectRepository,
     ResearchSourceRepository,
 )
-from wanger_academy_engine.storage import SCHEMA_VERSION, initialize_database
 from wanger_academy_engine.research_intake_repositories import ResearchIntakeRepository
 from wanger_academy_engine.research_intake_services import ResearchIntakeService
 from wanger_academy_engine.smart_research import (
@@ -27,6 +26,7 @@ from wanger_academy_engine.smart_research import (
     extract_candidate_claims,
     recommend_complementary_topics,
 )
+from wanger_academy_engine.storage import SCHEMA_VERSION, initialize_database
 
 
 def test_crossref_provider_normalizes_scholarly_metadata():
