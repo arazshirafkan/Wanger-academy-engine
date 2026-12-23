@@ -442,6 +442,7 @@ def test_motion_timeline_renders_camera_transitions_construction_and_ducked_musi
 
     def fake_run(command, **kwargs):
         captured["command"] = command
+        captured["kwargs"] = kwargs
         Path(command[-1]).write_bytes(b"motion rendered mp4")
         return SimpleNamespace(returncode=0, stdout="", stderr="")
 
