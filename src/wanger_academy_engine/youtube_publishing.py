@@ -42,8 +42,12 @@ class UploadState:
 
 
 class ResumableProvider(Protocol):
-    def begin(self, package: Path, metadata: dict[str, Any], visibility: str) -> tuple[str, int] | str: ...
-    def transfer(self, session_uri: str, package: Path, offset: int, visibility: str) -> tuple[int, str | None]: ...
+    def begin(
+        self, package: Path, metadata: dict[str, Any], visibility: str
+    ) -> tuple[str, int] | str: ...
+    def transfer(
+        self, session_uri: str, package: Path, offset: int, visibility: str
+    ) -> tuple[int, str | None]: ...
     def reconcile(self, release_digest: str) -> str | None: ...
 
 
@@ -52,7 +56,7 @@ def _utc_now() -> str:
 
 
 def parse_schedule(value: str, timezone_name: str) -> str:
-    """Convert a local ISO datetime to UTC; ambiguous/nonexistent DST times are rejected."""
+    """Convert local ISO datetime to UTC, rejecting invalid daylight-saving times."""
     try:
         zone = ZoneInfo(timezone_name)
         local = datetime.fromisoformat(value)
@@ -63,7 +67,9 @@ def parse_schedule(value: str, timezone_name: str) -> str:
     first = local.replace(tzinfo=zone, fold=0)
     second = local.replace(tzinfo=zone, fold=1)
     if first.utcoffset() != second.utcoffset():
-        raise PublishingError("schedule falls in an ambiguous daylight-saving transition")
+        raise PublishingError(
+            "schedule falls in an ambiguous daylight-saving transition"
+        )
     utc = first.astimezone(UTC)
     if utc <= datetime.now(UTC):
         raise PublishingError("scheduled publication must be in the future")
@@ -109,11 +115,16 @@ class UploadStateStore:
             ).fetchone()
         return UploadState(*row[:3], None, row[3], *row[4:])
 
-    def reserve(self, digest: str, package: Path, visibility: str, scheduled_at: str | None) -> UploadState:
+    def reserve(
+        self, digest: str, package: Path, visibility: str, scheduled_at: str | None
+    ) -> UploadState:
         with self._connect() as db:
             db.execute(
                 """INSERT OR IGNORE INTO youtube_uploads
-                (release_digest,package_path,status,bytes_uploaded,visibility,scheduled_at,updated_at)
+                (
+                    release_digest, package_path, status, bytes_uploaded,
+                    visibility, scheduled_at, updated_at
+                )
                 VALUES(?,?, 'pending',0,?,?,?)""",
                 (digest, str(package), visibility, scheduled_at, _utc_now()),
             )
@@ -127,12 +138,20 @@ class UploadStateStore:
                 (digest,),
             ).fetchone()
         if row[1] != str(package) or row[5] != visibility or row[6] != scheduled_at:
-            raise PublishingError("this release digest is already reserved with different settings")
+            raise PublishingError(
+                "this release digest is already reserved with different settings"
+            )
         return UploadState(*row[:3], None, row[3], *row[4:])
 
     def update(self, digest: str, *, status: str, bytes_uploaded: int | None = None,
                video_id: str | None = None, error: str | None = None) -> None:
-        if status not in {"pending", "uploading", "uploaded", "failed", "needs_reconciliation"}:
+        if status not in {
+            "pending",
+            "uploading",
+            "uploaded",
+            "failed",
+            "needs_reconciliation",
+        }:
             raise PublishingError("invalid upload state")
         with self._connect() as db:
             db.execute(
@@ -151,8 +170,12 @@ class GoogleYouTubeProvider:
         try:
             from googleapiclient.discovery import build
         except ImportError as exc:
-            raise PublishingError("install the 'youtube' optional dependencies first") from exc
-        self.client = build("youtube", "v3", credentials=credentials, cache_discovery=False)
+            raise PublishingError(
+                "install the 'youtube' optional dependencies first"
+            ) from exc
+        self.client = build(
+            "youtube", "v3", credentials=credentials, cache_discovery=False
+        )
         self.upload_captions = upload_captions
 
     @staticmethod
@@ -186,7 +209,9 @@ class GoogleYouTubeProvider:
         if credentials and credentials.expired and credentials.refresh_token:
             from google.auth.transport.requests import Request
             credentials.refresh(Request())
-            keyring.set_password("wanger-academy-youtube", account_key, credentials.to_json())
+            keyring.set_password(
+                "wanger-academy-youtube", account_key, credentials.to_json()
+            )
         if not credentials or not credentials.valid:
             flow = InstalledAppFlow.from_client_secrets_file(client_secrets, scopes)
             credentials = flow.run_local_server(
@@ -213,8 +238,15 @@ class GoogleYouTubeProvider:
         }}
         if metadata.get("publish_at"):
             body["status"]["publishAt"] = metadata["publish_at"]
-        media = MediaFileUpload(str(package / "video.mp4"), chunksize=CHUNK_SIZE, resumable=True, mimetype="video/mp4")
-        return self.client.videos().insert(part="snippet,status", body=body, media_body=media)
+        media = MediaFileUpload(
+            str(package / "video.mp4"),
+            chunksize=CHUNK_SIZE,
+            resumable=True,
+            mimetype="video/mp4",
+        )
+        return self.client.videos().insert(
+            part="snippet,status", body=body, media_body=media
+        )
 
     @staticmethod
     def _session_key(digest: str) -> str:
@@ -323,7 +355,9 @@ def _load_release(package: Path) -> tuple[dict[str, Any], str]:
         release = json.loads(release_path.read_text(encoding="utf-8"))
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        raise PublishingError("release package is missing valid release/manifest JSON") from exc
+        raise PublishingError(
+            "release package is missing valid release/manifest JSON"
+        ) from exc
     canonical_release = json.dumps(
         release,
         ensure_ascii=False,
@@ -335,7 +369,9 @@ def _load_release(package: Path) -> tuple[dict[str, Any], str]:
         raise PublishingError("release package metadata hash does not match manifest")
     files = manifest.get("files")
     if not isinstance(files, dict) or not files:
-        raise PublishingError("release manifest must contain a non-empty file inventory")
+        raise PublishingError(
+            "release manifest must contain a non-empty file inventory"
+        )
     for name, info in files.items():
         relative = Path(name)
         if relative.is_absolute() or ".." in relative.parts or not relative.parts:
@@ -344,7 +380,9 @@ def _load_release(package: Path) -> tuple[dict[str, Any], str]:
         try:
             candidate.resolve(strict=True).relative_to(package.resolve(strict=True))
         except (OSError, ValueError) as exc:
-            raise PublishingError(f"release file escapes package directory: {name}") from exc
+            raise PublishingError(
+                f"release file escapes package directory: {name}"
+            ) from exc
         if candidate.is_symlink() or not candidate.is_file():
             raise PublishingError(f"release file is missing or unsafe: {name}")
         if not isinstance(info, dict) or not isinstance(info.get("sha256"), str):
@@ -355,11 +393,16 @@ def _load_release(package: Path) -> tuple[dict[str, Any], str]:
     return release, digest
 
 
-def start_upload(package_path: str | Path, database_path: str | Path, provider: ResumableProvider,
+def start_upload(
+    package_path: str | Path,
+    database_path: str | Path,
+    provider: ResumableProvider,
                  *, approved: bool = False, visibility: str = "private",
                  schedule_at: str | None = None) -> UploadState:
     if approved is not True:
-        raise ApprovalRequiredError("explicit approval for this release and visibility is required")
+        raise ApprovalRequiredError(
+            "explicit approval for this release and visibility is required"
+        )
     if visibility not in {"private", "unlisted", "public"}:
         raise PublishingError("visibility must be private, unlisted, or public")
     package = Path(package_path).resolve(strict=True)
