@@ -303,7 +303,7 @@ def test_fetch_provider_maps_rows_and_saves_api_snapshot(tmp_path):
     assert summary.metrics["views"] == 77
 
 
-def test_v16_database_migrates_to_v17_without_project_data_loss(tmp_path):
+def test_v16_database_migrates_to_v18_without_project_data_loss(tmp_path):
     database = tmp_path / "migration.db"
     initialize_database(database)
     project = DocumentaryProject(title="Analytics migration")
@@ -317,7 +317,7 @@ def test_v16_database_migrates_to_v17_without_project_data_loss(tmp_path):
         version = connection.execute("PRAGMA user_version").fetchone()[0]
         stored = ProjectRepository(database).get_by_id(project.project_id)
         violations = connection.execute("PRAGMA foreign_key_check").fetchall()
-    assert version == 17
+    assert version == 18
     assert stored == project
     assert violations == []
 
@@ -413,7 +413,7 @@ def test_google_analytics_adapter_uses_response_header_order(monkeypatch):
     assert len(rows) == 1
     assert rows[0].day == date(2026, 4, 3)
     assert rows[0].metrics["views"] == 321
-    assert rows[0].metrics["likes"] == 17
+    assert rows[0].metrics["likes"] == 18
 
 
 def test_analytics_cli_import_list_and_report(tmp_path, capsys):
