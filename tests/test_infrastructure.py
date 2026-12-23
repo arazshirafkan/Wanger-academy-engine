@@ -192,14 +192,16 @@ def test_infrastructure_cli_backup_restore_and_render_enqueue(tmp_path: Path):
     from wanger_academy_engine.cli import main
 
     source = tmp_path / "domain.sqlite"
-    with sqlite3.connect(source) as db:
+    with closing(sqlite3.connect(source)) as db:
         db.execute("CREATE TABLE payload(value TEXT)")
         db.execute("INSERT INTO payload VALUES ('before')")
         db.execute("PRAGMA user_version=19")
+        db.commit()
     backup = tmp_path / "backup.sqlite"
     assert main(["--database", str(source), "infra", "backup", str(backup)]) == 0
-    with sqlite3.connect(source) as db:
+    with closing(sqlite3.connect(source)) as db:
         db.execute("UPDATE payload SET value='changed'")
+        db.commit()
     safety = tmp_path / "safety.sqlite"
     assert (
         main(
@@ -215,7 +217,7 @@ def test_infrastructure_cli_backup_restore_and_render_enqueue(tmp_path: Path):
         )
         == 0
     )
-    with sqlite3.connect(source) as db:
+    with closing(sqlite3.connect(source)) as db:
         assert db.execute("SELECT value FROM payload").fetchone() == ("before",)
     with sqlite3.connect(safety) as db:
         assert db.execute("SELECT value FROM payload").fetchone() == ("changed",)
