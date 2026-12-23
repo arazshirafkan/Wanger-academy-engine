@@ -385,7 +385,6 @@ def test_tts_generation_requires_full_track_before_partial_regeneration(tmp_path
         )
 
 
-
 def test_v19_database_migrates_narration_timing_without_data_loss(tmp_path):
     database = tmp_path / "v19-narration.sqlite3"
     _, _, revision = _approved_script(database)
@@ -526,9 +525,7 @@ def test_tts_web_api_lists_voices_generates_and_streams_audio(tmp_path, monkeypa
     _, _, revision = _approved_script(database)
     narration = NarrationService(NarrationRepository(database))
     track = narration.create_track(revision.revision_id)
-    monkeypatch.setattr(
-        narration_audio, "_concat_wav", lambda parts: b"".join(parts)
-    )
+    monkeypatch.setattr(narration_audio, "_concat_wav", lambda parts: b"".join(parts))
     app = create_app(database)
     app.state.tts_provider_factory = _FakeSpeechProvider
     client = TestClient(app)
