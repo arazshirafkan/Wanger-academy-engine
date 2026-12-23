@@ -178,7 +178,8 @@ def handle_analytics_command(args: argparse.Namespace) -> int:
                 raise AnalyticsError("analytics report not found")
             summary = summarize_report(database_path, args.report_id)
             print(f"Report: {report.report_id}")
-            print(f"Period: {report.period_start} to {report.period_end}")
+            print(f"Requested period: {report.period_start} to {report.period_end}")
+            print(f"Returned data: {report.coverage_start} to {report.coverage_end}")
             print(f"Video: {report.video_id or 'multiple'}")
             print(f"Source: {report.source}")
             print(f"Rows: {summary.row_count}")
@@ -200,7 +201,8 @@ def handle_analytics_command(args: argparse.Namespace) -> int:
             for report in reports:
                 print(
                     f"{report.report_id} | {report.period_start}.."
-                    f"{report.period_end} | {report.video_id or 'multiple'} | "
+                    f"{report.period_end} | data={report.coverage_start}.."
+                    f"{report.coverage_end} | {report.video_id or 'multiple'} | "
                     f"{report.source} | rows={report.row_count}"
                 )
             return 0
