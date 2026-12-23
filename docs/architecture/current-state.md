@@ -251,3 +251,12 @@ Phase 13 provides a first runtime baseline: identity and sessions in a separate 
 ## 14. Phase 14 readiness
 
 The next implementation milestone is specified in [Phase 14 Web Workspace Integration](../superpowers/specs/2026-12-23-phase-14-web-workspace-integration.md). Its purpose is to connect every advertised workspace screen to real domain services, enforce route-level and project-level authorization, finish media/render/release/reporting workflows, and complete localization/accessibility/responsive acceptance. No broad rewrite or schema migration is assumed.
+
+
+## 14. Web product integration implementation branch
+
+The Phase 14 implementation branch connects the existing document, script, quality, storyboard, media, narration, research-intake, settings, and render-queue services to authenticated web APIs. The web workspace aggregates per-project plans, documents, scripts, storyboards, media assets, and narration tracks. Document editing uses the citation service; revisions remain immutable; quality findings are read-only. Script and narration lifecycle changes are delegated to their domain services, so approval gates remain active.
+
+Managed media registration accepts either a source URI or a file already stored in the managed file root. Local file paths are resolved only through that root and hashed before registration. Rights clearance remains a human-entered state, not legal certification. Render enqueue accepts only a JSON manifest already inside managed storage and places a durable render job in the existing single-host queue. A separate worker process must be running; queue submission is not render completion.
+
+This is implementation-branch behavior, not yet a released main-branch baseline. Test and CI results must be recorded before merging.
