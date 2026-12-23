@@ -2394,6 +2394,31 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 {"code": "audio_stream", "passed": audio is not None, "detail": audio.get("codec_name") if audio else "Missing audio stream"},
                 {"code": "duration", "passed": duration > 0, "detail": round(duration, 3)},
             ])
+            if video is not None:
+                width, height = video.get("width"), video.get("height")
+                checks.append({
+                    "code": "video_dimensions",
+                    "passed": type(width) is int and type(height) is int
+                    and 640 <= width <= 3840 and 360 <= height <= 3840,
+                    "detail": f"{width}x{height}",
+                })
+                frame_rate = video.get("avg_frame_rate", "0/0")
+                try:
+                    numerator, denominator = (int(value) for value in frame_rate.split("/", 1))
+                    fps = numerator / denominator if denominator else 0
+                except (TypeError, ValueError, ZeroDivisionError):
+                    fps = 0
+                checks.append({
+                    "code": "frame_rate",
+                    "passed": 1 <= fps <= 60,
+                    "detail": round(fps, 3),
+                })
+            if audio is not None:
+                checks.append({
+                    "code": "audio_codec",
+                    "passed": audio.get("codec_name") == "aac",
+                    "detail": audio.get("codec_name", "unknown"),
+                })
             if expected_duration_ms is not None:
                 delta_ms = abs(duration * 1000 - expected_duration_ms)
                 checks.append({
