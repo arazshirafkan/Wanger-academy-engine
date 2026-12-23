@@ -106,6 +106,7 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
                     file=sys.stderr,
                 )
             print(f"Saved search run ID: {run_id}")
+            print(f"Query variants: {' | '.join(report.query_variants)}")
             if not report.results:
                 print("No scholarly results were returned.")
                 return 1 if report.failures else 0
