@@ -580,6 +580,8 @@ class JobQueue:
                 "CREATE INDEX IF NOT EXISTS idx_jobs_ready "
                 "ON jobs(status,queue_name,priority,available_at)"
             )
+        if os.name == "posix":
+            os.chmod(self.path, 0o600)
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.path, timeout=15)
@@ -928,6 +930,8 @@ class UsageLedger:
                 ON usage_events(provider_id, created_at, status);
                 """
             )
+        if os.name == "posix":
+            os.chmod(self.path, 0o600)
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.path, timeout=15)
