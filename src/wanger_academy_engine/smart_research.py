@@ -668,9 +668,15 @@ class SmartResearchService:
 
 
 def _tokens(value: str) -> list[str]:
+    normalized = (
+        value.translate(_PERSIAN_DIGITS)
+        .replace("ي", "ی")
+        .replace("ك", "ک")
+        .replace("\u200c", " ")
+    )
     return [
         token.casefold()
-        for token in re.findall(r"[\w-]{3,}", value, re.UNICODE)
+        for token in re.findall(r"[\w-]{3,}", normalized, re.UNICODE)
         if token.casefold() not in _STOP_WORDS
     ]
 
@@ -726,7 +732,15 @@ def extract_candidate_claims(
 def _claim_signature(
     text: str,
 ) -> tuple[set[str], dict[str, tuple[tuple[float, float], ...]], bool]:
-    without_dates = _DATE_PATTERN.sub(" ", text)
+    normalized_text = (
+        text.translate(_PERSIAN_DIGITS)
+        .replace("ي", "ی")
+        .replace("ك", "ک")
+        .replace("\u200c", " ")
+        .replace("٬", ",")
+        .replace("٫", ".")
+    )
+    without_dates = _DATE_PATTERN.sub(" ", normalized_text)
     measurements: dict[str, list[tuple[float, float]]] = {}
     numeric_tokens: set[str] = set()
     for match in _MEASUREMENT_PATTERN.finditer(without_dates):
@@ -752,7 +766,7 @@ def _claim_signature(
         if unit:
             numeric_tokens.add(unit)
     tokens = set(_tokens(without_dates)) - numeric_tokens - _NEGATIONS
-    negated = bool(_NEGATION_PATTERN.search(text.casefold()))
+    negated = bool(_NEGATION_PATTERN.search(normalized_text.casefold()))
     return (
         tokens,
         {key: tuple(value) for key, value in measurements.items()},
