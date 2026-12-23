@@ -1,8 +1,8 @@
 # Wanger Academy Engine: Current Architecture and Capability Baseline
 
 **Baseline date:** 2026-12-23  
-**Default branch baseline:** `main` after Phase 11 Audience and Traffic-Source Analytics  
-**Current database schema:** v18  
+**Default branch baseline:** `main` after Phase 12 AI-Assisted Script Generation  
+**Current database schema:** v19  
 **Runtime:** Python 3.11+, SQLite, `pypdf`, and `tzdata` for portable IANA timezone support
 
 This document is the authoritative snapshot of what exists in the repository. It distinguishes implemented behavior from planned product capabilities. A design document, open pull request, or roadmap item is not an implemented feature.
@@ -23,7 +23,7 @@ The engine should remain modular and provider-independent. AI, research retrieva
 | Research intake | User-supplied DOI metadata from public Crossref/DataCite, URL reference registration, local PDF text extraction, provenance, and human metadata review | No arbitrary URL fetching, OCR, automatic claim extraction, or scientific verification |
 | Content planning | Educational plans, audience assumptions, scope boundaries, learning objectives, ordered chapters, claim traceability, duration and evidence-coverage findings | No script generation, automated truth verdicts, or media production |
 | Workflow engine | Stage-scoped tasks, dependencies, blockers, deterministic progress, validated transitions, and transactional audit history | Local single-user only; no task ownership, notifications, hosted dashboard, or distributed execution |
-| Script development | Offline script working documents from approved bilingual plans; chapter order becomes empty editable sections and linked claims become citations | Outline-derived scaffold only; no finished narration, AI provider, translation, fact-check, or publishing |
+| Script development | Outline-derived scripts plus optional provider-backed Persian/English narration generation from approved plans and supporting evidence; generation provenance and per-section human review | Generated prose is not verified or approved; remote providers may receive supplied plan/evidence content; no translation, fact-check, or publishing |
 | Claim management | Reusable claims, project associations, source-linked evidence relationships | Recorded evidence is not a truth verdict or automatic fact-check |
 | Evidence passages | Independently identified passages; supports/contradicts/contextualizes; multiple passages per source; summary counts | No automated evidence extraction or credibility scoring |
 | Documents and citations | Documents, ordered sections, citations to claims, bibliography derivation, structural validation | No rich editor, inline character anchors, citation-style rendering, or automatic writing |
@@ -52,7 +52,7 @@ Milestone 11 is implemented on `main` by PRs #25 and #27. The format is version 
 - `claim_models.py`, `claim_repositories.py`, `claim_services.py`, `claim_cli.py`: claim and evidence-passage domain, persistence, use cases, and commands.
 - `citation_models.py`, `citation_repositories.py`, `citation_services.py`, `citation_cli.py`: documents, sections, citations, revisions, and immutable snapshot reads.
 - `planning_models.py`, `planning_repositories.py`, `planning_services.py`, `planning_cli.py`: educational plan domain, persistence, readiness reporting, and commands.
-- `script_models.py`, `script_repositories.py`, `script_services.py`, `script_cli.py`: plan-backed script identity, document creation, citations, lifecycle, and event history.
+- `script_models.py`, `script_repositories.py`, `script_services.py`, `script_cli.py`: plan-backed script identity, document creation, citations, lifecycle, event history, optional AI narration generation, and per-section human review. `script_generation.py`, `script_generation_repositories.py`, and `script_providers.py` implement generation, provenance, and replaceable provider adapters.
 - `quality_models.py`, `quality_services.py`, `quality_cli.py`: deterministic editorial review over immutable revisions, evidence traceability, repetition, editor-supplied term variants, bilingual structure comparison, and pacing estimates.
 - `narration_models.py`, `narration_repositories.py`, `narration_services.py`, `narration_cli.py`, `narration_providers.py`: immutable narration snapshots, pronunciation review, subtitle timing/export, and an optional speech-synthesis adapter contract.
 - `rendering.py`, `render_cli.py`: validated render-manifest creation, source hashing, resource-bounded local FFmpeg execution, and CLI commands.
@@ -65,10 +65,10 @@ The current layering is adequate for the next milestones. Do not perform a broad
 
 ## 4. Persistence and compatibility
 
-- Current schema version: **18**.
+- Current schema version: **19**.
 - Migration v13 → v14 adds visual asset, storyboard, scene, scene-asset, scene-claim, and rights audit tables without rewriting existing records.
 - Migration v14 → v15 adds narration tracks, segments, pronunciation snapshots, and append-only narration events without rewriting existing records.
-- Migration v16 → v17 adds immutable daily YouTube analytics snapshots and metric rows. Migration v17 → v18 adds immutable traffic-source and audience-retention snapshots. Neither migration rewrites existing project, research, evidence, document, or revision records.
+- Migration v16 → v17 adds immutable daily YouTube analytics snapshots and metric rows. Migration v17 → v18 adds immutable traffic-source and audience-retention snapshots. Migration v18 → v19 adds immutable AI-generation provenance and per-section review records. Neither migration rewrites existing project, research, evidence, document, or revision records.
 - Phase 8 adds no schema migration; render manifests are standalone canonical JSON files.
 - Migration v12 → v13 adds script draft/plan/document associations and append-only lifecycle events without rewriting existing records.
 - Migration v10 → v11 adds content plans, learning objectives, ordered chapters, and chapter-to-claim relationships without rewriting existing records.

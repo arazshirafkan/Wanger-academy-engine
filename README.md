@@ -646,3 +646,25 @@ wanger-academy --database .\data\wanger_academy.db analytics audience-report REP
 ```
 
 Traffic-source reports can optionally be filtered to one `--video-id`. Retention requires one video ID. Add `--channel-id` for accounts managing multiple channels and `--project-id` to associate a snapshot with an existing project. These commands reuse the read-only OAuth scopes and OS keyring from Phase 10. They do not edit or publish content. See [Audience Analytics architecture](docs/architecture/youtube-audience-analytics.md).
+
+## AI-assisted script generation (optional)
+
+Create a script from an approved plan using the existing offline workflow, then optionally generate Persian or English narration with an OpenAI-compatible provider. The generation command requires a matching approved plan and supporting evidence passages for every cited claim.
+
+Install no extra SDK. Configure the endpoint and model in the process environment. For example, in PowerShell:
+
+~~~powershell
+$env:WANGER_AI_BASE_URL = "http://localhost:11434/v1"
+$env:WANGER_AI_MODEL = "your-local-model"
+# Set WANGER_AI_API_KEY only when your provider requires it.
+wanger-academy --database .\data\wanger_academy.db script generate SCRIPT_ID --max-output-tokens 1800
+wanger-academy --database .\data\wanger_academy.db script generations SCRIPT_ID
+wanger-academy --database .\data\wanger_academy.db script review SECTION_ID --decision accept --note "Reviewed against cited evidence"
+wanger-academy --database .\data\wanger_academy.db script status SCRIPT_ID in_review
+~~~
+
+For a remote provider, use an HTTPS base URL. Plain HTTP is allowed only for localhost. Set WANGER_AI_PROVIDER_ID to identify the provider in provenance; WANGER_AI_API_KEY is read from the environment and must never be committed. The adapter uses the OpenAI-compatible chat-completions format, so it can work with a local model server or a compatible hosted endpoint. Costs, availability, data retention, and provider privacy terms are determined by the endpoint operator, not by this project.
+
+Every generation records provider/model/prompt provenance, token usage when returned, output hashes, and per-section review state. Generated text remains unapproved until a human reviews each section and completes the existing script approval workflow. Evidence gaps are marked for editorial checking; model output is not scientific verification. If the plan or evidence is confidential, prefer a local endpoint because prompts include project and supporting-evidence content.
+
+See [Script Development and AI Generation](docs/architecture/script-development.md).

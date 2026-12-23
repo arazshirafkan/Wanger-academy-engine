@@ -1,8 +1,8 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–11 completed; Phase 11 merged to main via reviewed PR  
-**Current schema:** v18  
-**Current implementation baseline:** main after Phase 10 YouTube Analytics and Improvement  
+**Roadmap status:** Phases 0–12 completed; Phase 12 is being implemented on the reviewed PR branch  
+**Current schema:** v19 (proposed in Phase 12)  
+**Current implementation baseline:** main after Phase 11 Audience and Traffic-Source Analytics; Phase 12 pending merge  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
 
@@ -328,7 +328,20 @@ Geography, demographics, device reports, detailed referrer reports, revenue,
 experiments, and Reporting API bulk ingestion remain out of scope. See
 [Audience Analytics architecture](architecture/youtube-audience-analytics.md).
 
-## 15. Cross-cutting architecture rules
+## 15. Phase 12: AI-Assisted Script Generation
+
+**Status: implemented on the Phase 12 PR branch; release status depends on reviewed merge and full CI.**
+
+Schema v19 adds immutable generation provenance and per-section human review records. An optional OpenAI-compatible text provider can generate Persian or English documentary narration from a currently approved educational plan, the matching outline-derived script, linked claims, and supporting evidence passages. The prompt treats imported plan fields and source excerpts as untrusted reference data, does not treat claims as proof, and asks the model to mark evidence gaps rather than invent details.
+
+Provider, model, endpoint, prompt version, exact prompt text, token usage when returned, provider request IDs, generated text hashes, and per-section review decisions are recorded. Generated narration remains a draft. Every section must be reviewed by a human; content, citation, claim, or evidence changes reset affected review. Existing script approval requirements and immutable revision/evidence snapshots remain authoritative.
+
+The initial adapter uses the OpenAI-compatible chat-completions wire format over the Python standard library. It supports HTTPS endpoints and HTTP localhost for local models. No SDK, paid API, provider account, API key, or network access is required for installation or tests. Credentials are supplied through an environment variable, not CLI arguments or repository files.
+
+The provider adapter has bounded request timeouts, output-token limits, response-size checks, and sanitized failures. Generation is explicit and foreground-only; no background calls or automatic regeneration occur. This phase does not verify scientific truth, translate between languages, guarantee citation correctness, publish, render media, or approve generated prose. Sending plan metadata and evidence excerpts to a remote provider may disclose that content to that provider; use a local endpoint when that is unacceptable.
+
+See [Script Development and AI Generation](architecture/script-development.md).
+## 16. Cross-cutting architecture rules
 
 1. Preserve the existing domain/repository/service/CLI separation.
 2. Keep SQLite migrations transactional and backward-compatible.
@@ -342,13 +355,13 @@ experiments, and Reporting API bulk ingestion remain out of scope. See
    failure cases.
 10. Keep each milestone small enough to review independently.
 
-## 16. Next priorities
+## 17. Next priorities
 
-1. Run the opt-in read-only Analytics fetch after the operator configures Google OAuth and enables YouTube Analytics API access.
-2. Continue Phase 11 planning: audience/traffic-source analysis and richer editorial feedback, only where the official APIs expose the required data.
-3. Keep factual quality, evidence provenance, rights clearance, and human editorial control ahead of engagement metrics.
+1. Run the opt-in read-only YouTube Analytics and audience fetch after the operator configures Google OAuth and enables YouTube Analytics API access.
+2. Validate AI-assisted script generation against an operator-selected local or remote OpenAI-compatible provider, beginning with synthetic content and then human-reviewed project material.
+3. Keep factual quality, evidence provenance, rights clearance, privacy, and human editorial control ahead of engagement metrics or publishing speed.
 
-## 17. Definition of done for future phases
+## 18. Definition of done for future phases
 
 A future phase is complete only when its scope and non-goals are documented,
 acceptance criteria are testable, implementation is merged through a reviewed

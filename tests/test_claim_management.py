@@ -170,10 +170,24 @@ def test_schema_v4_migrates_to_v12_and_preserves_existing_records(tmp_path):
             "visual_assets",
         ):
             connection.execute(f"DROP TABLE IF EXISTS {table}")
+        for trigger in (
+            "script_generation_review_reset_on_section_edit",
+            "script_generation_review_reset_on_citation_insert",
+            "script_generation_review_reset_on_citation_update",
+            "script_generation_review_reset_on_citation_delete",
+            "script_generation_review_reset_on_evidence_insert",
+            "script_generation_review_reset_on_evidence_update",
+            "script_generation_review_reset_on_evidence_delete",
+            "script_generation_review_reset_on_claim_update",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
+        connection.execute("DROP TABLE IF EXISTS script_generations")
+
         connection.execute("PRAGMA user_version = 4")
     initialize_database(path)
     with sqlite3.connect(path) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 18
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 19
         assert (
             connection.execute(
                 "SELECT title FROM projects WHERE project_id = ?",
@@ -189,7 +203,7 @@ def test_schema_v4_migrates_to_v12_and_preserves_existing_records(tmp_path):
             == "Evidence source"
         )
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
-    assert SCHEMA_VERSION == 18
+    assert SCHEMA_VERSION == 19
 
 
 def test_claim_repository_round_trip_search_and_timestamp_preservation(tmp_path):

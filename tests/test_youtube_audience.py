@@ -16,17 +16,31 @@ from wanger_academy_engine.youtube_audience import (
 )
 
 
-def test_v17_database_migrates_to_v18_and_preserves_existing_data(tmp_path):
+def test_v17_database_migrates_to_v19_and_preserves_existing_data(tmp_path):
     database = tmp_path / "migration.db"
     initialize_database(database)
     with database_connection(database) as connection:
+        for trigger in (
+            "script_generation_review_reset_on_section_edit",
+            "script_generation_review_reset_on_citation_insert",
+            "script_generation_review_reset_on_citation_update",
+            "script_generation_review_reset_on_citation_delete",
+            "script_generation_review_reset_on_evidence_insert",
+            "script_generation_review_reset_on_evidence_update",
+            "script_generation_review_reset_on_evidence_delete",
+            "script_generation_review_reset_on_claim_update",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
+        connection.execute("DROP TABLE IF EXISTS script_generations")
+
         connection.execute("PRAGMA user_version=17")
         connection.execute("DROP TRIGGER IF EXISTS youtube_audience_snapshots_no_update")  # noqa: E501
         connection.execute("DROP TRIGGER IF EXISTS youtube_audience_snapshots_no_delete")  # noqa: E501
         connection.execute("DROP TABLE IF EXISTS youtube_audience_snapshots")
     initialize_database(database)
     with database_connection(database) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 18
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 19
         assert connection.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='youtube_audience_snapshots'"  # noqa: E501
         ).fetchone()
@@ -39,6 +53,20 @@ def test_audience_migration_rolls_back_atomically(tmp_path, monkeypatch):
     database = tmp_path / "rollback.db"
     initialize_database(database)
     with database_connection(database) as connection:
+        for trigger in (
+            "script_generation_review_reset_on_section_edit",
+            "script_generation_review_reset_on_citation_insert",
+            "script_generation_review_reset_on_citation_update",
+            "script_generation_review_reset_on_citation_delete",
+            "script_generation_review_reset_on_evidence_insert",
+            "script_generation_review_reset_on_evidence_update",
+            "script_generation_review_reset_on_evidence_delete",
+            "script_generation_review_reset_on_claim_update",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
+        connection.execute("DROP TABLE IF EXISTS script_generations")
+
         connection.execute("PRAGMA user_version=17")
         connection.execute("DROP TRIGGER youtube_audience_snapshots_no_update")
         connection.execute("DROP TRIGGER youtube_audience_snapshots_no_delete")

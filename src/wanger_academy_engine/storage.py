@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
 
-SCHEMA_VERSION = 18
+SCHEMA_VERSION = 19
 
 
 class UnsupportedSchemaVersionError(RuntimeError):
@@ -176,6 +176,9 @@ def initialize_database(database_path: str | Path | None = None) -> None:
             connection.execute("PRAGMA user_version = 17")
             _migrate_v17_to_v18(connection)
             connection.execute("PRAGMA user_version = 18")
+            if SCHEMA_VERSION >= 19:
+                _migrate_v18_to_v19(connection)
+                connection.execute("PRAGMA user_version = 19")
             return
 
         if current_version == 1:
@@ -261,6 +264,11 @@ def initialize_database(database_path: str | Path | None = None) -> None:
         if current_version == 17:
             _migrate_v17_to_v18(connection)
             connection.execute("PRAGMA user_version = 18")
+            current_version = 18
+
+        if current_version == 18:
+            _migrate_v18_to_v19(connection)
+            connection.execute("PRAGMA user_version = 19")
 
 
 def _migrate_v2_to_v3(connection: sqlite3.Connection) -> None:
@@ -2235,5 +2243,204 @@ def _migrate_v17_to_v18(connection: sqlite3.Connection) -> None:
     if violations:
         raise DatabaseMigrationError(
             "Foreign-key integrity check failed during schema v18 migration: "
+            f"{violations!r}"
+        )
+
+
+def _migrate_v18_to_v19(connection: sqlite3.Connection) -> None:
+    """Add provider-neutral AI script generation and per-section review records."""
+    connection.execute(
+        """
+        CREATE TABLE script_generations (
+            generation_id TEXT PRIMARY KEY,
+            script_id TEXT NOT NULL,
+            document_id TEXT NOT NULL,
+            plan_id TEXT NOT NULL,
+            provider_id TEXT NOT NULL CHECK (length(trim(provider_id)) > 0),
+            model_id TEXT NOT NULL CHECK (length(trim(model_id)) > 0),
+            endpoint_url TEXT NOT NULL CHECK (length(trim(endpoint_url)) > 0),
+            prompt_version TEXT NOT NULL CHECK (length(trim(prompt_version)) > 0),
+            plan_snapshot_json TEXT NOT NULL,
+            input_tokens INTEGER CHECK (input_tokens IS NULL OR input_tokens >= 0),
+            output_tokens INTEGER CHECK (output_tokens IS NULL OR output_tokens >= 0),
+            created_at TEXT NOT NULL,
+            completed_at TEXT NOT NULL,
+            FOREIGN KEY (script_id) REFERENCES script_drafts(script_id)
+                ON DELETE CASCADE,
+            FOREIGN KEY (document_id) REFERENCES content_documents(document_id)
+                ON DELETE CASCADE,
+            FOREIGN KEY (plan_id) REFERENCES content_plans(plan_id)
+                ON DELETE RESTRICT
+        )
+        """
+    )
+    connection.execute(
+        """
+        CREATE INDEX idx_script_generations_script
+        ON script_generations(script_id, created_at DESC, generation_id DESC)
+        """
+    )
+    connection.execute(
+        """
+        CREATE TABLE script_generation_sections (
+            generation_id TEXT NOT NULL,
+            section_id TEXT NOT NULL,
+            system_prompt TEXT NOT NULL,
+            user_prompt TEXT NOT NULL,
+            prompt_sha256 TEXT NOT NULL CHECK (
+                length(prompt_sha256) = 64
+                AND prompt_sha256 NOT GLOB '*[^0-9a-f]*'
+            ),
+            generated_text TEXT NOT NULL CHECK (length(trim(generated_text)) > 0),
+            output_sha256 TEXT NOT NULL CHECK (
+                length(output_sha256) = 64
+                AND output_sha256 NOT GLOB '*[^0-9a-f]*'
+            ),
+            provider_request_id TEXT,
+            input_tokens INTEGER CHECK (input_tokens IS NULL OR input_tokens >= 0),
+            output_tokens INTEGER CHECK (output_tokens IS NULL OR output_tokens >= 0),
+            review_status TEXT NOT NULL CHECK (
+                review_status IN ('pending', 'accepted', 'rejected')
+            ),
+            reviewed_at TEXT,
+            review_note TEXT,
+            reviewed_content_sha256 TEXT CHECK (
+                reviewed_content_sha256 IS NULL OR (
+                    length(reviewed_content_sha256) = 64
+                    AND reviewed_content_sha256 NOT GLOB '*[^0-9a-f]*'
+                )
+            ),
+            PRIMARY KEY (generation_id, section_id),
+            FOREIGN KEY (generation_id)
+                REFERENCES script_generations(generation_id) ON DELETE CASCADE,
+            FOREIGN KEY (section_id)
+                REFERENCES document_sections(section_id) ON DELETE CASCADE,
+            CHECK (
+                (review_status = 'pending' AND reviewed_at IS NULL
+                    AND reviewed_content_sha256 IS NULL)
+                OR
+                (review_status IN ('accepted', 'rejected')
+                    AND reviewed_at IS NOT NULL
+                    AND reviewed_content_sha256 IS NOT NULL)
+            )
+        )
+        """
+    )
+    connection.execute(
+        """
+        CREATE INDEX idx_script_generation_sections_latest
+        ON script_generation_sections(section_id, generation_id)
+        """
+    )
+    connection.execute(
+        """
+        CREATE TRIGGER IF NOT EXISTS script_generation_review_reset_on_section_edit
+        AFTER UPDATE OF body ON document_sections
+        WHEN NEW.body != OLD.body
+        BEGIN
+            UPDATE script_generation_sections
+            SET review_status = 'pending', reviewed_at = NULL,
+                review_note = NULL, reviewed_content_sha256 = NULL
+            WHERE section_id = NEW.section_id;
+        END
+        """
+    )
+    connection.execute(
+        """
+        CREATE TRIGGER IF NOT EXISTS script_generation_review_reset_on_citation_insert
+        AFTER INSERT ON citations
+        BEGIN
+            UPDATE script_generation_sections
+            SET review_status = 'pending', reviewed_at = NULL,
+                review_note = NULL, reviewed_content_sha256 = NULL
+            WHERE section_id = NEW.section_id;
+        END
+        """
+    )
+    connection.execute(
+        """
+        CREATE TRIGGER IF NOT EXISTS script_generation_review_reset_on_citation_update
+        AFTER UPDATE ON citations
+        BEGIN
+            UPDATE script_generation_sections
+            SET review_status = 'pending', reviewed_at = NULL,
+                review_note = NULL, reviewed_content_sha256 = NULL
+            WHERE section_id IN (OLD.section_id, NEW.section_id);
+        END
+        """
+    )
+    connection.execute(
+        """
+        CREATE TRIGGER IF NOT EXISTS script_generation_review_reset_on_citation_delete
+        AFTER DELETE ON citations
+        BEGIN
+            UPDATE script_generation_sections
+            SET review_status = 'pending', reviewed_at = NULL,
+                review_note = NULL, reviewed_content_sha256 = NULL
+            WHERE section_id = OLD.section_id;
+        END
+        """
+    )
+    connection.execute(
+        """
+        CREATE TRIGGER IF NOT EXISTS script_generation_review_reset_on_evidence_insert
+        AFTER INSERT ON claim_evidence_passages
+        BEGIN
+            UPDATE script_generation_sections
+            SET review_status = 'pending', reviewed_at = NULL,
+                review_note = NULL, reviewed_content_sha256 = NULL
+            WHERE section_id IN (
+                SELECT section_id FROM citations WHERE claim_id = NEW.claim_id
+            );
+        END
+        """
+    )
+    connection.execute(
+        """
+        CREATE TRIGGER IF NOT EXISTS script_generation_review_reset_on_evidence_update
+        AFTER UPDATE ON claim_evidence_passages
+        BEGIN
+            UPDATE script_generation_sections
+            SET review_status = 'pending', reviewed_at = NULL,
+                review_note = NULL, reviewed_content_sha256 = NULL
+            WHERE section_id IN (
+                SELECT section_id FROM citations
+                WHERE claim_id IN (OLD.claim_id, NEW.claim_id)
+            );
+        END
+        """
+    )
+    connection.execute(
+        """
+        CREATE TRIGGER IF NOT EXISTS script_generation_review_reset_on_evidence_delete
+        AFTER DELETE ON claim_evidence_passages
+        BEGIN
+            UPDATE script_generation_sections
+            SET review_status = 'pending', reviewed_at = NULL,
+                review_note = NULL, reviewed_content_sha256 = NULL
+            WHERE section_id IN (
+                SELECT section_id FROM citations WHERE claim_id = OLD.claim_id
+            );
+        END
+        """
+    )
+    connection.execute(
+        """
+        CREATE TRIGGER IF NOT EXISTS script_generation_review_reset_on_claim_update
+        AFTER UPDATE OF statement, context ON claims
+        BEGIN
+            UPDATE script_generation_sections
+            SET review_status = 'pending', reviewed_at = NULL,
+                review_note = NULL, reviewed_content_sha256 = NULL
+            WHERE section_id IN (
+                SELECT section_id FROM citations WHERE claim_id = NEW.claim_id
+            );
+        END
+        """
+    )
+    violations = connection.execute("PRAGMA foreign_key_check").fetchall()
+    if violations:
+        raise DatabaseMigrationError(
+            "Foreign-key integrity check failed during schema v19 migration: "
             f"{violations!r}"
         )

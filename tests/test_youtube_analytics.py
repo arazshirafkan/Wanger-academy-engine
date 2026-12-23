@@ -303,13 +303,27 @@ def test_fetch_provider_maps_rows_and_saves_api_snapshot(tmp_path):
     assert summary.metrics["views"] == 77
 
 
-def test_v16_database_migrates_to_v18_without_project_data_loss(tmp_path):
+def test_v16_database_migrates_to_v19_without_project_data_loss(tmp_path):
     database = tmp_path / "migration.db"
     initialize_database(database)
     project = DocumentaryProject(title="Analytics migration")
     ProjectRepository(database).save(project)
     with database_connection(database) as connection:
         _drop_v17_analytics(connection)
+        for trigger in (
+            "script_generation_review_reset_on_section_edit",
+            "script_generation_review_reset_on_citation_insert",
+            "script_generation_review_reset_on_citation_update",
+            "script_generation_review_reset_on_citation_delete",
+            "script_generation_review_reset_on_evidence_insert",
+            "script_generation_review_reset_on_evidence_update",
+            "script_generation_review_reset_on_evidence_delete",
+            "script_generation_review_reset_on_claim_update",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
+        connection.execute("DROP TABLE IF EXISTS script_generations")
+
         connection.execute("PRAGMA user_version=16")
 
     initialize_database(database)
@@ -317,7 +331,7 @@ def test_v16_database_migrates_to_v18_without_project_data_loss(tmp_path):
         version = connection.execute("PRAGMA user_version").fetchone()[0]
         stored = ProjectRepository(database).get_by_id(project.project_id)
         violations = connection.execute("PRAGMA foreign_key_check").fetchall()
-    assert version == 18
+    assert version == 19
     assert stored == project
     assert violations == []
 
@@ -329,6 +343,20 @@ def test_v16_to_v17_migration_rolls_back_atomically(tmp_path, monkeypatch):
     initialize_database(database)
     with database_connection(database) as connection:
         _drop_v17_analytics(connection)
+        for trigger in (
+            "script_generation_review_reset_on_section_edit",
+            "script_generation_review_reset_on_citation_insert",
+            "script_generation_review_reset_on_citation_update",
+            "script_generation_review_reset_on_citation_delete",
+            "script_generation_review_reset_on_evidence_insert",
+            "script_generation_review_reset_on_evidence_update",
+            "script_generation_review_reset_on_evidence_delete",
+            "script_generation_review_reset_on_claim_update",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
+        connection.execute("DROP TABLE IF EXISTS script_generations")
+
         connection.execute("PRAGMA user_version=16")
 
     original = storage._migrate_v16_to_v17
