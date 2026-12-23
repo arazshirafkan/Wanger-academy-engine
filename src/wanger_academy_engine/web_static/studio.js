@@ -54,7 +54,7 @@
         '<div class="muted">' + msg("ویرایش صحنه، نریشن، زیرنویس و تنظیم خروجی در یک فضای کاری.", "Edit scenes, narration, subtitles and export settings in one workspace.") + '</div>'),
       panel(msg("ویرایش صحنه‌ها", "Scene editor"), '<div id="studio-scenes" class="empty">' + msg("در حال بارگذاری...", "Loading...") + '</div>'),
       panel(msg("نریشن و زیرنویس", "Narration and subtitles"),
-        '<div id="studio-narration"></div><div class="studio-toolbar">' +
+        '<label class="studio-edit-track-label">' + msg('ترک برای ویرایش', 'Track to edit') + '<select id="studio-edit-track"></select></label><div id="studio-narration"></div><div class="studio-toolbar">' +
         '<button id="studio-srt">Export SRT</button><button id="studio-vtt">Export WebVTT</button></div>' +
         '<pre id="studio-subtitle-preview" class="studio-subtitle-preview"></pre>'),
       panel(msg("تایم‌لاین و موشن", "Timeline and motion"),
@@ -83,7 +83,11 @@
       workspace = await api("/api/projects/" + projectId + "/workspace");
       const boards = workspace.storyboards || [];
       $("#studio-board").innerHTML = boards.length ? options(boards, "id", "title") : '<option value="">None</option>';
-      const tracks = (workspace.narration_tracks || []).filter(item => item.status === "approved");
+      const allTracks = workspace.narration_tracks || [];
+      const tracks = allTracks.filter(item => item.status === "approved");
+      $("#studio-edit-track").innerHTML = options(allTracks, "id", "title");
+      selectedTrack = allTracks[0]?.id || "";
+      if (selectedTrack) $("#studio-edit-track").value = selectedTrack;
       const audio = (workspace.assets || []).filter(item => item.type === "audio" && item.rights_status === "cleared");
       $("#studio-track").innerHTML = options(tracks, "id", "title");
       $("#studio-audio").innerHTML = options(audio, "id", "title");
@@ -147,8 +151,8 @@
         $("#studio-narration").innerHTML = '<p class="muted">' + msg("برای تدوین، ابتدا یک ترک نریشن را تأیید کنید.", "Approve a narration track before editing its cues.") + '</p>';
         return;
       }
-      selectedTrack = $("#studio-track").value || tracks[0].id;
-      $("#studio-track").value = selectedTrack;
+      selectedTrack = $("#studio-edit-track").value || tracks[0].id;
+      $("#studio-edit-track").value = selectedTrack;
       const narration = await api("/api/narration/" + selectedTrack);
       const rows = narration.segments.map(segment =>
         '<article class="studio-cue" data-cue="' + esc(segment.id) + '">' +
@@ -157,8 +161,9 @@
         '<label>End (ms)<input data-cue-end type="number" min="1" value="' + segment.end_ms + '"></label></div>' +
         '<button data-save-cue="' + esc(segment.id) + '">' + msg("ذخیره زمان‌بندی", "Save timing") + '</button></article>'
       ).join("");
-      $("#studio-narration").innerHTML = '<p class="muted">' + msg("ترک", "Track") + ': ' + esc(narration.title) + ' · ' + esc(narration.status) + '</p>' + rows;
-      $("#studio-narration").querySelectorAll("[data-save-cue]").forEach(button => {
+      const editable = narration.status !== "approved";
+      $("#studio-narration").innerHTML = '<p class="muted">' + msg("ترک", "Track") + ': ' + esc(narration.title) + ' · ' + esc(narration.status) + '</p>' + (editable ? (narration.status === "draft" ? '<button id="studio-track-review">Submit for review</button>' : '<button id="studio-track-approve">Approve after review</button>') : '<p class="muted">' + msg("ترک تأییدشده تغییرناپذیر است؛ برای اصلاح زمان‌بندی یک ترک پیش‌نویس بسازید.", "Approved tracks are immutable. Edit a draft track and re-approve it.") + '</p>') + rows;
+      $("#studio-narration").querySelectorAll("[data-save-cue]").forEach(button => {\n        button.disabled = narration.status === "approved";
         button.onclick = async () => {
           const row = button.closest("[data-cue]");
           try {
@@ -175,6 +180,19 @@
         };
       });
     }
+
+    $("#studio-narration").addEventListener("click", async event => {
+      const review = event.target.closest("#studio-track-review");
+      const approve = event.target.closest("#studio-track-approve");
+      const status = review ? "in_review" : approve ? "approved" : null;
+      if (!status || !selectedTrack) return;
+      try {
+        await api("/api/narration/" + selectedTrack + "/status", {
+          method: "PATCH", body: JSON.stringify({ status, note: "Reviewed in editing studio" })
+        });
+        await loadProject();
+      } catch (error) { alert(error.message); }
+    });
 
     async function loadTimelines() {
       const result = await api("/api/projects/" + projectId + "/motion-timelines");
@@ -194,7 +212,7 @@
 
     $("#studio-board").onchange = async () => { await loadBoard(); await loadTimelines(); };
     $("#studio-project").onchange = loadProject;
-    $("#studio-track").onchange = loadNarration;
+    $("#studio-edit-track").onchange = loadNarration;
     $("#studio-refresh").onclick = loadProject;
     $("#studio-jobs").onclick = loadJobs;
 
