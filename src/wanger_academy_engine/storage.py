@@ -1875,6 +1875,7 @@ def _migrate_v15_to_v16(connection: sqlite3.Connection) -> None:
         CREATE TABLE IF NOT EXISTS smart_research_runs (
             run_id TEXT PRIMARY KEY,
             query TEXT NOT NULL CHECK (length(trim(query)) > 0),
+            query_variants_json TEXT NOT NULL,
             started_at TEXT NOT NULL,
             completed_at TEXT NOT NULL,
             result_count INTEGER NOT NULL CHECK (result_count >= 0),
