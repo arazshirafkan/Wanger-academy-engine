@@ -90,7 +90,9 @@ def _authenticate(client_secrets: Path, account_key: str):
     try:
         token = keyring.get_password(service, account_key)
     except Exception as exc:
-        raise AnalyticsError("OS keyring is unavailable for analytics credentials") from exc
+        raise AnalyticsError(
+            "OS keyring is unavailable for analytics credentials"
+        ) from exc
     credentials = None
     if token:
         try:
