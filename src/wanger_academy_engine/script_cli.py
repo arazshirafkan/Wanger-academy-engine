@@ -4,9 +4,9 @@ import argparse
 import os
 from uuid import UUID
 
-from wanger_academy_engine.infrastructure import APIKeyStore, InfrastructureError
 from wanger_academy_engine.citation_repositories import CitationRepository
 from wanger_academy_engine.claim_repositories import ClaimRepository
+from wanger_academy_engine.infrastructure import APIKeyStore, InfrastructureError
 from wanger_academy_engine.planning_repositories import ContentPlanningRepository
 from wanger_academy_engine.script_generation import ScriptGenerationService
 from wanger_academy_engine.script_generation_repositories import (
