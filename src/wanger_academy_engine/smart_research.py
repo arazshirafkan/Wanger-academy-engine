@@ -49,8 +49,8 @@ _MEASUREMENT_UNITS = {
     "%": ("percentage", 0.01),
 }
 _MEASUREMENT_PATTERN = re.compile(
-    r"(?<![\w.])(?P<start>-?\d+(?:\.\d+)?)"
-    r"(?:\s*(?:-|–|—|to)\s*(?P<end>-?\d+(?:\.\d+)?))?"
+    r"(?<![\w.])(?P<start>-?\d+(?:,\d{3})*(?:\.\d+)?)"
+    r"(?:\s*(?:-|–|—|to)\s*(?P<end>-?\d+(?:,\d{3})*(?:\.\d+)?))?"
     r"\s*(?P<unit>kN/m(?:2|²)|N/m(?:2|²)|tonnes?|tons?|MPa|GPa|kPa|Pa|"
     r"MN|kN|N|km|cm|mm|kg|g|m|t|%)?(?!\w)",
     re.IGNORECASE,
@@ -626,11 +626,11 @@ def _claim_signature(
     measurements: dict[str, list[tuple[float, float]]] = {}
     numeric_tokens: set[str] = set()
     for match in _MEASUREMENT_PATTERN.finditer(without_dates):
-        start_value = float(match.group("start"))
+        start_text = match.group("start")
+        end_text = match.group("end")
+        start_value = float(start_text.replace(",", ""))
         end_value = (
-            float(match.group("end"))
-            if match.group("end") is not None
-            else start_value
+            float(end_text.replace(",", "")) if end_text is not None else start_value
         )
         unit = (match.group("unit") or "").casefold()
         dimension, scale = _MEASUREMENT_UNITS.get(unit, ("unitless", 1.0))
@@ -640,9 +640,11 @@ def _claim_signature(
         measurements.setdefault(dimension, []).append(
             (round(lower, 9), round(upper, 9))
         )
-        numeric_tokens.add(match.group("start"))
-        if match.group("end") is not None:
-            numeric_tokens.add(match.group("end"))
+        numeric_tokens.update(re.findall(r"\d+", start_text))
+        numeric_tokens.add(start_text)
+        if end_text is not None:
+            numeric_tokens.update(re.findall(r"\d+", end_text))
+            numeric_tokens.add(end_text)
         if unit:
             numeric_tokens.add(unit)
     tokens = set(_tokens(without_dates)) - numeric_tokens
