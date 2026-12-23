@@ -25,9 +25,25 @@ MAX_SEARCH_RESULTS = 50
 MAX_DOCUMENT_CHARACTERS = 10_000_000
 _NEGATIONS = frozenset({"not", "no", "never", "neither", "without", "cannot"})
 _CLAIM_CUES = (
-    "is", "are", "was", "were", "has", "have", "increases", "decreases",
-    "causes", "caused", "reduces", "improves", "requires", "reached",
-    "measured", "found", "shows", "demonstrates", "approximately",
+    "is",
+    "are",
+    "was",
+    "were",
+    "has",
+    "have",
+    "increases",
+    "decreases",
+    "causes",
+    "caused",
+    "reduces",
+    "improves",
+    "requires",
+    "reached",
+    "measured",
+    "found",
+    "shows",
+    "demonstrates",
+    "approximately",
 )
 _STOP_WORDS = frozenset(
     "a an and are as at be been by for from in into is it of on or that the "
@@ -125,7 +141,8 @@ def _http_get(url: str) -> bytes:
                     f"Provider returned HTTP status {response.status}"
                 )
             if response.headers.get_content_type() not in (
-                "application/json", "application/vnd.api+json"
+                "application/json",
+                "application/vnd.api+json",
             ):
                 raise SearchProviderError("Provider returned a non-JSON response")
             payload = response.read(MAX_SEARCH_RESPONSE_BYTES + 1)
@@ -210,7 +227,8 @@ class CrossrefSearchProvider:
             for author in item.get("author", []):
                 if isinstance(author, dict):
                     name = " ".join(
-                        part for part in (author.get("given"), author.get("family"))
+                        part
+                        for part in (author.get("given"), author.get("family"))
                         if isinstance(part, str) and part.strip()
                     )
                     if name:
@@ -276,22 +294,14 @@ class OpenAlexSearchProvider:
             authors = []
             for authorship in item.get("authorships", []):
                 author = (
-                    authorship.get("author")
-                    if isinstance(authorship, dict)
-                    else None
+                    authorship.get("author") if isinstance(authorship, dict) else None
                 )
-                name = (
-                    author.get("display_name")
-                    if isinstance(author, dict)
-                    else None
-                )
+                name = author.get("display_name") if isinstance(author, dict) else None
                 if isinstance(name, str) and name.strip():
                     authors.append(name.strip())
             location = item.get("primary_location")
             source = (
-                location.get("landing_page_url")
-                if isinstance(location, dict)
-                else None
+                location.get("landing_page_url") if isinstance(location, dict) else None
             )
             results.append(
                 _normalise_hit(
@@ -338,13 +348,19 @@ class SmartResearchService:
                 failures.append(ProviderFailure(provider.name, str(exc)))
         unique: dict[str, SearchHit] = {}
         for hit in results:
-            key = f"doi:{hit.doi}" if hit.doi else (
-                f"url:{hit.url}" if hit.url else f"title:{hit.title.casefold()}"
+            key = (
+                f"doi:{hit.doi}"
+                if hit.doi
+                else (
+                    f"url:{hit.url}"
+                    if hit.url
+                    else f"title:{hit.title.casefold()}"
+                )
             )
             current = unique.get(key)
-            if current is None or (
-                hit.cited_by_count or 0
-            ) > (current.cited_by_count or 0):
+            if current is None or (hit.cited_by_count or 0) > (
+                current.cited_by_count or 0
+            ):
                 unique[key] = hit
         terms = set(_tokens(query))
         ranked = sorted(
@@ -375,7 +391,8 @@ class SmartResearchService:
 
 def _tokens(value: str) -> list[str]:
     return [
-        token.casefold() for token in re.findall(r"[\w-]{3,}", value, re.UNICODE)
+        token.casefold()
+        for token in re.findall(r"[\w-]{3,}", value, re.UNICODE)
         if token.casefold() not in _STOP_WORDS
     ]
 
@@ -405,8 +422,7 @@ def extract_candidate_claims(
                 continue
             lowered = sentence.casefold()
             if not any(
-                re.search(rf"\b{re.escape(cue)}\b", lowered)
-                for cue in _CLAIM_CUES
+                re.search(rf"\b{re.escape(cue)}\b", lowered) for cue in _CLAIM_CUES
             ):
                 continue
             leading = len(match.group()) - len(match.group().lstrip())
@@ -441,7 +457,7 @@ def detect_potential_contradictions(
     conflicts = []
     for index, first in enumerate(items):
         first_tokens, first_numbers, first_negated = _claim_signature(first.text)
-        for second in items[index + 1:]:
+        for second in items[index + 1 :]:
             if require_distinct_sources and (
                 first.evidence.source_id is None
                 or second.evidence.source_id is None
