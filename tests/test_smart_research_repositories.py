@@ -212,6 +212,7 @@ def test_candidate_conflict_recommendation_persistence_and_review(tmp_path):
     candidate = repository.get_candidate(accepted_candidate_id)
     assert candidate["source_title"] == "Bridge source one"
     assert candidate["intake_review_status"] == "accepted"
+    assert "no semantic" in candidate["confidence_rationale"]
     conflict = repository.get_conflict(conflict_ids[0])
     assert conflict is not None
     assert conflict["first_statement"]
