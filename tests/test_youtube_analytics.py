@@ -588,3 +588,52 @@ def test_analytics_cli_rejects_noncanonical_dates(tmp_path):
         )
     assert result.value.code == 2
     assert not database.exists()
+
+
+
+def test_channel_resolution_requires_selection_when_account_has_multiple_channels():
+    from wanger_academy_engine.youtube_analytics_cli import (
+        _resolve_channel_id,
+    )
+
+    class FakeRequest:
+        def execute(self):
+            return {
+                "items": [
+                    {"id": "channel-one", "snippet": {"title": "First"}},
+                    {"id": "channel-two", "snippet": {"title": "Second"}},
+                ]
+            }
+
+    class FakeChannels:
+        def list(self, **kwargs):
+            assert kwargs["mine"] is True
+            return FakeRequest()
+
+    class FakeYouTube:
+        def channels(self):
+            return FakeChannels()
+
+    with pytest.raises(AnalyticsError, match="multiple YouTube channels"):
+        _resolve_channel_id(FakeYouTube(), None)
+    assert _resolve_channel_id(FakeYouTube(), "channel-two") == "channel-two"
+
+
+def test_channel_resolution_accepts_single_managed_channel():
+    from wanger_academy_engine.youtube_analytics_cli import (
+        _resolve_channel_id,
+    )
+
+    class FakeRequest:
+        def execute(self):
+            return {"items": [{"id": "only-channel"}]}
+
+    class FakeChannels:
+        def list(self, **kwargs):
+            return FakeRequest()
+
+    class FakeYouTube:
+        def channels(self):
+            return FakeChannels()
+
+    assert _resolve_channel_id(FakeYouTube(), None) == "only-channel"
