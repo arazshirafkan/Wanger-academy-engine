@@ -182,6 +182,6 @@ def test_review_rejects_invalid_decisions_and_empty_notes(tmp_path):
             uuid4(), "maybe"
         )
     with pytest.raises(ValueError, match="review note cannot be empty"):
-        repository.review_candidate(
+        repository.review_recommendation(
             uuid4(), "accept", note=" "
         )
