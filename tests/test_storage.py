@@ -20,8 +20,6 @@ from wanger_academy_engine.storage import (
 )
 
 
-
-
 def _drop_v17_analytics_schema(connection: sqlite3.Connection) -> None:
     for table in (
         "youtube_analytics_daily_metrics",
