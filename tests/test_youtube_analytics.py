@@ -396,9 +396,7 @@ def test_google_analytics_adapter_uses_response_header_order(monkeypatch):
     monkeypatch.setitem(sys.modules, "googleapiclient.discovery", discovery)
 
     provider = GoogleAnalyticsProvider(object())
-    rows = provider.daily_video_report(
-        "video-9", date(2026, 4, 1), date(2026, 4, 5)
-    )
+    rows = provider.daily_video_report("video-9", date(2026, 4, 1), date(2026, 4, 5))
     assert len(rows) == 1
     assert rows[0].day == date(2026, 4, 3)
     assert rows[0].metrics["views"] == 321
@@ -442,11 +440,7 @@ def test_analytics_cli_import_list_and_report(tmp_path, capsys):
         if line.startswith("Analytics report saved:")
     )
 
-    assert main(
-        ["--database", str(database), "analytics", "list"]
-    ) == 0
+    assert main(["--database", str(database), "analytics", "list"]) == 0
     assert report_id in capsys.readouterr().out
-    assert main(
-        ["--database", str(database), "analytics", "report", report_id]
-    ) == 0
+    assert main(["--database", str(database), "analytics", "report", report_id]) == 0
     assert '"views": 44' in capsys.readouterr().out
