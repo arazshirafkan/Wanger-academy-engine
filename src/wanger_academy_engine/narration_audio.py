@@ -1,9 +1,8 @@
-"""Track-level TTS orchestration, managed audio storage, and subtitle alignment."""
+"""Track-level offline TTS orchestration, managed audio storage, and cue alignment."""
 
+import io
 import json
-import shutil
-import subprocess
-import tempfile
+import wave
 from uuid import UUID, uuid4
 
 from wanger_academy_engine.narration_providers import (
@@ -30,59 +29,46 @@ def _latest_segment_audio(narration: NarrationService, track_id: UUID):
     return latest
 
 
-def _concat_mp3(parts: list[bytes]) -> bytes:
-    """Concatenate independently synthesized MP3 segments without re-encoding."""
-    executable = shutil.which("ffmpeg")
-    if not executable:
-        raise TTSSynthesisError(
-            "FFmpeg is required to assemble the generated narration track. "
-            "Install FFmpeg and retry; no partial track was published."
-        )
-    with tempfile.TemporaryDirectory(prefix="wanger-tts-") as directory:
-        root = Path(directory)
-        lines = []
-        for index, content in enumerate(parts):
-            if not content:
-                raise TTSSynthesisError("A narration segment contains empty audio.")
-            path = root / f"segment-{index:05d}.mp3"
-            path.write_bytes(content)
-            lines.append(f"file '{path.as_posix()}'")
-        concat_list = root / "concat.txt"
-        concat_list.write_text("\n".join(lines) + "\n", encoding="utf-8")
-        output = root / "track.mp3"
-        completed = subprocess.run(
-            [
-                executable,
-                "-hide_banner",
-                "-loglevel",
-                "error",
-                "-f",
-                "concat",
-                "-safe",
-                "0",
-                "-i",
-                str(concat_list),
-                "-map",
-                "0:a:0",
-                "-c",
-                "copy",
-                "-map_metadata",
-                "-1",
-                "-y",
-                str(output),
-            ],
-            capture_output=True,
-            text=True,
-            timeout=180,
-            check=False,
-        )
-        if completed.returncode != 0 or not output.is_file():
-            detail = (completed.stderr or "FFmpeg did not create an output file")[-800:]
-            raise TTSSynthesisError(f"Could not assemble narration audio: {detail}")
-        result = output.read_bytes()
-        if not result:
-            raise TTSSynthesisError("FFmpeg created an empty narration track.")
-        return result
+def _concat_wav(parts: list[bytes]) -> bytes:
+    """Join PCM WAV segments without an external media tool."""
+    if not parts:
+        raise TTSSynthesisError("Narration contains no audio segments.")
+    frames = []
+    audio_params = None
+    for content in parts:
+        try:
+            with wave.open(io.BytesIO(content), "rb") as source:
+                params = source.getparams()
+                if params.comptype != "NONE":
+                    raise TTSSynthesisError("Only uncompressed PCM WAV is supported.")
+                current = (
+                    params.nchannels,
+                    params.sampwidth,
+                    params.framerate,
+                    params.comptype,
+                    params.compname,
+                )
+                if audio_params is None:
+                    audio_params = current
+                elif current != audio_params:
+                    raise TTSSynthesisError(
+                        "Generated WAV segments have incompatible audio formats."
+                    )
+                frames.append(source.readframes(source.getnframes()))
+        except (wave.Error, OSError) as exc:
+            raise TTSSynthesisError("A generated narration segment is not valid WAV.") from exc
+    output = io.BytesIO()
+    try:
+        with wave.open(output, "wb") as destination:
+            destination.setnchannels(audio_params[0])
+            destination.setsampwidth(audio_params[1])
+            destination.setframerate(audio_params[2])
+            destination.setcomptype(audio_params[3], audio_params[4])
+            for chunk in frames:
+                destination.writeframesraw(chunk)
+    except (wave.Error, OSError) as exc:
+        raise TTSSynthesisError("Could not assemble the narration WAV track.") from exc
+    return output.getvalue()
 
 
 def synthesize_narration_track(
@@ -126,9 +112,10 @@ def synthesize_narration_track(
                     voice=voice,
                     speed=speed,
                     tone=tone,
+                    words_per_minute=track.words_per_minute,
                 )
             )
-            if result.media_type != "audio/mpeg":
+            if result.media_type != "audio/wav":
                 raise TTSSynthesisError(
                     f"Unsupported TTS media type: {result.media_type}"
                 )
@@ -150,7 +137,7 @@ def synthesize_narration_track(
             ordered_audio.append(files.read(metadata["path"]))
             ordered_durations.append(int(metadata["duration_ms"]))
 
-    combined_audio = _concat_mp3(ordered_audio)
+    combined_audio = _concat_wav(ordered_audio)
     if len(combined_audio) > 100 * 1024 * 1024:
         raise TTSSynthesisError("Generated narration exceeds the 100 MB file limit.")
 
@@ -168,14 +155,14 @@ def synthesize_narration_track(
                 segment.segment_id,
                 cursor,
                 end,
-                note="Aligned from TTS word-boundary metadata.",
+                note="Aligned to the measured duration of the generated WAV segment.",
                 timing_source="tts",
             )
         if key in generated:
             generated_item = generated[key]
             relative_path = (
                 f"projects/{track.project_id}/narration/{track_id}/"
-                f"segments/{segment.segment_id}-{uuid4().hex}.mp3"
+                f"segments/{segment.segment_id}-{uuid4().hex}.wav"
             )
             stored = files.put(relative_path, generated_item["audio_bytes"])
             metadata = {
@@ -207,16 +194,23 @@ def synthesize_narration_track(
         )
         cursor = end
 
+    provider_id = next(
+        (
+            item["provider_id"]
+            for item in generated.values()
+        ),
+        previous[str(segments[0].segment_id)]["provider"],
+    )
     relative_path = (
         f"projects/{track.project_id}/narration/{track_id}/"
-        f"track-{uuid4().hex}.mp3"
+        f"track-{uuid4().hex}.wav"
     )
     stored_track = files.put(relative_path, combined_audio)
     asset_notes = {
         "wanger_tts": {
             "kind": "track",
             "track_id": str(track_id),
-            "provider": "edge-tts",
+            "provider": provider_id,
             "voice": voice,
             "speed": speed,
             "tone": tone,
@@ -240,7 +234,7 @@ def synthesize_narration_track(
         "path": stored_track["path"],
         "sha256": stored_track["sha256"],
         "duration_ms": sum(ordered_durations),
-        "provider": "edge-tts",
+        "provider": provider_id,
         "voice": voice,
         "speed": speed,
         "tone": tone,
@@ -255,7 +249,7 @@ def synthesize_narration_track(
         "asset_id": str(asset.asset_id),
         "audio_url": f"/api/narration/{track_id}/audio/{asset.asset_id}",
         "duration_ms": sum(ordered_durations),
-        "provider": "edge-tts",
+        "provider": provider_id,
         "voice": voice,
         "speed": speed,
         "tone": tone,
