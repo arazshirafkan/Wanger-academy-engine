@@ -594,6 +594,11 @@ class GoogleAnalyticsProvider:
     def daily_video_report(
         self, video_id: str, start_date: date, end_date: date
     ) -> list[AnalyticsRow]:
+        video_id = _validate_identifier(video_id, "video ID")
+        start_date = _validate_date(start_date, "start date")
+        end_date = _validate_date(end_date, "end date")
+        if start_date > end_date:
+            raise AnalyticsError("start date must not be after end date")
         headers: list[str] | None = None
         rows: list[list[Any]] = []
         start_index = 1
