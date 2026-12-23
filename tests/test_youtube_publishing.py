@@ -213,3 +213,45 @@ def test_provider_finalizes_thumbnail_and_optional_caption_assets(tmp_path):
     assert provider.finalized[0][0] == "video-123"
     assert "thumbnail.jpg" in provider.finalized[0][1]
     assert "subtitles.srt" in provider.finalized[0][1]
+
+
+def test_interrupted_upload_resumes_existing_session_without_restarting(tmp_path):
+    package = make_package(tmp_path)
+
+    class InterruptedProvider(ChunkedProvider):
+        def __init__(self):
+            super().__init__()
+            self.interrupt = True
+
+        def transfer(self, session_uri, package, offset, visibility):
+            if self.interrupt:
+                self.interrupt = False
+                raise OSError("simulated network interruption")
+            size = (package / "video.mp4").stat().st_size
+            return size, "resumed-video"
+
+    provider = InterruptedProvider()
+    database = tmp_path / "resume.db"
+    with pytest.raises(OSError, match="simulated network interruption"):
+        start_upload(package, database, provider, approved=True)
+
+    state = start_upload(package, database, provider, approved=True)
+    assert state.status == "uploaded"
+    assert state.video_id == "resumed-video"
+    assert provider.transfers == [4]
+
+
+def test_upload_manifest_rejects_path_traversal(tmp_path):
+    from wanger_academy_engine.youtube_publishing import _load_release
+
+    package = make_package(tmp_path)
+    manifest_path = package / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["files"]["../outside.txt"] = {
+        "sha256": "0" * 64,
+        "size_bytes": 1,
+    }
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    with pytest.raises(PublishingError, match="unsafe release path"):
+        _load_release(package)
