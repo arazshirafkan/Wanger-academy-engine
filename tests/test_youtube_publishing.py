@@ -514,8 +514,8 @@ def test_authentication_refreshes_expired_keyring_token(monkeypatch):
     from google.oauth2.credentials import Credentials
 
     from wanger_academy_engine.youtube_publishing import (
-        GoogleYouTubeProvider,
         SCOPE,
+        GoogleYouTubeProvider,
     )
 
     class FakeCredentials:
