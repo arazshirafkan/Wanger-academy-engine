@@ -355,7 +355,6 @@ def test_analytics_snapshot_and_daily_rows_are_append_only(tmp_path):
             )
 
 
-
 def test_google_analytics_adapter_uses_response_header_order(monkeypatch):
     import sys
     import types
