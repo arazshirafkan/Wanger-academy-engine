@@ -82,7 +82,8 @@ _CLAIM_CUES = (
 )
 _STOP_WORDS = frozenset(
     "a an and are as at be been by for from in into is it of on or that the "
-    "their this to was were with without study results using based".split()
+    "their this to was were with without study results using based "
+    "does do has have".split()
 )
 _BILINGUAL_TERM_PAIRS = (
     ("reinforced concrete", "بتن مسلح"),
@@ -647,7 +648,7 @@ def _claim_signature(
             numeric_tokens.add(end_text)
         if unit:
             numeric_tokens.add(unit)
-    tokens = set(_tokens(without_dates)) - numeric_tokens
+    tokens = set(_tokens(without_dates)) - numeric_tokens - _NEGATIONS
     negated = any(re.search(rf"\b{word}\b", text.casefold()) for word in _NEGATIONS)
     return (
         tokens,
