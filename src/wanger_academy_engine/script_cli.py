@@ -6,6 +6,12 @@ from uuid import UUID
 
 from wanger_academy_engine.citation_repositories import CitationRepository
 from wanger_academy_engine.claim_repositories import ClaimRepository
+from wanger_academy_engine.infrastructure import (
+    APIKeyStore,
+    BudgetedProvider,
+    InfrastructureError,
+    UsageLedger,
+)
 from wanger_academy_engine.planning_repositories import ContentPlanningRepository
 from wanger_academy_engine.script_generation import ScriptGenerationService
 from wanger_academy_engine.script_generation_repositories import (
@@ -15,6 +21,7 @@ from wanger_academy_engine.script_models import ScriptDraftStatus
 from wanger_academy_engine.script_providers import OpenAICompatibleProvider
 from wanger_academy_engine.script_repositories import ScriptDevelopmentRepository
 from wanger_academy_engine.script_services import ScriptDevelopmentService
+from wanger_academy_engine.storage import default_database_path
 
 
 def add_script_parser(commands: argparse._SubParsersAction) -> None:
@@ -145,10 +152,16 @@ def handle_script_command(args: argparse.Namespace) -> int:
             or "openai-compatible"
         )
         api_key = os.environ.get("WANGER_AI_API_KEY")
+        if not api_key:
+            try:
+                api_key = APIKeyStore().get(provider_id)
+            except InfrastructureError:
+                api_key = None
         if not base_url or not model_id:
             print(
                 "Error: set WANGER_AI_BASE_URL and WANGER_AI_MODEL, or pass "
-                "--base-url and --model. Keep API keys in WANGER_AI_API_KEY."
+                "--base-url and --model. Store credentials with "
+                "'wanger-academy infra key set <provider-id>' or WANGER_AI_API_KEY."
             )
             return 1
         try:
@@ -159,13 +172,20 @@ def handle_script_command(args: argparse.Namespace) -> int:
                 api_key=api_key,
                 timeout_seconds=args.timeout,
             )
+            domain_database = args.database or default_database_path()
+            runtime_database = domain_database.with_name(
+                domain_database.name + ".runtime.sqlite3"
+            )
+            budgeted_provider = BudgetedProvider(
+                provider, UsageLedger(runtime_database)
+            )
             generator = ScriptGenerationService(
                 scripts,
                 plans,
                 CitationRepository(args.database),
                 ClaimRepository(args.database),
                 ScriptGenerationRepository(args.database),
-                provider,
+                budgeted_provider,
             )
             result = generator.generate_script(
                 args.script_id,

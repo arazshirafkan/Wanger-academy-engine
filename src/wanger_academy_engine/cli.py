@@ -2,6 +2,7 @@
 
 import argparse
 import sys
+import threading
 from collections.abc import Sequence
 from dataclasses import replace
 from datetime import date
@@ -14,6 +15,16 @@ from wanger_academy_engine.citation_cli import (
     handle_document_command,
 )
 from wanger_academy_engine.claim_cli import add_claim_parser, handle_claim_command
+from wanger_academy_engine.infrastructure import (
+    APIKeyStore,
+    DatabaseBackup,
+    InfrastructureError,
+    JobQueue,
+    JobWorker,
+    ResourceGovernor,
+    ResourceLimits,
+    UsageLedger,
+)
 from wanger_academy_engine.models import ProjectStatus, SourceRelevance, SourceType
 from wanger_academy_engine.narration_cli import (
     add_narration_parser,
@@ -53,6 +64,7 @@ from wanger_academy_engine.smart_research_cli import (
     add_smart_research_parser,
     handle_smart_research_command,
 )
+from wanger_academy_engine.storage import default_database_path
 from wanger_academy_engine.visual_cli import add_visual_parser, handle_visual_command
 from wanger_academy_engine.workflow_cli import (
     add_workflow_parser,
@@ -98,6 +110,67 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     web_parser.add_argument("--host", default="127.0.0.1")
     web_parser.add_argument("--port", type=int, default=8765)
+
+    infra_parser = top_level_commands.add_parser(
+        "infra", help="manage backups and background workers"
+    )
+    infra_commands = infra_parser.add_subparsers(dest="infra_command", required=True)
+    backup_parser = infra_commands.add_parser(
+        "backup", help="create a consistent SQLite backup"
+    )
+    backup_parser.add_argument("destination", type=Path)
+    restore_parser = infra_commands.add_parser(
+        "restore", help="restore a verified SQLite backup"
+    )
+    restore_parser.add_argument("backup", type=Path)
+    restore_parser.add_argument(
+        "--safety-backup",
+        type=Path,
+        help=(
+            "required when the target database exists; preserves its pre-restore state"
+        ),
+    )
+    enqueue_parser = infra_commands.add_parser(
+        "render-enqueue", help="queue a verified render manifest"
+    )
+    enqueue_parser.add_argument("manifest", type=Path)
+    enqueue_parser.add_argument("--priority", type=int, default=0)
+    enqueue_parser.add_argument("--idempotency-key")
+    worker_parser = infra_commands.add_parser(
+        "worker", help="run the render background worker"
+    )
+    worker_parser.add_argument(
+        "--once", action="store_true", help="process at most one ready job"
+    )
+    worker_parser.add_argument("--idle-sleep", type=float, default=1.0)
+    key_parser = infra_commands.add_parser(
+        "key", help="manage provider API keys in the OS keyring"
+    )
+    key_commands = key_parser.add_subparsers(dest="key_command", required=True)
+    key_set = key_commands.add_parser(
+        "set", help="securely enter or replace a provider key"
+    )
+    key_set.add_argument("provider")
+    key_delete = key_commands.add_parser("delete", help="delete a provider key")
+    key_delete.add_argument("provider")
+    key_status = key_commands.add_parser(
+        "status", help="check whether a provider key exists"
+    )
+    key_status.add_argument("provider")
+    budget_parser = infra_commands.add_parser(
+        "budget", help="configure monthly AI provider usage and cost limits"
+    )
+    budget_commands = budget_parser.add_subparsers(dest="budget_command", required=True)
+    budget_set = budget_commands.add_parser("set", help="set monthly provider limits")
+    budget_set.add_argument("provider")
+    budget_set.add_argument("--monthly-requests", type=int, default=100)
+    budget_set.add_argument("--monthly-input-tokens", type=int, default=200000)
+    budget_set.add_argument("--monthly-output-tokens", type=int, default=100000)
+    budget_set.add_argument("--monthly-cost-usd", type=float)
+    budget_set.add_argument("--input-price-per-million", type=float)
+    budget_set.add_argument("--output-price-per-million", type=float)
+    budget_show = budget_commands.add_parser("show", help="show current month usage")
+    budget_show.add_argument("provider")
     project_parser = top_level_commands.add_parser(
         "project", help="manage documentary projects"
     )
@@ -301,6 +374,139 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     parser = _build_parser()
     parsed_arguments = parser.parse_args(arguments)
+    if parsed_arguments.command == "infra":
+        database = parsed_arguments.database or default_database_path()
+        runtime_database = database.with_name(database.name + ".runtime.sqlite3")
+        if parsed_arguments.infra_command == "backup":
+            result = DatabaseBackup.backup(database, parsed_arguments.destination)
+            print(f"Backup created: {result['path']}")
+            print(f"SHA-256: {result['sha256']}")
+            return 0
+        if parsed_arguments.infra_command == "restore":
+            result = DatabaseBackup.restore(
+                parsed_arguments.backup,
+                database,
+                safety_backup_path=parsed_arguments.safety_backup,
+            )
+            print(f"Database restored: {result['path']}")
+            print(f"Schema version: {result['schema_version']}")
+            print(f"SHA-256: {result['sha256']}")
+            return 0
+        if parsed_arguments.infra_command == "budget":
+            ledger = UsageLedger(runtime_database)
+            try:
+                if parsed_arguments.budget_command == "set":
+                    ledger.set_limits(
+                        parsed_arguments.provider,
+                        monthly_requests=parsed_arguments.monthly_requests,
+                        monthly_input_tokens=parsed_arguments.monthly_input_tokens,
+                        monthly_output_tokens=parsed_arguments.monthly_output_tokens,
+                        monthly_cost_usd=parsed_arguments.monthly_cost_usd,
+                        input_price_per_million=(
+                            parsed_arguments.input_price_per_million
+                        ),
+                        output_price_per_million=(
+                            parsed_arguments.output_price_per_million
+                        ),
+                    )
+                summary = ledger.summary(parsed_arguments.provider)
+            except (ValueError, InfrastructureError) as exc:
+                print(f"Usage budget operation failed: {exc}", file=sys.stderr)
+                return 1
+            print(f"Provider: {summary['provider_id']}")
+            print(f"Month: {summary['month']}")
+            print(f"Limits: {summary['limits']}")
+            print(f"Usage: {summary['usage']}")
+            return 0
+        if parsed_arguments.infra_command == "key":
+            from getpass import getpass
+
+            secrets_store = APIKeyStore()
+            try:
+                if parsed_arguments.key_command == "set":
+                    secret = getpass("API key (input hidden): ")
+                    secrets_store.set(parsed_arguments.provider, secret)
+                    print(
+                        f"API key saved in OS keyring for {parsed_arguments.provider}."
+                    )
+                elif parsed_arguments.key_command == "delete":
+                    secrets_store.delete(parsed_arguments.provider)
+                    print(f"API key deleted for {parsed_arguments.provider}.")
+                else:
+                    status = (
+                        "configured"
+                        if secrets_store.get(parsed_arguments.provider)
+                        else "not configured"
+                    )
+                    print(f"{parsed_arguments.provider}: {status}")
+            except (InfrastructureError, ValueError) as exc:
+                print(f"API key operation failed: {exc}", file=sys.stderr)
+                return 1
+            return 0
+        queue = JobQueue(runtime_database)
+        if parsed_arguments.infra_command == "render-enqueue":
+            manifest = parsed_arguments.manifest.expanduser().resolve()
+            if not manifest.is_file():
+                print("Render manifest was not found.", file=sys.stderr)
+                return 2
+            job_id = queue.enqueue(
+                "render",
+                {
+                    "manifest_path": str(manifest),
+                    "timeout_seconds": 3600,
+                    "threads": 2,
+                },
+                priority=parsed_arguments.priority,
+                idempotency_key=parsed_arguments.idempotency_key,
+            )
+            print(f"Render job queued: {job_id}")
+            return 0
+        if parsed_arguments.infra_command == "worker":
+            from wanger_academy_engine.rendering import execute_render_manifest
+
+            governor = ResourceGovernor(ResourceLimits(max_parallel_jobs=1))
+
+            def render_handler(payload):
+                manifest_path = Path(payload["manifest_path"])
+                governor.validate_input(manifest_path)
+                timeout = payload.get("timeout_seconds", 3600)
+                governor.validate_duration(timeout)
+                if not governor.acquire():
+                    raise RuntimeError("render worker resource slot is unavailable")
+                try:
+                    output = execute_render_manifest(
+                        manifest_path,
+                        timeout_seconds=timeout,
+                        threads=payload.get("threads", 2),
+                    )
+                    try:
+                        governor.validate_output(output.stat().st_size)
+                    except ValueError:
+                        output.unlink(missing_ok=True)
+                        raise
+                finally:
+                    governor.release()
+
+            worker = JobWorker(queue, {"render": render_handler})
+            if parsed_arguments.once:
+                message = (
+                    "Processed a job."
+                    if worker.run_once(queue_name="render", lease_seconds=3700)
+                    else "No ready jobs."
+                )
+                print(message)
+                return 0
+            try:
+                worker.run_forever(
+                    threading.Event(),
+                    queue_name="render",
+                    idle_sleep_seconds=parsed_arguments.idle_sleep,
+                    lease_seconds=3700,
+                )
+            except KeyboardInterrupt:
+                print("Worker stopped.")
+            return 0
+
     if parsed_arguments.command == "web":
         from wanger_academy_engine.web import run_web_server
 

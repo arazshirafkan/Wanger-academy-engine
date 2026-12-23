@@ -681,3 +681,86 @@ wanger-academy web
 Open http://127.0.0.1:8765 in a browser. The server binds to loopback only; non-loopback binding is intentionally rejected. The web interface uses the same local SQLite database as the CLI. The web extra is optional, so CLI-only installations do not need FastAPI or Uvicorn.
 
 Phase 12.5 is being delivered incrementally. The current web foundation includes the dashboard, project lifecycle, and research-source catalogue. Script, storyboard, media, publishing, and reporting screens are not yet represented as completed functionality.
+
+
+## Runtime infrastructure and user security (Phase 13)
+
+Install the optional local web and security components:
+
+~~~bash
+python -m pip install -e ".[web,security]"
+wanger-academy web
+~~~
+
+On first launch, create the workspace owner account in the browser. Later
+accounts are created by an owner/admin and receive editor access by default.
+Roles and session checks are enforced by the API, not only by the browser.
+
+Create and restore verified SQLite backups:
+
+~~~bash
+wanger-academy infra backup ./backups/wanger-academy.sqlite3
+wanger-academy infra restore ./backups/wanger-academy.sqlite3 --safety-backup ./backups/pre-restore.sqlite3
+~~~
+
+Restore requires a separate safety-backup path when the target database already
+exists. Stop the web application and workers before restoring. Backup files are
+not encrypted by the backup command; store them on encrypted volumes and retain
+protected off-site copies.
+
+Queue an existing render manifest and process it in a separate worker:
+
+~~~bash
+wanger-academy infra render-enqueue ./exports/bridge.render.json
+wanger-academy infra worker
+~~~
+
+The queue is durable but single-host SQLite, not a distributed multi-host queue.
+The operating system or hosting platform should supervise the worker process.
+
+Remote binding is disabled by default. To run behind a TLS-terminating reverse
+proxy, explicitly configure `WANGER_ALLOW_REMOTE=1` and
+`WANGER_PUBLIC_ORIGIN=https://your-domain.example`. Configure private persistent
+storage, network restrictions, a persistent OS keyring or protected environment
+secrets, and tested backup retention before exposing a hosted deployment.
+
+See [Phase 13 Runtime Infrastructure](docs/architecture/phase-13-infrastructure.md)
+for security boundaries, operational details, and remaining hardening work.
+
+
+Manage AI provider keys without placing them in shell history or process arguments:
+
+~~~bash
+wanger-academy infra key set openai-compatible
+wanger-academy infra key status openai-compatible
+wanger-academy infra key delete openai-compatible
+~~~
+
+The set command reads the key without echoing it and stores it in the operating
+system keyring. Script generation checks the keyring first and retains
+WANGER_AI_API_KEY as an environment-variable override.
+
+
+AI script generation has default monthly limits of 100 provider requests,
+200,000 estimated input tokens, and 100,000 output tokens per provider profile.
+Set a USD cost ceiling by supplying the provider's input/output price per
+million tokens:
+
+~~~bash
+wanger-academy infra budget set openai-compatible-gpt-model \
+  --monthly-requests 100 \
+  --monthly-input-tokens 200000 \
+  --monthly-output-tokens 100000 \
+  --monthly-cost-usd 10 \
+  --input-price-per-million 2.0 \
+  --output-price-per-million 8.0
+wanger-academy infra budget show openai-compatible-gpt-model
+~~~
+
+Use the same provider ID for key storage, budget configuration, and script
+execution. For example, configure the profile above, store its key with
+`wanger-academy infra key set openai-compatible-gpt-model`, then pass
+`--provider-id openai-compatible-gpt-model` to `wanger-academy script generate`.
+Use a distinct provider ID when model prices differ. The ledger records
+provider-reported token counts when available and estimates otherwise; its USD
+figure is not a billing statement.

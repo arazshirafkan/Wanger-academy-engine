@@ -1,14 +1,29 @@
 """Optional local web application for Wanger Academy Engine."""
 
+import os
 from datetime import date
 from pathlib import Path
+from urllib.parse import urlparse
 from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
+from wanger_academy_engine.infrastructure import (
+    APIKeyStore,
+    AuthenticationError,
+    EncryptedFileStore,
+    FileStore,
+    IdentityStore,
+    InfrastructureError,
+    PermissionDeniedError,
+    UnsafePathError,
+    UsageLedger,
+    configure_logging,
+)
 from wanger_academy_engine.models import DocumentaryProject, ProjectStatus, StageType
 from wanger_academy_engine.repositories import (
     ProjectRepository,
@@ -19,6 +34,7 @@ from wanger_academy_engine.services import (
     ProjectService,
     ResearchService,
 )
+from wanger_academy_engine.storage import default_database_path
 from wanger_academy_engine.workflow import (
     TaskPriority,
     TaskStatus,
@@ -26,6 +42,43 @@ from wanger_academy_engine.workflow import (
     WorkflowRepository,
     WorkflowService,
 )
+
+
+class AuthCredentials(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=12, max_length=1024)
+
+
+class APIKeyInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    api_key: str = Field(min_length=1, max_length=4096)
+
+
+class UsageBudgetInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    monthly_requests: int = Field(default=100, ge=1)
+    monthly_input_tokens: int = Field(default=200000, ge=1)
+    monthly_output_tokens: int = Field(default=100000, ge=1)
+    monthly_cost_usd: float | None = Field(default=None, ge=0)
+    input_price_per_million: float | None = Field(default=None, ge=0)
+    output_price_per_million: float | None = Field(default=None, ge=0)
+
+
+class AccountRoleUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role: str = Field(pattern="^(admin|editor|viewer)$")
+
+
+class AccountCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=12, max_length=1024)
 
 
 class ProjectCreate(BaseModel):
@@ -119,25 +172,327 @@ def _project_json(
 def create_app(database_path: str | Path | None = None) -> FastAPI:
     """Create an app instance; isolated database paths make tests deterministic."""
     app = FastAPI(title="Wanger Academy", docs_url=None, redoc_url=None)
+    public_origin = os.environ.get("WANGER_PUBLIC_ORIGIN", "").rstrip("/")
+    if public_origin:
+        parsed_origin = urlparse(public_origin)
+        if (
+            parsed_origin.scheme != "https"
+            or not parsed_origin.hostname
+            or parsed_origin.path
+        ):
+            raise ValueError(
+                "WANGER_PUBLIC_ORIGIN must be an HTTPS origin without a path"
+            )
+        app.add_middleware(
+            TrustedHostMiddleware, allowed_hosts=[parsed_origin.hostname]
+        )
     projects = ProjectService(ProjectRepository(database_path))
     research = ResearchService(ResearchSourceRepository(database_path))
     workflow = WorkflowService(WorkflowRepository(database_path))
+    domain_database = (
+        Path(database_path) if database_path is not None else default_database_path()
+    )
+    identity = IdentityStore(
+        domain_database.with_name(domain_database.name + ".identity.sqlite3")
+    )
+    api_keys = APIKeyStore()
+    runtime_database = domain_database.with_name(
+        domain_database.name + ".runtime.sqlite3"
+    )
+    usage_ledger = UsageLedger(runtime_database)
+    storage_root = Path(
+        os.environ.get(
+            "WANGER_FILE_STORAGE_ROOT",
+            str(domain_database.with_name(domain_database.name + ".files")),
+        )
+    )
+    encryption_key = os.environ.get("WANGER_FILE_ENCRYPTION_KEY")
+    files = (
+        EncryptedFileStore(storage_root, encryption_key.encode("ascii"))
+        if encryption_key
+        else FileStore(storage_root)
+    )
+    app.state.identity_store = identity
+    app.state.file_store = files
+    logger = configure_logging(
+        domain_database.with_name(domain_database.name + ".logs") / "web.log",
+        logger_name="wanger_academy.web." + str(domain_database.resolve()),
+    )
 
     @app.middleware("http")
-    async def protect_mutations(request: Request, call_next):
+    async def protect_mutations_and_sessions(request: Request, call_next):
         if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
             origin = request.headers.get("origin")
-            expected = f"{request.url.scheme}://{request.headers.get('host', '')}"
+            expected = public_origin or (
+                f"{request.url.scheme}://{request.headers.get('host', '')}"
+            )
             if origin != expected:
-                return Response(
-                    status_code=403,
-                    content="Cross-origin mutation denied",
-                )
-        return await call_next(request)
+                return Response(status_code=403, content="Cross-origin mutation denied")
+        public_paths = {
+            "/api/health",
+            "/api/auth/bootstrap",
+            "/api/auth/bootstrap/status",
+            "/api/auth/login",
+        }
+        if (
+            request.url.path.startswith("/api/")
+            and request.url.path not in public_paths
+        ):
+            account = identity.resolve_session(request.cookies.get("wanger_session"))
+            if account is None:
+                return Response(status_code=401, content="Authentication required")
+            is_read = request.method in {"GET", "HEAD", "OPTIONS"}
+            is_logout = request.url.path == "/api/auth/logout"
+            permission = "read" if is_read or is_logout else "write"
+            try:
+                identity.authorize(account, permission)
+            except PermissionDeniedError:
+                return Response(status_code=403, content="Permission denied")
+            request.state.account = account
+        try:
+            return await call_next(request)
+        except Exception as exc:
+            logger.error(
+                "Unhandled request failure method=%s path=%s error_type=%s",
+                request.method,
+                request.url.path,
+                type(exc).__name__,
+            )
+            raise
 
     @app.get("/api/health")
     def health():
         return {"status": "ok", "mode": "local"}
+
+    def _issue_session(
+        response: Response, account: dict[str, str], request: Request
+    ) -> dict[str, str]:
+        token, expires = identity.create_session(account["user_id"])
+        response.set_cookie(
+            "wanger_session",
+            token,
+            httponly=True,
+            secure=(
+                request.url.scheme == "https" or public_origin.startswith("https://")
+            ),
+            samesite="strict",
+            path="/",
+            expires=expires,
+        )
+        return {
+            "user_id": account["user_id"],
+            "email": account["email"],
+            "role": account["role"],
+        }
+
+    @app.get("/api/auth/bootstrap/status")
+    def bootstrap_status():
+        return {"required": identity.account_count() == 0}
+
+    @app.post("/api/auth/bootstrap", status_code=201)
+    def bootstrap(payload: AuthCredentials, request: Request, response: Response):
+        if identity.account_count() != 0:
+            raise HTTPException(
+                status_code=409, detail="Initial owner account already exists"
+            )
+        try:
+            account = identity.create_account(payload.email, payload.password)
+            return _issue_session(response, account, request)
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.post("/api/auth/login")
+    def login(payload: AuthCredentials, request: Request, response: Response):
+        try:
+            account = identity.authenticate(payload.email, payload.password)
+            return _issue_session(response, account, request)
+        except AuthenticationError as exc:
+            raise HTTPException(
+                status_code=401, detail="Invalid credentials or temporarily locked"
+            ) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.post("/api/auth/logout")
+    def logout(request: Request, response: Response):
+        identity.revoke_session(request.cookies.get("wanger_session"))
+        response.delete_cookie(
+            "wanger_session", path="/", httponly=True, samesite="strict"
+        )
+        return {"status": "signed_out"}
+
+    @app.get("/api/auth/me")
+    def current_account(request: Request):
+        return request.state.account
+
+    @app.patch("/api/admin/users/{user_id}/role")
+    def update_account_role(user_id: str, payload: AccountRoleUpdate, request: Request):
+        actor = request.state.account
+        try:
+            identity.authorize(actor, "manage_users")
+            if payload.role == "admin" and actor["role"] != "owner":
+                raise PermissionDeniedError("only the owner can grant admin access")
+            identity.set_account_role(actor["user_id"], user_id, payload.role)
+        except PermissionDeniedError as exc:
+            raise HTTPException(status_code=403, detail="Permission denied") from exc
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"user_id": user_id, "role": payload.role}
+
+    @app.post("/api/admin/users/{user_id}/disable")
+    def disable_account(user_id: str, request: Request):
+        actor = request.state.account
+        try:
+            identity.authorize(actor, "manage_users")
+            if actor["user_id"] == user_id:
+                raise HTTPException(
+                    status_code=409, detail="You cannot disable your own account"
+                )
+            identity.set_account_active(user_id, False)
+        except PermissionDeniedError as exc:
+            raise HTTPException(status_code=403, detail="Permission denied") from exc
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"user_id": user_id, "active": False}
+
+    @app.get("/api/admin/usage/{provider}")
+    def get_usage_budget(provider: str, request: Request):
+        try:
+            identity.authorize(request.state.account, "operate")
+            return usage_ledger.summary(provider)
+        except PermissionDeniedError as exc:
+            raise HTTPException(status_code=403, detail="Permission denied") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.put("/api/admin/usage/{provider}")
+    def set_usage_budget(provider: str, payload: UsageBudgetInput, request: Request):
+        try:
+            identity.authorize(request.state.account, "operate")
+            usage_ledger.set_limits(
+                provider,
+                monthly_requests=payload.monthly_requests,
+                monthly_input_tokens=payload.monthly_input_tokens,
+                monthly_output_tokens=payload.monthly_output_tokens,
+                monthly_cost_usd=payload.monthly_cost_usd,
+                input_price_per_million=payload.input_price_per_million,
+                output_price_per_million=payload.output_price_per_million,
+            )
+            return usage_ledger.summary(provider)
+        except PermissionDeniedError as exc:
+            raise HTTPException(status_code=403, detail="Permission denied") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.get("/api/admin/api-keys/{provider}")
+    def api_key_status(provider: str, request: Request):
+        try:
+            identity.authorize(request.state.account, "manage_secrets")
+            configured = api_keys.get(provider) is not None
+        except PermissionDeniedError as exc:
+            raise HTTPException(status_code=403, detail="Permission denied") from exc
+        except InfrastructureError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {"provider": provider, "configured": configured}
+
+    @app.put("/api/admin/api-keys/{provider}")
+    def set_api_key(provider: str, payload: APIKeyInput, request: Request):
+        try:
+            identity.authorize(request.state.account, "manage_secrets")
+            api_keys.set(provider, payload.api_key)
+        except PermissionDeniedError as exc:
+            raise HTTPException(status_code=403, detail="Permission denied") from exc
+        except InfrastructureError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {"provider": provider, "configured": True}
+
+    @app.delete("/api/admin/api-keys/{provider}")
+    def delete_api_key(provider: str, request: Request):
+        try:
+            identity.authorize(request.state.account, "manage_secrets")
+            api_keys.delete(provider)
+        except PermissionDeniedError as exc:
+            raise HTTPException(status_code=403, detail="Permission denied") from exc
+        except InfrastructureError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {"provider": provider, "configured": False}
+
+    @app.put("/api/files/{relative_path:path}")
+    async def upload_managed_file(relative_path: str, request: Request):
+        raw_length = request.headers.get("content-length")
+        if raw_length is None:
+            raise HTTPException(status_code=411, detail="Content-Length is required")
+        try:
+            content_length = int(raw_length)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=400, detail="Invalid Content-Length"
+            ) from exc
+        if content_length < 0 or content_length > files.max_file_bytes:
+            raise HTTPException(
+                status_code=413, detail="File exceeds configured size limit"
+            )
+        data = await request.body()
+        if len(data) != content_length or len(data) > files.max_file_bytes:
+            raise HTTPException(
+                status_code=413, detail="File size does not match allowed limits"
+            )
+        try:
+            return files.put(relative_path, data)
+        except UnsafePathError as exc:
+            raise HTTPException(status_code=400, detail="Unsafe file path") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=413, detail=str(exc)) from exc
+
+    @app.get("/api/files/{relative_path:path}")
+    def download_managed_file(relative_path: str):
+        try:
+            data = files.read(relative_path)
+        except UnsafePathError as exc:
+            raise HTTPException(status_code=400, detail="Unsafe file path") from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail="File not found") from exc
+        return Response(content=data, media_type="application/octet-stream")
+
+    @app.delete("/api/files/{relative_path:path}")
+    def delete_managed_file(relative_path: str):
+        try:
+            deleted = files.delete(relative_path)
+        except UnsafePathError as exc:
+            raise HTTPException(status_code=400, detail="Unsafe file path") from exc
+        if not deleted:
+            raise HTTPException(status_code=404, detail="File not found")
+        return {"deleted": True}
+
+    @app.get("/api/admin/users")
+    def list_accounts(request: Request):
+        try:
+            identity.authorize(request.state.account, "manage_users")
+        except PermissionDeniedError as exc:
+            raise HTTPException(status_code=403, detail="Permission denied") from exc
+        return identity.list_accounts()
+
+    @app.post("/api/admin/users", status_code=201)
+    def create_account(payload: AccountCreate, request: Request):
+        try:
+            identity.authorize(request.state.account, "manage_users")
+            return identity.create_account(
+                payload.email, payload.password, role="editor"
+            )
+        except PermissionDeniedError as exc:
+            raise HTTPException(status_code=403, detail="Permission denied") from exc
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @app.get("/api/dashboard")
     def dashboard():
@@ -391,9 +746,14 @@ def run_web_server(
 ) -> int:
     """Start the optional local web server; remote binding is blocked."""
     if host not in {"127.0.0.1", "localhost", "::1"}:
-        raise ValueError(
-            "The web interface only binds to loopback addresses in this release."
-        )
+        public_origin = os.environ.get("WANGER_PUBLIC_ORIGIN", "")
+        if os.environ.get("WANGER_ALLOW_REMOTE") != "1" or not public_origin.startswith(
+            "https://"
+        ):
+            raise ValueError(
+                "Remote binding requires WANGER_ALLOW_REMOTE=1 and an HTTPS "
+                "WANGER_PUBLIC_ORIGIN behind a TLS-terminating reverse proxy."
+            )
     if not 1 <= port <= 65535:
         raise ValueError("port must be between 1 and 65535")
     import uvicorn

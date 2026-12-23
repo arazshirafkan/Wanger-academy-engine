@@ -8,7 +8,17 @@ def make_client(database_path):
 
     from wanger_academy_engine.web import create_app
 
-    return TestClient(create_app(database_path))
+    client = TestClient(create_app(database_path))
+    response = client.post(
+        "/api/auth/bootstrap",
+        headers={"origin": "http://testserver"},
+        json={
+            "email": "owner@example.test",
+            "password": "correct horse battery staple",
+        },
+    )
+    assert response.status_code == 201
+    return client
 
 
 def test_project_lifecycle_and_dashboard(tmp_path):
@@ -88,3 +98,160 @@ def test_workflow_tasks_are_exposed_through_domain_service(tmp_path):
     workflow = client.get(f"/api/projects/{project_id}/workflow").json()
     assert workflow["tasks"][0]["status"] == "in_progress"
     assert workflow["progress"]["total_tasks"] == 1
+
+
+def test_api_requires_login_and_bootstrap_is_one_time(tmp_path):
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
+    from fastapi.testclient import TestClient
+
+    from wanger_academy_engine.web import create_app
+
+    client = TestClient(create_app(tmp_path / "auth.sqlite"))
+    assert client.get("/api/dashboard").status_code == 401
+    first = client.post(
+        "/api/auth/bootstrap",
+        headers={"origin": "http://testserver"},
+        json={
+            "email": "owner@example.test",
+            "password": "correct horse battery staple",
+        },
+    )
+    assert first.status_code == 201
+    assert first.json()["role"] == "owner"
+    assert client.get("/api/auth/me").json()["email"] == "owner@example.test"
+    second = client.post(
+        "/api/auth/bootstrap",
+        headers={"origin": "http://testserver"},
+        json={
+            "email": "attacker@example.test",
+            "password": "correct horse battery staple",
+        },
+    )
+    assert second.status_code == 409
+    assert (
+        client.post(
+            "/api/auth/logout", headers={"origin": "http://testserver"}
+        ).status_code
+        == 200
+    )
+    assert client.get("/api/dashboard").status_code == 401
+
+
+def test_viewer_role_cannot_mutate_projects(tmp_path):
+    client = make_client(tmp_path / "roles.sqlite")
+    store = client.app.state.identity_store
+    viewer = store.create_account(
+        "viewer@example.test", "correct horse battery staple", role="editor"
+    )
+    owner_id = client.get("/api/auth/me").json()["user_id"]
+    store.set_account_role(owner_id, viewer["user_id"], "viewer")
+    other = client.__class__(client.app)
+    login = other.post(
+        "/api/auth/login",
+        headers={"origin": "http://testserver"},
+        json={
+            "email": "viewer@example.test",
+            "password": "correct horse battery staple",
+        },
+    )
+    assert login.status_code == 200
+    denied = other.post(
+        "/api/projects",
+        headers={"origin": "http://testserver"},
+        json={"title": "Should not be created"},
+    )
+    assert denied.status_code == 403
+    assert other.get("/api/dashboard").status_code == 200
+    signed_out = other.post("/api/auth/logout", headers={"origin": "http://testserver"})
+    assert signed_out.status_code == 200
+
+
+def test_remote_server_binding_is_disabled_without_explicit_https(monkeypatch):
+    pytest.importorskip("fastapi")
+    from wanger_academy_engine.web import run_web_server
+
+    monkeypatch.delenv("WANGER_ALLOW_REMOTE", raising=False)
+    monkeypatch.delenv("WANGER_PUBLIC_ORIGIN", raising=False)
+    with pytest.raises(ValueError, match="WANGER_ALLOW_REMOTE"):
+        run_web_server(host="0.0.0.0", port=8765)
+
+
+def test_https_public_origin_marks_session_cookie_secure(tmp_path, monkeypatch):
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
+    from fastapi.testclient import TestClient
+
+    from wanger_academy_engine.web import create_app
+
+    monkeypatch.setenv("WANGER_PUBLIC_ORIGIN", "https://academy.example")
+    client = TestClient(
+        create_app(tmp_path / "hosted.sqlite"),
+        base_url="https://academy.example",
+    )
+    response = client.post(
+        "/api/auth/bootstrap",
+        headers={"origin": "https://academy.example"},
+        json={
+            "email": "owner@example.test",
+            "password": "correct horse battery staple",
+        },
+    )
+    assert response.status_code == 201
+    assert "secure" in response.headers["set-cookie"].lower()
+    assert client.get("/api/dashboard").status_code == 200
+
+
+def test_authenticated_file_storage_api_round_trip(tmp_path):
+    client = make_client(tmp_path / "files.sqlite")
+    uploaded = client.put(
+        "/api/files/projects/demo/brief.txt",
+        headers={"origin": "http://testserver"},
+        content=b"private project brief",
+    )
+    assert uploaded.status_code == 200
+    assert uploaded.json()["sha256"]
+    downloaded = client.get("/api/files/projects/demo/brief.txt")
+    assert downloaded.content == b"private project brief"
+    deleted = client.delete(
+        "/api/files/projects/demo/brief.txt",
+        headers={"origin": "http://testserver"},
+    )
+    assert deleted.status_code == 200
+    assert client.get("/api/files/projects/demo/brief.txt").status_code == 404
+
+
+def test_web_file_storage_can_encrypt_files_at_rest(tmp_path, monkeypatch):
+    cryptography = pytest.importorskip("cryptography.fernet")
+    key = cryptography.Fernet.generate_key().decode("ascii")
+    monkeypatch.setenv("WANGER_FILE_ENCRYPTION_KEY", key)
+    client = make_client(tmp_path / "encrypted-files.sqlite")
+    response = client.put(
+        "/api/files/private.txt",
+        headers={"origin": "http://testserver"},
+        content=b"confidential",
+    )
+    assert response.status_code == 200
+    stored = client.app.state.file_store.root / "private.txt"
+    assert stored.read_bytes() != b"confidential"
+    assert client.get("/api/files/private.txt").content == b"confidential"
+
+
+def test_owner_can_configure_provider_usage_limits(tmp_path):
+    client = make_client(tmp_path / "usage.sqlite")
+    response = client.put(
+        "/api/admin/usage/openai-compatible",
+        headers={"origin": "http://testserver"},
+        json={
+            "monthly_requests": 20,
+            "monthly_input_tokens": 40000,
+            "monthly_output_tokens": 20000,
+            "monthly_cost_usd": 3.5,
+            "input_price_per_million": 2.0,
+            "output_price_per_million": 8.0,
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["limits"]["monthly_requests"] == 20
+    current = client.get("/api/admin/usage/openai-compatible")
+    assert current.json()["limits"]["monthly_cost_usd"] == 3.5
