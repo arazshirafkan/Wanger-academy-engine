@@ -491,7 +491,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             if parsed_arguments.once:
                 message = (
                     "Processed a job."
-                    if worker.run_once(queue_name="render")
+                    if worker.run_once(queue_name="render", lease_seconds=3700)
                     else "No ready jobs."
                 )
                 print(message)
@@ -500,6 +500,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 worker.run_forever(
                     threading.Event(), queue_name="render",
                     idle_sleep_seconds=parsed_arguments.idle_sleep,
+                    lease_seconds=3700,
                 )
             except KeyboardInterrupt:
                 print("Worker stopped.")
