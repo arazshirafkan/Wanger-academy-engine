@@ -492,9 +492,7 @@ def test_web_motion_timeline_is_project_scoped_and_embedded_in_render_manifest(
     )
     assert created.status_code == 201, created.text
     timeline_id = created.json()["timeline_id"]
-    loaded = client.get(
-        f"/api/projects/{project_id}/motion-timelines/{timeline_id}"
-    )
+    loaded = client.get(f"/api/projects/{project_id}/motion-timelines/{timeline_id}")
     assert loaded.status_code == 200
     assert loaded.json()["timeline_id"] == timeline_id
 
