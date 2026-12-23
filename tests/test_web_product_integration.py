@@ -108,7 +108,6 @@ def test_document_editor_revision_quality_and_narration_flow(tmp_path):
     assert track.status_code == 409
 
 
-
 def test_project_status_and_workspace_settings_are_live(tmp_path):
     client = make_client(tmp_path / "settings.sqlite")
     project_id = create_project(client)
