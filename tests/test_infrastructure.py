@@ -175,3 +175,37 @@ def test_job_worker_executes_registered_handler(tmp_path: Path):
     assert worker.run_once(queue_name="index") is True
     assert seen == ["doc-1"]
     assert queue.counts()["done"] == 1
+
+
+
+def test_infrastructure_cli_backup_restore_and_render_enqueue(tmp_path: Path):
+    from wanger_academy_engine.cli import main
+
+    source = tmp_path / "domain.sqlite"
+    with sqlite3.connect(source) as db:
+        db.execute("CREATE TABLE payload(value TEXT)")
+        db.execute("INSERT INTO payload VALUES ('before')")
+        db.execute("PRAGMA user_version=19")
+    backup = tmp_path / "backup.sqlite"
+    assert main(["--database", str(source), "infra", "backup", str(backup)]) == 0
+    with sqlite3.connect(source) as db:
+        db.execute("UPDATE payload SET value='changed'")
+    safety = tmp_path / "safety.sqlite"
+    assert main([
+        "--database", str(source), "infra", "restore", str(backup),
+        "--safety-backup", str(safety),
+    ]) == 0
+    with sqlite3.connect(source) as db:
+        assert db.execute("SELECT value FROM payload").fetchone() == ("before",)
+    with sqlite3.connect(safety) as db:
+        assert db.execute("SELECT value FROM payload").fetchone() == ("changed",)
+
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text("{}", encoding="utf-8")
+    assert main([
+        "--database", str(source), "infra", "render-enqueue", str(manifest),
+        "--idempotency-key", "test-render",
+    ]) == 0
+    queue = JobQueue(source.with_name(source.name + ".runtime.sqlite3"))
+    job = queue.claim("test-worker", queue_name="render")
+    assert job["payload"]["manifest_path"] == str(manifest.resolve())
