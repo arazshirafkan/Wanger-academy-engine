@@ -34,9 +34,7 @@ def test_live_youtube_analytics_read_only_fetch():
     )
     from wanger_academy_engine.youtube_analytics_cli import ANALYTICS_SCOPES
 
-    flow = InstalledAppFlow.from_client_secrets_file(
-        str(path), ANALYTICS_SCOPES
-    )
+    flow = InstalledAppFlow.from_client_secrets_file(str(path), ANALYTICS_SCOPES)
     credentials = flow.run_local_server(host="localhost", port=0, open_browser=True)
     provider = GoogleAnalyticsProvider(credentials, channel_id=channel_id)
     rows = provider.daily_video_report(
