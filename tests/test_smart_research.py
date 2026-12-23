@@ -64,9 +64,7 @@ def test_openalex_provider_extracts_authorship_and_citation_count():
                 "publication_date": "2022-03-01",
                 "authorships": [{"author": {"display_name": "Research Group"}}],
                 "primary_location": {"landing_page_url": "https://example.org/paper"},
-                "best_oa_location": {
-                    "pdf_url": "https://arxiv.org/pdf/2401.00001.pdf"
-                },
+                "best_oa_location": {"pdf_url": "https://arxiv.org/pdf/2401.00001.pdf"},
                 "cited_by_count": 12,
             }
         ]
