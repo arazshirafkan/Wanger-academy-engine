@@ -409,7 +409,8 @@ class DatabaseBackup:
         return {"path": str(target), "size": target.stat().st_size, "sha256": digest}
 
     @staticmethod
-    def restore(backup_path: str | Path, database_path: str | Path) -> dict[str, Any]:
+    def restore(backup_path: str | Path, database_path: str | Path, *,
+                safety_backup_path: str | Path | None = None) -> dict[str, Any]:
         backup = Path(backup_path).resolve()
         target = Path(database_path).resolve()
         if backup == target or not backup.is_file():
@@ -421,7 +422,9 @@ class DatabaseBackup:
             version = int(check.execute("PRAGMA user_version").fetchone()[0])
         target.parent.mkdir(parents=True, exist_ok=True)
         if target.exists():
-            raise FileExistsError("restore target must be moved aside or backed up first")
+            if safety_backup_path is None:
+                raise FileExistsError("existing restore target requires --safety-backup")
+            DatabaseBackup.backup(target, safety_backup_path)
         fd, temp_name = tempfile.mkstemp(prefix=".wanger-restore-", dir=target.parent)
         os.close(fd)
         try:
