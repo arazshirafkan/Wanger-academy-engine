@@ -3,6 +3,11 @@
 import json
 
 import pytest
+from pypdf import PdfWriter
+
+from wanger_academy_engine.repositories import ResearchSourceRepository
+from wanger_academy_engine.research_intake_repositories import ResearchIntakeRepository
+from wanger_academy_engine.research_intake_services import ResearchIntakeService
 
 from wanger_academy_engine.smart_research import (
     CandidateClaim,
@@ -164,3 +169,23 @@ def test_recommendations_validate_inputs():
         recommend_complementary_topics("", [])
     with pytest.raises(ValueError):
         recommend_complementary_topics("bridge", [], limit=0)
+
+
+
+def test_research_intake_can_recover_exact_pdf_page_boundaries(tmp_path):
+    pdf_path = tmp_path / "two-pages.pdf"
+    writer = PdfWriter()
+    writer.add_blank_page(width=72, height=72)
+    writer.add_blank_page(width=72, height=72)
+    with pdf_path.open("wb") as stream:
+        writer.write(stream)
+
+    database = tmp_path / "research.sqlite3"
+    service = ResearchIntakeService(
+        ResearchSourceRepository(database),
+        ResearchIntakeRepository(database),
+        database,
+    )
+    intake = service.import_pdf(pdf_path)
+
+    assert service.read_extracted_pages(intake.intake_id) == ("", "")
