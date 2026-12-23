@@ -102,6 +102,8 @@ def test_csv_import_persists_immutable_provenance_and_metrics(tmp_path):
     assert stored == report
     assert report.source == "csv_import"
     assert report.video_id == "video-123"
+    assert report.coverage_start == date(2026, 1, 1)
+    assert report.coverage_end == date(2026, 1, 1)
     assert report.row_count == 1
     assert len(report.data_sha256) == 64
     assert summary.metrics["views"] == 120
@@ -442,7 +444,9 @@ def test_analytics_cli_import_list_and_report(tmp_path, capsys):
     assert main(["--database", str(database), "analytics", "list"]) == 0
     assert report_id in capsys.readouterr().out
     assert main(["--database", str(database), "analytics", "report", report_id]) == 0
-    assert '"views": 44' in capsys.readouterr().out
+    report_output = capsys.readouterr().out
+    assert '"views": 44' in report_output
+    assert "Returned data: 2026-05-01 to 2026-05-01" in report_output
 
 def test_google_analytics_adapter_paginates_without_truncating_long_ranges(
     monkeypatch,
