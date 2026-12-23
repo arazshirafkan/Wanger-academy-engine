@@ -29,6 +29,8 @@ from wanger_academy_engine.infrastructure import (
     InfrastructureError,
     JobQueue,
     PermissionDeniedError,
+    ResourceGovernor,
+    ResourceLimits,
     UnsafePathError,
     UsageLedger,
     configure_logging,
@@ -392,6 +394,14 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     )
     usage_ledger = UsageLedger(runtime_database)
     job_queue = JobQueue(runtime_database)
+    audio_governor = ResourceGovernor(
+        ResourceLimits(
+            max_parallel_jobs=1,
+            max_input_bytes=50 * 1024 * 1024,
+            max_output_bytes=100 * 1024 * 1024,
+            max_job_seconds=180,
+        )
+    )
     storage_root = Path(
         os.environ.get(
             "WANGER_FILE_STORAGE_ROOT",
@@ -1654,6 +1664,11 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         if track is None:
             raise HTTPException(status_code=404, detail="Narration track not found")
         _project_or_404(track.project_id)
+        if not audio_governor.acquire():
+            raise HTTPException(
+                status_code=429,
+                detail="Another narration synthesis is already running.",
+            )
         try:
             result = synthesize_narration_track(
                 narration=narration_service,
@@ -1678,6 +1693,8 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             raise HTTPException(
                 status_code=503, detail="Narration audio storage or assembly failed"
             ) from exc
+        finally:
+            audio_governor.release()
         return result
 
     @app.get("/api/narration/{track_id}/audio/{asset_id}")
