@@ -574,6 +574,8 @@ def start_upload(
     if state.status in {"uploading", "needs_reconciliation"} and not session:
         remote_id = provider.reconcile(digest)
         if remote_id:
+            if callable(finalize_assets):
+                finalize_assets(package, remote_id, release)
             store.update(digest, status="uploaded", video_id=remote_id)
             return store.get(digest)  # type: ignore[return-value]
         raise PublishingError(
