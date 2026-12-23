@@ -175,7 +175,7 @@ def test_candidate_conflict_recommendation_persistence_and_review(tmp_path):
             WHERE recommendation_id = ?
             """,
             (str(recommendation_ids[0]),),
-        ).fetchone()[0]
+        ).fetchone()
 
     assert "accepted" in {row[0] for row in statuses}
     assert event_count == 4
