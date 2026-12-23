@@ -197,7 +197,12 @@ def _validate_subtitle(path: Path) -> None:
             continue
         if is_vtt and cue_lines[0].startswith(("NOTE", "STYLE", "REGION")):
             continue
-        timing_index = 1 if cue_lines[0].isdigit() else 0
+        timing_index = (
+            1
+            if (is_vtt and "-->" not in cue_lines[0])
+            or (not is_vtt and cue_lines[0].isdigit())
+            else 0
+        )
         if timing_index >= len(cue_lines) or "-->" not in cue_lines[timing_index]:
             raise ReleasePackageError("subtitle cue is missing its timing line")
         start_text, end_text = cue_lines[timing_index].split("-->", 1)
