@@ -92,6 +92,7 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
                     f"Provider warning [{failure.provider}]: {failure.message}",
                     file=sys.stderr,
                 )
+            print(f"Saved search run ID: {run_id}")
             if not report.results:
                 print("No scholarly results were returned.")
                 return 1 if report.failures else 0
@@ -105,7 +106,6 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
                 print(f"   Cited by: {cited_by}")
                 print(f"   URL: {hit.url or '-'}")
                 print(f"   Open-access PDF: {hit.pdf_url or '-'}")
-            print(f"Saved search run ID: {run_id}")
             print(
                 "\nSearch ranking is heuristic metadata triage, not a measure "
                 "of scientific validity."
@@ -213,6 +213,15 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
                     f"chars {claim.evidence.start}-{claim.evidence.end}] {claim.text}"
                 )
         candidate_ids = repository.save_candidate_claims(all_candidates)
+        for claim in all_candidates:
+            evidence = claim.evidence
+            candidate_key = (
+                evidence.intake_id,
+                evidence.page,
+                evidence.start,
+                evidence.end,
+            )
+            print(f"Saved candidate ID: {candidate_ids[candidate_key]}")
         conflicts = detect_potential_contradictions(
             all_candidates, require_distinct_sources=True
         )
@@ -222,7 +231,7 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
             f"{len(conflicts)}"
         )
         for index, conflict in enumerate(conflicts, start=1):
-            print(f"{index}. {conflict.reason}")
+            print(f"{index}. ID {conflict_ids[index - 1]}: {conflict.reason}")
             print(
                 f"   A: source {conflict.first.evidence.source_id}, "
                 f"page {conflict.first.evidence.page}: {conflict.first.text}"
@@ -243,9 +252,9 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
             f"recommendations: {len(recommendation_ids)}"
         )
         print("\nComplementary research topics:")
-        for item in recommendations:
+        for index, item in enumerate(recommendations):
             print(
-                f"- {item.term}: {item.reason}; "
+                f"- ID {recommendation_ids[index]} | {item.term}: {item.reason}; "
                 f"source IDs {', '.join(item.evidence_sources) or '-'}; "
                 f"pages {', '.join(map(str, item.evidence_pages))}"
             )
