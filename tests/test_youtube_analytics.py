@@ -7,6 +7,12 @@ from pathlib import Path
 
 import pytest
 
+from wanger_academy_engine.models import DocumentaryProject
+from wanger_academy_engine.repositories import ProjectRepository
+from wanger_academy_engine.storage import (
+    database_connection,
+    initialize_database,
+)
 from wanger_academy_engine.youtube_analytics import (
     AnalyticsError,
     AnalyticsRow,
@@ -18,12 +24,6 @@ from wanger_academy_engine.youtube_analytics import (
     list_reports,
     save_report,
     summarize_report,
-)
-from wanger_academy_engine.models import DocumentaryProject
-from wanger_academy_engine.repositories import ProjectRepository
-from wanger_academy_engine.storage import (
-    database_connection,
-    initialize_database,
 )
 
 
