@@ -11,6 +11,7 @@ from wanger_academy_engine.smart_research import (
     PotentialContradiction,
     ResearchRecommendation,
     SearchReport,
+    assess_source_quality,
 )
 from wanger_academy_engine.storage import database_connection, initialize_database
 
@@ -54,13 +55,16 @@ class SmartResearchRepository:
                 ),
             )
             for position, hit in enumerate(report.results, start=1):
+                assessment = assess_source_quality(hit)
                 connection.execute(
                     """
                     INSERT INTO smart_research_results (
                         result_id, run_id, position, provider, title, doi, url,
-                        pdf_url, authors_json, publication_date, source_type,
-                        cited_by_count, source_id, created_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
+                        pdf_url, publisher, authors_json, publication_date,
+                        quality_score, quality_signals_json,
+                        quality_warnings_json, source_type, cited_by_count,
+                        source_id, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
                     """,
                     (
                         str(uuid4()),
@@ -71,12 +75,16 @@ class SmartResearchRepository:
                         hit.doi,
                         hit.url,
                         hit.pdf_url,
+                        hit.publisher,
                         json.dumps(hit.authors, ensure_ascii=False),
                         (
                             hit.publication_date.isoformat()
                             if hit.publication_date
                             else None
                         ),
+                        assessment.score,
+                        json.dumps(assessment.signals, ensure_ascii=False),
+                        json.dumps(assessment.warnings, ensure_ascii=False),
                         hit.source_type.value,
                         hit.cited_by_count,
                         now,
@@ -230,6 +238,12 @@ class SmartResearchRepository:
                                     "doi": hit.doi,
                                     "url": hit.url,
                                     "pdf_url": hit.pdf_url,
+                                    "publisher": hit.publisher,
+                                    "quality": {
+                                        "score": assess_source_quality(hit).score,
+                                        "signals": assess_source_quality(hit).signals,
+                                        "warnings": assess_source_quality(hit).warnings,
+                                    },
                                     "authors": hit.authors,
                                     "publication_date": (
                                         hit.publication_date.isoformat()
