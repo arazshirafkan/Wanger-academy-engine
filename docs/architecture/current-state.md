@@ -1,9 +1,9 @@
 # Wanger Academy Engine: Current Architecture and Capability Baseline
 
 **Baseline date:** 2026-12-23  
-**Default branch baseline:** `main` after Phase 13 runtime infrastructure and user security  
-**Current database schema:** v19  
-**Runtime:** Python 3.11+, SQLite, `pypdf`, and `tzdata` for portable IANA timezone support
+**Default branch baseline:** `main` after Phases 14–16 web integration, document management, and audio generation  
+**Current database schema:** v20  
+**Runtime:** Python 3.11+, SQLite, `pypdf`, `tzdata`, and optional local eSpeak NG executable for TTS
 
 This document is the authoritative snapshot of what exists in the repository. It distinguishes implemented behavior from planned product capabilities. A design document, open pull request, or roadmap item is not an implemented feature.
 
@@ -26,16 +26,16 @@ The engine should remain modular and provider-independent. AI, research retrieva
 | Script development | Outline-derived scripts plus optional provider-backed Persian/English narration generation from approved plans and supporting evidence; generation provenance and per-section human review | Generated prose is not verified or approved; remote providers may receive supplied plan/evidence content; no translation, fact-check, or publishing |
 | Claim management | Reusable claims, project associations, source-linked evidence relationships | Recorded evidence is not a truth verdict or automatic fact-check |
 | Evidence passages | Independently identified passages; supports/contradicts/contextualizes; multiple passages per source; summary counts | No automated evidence extraction or credibility scoring |
-| Documents and citations | Documents, ordered sections, citations to claims, bibliography derivation, structural validation | No rich editor, inline character anchors, citation-style rendering, or automatic writing |
+| Documents and citations | Documents, ordered sections, citations to claims, immutable revisions, web editing, PDF/image previews, managed uploads, binary version history, text extraction, optional OCR, project-scoped search, and technical text triage | No CAD geometry interpreter, automatic engineering validation, or legal review |
 | Revisions | Immutable saved document revisions, stable revision IDs, comparison, historical section/citation/claim wording | No restore/branching workflow or editorial approval system |
 | Revision snapshots | Immutable evidence-passage and bibliography snapshots; legacy-vs-complete marker | Only revision-scoped research evidence is snapshotted |
 | Revision export | Deterministic offline package with Markdown, canonical JSON, SHA-256 manifest, atomic no-replace publication on supported Windows/Linux paths | Export is not media production or YouTube publishing |
-| Visual planning and asset management | Storyboards from approved scripts; ordered scenes linked to script sections; scene-to-claim traceability; project-scoped asset metadata, rights/attribution, and readiness checks | No file ingestion, license interpretation, media generation, or publishing |
-| Audio and narration | Narration tracks snapshotted from approved immutable script revisions; paragraph-level segments; project/language pronunciation dictionaries with human review; estimated and manually editable cue timing; deterministic SRT/WebVTT export after approval | No audio generation/storage, transcription, waveform synchronization, automatic pronunciation inference, or bundled TTS provider |
+| Visual planning and asset management | Storyboards from approved scripts; ordered scenes linked to script sections; scene-to-claim traceability; managed image/audio/video assets, file upload, SHA-256 integrity, rights/attribution, and readiness checks | No image/video generation, CAD geometry interpretation, or automatic license interpretation |
+| Audio and narration | Immutable narration snapshots; Persian/English local eSpeak NG TTS; voice selection, speed and pitch presets; per-segment WAV generation and regeneration; measured segment-duration subtitle alignment; managed audio assets; deterministic SRT/WebVTT export after manual timing review | No neural voice acting, voice cloning, transcription, or word-level phoneme alignment |
 | Video rendering | Canonical SHA-256 manifests and optional local FFmpeg rendering of existing images, diagrams, video clips, pre-rendered animations, one narration recording, and SRT subtitles to MP4 | No generated media, motion graphics/transitions, music/effects, remote downloads, or publishing |\n| YouTube release packaging | Phase 9 implemented on main via PR #49 | Offline packaging, guarded OAuth publishing, scheduling, thumbnails, captions, and safe reconciliation are available; live OAuth acceptance remains operator-opt-in |
 | YouTube analytics | Phases 10–11 implemented on main via PRs #50 and #51 | Immutable daily and audience snapshots, normalized CSV import, read-only Analytics API v2 per-video fetch, traffic-source categories, sampled retention curves, weighted summaries, comparisons, and cautious diagnostics; live OAuth acceptance remains operator-opt-in |
 | Editorial quality review | Deterministic, read-only checks over immutable revisions for evidence gaps, contradictions, traceability, repetition, supplied term variants, bilingual structure/claim parity, and approximate pacing | No truth verdict, source credibility score, semantic translation assessment, or automatic approval |
-| Local web workspace | Optional bilingual FastAPI application with dashboard, project lifecycle, workflow and research-source views; account bootstrap/login/logout, server-side workspace roles, managed file primitives, backup/restore, durable single-host job queue, render worker, resource limits, rotating logs, keyring-backed provider keys, and usage budgets | Script/storyboard/media/publishing/reporting screens remain incomplete; no production security certification or distributed multi-host execution |\n| Quality automation | Ruff lint/format and pytest in GitHub Actions | No automated scientific fact-checking or grammar correction |
+| Local web workspace | Bilingual FastAPI dashboard integrating project lifecycle, research intake, document editing/library, script development, quality review, storyboard, media, narration/TTS, settings, and render queue; account/session roles, managed files, backup/restore, durable single-host jobs, resource limits, logs, keyring-backed provider keys, and usage budgets | Publishing and analytics remain separate product areas; no production security certification, project-level multi-tenancy, or distributed multi-host execution |\n| Quality automation | Ruff lint/format and pytest in GitHub Actions | No automated scientific fact-checking or grammar correction |
 
 ### Revision export package
 
@@ -121,7 +121,7 @@ not prove truth or translation quality. See
 
 ## 8. Visual planning and asset management
 
-Phase 6 adds project-scoped visual asset metadata and script-linked storyboards. A storyboard can only be created from an approved script. Every scene belongs to a section in that script document. Scene-to-claim links are constrained to claims already cited by the linked section. Assets must belong to the same project. Rights status changes are audited append-only. Readiness reports missing scene assets, uncleared rights, and missing attribution. No asset bytes are copied, fetched, generated, rendered, or published. See [visual-planning-asset-management.md](visual-planning-asset-management.md).
+Phase 6 adds project-scoped visual asset metadata and script-linked storyboards. Phase 15 adds managed document uploads and binary versioning, PDF/image preview, text extraction, optional OCR, project-scoped search, and text-based engineering triage. Visual assets can be registered from managed files; SHA-256 integrity and rights status are recorded. Rights clearance remains a human-entered state, not legal certification. Technical triage does not parse CAD geometry or validate engineering calculations. See [visual-planning-asset-management.md](visual-planning-asset-management.md) and [document-management.md](document-management.md).
 
 ## 9. Change policy
 
@@ -146,17 +146,19 @@ editorial/scientific review remain unimplemented.
 
 ## Audio and narration
 
-Phase 7 is implemented on `main` by PR #44. Narration tracks are
-created only from currently approved immutable script revisions. They preserve
-paragraph text and the matching project pronunciation dictionary as snapshots.
-Pronunciation matches are literal and human-reviewed. Timing begins as an
-explicit estimate and can be manually adjusted; readiness detects invalid and
-overlapping ranges. Approved tracks can export deterministic SRT and WebVTT.
+Phase 7 is implemented on `main` by PR #44. Narration tracks are created only
+from approved immutable script revisions and preserve paragraph text plus the
+project pronunciation dictionary as snapshots. Pronunciation matches remain
+literal and human-reviewed.
 
-A replaceable speech-synthesis adapter protocol is defined, but no provider is
-bundled or called. No audio is generated or stored. See
-[Audio and Narration](audio-and-narration.md).
-
+Phase 16 adds an offline eSpeak NG provider for Persian and English, live local
+voice discovery, speed control, neutral/warm/energetic pitch presets, segment
+WAV generation, full-track assembly, managed storage, authenticated playback,
+and selected-segment regeneration. Subtitle cues are aligned to measured WAV
+segment durations. TTS timing is explicitly marked as machine-generated and
+blocks approval until an editor manually confirms the cue timings. Generated
+audio assets start with pending usage rights. The local eSpeak NG executable
+must be installed on the host. See [Audio and Narration](audio-and-narration.md).
 
 ## 10. Video rendering
 
@@ -220,43 +222,35 @@ and 2 opt-in live tests skipped per matrix leg. See
 [youtube-analytics.md](youtube-analytics.md).
 
 
-## Phase 12.5 / Phase 13 development branches
+## 12.5–16. Web, document, and audio implementation status
 
-The current web/runtime development stack is not part of main until its PRs are
-reviewed, merged, and the required CI matrix passes.
+The following phases are merged to `main`:
 
-- PR #53 adds the optional local bilingual web application. Its current branch
-  still does not complete all script, storyboard, media, publishing, and
-  reporting screens.
-- PR #54 builds on PR #53 and introduces the first runtime infrastructure
-  increment: account/session authentication, workspace roles, managed file
-  storage, optional encrypted file storage, database backup/restore, a
-  single-host SQLite job queue and render worker, resource limits, rotating
-  redacted logs, keyring-backed API key management, and guarded hosted binding.
-- These branches use a separate operational database for identity and jobs;
-  the documentary domain schema remains v19.
-- Production hardening still requires restore drills, host-level resource and
-  network controls, keyring/secret provisioning, TLS/reverse-proxy validation,
-  and a complete security review. MFA, password recovery, project-level
-  multi-tenancy, distributed queues, and automated encrypted off-site backup
-  are not implemented.
+- **Phase 12.5 / PR #53:** bilingual local web application and dashboard.
+- **Phase 13 / PR #54:** account/session foundation, workspace roles, managed
+  file storage, backup/restore, durable single-host queue and render worker,
+  resource limits, rotating logs, keyring-backed provider keys, and usage
+  budgets.
+- **Phase 14 / PR #56:** integrated project workspace APIs and UI for plans,
+  documents, scripts, storyboards, assets, narration, settings, and rendering;
+  incomplete publishing/reporting destinations were removed rather than shown
+  as working features.
+- **Phase 15 / PR #58:** managed document library, PDF/image previews, text
+  extraction, optional Tesseract OCR, document search, immutable binary
+  versions, and first-pass technical text analysis.
+- **Phase 16 / PR #59:** offline bilingual eSpeak NG TTS, voice selection,
+  speed/pitch controls, WAV generation, measured segment timing, full-track
+  playback, and selected-segment regeneration.
 
+**Current main baseline:** schema v20. Phase 16 adds a data-preserving v19-to-v20
+migration that records TTS-derived subtitle timing separately from manually
+reviewed timing. TTS timing must be manually confirmed before narration approval
+or render-manifest creation.
 
-## 12.5 and 13. Web/runtime implementation status
-
-PR #53 (Phase 12.5) and PR #54 (Phase 13) are merged to `main` on 2026-12-23. The initial web dashboard, project lifecycle, workflow and research-source views are implemented. The web interface still contains placeholder destinations for script, storyboard, media, publishing, and reporting workflows; these are not represented as complete.
-
-Phase 13 provides a first runtime baseline: identity and sessions in a separate operational database, workspace roles, managed file APIs, SQLite backup/restore, a durable single-host job queue and render worker, resource limits, rotating logs, keyring-backed provider key handling, usage budgets, and explicit guarded remote binding. Its PR head passed the reported CI workflow before merge. This is not a production security certification. Restore drills, host-level controls, TLS/reverse-proxy validation, persistent keyring/secrets, monitoring, and security review remain deployment requirements.
-
-## 14. Phase 14 readiness
-
-The next implementation milestone is specified in [Phase 14 Web Workspace Integration](../superpowers/specs/2026-12-23-phase-14-web-workspace-integration.md). Its purpose is to connect every advertised workspace screen to real domain services, enforce route-level and project-level authorization, finish media/render/release/reporting workflows, and complete localization/accessibility/responsive acceptance. No broad rewrite or schema migration is assumed.
-
-
-## 14. Web product integration implementation branch
-
-The Phase 14 implementation branch connects the existing document, script, quality, storyboard, media, narration, research-intake, settings, and render-queue services to authenticated web APIs. The web workspace aggregates per-project plans, documents, scripts, storyboards, media assets, and narration tracks. Document editing uses the citation service; revisions remain immutable; quality findings are read-only. Script and narration lifecycle changes are delegated to their domain services, so approval gates remain active.
-
-Managed media registration accepts either a source URI or a file already stored in the managed file root. Local file paths are resolved only through that root and hashed before registration. Rights clearance remains a human-entered state, not legal certification. Render enqueue accepts only a JSON manifest already inside managed storage and places a durable render job in the existing single-host queue. A separate worker process must be running; queue submission is not render completion.
-
-This is implementation-branch behavior, not yet a released main-branch baseline. Test and CI results must be recorded before merging.
+This is a local single-host product baseline, not a production security
+certification. Deployment still requires installation of eSpeak NG for speech
+generation, restore drills, host-level controls, TLS/reverse-proxy validation,
+persistent keyring/secrets, monitoring, and security review. When encrypted
+file storage is enabled, audio playback decrypts through the managed-file API;
+the existing FFmpeg renderer does not yet decrypt encrypted media inputs, so
+those assets are not render-ready in encrypted-storage deployments.
