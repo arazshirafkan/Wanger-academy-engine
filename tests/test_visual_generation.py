@@ -160,3 +160,10 @@ def test_generated_asset_rejects_mismatched_format(tmp_path):
             asset_type=VisualAssetType.IMAGE,
             creator="Test provider",
         )
+
+
+def test_comfyui_redirects_are_refused():
+    from wanger_academy_engine.visual_generation import _NoRedirectHandler
+
+    handler = _NoRedirectHandler()
+    assert handler.redirect_request(None, None, 302, "Found", {}, "https://example.test") is None
