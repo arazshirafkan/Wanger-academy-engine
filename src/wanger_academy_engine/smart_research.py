@@ -43,14 +43,6 @@ class SearchProviderError(SmartResearchError):
     """A search provider returned an unusable response."""
 
 
-class SearchProvider(Protocol):
-    """Small adapter contract implemented by scholarly search providers."""
-
-    name: str
-
-    def search(self, query: str, limit: int) -> list[SearchHit]: ...
-
-
 @dataclass(frozen=True, slots=True)
 class SearchHit:
     """Normalized scholarly search result; not yet a reviewed source."""
@@ -63,6 +55,14 @@ class SearchHit:
     publication_date: date | None = None
     source_type: SourceType = SourceType.OTHER
     cited_by_count: int | None = None
+
+
+class SearchProvider(Protocol):
+    """Small adapter contract implemented by scholarly search providers."""
+
+    name: str
+
+    def search(self, query: str, limit: int) -> list[SearchHit]: ...
 
 
 @dataclass(frozen=True, slots=True)
