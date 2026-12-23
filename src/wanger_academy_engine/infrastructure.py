@@ -1173,7 +1173,9 @@ class UsageLedger:
             ).fetchone()
             usage = db.execute(
                 """SELECT COUNT(*) AS requests,
-                    SUM(CASE WHEN status='failed' THEN 1 ELSE 0 END) AS failed_requests,
+                    COALESCE(
+                        SUM(CASE WHEN status='failed' THEN 1 ELSE 0 END),0
+                    ) AS failed_requests,
                     COALESCE(SUM(CASE WHEN status IN ('reserved','completed')
                         THEN input_tokens ELSE 0 END),0) AS input_tokens,
                     COALESCE(SUM(CASE WHEN status IN ('reserved','completed')
