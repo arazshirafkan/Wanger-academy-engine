@@ -391,7 +391,7 @@ Scope:
 Constraints:
 - Local-first, single-user, loopback-bound by default.
 - Optional web dependencies; CLI installation remains lightweight.
-- Reuse existing services/repositories and schema v19 unless a demonstrated domain requirement justifies a migration.
+- Reuse existing services/repositories and schema v20 unless a demonstrated domain requirement justifies a migration.
 - No paid service, required cloud hosting, telemetry, or runtime CDN dependency.
 - CSRF/origin protection, server-side validation, safe local-file boundaries, and existing publishing safeguards are mandatory.
 
@@ -468,7 +468,7 @@ Automated integration tests have been added for project workspace aggregation, d
   text and metadata.
 - Page-marked PDF extraction, UTF-8 text/Markdown extraction, and DOCX paragraph
   extraction.
-- Optional image and scanned-PDF OCR through Tesseract, Pillow, and PyMuPDF.
+- Optional image and scanned-PDF OCR through Tesseract, Pillow, and pypdfium2.
 - Deterministic first-pass technical document indexing for disciplines,
   dimensions/units, and scale strings. It is not a CAD interpreter or engineering
   compliance checker.
