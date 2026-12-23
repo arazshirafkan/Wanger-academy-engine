@@ -1,6 +1,6 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–16 implemented and merged to main  
+**Roadmap status:** Phases 0–16 merged to main; Phase 17 visual generation is under implementation  
 **Current schema:** v20  
 **Current implementation baseline:** main after Phase 16 audio generation  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
@@ -497,3 +497,30 @@ The default eSpeak NG adapter is fully offline and free to run; install the
 system executable and voice data. Generated audio rights require human review.
 CI uses fake TTS adapters and does not call external TTS services. Implementation
 is merged to `main` in PR #59.
+
+
+## Phase 17: Visual generation
+
+**Status: implementation complete on feat/phase-17-visual-generation; PR #60 awaits final CI and merge.**
+
+- Architecture and documentary image prompt construction with four named visual styles.
+- Local ComfyUI raster-image adapter using an operator-supplied API workflow.
+- Loopback-only ComfyUI access, bounded output retrieval, and PNG/JPEG validation.
+- Deterministic editable SVG generation for technical flow diagrams and fact-card infographics.
+- Generated raster and SVG files can be persisted through managed FileStore and
+  registered in the existing project-scoped asset registry with checksum,
+  creator, license, attribution, and pending rights status.
+- Generated content must remain rights-pending until a human reviews the model,
+  workflow, source, and intended use.
+- Authenticated Media workspace forms and API endpoints generate and register
+  SVG diagrams/infographics and ComfyUI raster images.
+- Web integration tests cover SVG creation, project registration, rights state,
+  validation, and the unconfigured-provider response.
+
+The initial implementation deliberately does not fetch models, scrape stock
+photography, infer licenses, or call hosted image services. Raster generation
+requires a separately installed local ComfyUI runtime, a compatible API workflow,
+and a license-compatible model. CI uses deterministic fixtures and does not
+claim to verify live model quality or third-party model licensing.
+
+Delivery details: [Visual Generation architecture](architecture/visual-generation.md).
