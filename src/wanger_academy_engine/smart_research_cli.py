@@ -241,7 +241,6 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
                 print("Recommendation not found.", file=sys.stderr)
                 return 1
             print(f"Recommendation: {item['recommendation_id']} | {item['review_status']}")
-            )
             print(f"Query: {item['query']}")
             print(f"Topic: {item['term']}")
             print(f"Rationale: {item['rationale']}")
