@@ -1,4 +1,5 @@
 """Tests for approval gates, durable upload state, and schedule validation."""
+
 import hashlib
 import json
 
@@ -123,9 +124,7 @@ class ChunkedProvider:
 def test_resumable_upload_uses_acknowledged_initial_offset(tmp_path):
     package = make_package(tmp_path)
     provider = ChunkedProvider()
-    state = start_upload(
-        package, tmp_path / "chunked.db", provider, approved=True
-    )
+    state = start_upload(package, tmp_path / "chunked.db", provider, approved=True)
     assert state.status == "uploaded"
     assert state.video_id == "chunked-video"
     assert provider.transfers[0] == 4
@@ -193,9 +192,7 @@ def test_provider_finalizes_thumbnail_and_optional_caption_assets(tmp_path):
         "1\n00:00:00,000 --> 00:00:01,000\nHello\n",
         encoding="utf-8",
     )
-    package = make_package(
-        tmp_path, thumbnail_path=thumbnail, subtitle_path=subtitle
-    )
+    package = make_package(tmp_path, thumbnail_path=thumbnail, subtitle_path=subtitle)
 
     class AssetProvider(CompletedProvider):
         def __init__(self):
@@ -206,9 +203,7 @@ def test_provider_finalizes_thumbnail_and_optional_caption_assets(tmp_path):
             self.finalized.append((video_id, sorted(release["files"])))
 
     provider = AssetProvider()
-    state = start_upload(
-        package, tmp_path / "assets.db", provider, approved=True
-    )
+    state = start_upload(package, tmp_path / "assets.db", provider, approved=True)
     assert state.status == "uploaded"
     assert provider.finalized[0][0] == "video-123"
     assert "thumbnail.jpg" in provider.finalized[0][1]
