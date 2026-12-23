@@ -1272,7 +1272,10 @@ class UsageLedger:
                 WHERE provider_id=? AND created_at>=?""",
                 (provider_id, _utc_text(month_start)),
             ).fetchone()
-        known_cost = usage["cost_usd"] if usage["priced_requests"] == usage["requests"] else None
+        if usage["priced_requests"] == usage["requests"]:
+            known_cost = usage["cost_usd"]
+        else:
+            known_cost = None
         return {
             "provider_id": provider_id,
             "month": month_start.strftime("%Y-%m"),
