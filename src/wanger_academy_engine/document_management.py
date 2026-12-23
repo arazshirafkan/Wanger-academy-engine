@@ -183,8 +183,13 @@ class DocumentStore:
                      current_version, created_at, updated_at)
                     VALUES (?, ?, ?, ?, ?, 1, ?, ?)""",
                     (
-                        document_id, str(project_id), label, safe_name,
-                        media_type, now, now
+                        document_id,
+                        str(project_id),
+                        label,
+                        safe_name,
+                        media_type,
+                        now,
+                        now,
                     ),
                 )
                 db.execute(
@@ -193,8 +198,13 @@ class DocumentStore:
                      size_bytes, sha256, created_at)
                     VALUES (?, 1, ?, ?, ?, ?, ?, ?)""",
                     (
-                        document_id, path, safe_name, media_type,
-                        stored["size"], stored["sha256"], now
+                        document_id,
+                        path,
+                        safe_name,
+                        media_type,
+                        stored["size"],
+                        stored["sha256"],
+                        now,
                     ),
                 )
         except Exception:
@@ -211,8 +221,16 @@ class DocumentStore:
         if len(data) > self.file_store.max_file_bytes:
             raise DocumentError("File exceeds configured storage size limit")
         safe_name = self._safe_filename(filename)
-        media_type = (content_type or mimetypes.guess_type(safe_name)[0] or
-                      "application/octet-stream").split(";")[0].strip().lower()
+        media_type = (
+            (
+                content_type
+                or mimetypes.guess_type(safe_name)[0]
+                or "application/octet-stream"
+            )
+            .split(";")[0]
+            .strip()
+            .lower()
+        )
         if media_type not in {
             "application/pdf", "image/png", "image/jpeg", "image/webp",
             "image/tiff", "text/plain", "text/markdown",
