@@ -41,7 +41,7 @@ class UploadState:
 
 
 class ResumableProvider(Protocol):
-    def begin(self, package: Path, metadata: dict[str, Any], visibility: str) -> str: ...
+    def begin(self, package: Path, metadata: dict[str, Any], visibility: str) -> tuple[str, int] | str: ...
     def transfer(self, session_uri: str, package: Path, offset: int, visibility: str) -> tuple[int, str | None]: ...
     def reconcile(self, release_digest: str) -> str | None: ...
 
@@ -208,7 +208,8 @@ class GoogleYouTubeProvider:
         uri = getattr(request, "resumable_uri", None)
         if not uri:
             raise PublishingError("Google API did not return a resumable session URI")
-        return uri
+        progress = int(getattr(request, "resumable_progress", 0))
+        return uri, progress
 
     def transfer(\n        self, session_uri: str, package: Path, offset: int, visibility: str\n    ) -> tuple[int, str | None]:
         # Reconstruct the resumable request and restore its server-issued session.
@@ -282,23 +283,44 @@ def start_upload(package_path: str | Path, database_path: str | Path, provider: 
     store.update(digest, status="uploading")
     try:
         if not session:
-            session = provider.begin(package, release["metadata"], visibility)
+            begun = provider.begin(package, release["metadata"], visibility)
+            if isinstance(begun, str):
+                session, initial_offset = begun, 0
+            else:
+                session, initial_offset = begun
             if session.startswith("completed:"):
-                store.update(digest, status="uploaded", video_id=session.split(":", 1)[1], bytes_uploaded=(package / "video.mp4").stat().st_size)
+                video_size = (package / "video.mp4").stat().st_size
+                store.update(
+                    digest,
+                    status="uploaded",
+                    video_id=session.split(":", 1)[1],
+                    bytes_uploaded=video_size,
+                )
                 return store.get(digest)  # type: ignore[return-value]
             if callable(save_session):
                 save_session(digest, session)
+            store.update(digest, status="uploading", bytes_uploaded=initial_offset)
         video_size = (package / "video.mp4").stat().st_size
-        offset = state.bytes_uploaded
+        offset = state.bytes_uploaded if state.status != "pending" else initial_offset
         while offset < video_size:
-            offset, video_id = provider.transfer(session, package, offset, visibility)
+            previous_offset = offset
+            offset, video_id = provider.transfer(
+                session, package, offset, visibility
+            )
+            if offset < previous_offset or offset > video_size:
+                raise PublishingError("provider returned an invalid upload offset")
             store.update(digest, status="uploading", bytes_uploaded=offset)
             if video_id:
-                store.update(digest, status="uploaded", video_id=video_id, bytes_uploaded=video_size)
+                store.update(
+                    digest,
+                    status="uploaded",
+                    video_id=video_id,
+                    bytes_uploaded=video_size,
+                )
                 if callable(clear_session):
                     clear_session(digest)
                 return store.get(digest)  # type: ignore[return-value]
-            if offset <= state.bytes_uploaded:
+            if offset <= previous_offset:
                 raise PublishingError("resumable upload made no forward progress")
             state = store.get(digest)  # type: ignore[assignment]
         raise PublishingError("upload ended without a confirmed YouTube video ID")
