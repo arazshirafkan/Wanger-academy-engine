@@ -18,7 +18,7 @@ deterministic SRT/WebVTT export; and manifest-driven local MP4 rendering from
 rights-cleared existing images, diagrams, video clips, pre-rendered animations,
 and a recorded narration track.
 
-Audio generation, media generation, and motion graphics remain future capabilities. Offline YouTube release packaging and an optional approval-gated uploader are available. Uploads require a configured Google OAuth desktop client, local OS keyring, and explicit operator approval.
+Bilingual TTS audio generation is now available through an optional provider adapter. Media generation and motion graphics remain future capabilities. Offline YouTube release packaging and an optional approval-gated uploader are available. Uploads require a configured Google OAuth desktop client, local OS keyring, and explicit operator approval.
 
 ## Requirements
 
@@ -265,7 +265,7 @@ Architecture and product planning:
 - [Document revision and versioning](docs/architecture/document-revision-versioning.md)
 - [Revision evidence snapshots](docs/architecture/revision-evidence-snapshots.md)
 - [Revision export package](docs/architecture/revision-export-package.md)
-- [Video Rendering](docs/architecture/video-rendering.md)\n- [YouTube Packaging and Publishing design](docs/architecture/youtube-packaging-publishing.md)
+- [Audio and Narration](docs/architecture/audio-and-narration.md)\n- [Video Rendering](docs/architecture/video-rendering.md)\n- [YouTube Packaging and Publishing design](docs/architecture/youtube-packaging-publishing.md)
 - [Development roadmap](docs/ROADMAP.md)
 
 ## Current limitations
