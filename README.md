@@ -471,6 +471,7 @@ SHA-256 digest:
 wanger-academy research smart claims <intake-uuid-1> <intake-uuid-2> --query "reinforced concrete bridge seismic performance"
 wanger-academy research smart history
 wanger-academy research smart review-candidate <candidate-uuid> --decision accept
+wanger-academy research smart promote-candidate <candidate-uuid>
 wanger-academy research smart review-conflict <conflict-uuid> --decision confirm
 wanger-academy research smart review-recommendation <recommendation-uuid> --decision accept
 ~~~
@@ -487,8 +488,10 @@ addresses, non-PDF responses, and oversized downloads. Search ranking is
 deterministic metadata triage, not a scientific quality score. Claim extraction
 is a conservative sentence heuristic; potential cross-source contradictions
 are review leads, not verified conflicts. The current heuristic does not yet
-resolve units, populations, or time scope. Candidate analysis persists reviewable candidates and evidence provenance, but
-does not automatically approve claims or promote them into the canonical
-evidence catalogue.
+resolve units, populations, or time scope. Candidate analysis persists reviewable candidates and evidence provenance.
+After the source intake and candidate are explicitly accepted, the promotion
+command creates or reuses a canonical claim and attaches its exact page/offset
+passage to the existing evidence catalogue. This records traceability; it does
+not certify scientific truth.
 
 See [Smart Research Engine design](docs/superpowers/specs/2026-12-23-smart-research-design.md).
