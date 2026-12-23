@@ -99,7 +99,12 @@ class UploadStateStore:
     def get(self, digest: str) -> UploadState | None:
         with self._connect() as db:
             row = db.execute(
-                "SELECT release_digest, package_path, status, bytes_uploaded, video_id, visibility, scheduled_at, updated_at FROM youtube_uploads WHERE release_digest=?",
+                """
+                SELECT release_digest, package_path, status, bytes_uploaded,
+                       video_id, visibility, scheduled_at, updated_at
+                FROM youtube_uploads
+                WHERE release_digest=?
+                """,
                 (digest,),
             ).fetchone()
         return UploadState(*row[:3], None, row[3], *row[4:])
@@ -179,7 +184,13 @@ class GoogleYouTubeProvider:
             keyring.set_password("wanger-academy-youtube", account_key, credentials.to_json())
         if not credentials or not credentials.valid:
             flow = InstalledAppFlow.from_client_secrets_file(client_secrets, scopes)
-            credentials = flow.run_local_server(host="localhost", port=0, open_browser=True, access_type="offline", prompt="consent")
+            credentials = flow.run_local_server(
+                host="localhost",
+                port=0,
+                open_browser=True,
+                access_type="offline",
+                prompt="consent",
+            )
             keyring.set_password("wanger-academy-youtube", account_key, credentials.to_json())
         return credentials
 
@@ -308,7 +319,13 @@ def _load_release(package: Path) -> tuple[dict[str, Any], str]:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         raise PublishingError("release package is missing valid release/manifest JSON") from exc
-    digest = hashlib.sha256(json.dumps(release, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    canonical_release = json.dumps(
+        release,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode()
+    digest = hashlib.sha256(canonical_release).hexdigest()
     if manifest.get("release_sha256") != digest:
         raise PublishingError("release package metadata hash does not match manifest")
     files = manifest.get("files")
@@ -370,7 +387,10 @@ def start_upload(package_path: str | Path, database_path: str | Path, provider: 
     clear_session = getattr(provider, "clear_session", None)
     session = load_session(digest) if callable(load_session) else None
     if state.status in {"uploading", "needs_reconciliation"} and not session:
-        raise PublishingError("previous upload outcome is ambiguous; manual YouTube Studio reconciliation is required before retry")
+        raise PublishingError(
+            "previous upload outcome is ambiguous; manual YouTube Studio "
+            "reconciliation is required before retry"
+        )
     store.update(digest, status="uploading")
     try:
         if not session:
