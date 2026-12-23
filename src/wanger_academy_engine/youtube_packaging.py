@@ -53,7 +53,7 @@ def _safe_regular_file(path: str | Path, *, limit: int) -> tuple[Path, str, int]
 
 
 def _verify_render_manifest(path: str | Path) -> tuple[dict[str, Any], Path, str]:
-    manifest_path, digest, size = _safe_regular_file(path, limit=MAX_RENDER_MANIFEST_BYTES)
+    manifest_path, digest, _size = _safe_regular_file(path, limit=MAX_RENDER_MANIFEST_BYTES)
     try:
         data = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
