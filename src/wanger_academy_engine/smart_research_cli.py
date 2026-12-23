@@ -4,6 +4,7 @@ import argparse
 import sys
 from uuid import UUID
 
+from wanger_academy_engine.repositories import ResearchSourceRepository
 from wanger_academy_engine.research_intake_repositories import ResearchIntakeRepository
 from wanger_academy_engine.research_intake_services import (
     ResearchIntakeError,
@@ -30,7 +31,7 @@ def add_smart_research_parser(commands: argparse._SubParsersAction) -> None:
     claims = actions.add_parser(
         "claims", help="extract candidate claims from an existing PDF intake"
     )
-    claims.add_argument("intake_id", type=UUID)
+    claims.add_argument("intake_ids", nargs="+", type=UUID)
     claims.add_argument("--query", required=True, help="topic used for gap suggestions")
 
 
@@ -63,31 +64,53 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
             )
             return 0
 
+        sources = ResearchSourceRepository(arguments.database)
         intakes = ResearchIntakeRepository(arguments.database)
         intake_service = ResearchIntakeService(sources, intakes, arguments.database)
-        intake = intake_service.get_intake(arguments.intake_id)
-        if intake is None:
-            print(f"Research intake {arguments.intake_id} not found.", file=sys.stderr)
-            return 1
-        if intake.kind.value != "pdf":
-            print("Candidate extraction currently requires a PDF intake.", file=sys.stderr)
-            return 2
-        pages = intake_service.read_extracted_pages(arguments.intake_id)
-        candidates = extract_candidate_claims(pages)
-        print(f"Candidate claims: {len(candidates)}")
-        for index, claim in enumerate(candidates, start=1):
-            print(
-                f"{index}. [page {claim.evidence.page}, "
-                f"chars {claim.evidence.start}-{claim.evidence.end}] {claim.text}"
+        all_candidates = []
+        for intake_id in arguments.intake_ids:
+            intake = intake_service.get_intake(intake_id)
+            if intake is None:
+                print(f"Research intake {intake_id} not found.", file=sys.stderr)
+                return 1
+            if intake.kind.value != "pdf":
+                print(f"Research intake {intake_id} is not a PDF.", file=sys.stderr)
+                return 2
+            source = sources.get_source(intake.source_id)
+            pages = intake_service.read_extracted_pages(intake_id)
+            candidates = extract_candidate_claims(
+                pages, source_id=str(intake.source_id)
             )
-        conflicts = detect_potential_contradictions(candidates)
-        print(f"\nPotential contradictions requiring human review: {len(conflicts)}")
+            all_candidates.extend(candidates)
+            print(
+                f"\nSource: {source.title if source else intake.source_id} "
+                f"({intake.source_id})"
+            )
+            print(f"Candidate claims: {len(candidates)}")
+            for index, claim in enumerate(candidates, start=1):
+                print(
+                    f"{index}. [page {claim.evidence.page}, "
+                    f"chars {claim.evidence.start}-{claim.evidence.end}] {claim.text}"
+                )
+        conflicts = detect_potential_contradictions(
+            all_candidates, require_distinct_sources=True
+        )
+        print(
+            f"\nPotential cross-source contradictions requiring human review: "
+            f"{len(conflicts)}"
+        )
         for index, conflict in enumerate(conflicts, start=1):
             print(f"{index}. {conflict.reason}")
-            print(f"   A: page {conflict.first.evidence.page}: {conflict.first.text}")
-            print(f"   B: page {conflict.second.evidence.page}: {conflict.second.text}")
+            print(
+                f"   A: source {conflict.first.evidence.source_id}, "
+                f"page {conflict.first.evidence.page}: {conflict.first.text}"
+            )
+            print(
+                f"   B: source {conflict.second.evidence.source_id}, "
+                f"page {conflict.second.evidence.page}: {conflict.second.text}"
+            )
         recommendations = recommend_complementary_topics(
-            arguments.query, candidates
+            arguments.query, all_candidates
         )
         print("\nComplementary research topics:")
         for item in recommendations:
