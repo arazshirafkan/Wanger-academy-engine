@@ -1,6 +1,6 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–18 implemented and merged to main; Phase 19 implementation in progress  
+**Roadmap status:** Phases 0–19 implemented and merged to main  
 **Current schema:** v20  
 **Current implementation baseline:** main after Phase 18 motion graphics  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
@@ -549,7 +549,7 @@ See [Motion Graphics and Animation](architecture/motion-graphics.md).
 
 ## Phase 19: Editing Studio
 
-**Status: implementation in progress on `feat/phase-19-editing-studio`.**
+**Status: complete and merged to `main` via PR #62 (2026-12-23).**
 
 A bilingual editing workspace that composes existing project services into a
 usable editorial and render-review flow:
