@@ -16,6 +16,7 @@ dependencies = ["pypdf>=5.0,<7.0"]
 wanger-academy = "wanger_academy_engine.cli:main"
 
 [project.optional-dependencies]
+youtube = ["google-api-python-client>=2.150", "google-auth-oauthlib>=1.2", "keyring>=25.0"]
 dev = ["pytest>=8.0", "ruff>=0.6"]
 
 [tool.setuptools.packages.find]
