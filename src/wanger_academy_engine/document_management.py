@@ -418,16 +418,16 @@ class DocumentStore:
             )
             if media_type == "application/pdf":
                 try:
-                    import fitz
+                    import pypdfium2 as pdfium
                 except ImportError as exc:
                     raise DocumentError(
-                        "Scanned-PDF OCR requires the optional PyMuPDF package."
+                        "Scanned-PDF OCR requires the optional pypdfium2 package."
                     ) from exc
-                pdf = fitz.open(stream=data, filetype="pdf")
+                pdf = pdfium.PdfDocument(data)
                 pages = []
-                for index, page in enumerate(pdf):
-                    pix = page.get_pixmap(matrix=fitz.Matrix(2, 2), alpha=False)
-                    image = Image.open(io.BytesIO(pix.tobytes("png")))
+                for index in range(len(pdf)):
+                    page = pdf[index]
+                    image = page.render(scale=2).to_pil()
                     pages.append(
                         {
                             "page": index + 1,
