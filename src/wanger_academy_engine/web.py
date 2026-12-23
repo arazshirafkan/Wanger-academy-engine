@@ -710,8 +710,11 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         data = await _read_document_upload(request)
         try:
             return document_store.upload(
-                project_id, filename, request.headers.get("content-type", ""),
-                data, title=title,
+                project_id,
+                filename,
+                request.headers.get("content-type", ""),
+                data,
+                title=title,
             )
         except DocumentError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
