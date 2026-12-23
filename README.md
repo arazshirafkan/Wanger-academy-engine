@@ -451,3 +451,28 @@ pre-rendered animations; it does not generate media, add motion graphics,
 synthesize speech, download remote files, or publish to YouTube.
 
 See [Video Rendering architecture](docs/architecture/video-rendering.md).
+
+
+## Smart research discovery and candidate analysis
+
+Search public scholarly metadata providers and inspect provider-specific failures:
+
+~~~bash
+wanger-academy research smart search "seismic performance of reinforced concrete bridges" --limit 20
+~~~
+
+Analyse candidate claims from an already imported local PDF while preserving the
+original PDF's page boundaries and checking its stored SHA-256 digest:
+
+~~~bash
+wanger-academy research smart claims <intake-uuid> --query "reinforced concrete bridge seismic performance"
+~~~
+
+The first provider adapters use the public OpenAlex and Crossref APIs without
+credentials. Search ranking is deterministic metadata triage, not a scientific
+quality score. Claim extraction is a conservative sentence heuristic;
+potential contradictions are review leads, not verified conflicts. The current
+CLI analysis is read-only and does not automatically approve claims or add
+them to the canonical evidence catalogue.
+
+See [Smart Research Engine design](docs/superpowers/specs/2026-12-23-smart-research-design.md).
