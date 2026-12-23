@@ -270,9 +270,7 @@ class SmartResearchRepository:
             ).fetchone()
         return dict(row) if row is not None else None
 
-    def mark_candidate_promoted(
-        self, candidate_id: UUID, claim_id: UUID
-    ) -> UUID:
+    def mark_candidate_promoted(self, candidate_id: UUID, claim_id: UUID) -> UUID:
         if not isinstance(candidate_id, UUID) or not isinstance(claim_id, UUID):
             raise TypeError("candidate_id and claim_id must be UUID values")
         now = datetime.now(UTC).isoformat()
