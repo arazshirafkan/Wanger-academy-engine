@@ -103,7 +103,7 @@ Each matrix job installs the project and development tools, runs `ruff check .`,
 - Automated scientific verification, source credibility scoring, semantic translation assessment, AI editorial review, and grammar correction. Deterministic revision-based editorial checks are implemented.
 - Media file ingestion, file copying/storage, asset binary versioning, license interpretation, automated rights verification, and stock-provider integration.
 - Voice synthesis/transcription, image/animation generation, motion graphics, transitions, music/effects, and graphical editing. Local MP4 rendering from existing approved assets is implemented in Phase 8.
-- YouTube authentication, upload, scheduling, channel analytics, and publication retry management.
+- YouTube Reporting API bulk-report ingestion, full channel dashboards, traffic-source/geography/demographic breakdowns, granular audience-retention curves, revenue reports, thumbnail experiments, and automatic content optimization.
 - Hosted API, web dashboard, user authentication, multi-user permissions, and Telegram integration.
 - Production job queues, distributed processing, observability, and operational backup/restore tooling.
 
@@ -181,4 +181,40 @@ media, interpret animation briefs, add motion graphics/transitions/music/effects
 download remote assets, or publish. Output is reproducible from its manifest
 and inputs, but not promised bit-identical across different FFmpeg/codec builds.
 See [video-rendering.md](video-rendering.md).
-\n\n## Phase 9 design in progress\n\nThe proposed YouTube release and publishing boundary is specified in [youtube-packaging-publishing.md](youtube-packaging-publishing.md). This is a design artifact on the Phase 9 feature branch, not a released capability. Do not describe the repository as supporting YouTube packaging or publishing until implementation and acceptance tests are merged to main.\n
+
+
+
+## 11. YouTube release packaging and publishing
+
+Phase 9 is implemented on `main` via PR #49. It adds deterministic offline
+release packages with metadata, MP4, thumbnail, subtitle, render-manifest,
+SHA-256, provenance, and review validation. The optional Google OAuth uploader
+uses OS-keyring token/session storage, SQLite upload state, resumable transfer,
+bounded quota-aware retries, exact release-marker reconciliation, approval
+gates, private-by-default publishing, private scheduling, custom thumbnails,
+and opt-in caption upload. Live publishing remains operator-opt-in and was
+not exercised by CI. See
+[youtube-packaging-publishing.md](youtube-packaging-publishing.md).
+
+## 12. YouTube analytics and improvement
+
+Phase 10 is implemented on `main` via PR #50. Schema v17 adds immutable
+analytics snapshots and daily per-video metrics with canonical SHA-256
+verification and actual returned-date coverage. The CLI supports normalized
+daily CSV import, read-only YouTube Analytics API v2 fetch, listing, reporting,
+and equal-length period comparisons for a single video or channel-wide CSV
+scope. OAuth requests only `yt-analytics.readonly` and `youtube.readonly`;
+credentials are stored in the OS keyring. Summaries use view-weighted averages
+and impression-weighted CTR where supplied. Comparisons expose absolute and
+percentage changes and warn about incomplete returned-date coverage.
+
+Deterministic diagnostics provide cautious prompts for reviewing title/
+thumbnail clarity, opening/pacing, or distribution. They never make automatic
+content changes and cannot override factual accuracy, evidence standards,
+rights clearance, or human editorial approval. YouTube Analytics data is
+delayed and daily boundaries follow Pacific time. The targeted API adapter is
+per-video; bulk Reporting API ingestion, traffic-source/demographic reports,
+granular audience-retention curves, revenue, and automated optimization remain
+outside scope. CI passed on Ubuntu/Windows × Python 3.11/3.14 with 519 passed
+and 2 opt-in live tests skipped per matrix leg. See
+[youtube-analytics.md](youtube-analytics.md).
