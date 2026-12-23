@@ -54,11 +54,11 @@ from wanger_academy_engine.smart_research_cli import (
     handle_smart_research_command,
 )
 from wanger_academy_engine.visual_cli import add_visual_parser, handle_visual_command
-from wanger_academy_engine.youtube_cli import add_youtube_parser, handle_youtube_command
 from wanger_academy_engine.workflow_cli import (
     add_workflow_parser,
     handle_workflow_command,
 )
+from wanger_academy_engine.youtube_cli import add_youtube_parser, handle_youtube_command
 
 
 def _parse_iso_date(value: str) -> date:
