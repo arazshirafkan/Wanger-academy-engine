@@ -191,7 +191,9 @@ class GoogleYouTubeProvider:
             from google.oauth2.credentials import Credentials
             from google_auth_oauthlib.flow import InstalledAppFlow
         except ImportError as exc:
-            raise PublishingError("install the 'youtube' optional dependencies first") from exc
+            raise PublishingError(
+                "install the 'youtube' optional dependencies first"
+            ) from exc
         token = keyring.get_password("wanger-academy-youtube", account_key)
         credentials = None
         if token:
@@ -221,7 +223,9 @@ class GoogleYouTubeProvider:
                 access_type="offline",
                 prompt="consent",
             )
-            keyring.set_password("wanger-academy-youtube", account_key, credentials.to_json())
+            keyring.set_password(
+                "wanger-academy-youtube", account_key, credentials.to_json()
+            )
         return credentials
 
     def _request(self, package: Path, metadata: dict[str, Any], visibility: str):
@@ -407,14 +411,21 @@ def start_upload(
         raise PublishingError("visibility must be private, unlisted, or public")
     package = Path(package_path).resolve(strict=True)
     release, digest = _load_release(package)
-    if release.get("visibility") != "private" or release.get("approval_required") is not True:
+    if (
+        release.get("visibility") != "private"
+        or release.get("approval_required") is not True
+    ):
         raise PublishingError("release package is not a supported review-gated package")
     if schedule_at:
         parsed = datetime.fromisoformat(schedule_at)
         if parsed.tzinfo is None or parsed <= datetime.now(timezone.utc):
-            raise PublishingError("schedule_at must be a future timezone-aware timestamp")
+            raise PublishingError(
+                "schedule_at must be a future timezone-aware timestamp"
+            )
         if visibility != "private":
-            raise PublishingError("YouTube scheduled publishing requires private visibility")
+            raise PublishingError(
+                "YouTube scheduled publishing requires private visibility"
+            )
     store = UploadStateStore(database_path)
     state = store.reserve(digest, package, visibility, schedule_at)
     if state.status == "uploaded":
