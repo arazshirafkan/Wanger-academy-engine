@@ -18,7 +18,7 @@ deterministic SRT/WebVTT export; and manifest-driven local MP4 rendering from
 rights-cleared existing images, diagrams, video clips, pre-rendered animations,
 and a recorded narration track.
 
-Audio generation, media generation, and motion graphics remain future capabilities. Offline YouTube release packaging and an optional approval-gated uploader are available. Uploads require a configured Google OAuth desktop client, local OS keyring, and explicit operator approval.
+Bilingual TTS audio generation is now available through an optional provider adapter. Media generation and motion graphics remain future capabilities. Offline YouTube release packaging and an optional approval-gated uploader are available. Uploads require a configured Google OAuth desktop client, local OS keyring, and explicit operator approval.
 
 ## Requirements
 
@@ -265,7 +265,7 @@ Architecture and product planning:
 - [Document revision and versioning](docs/architecture/document-revision-versioning.md)
 - [Revision evidence snapshots](docs/architecture/revision-evidence-snapshots.md)
 - [Revision export package](docs/architecture/revision-export-package.md)
-- [Video Rendering](docs/architecture/video-rendering.md)\n- [YouTube Packaging and Publishing design](docs/architecture/youtube-packaging-publishing.md)
+- [Audio and Narration](docs/architecture/audio-and-narration.md)\n- [Video Rendering](docs/architecture/video-rendering.md)\n- [YouTube Packaging and Publishing design](docs/architecture/youtube-packaging-publishing.md)
 - [Development roadmap](docs/ROADMAP.md)
 
 ## Current limitations
@@ -780,3 +780,30 @@ The initial technical analysis is a text-indexing aid, not a CAD geometry parser
 structural calculation engine, code-compliance check, or substitute for a
 qualified engineering review. See docs/architecture/document-management.md for
 the storage model, API surface, and operational limits.
+
+
+## Optional bilingual TTS
+
+The web narration workspace discovers installed Persian and English voices from
+eSpeak NG, generates WAV audio offline, supports voice selection, speed
+(0.75–1.25×), neutral/warm/energetic pitch presets, and regenerates individual
+segments without synthesizing the remaining segments again. Generated audio is
+stored in the managed file store and can be previewed per segment or as a full
+track.
+
+Install the web extra and the local eSpeak NG system executable:
+
+```bash
+pip install -e ".[web]"
+# Debian / Ubuntu
+sudo apt install espeak-ng
+# macOS
+brew install espeak-ng
+```
+
+On Windows, install the eSpeak NG package and add `espeak-ng.exe` to PATH.
+No API key, network connection, hosted TTS service, or paid provider is used.
+The voice quality is more synthetic than neural cloud voices. Tone presets
+adjust pitch only. Generated assets start with pending usage rights and must
+be reviewed before rendering. TTS-derived subtitle timing is marked `tts` and
+must be manually reviewed before render-manifest creation.

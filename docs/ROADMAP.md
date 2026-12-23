@@ -1,7 +1,7 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–14 merged to main; Phase 15 document management is under implementation on a dedicated branch  
-**Current schema:** v19  
+**Roadmap status:** Phases 0–15 merged to main; Phase 16 audio generation is under implementation on a dedicated branch  
+**Current schema:** v20  
 **Current implementation baseline:** main after Phase 13 runtime infrastructure and user security  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
@@ -39,7 +39,7 @@ The following capabilities are in the current main branch:
 | Editorial quality review | Deterministic checks over immutable revisions for evidence gaps, contradictions, traceability, repetition, editor-supplied term variants, bilingual structure/claim parity, and approximate pacing |
 | Quality gates | pytest, Ruff lint/format, GitHub Actions on Python 3.11 and 3.14; M11 also covers Ubuntu and Windows |
 | Visual planning and asset management | Script-linked storyboards, scene-to-claim traceability, project-scoped asset metadata, rights and attribution readiness |
-| Audio and narration | Immutable narration snapshots, pronunciation review, manual cue timing, deterministic SRT/WebVTT export |
+| Audio and narration | Immutable narration snapshots, pronunciation review, offline bilingual TTS, per-segment regeneration, measured cue timing, SRT/WebVTT export |
 | Video rendering | Canonical render manifests and optional local FFmpeg MP4 rendering from approved assets |
 | YouTube release packaging | Deterministic release packages and optional guarded OAuth publishing, scheduling, thumbnails, captions, and safe reconciliation |
 | YouTube analytics | Immutable analytics snapshots, normalized CSV import, read-only Analytics API v2 per-video fetch, weighted summaries, comparisons, and cautious diagnostics |
@@ -391,7 +391,7 @@ Scope:
 Constraints:
 - Local-first, single-user, loopback-bound by default.
 - Optional web dependencies; CLI installation remains lightweight.
-- Reuse existing services/repositories and schema v19 unless a demonstrated domain requirement justifies a migration.
+- Reuse existing services/repositories and schema v20 unless a demonstrated domain requirement justifies a migration.
 - No paid service, required cloud hosting, telemetry, or runtime CDN dependency.
 - CSRF/origin protection, server-side validation, safe local-file boundaries, and existing publishing safeguards are mandatory.
 
@@ -468,9 +468,31 @@ Automated integration tests have been added for project workspace aggregation, d
   text and metadata.
 - Page-marked PDF extraction, UTF-8 text/Markdown extraction, and DOCX paragraph
   extraction.
-- Optional image and scanned-PDF OCR through Tesseract, Pillow, and PyMuPDF.
+- Optional image and scanned-PDF OCR through Tesseract, Pillow, and pypdfium2.
 - Deterministic first-pass technical document indexing for disciplines,
   dimensions/units, and scale strings. It is not a CAD interpreter or engineering
   compliance checker.
 - Existing domain schema v19 remains unchanged; document metadata lives in a
   dedicated sidecar SQLite catalogue.
+
+
+## Phase 16: Audio generation
+
+**Status: implementation in progress on `feat/phase-16-audio-generation`.**
+
+- Provider-neutral TTS adapter with offline eSpeak NG integration.
+- Local Persian and English voice discovery and voice selection.
+- Configurable speech speed and neutral/warm/energetic pitch presets.
+- WAV generation per narration segment, managed storage, track assembly, and
+  authenticated playback.
+- Subtitle cue alignment from measured WAV segment durations, explicitly marked
+  as TTS-derived until manually reviewed.
+- Regeneration of one selected segment while reusing the other generated
+  segments and producing a new assembled track.
+- Generated audio is registered as a project audio asset with pending rights.
+- Schema v20 preserves existing narration rows while adding a distinct TTS
+  timing provenance value.
+
+The default eSpeak NG adapter is fully offline and free to run; install the
+system executable and voice data. Generated audio rights require human review.
+CI uses fake TTS adapters and does not call external TTS services.

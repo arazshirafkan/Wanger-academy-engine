@@ -1,8 +1,10 @@
 """Optional local web application for Wanger Academy Engine."""
 
 import hashlib
+import json
 import os
 import re
+import subprocess
 from datetime import date
 from pathlib import Path
 from urllib.parse import quote, urlparse
@@ -27,12 +29,24 @@ from wanger_academy_engine.infrastructure import (
     InfrastructureError,
     JobQueue,
     PermissionDeniedError,
+    ResourceGovernor,
+    ResourceLimits,
     UnsafePathError,
     UsageLedger,
     configure_logging,
 )
 from wanger_academy_engine.models import DocumentaryProject, ProjectStatus, StageType
+from wanger_academy_engine.narration_audio import (
+    latest_segment_audio,
+    latest_track_audio,
+    synthesize_narration_track,
+)
 from wanger_academy_engine.narration_models import NarrationStatus
+from wanger_academy_engine.narration_providers import (
+    EspeakNGProvider,
+    TTSSynthesisError,
+    TTSUnavailableError,
+)
 from wanger_academy_engine.narration_repositories import NarrationRepository
 from wanger_academy_engine.narration_services import NarrationService
 from wanger_academy_engine.planning_repositories import ContentPlanningRepository
@@ -258,6 +272,15 @@ class NarrationCreate(BaseModel):
     words_per_minute: int = Field(default=130, ge=60, le=300)
 
 
+class NarrationAudioGenerate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    voice: str = Field(min_length=1, max_length=150)
+    speed: float = Field(default=1.0, ge=0.75, le=1.25)
+    tone: str = Field(default="neutral", pattern="^(neutral|warm|energetic)$")
+    segment_id: UUID | None = None
+
+
 class NarrationTimingUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -357,6 +380,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     visual_repository = VisualRepository(database_path)
     visual_service = VisualPlanningService(visual_repository)
     narration_service = NarrationService(NarrationRepository(database_path))
+    tts_provider_factory = EspeakNGProvider
     quality_service = EditorialQualityService(citation_repository)
     domain_database = (
         Path(database_path) if database_path is not None else default_database_path()
@@ -370,6 +394,14 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     )
     usage_ledger = UsageLedger(runtime_database)
     job_queue = JobQueue(runtime_database)
+    audio_governor = ResourceGovernor(
+        ResourceLimits(
+            max_parallel_jobs=1,
+            max_input_bytes=50 * 1024 * 1024,
+            max_output_bytes=100 * 1024 * 1024,
+            max_job_seconds=180,
+        )
+    )
     storage_root = Path(
         os.environ.get(
             "WANGER_FILE_STORAGE_ROOT",
@@ -388,6 +420,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     app.state.identity_store = identity
     app.state.file_store = files
     app.state.document_store = document_store
+    app.state.tts_provider_factory = tts_provider_factory
     logger = configure_logging(
         domain_database.with_name(domain_database.name + ".logs") / "web.log",
         logger_name="wanger_academy.web." + str(domain_database.resolve()),
@@ -1570,14 +1603,22 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         if track is None:
             raise HTTPException(status_code=404, detail="Narration track not found")
         _project_or_404(track.project_id)
+        segment_audio = latest_segment_audio(narration_service, track_id)
+        audio = latest_track_audio(narration_service, visual_service, track)
         return {
             "id": str(track.track_id),
             "title": track.title,
             "language": track.language,
             "status": track.status.value,
+            "audio": audio,
             "segments": [
                 {
                     "id": str(item.segment_id),
+                    "audio_url": (
+                        f"/api/narration/{track_id}/segments/{item.segment_id}/audio"
+                        if str(item.segment_id) in segment_audio
+                        else None
+                    ),
                     "section_key": item.section_key,
                     "title": item.title,
                     "text": item.text,
@@ -1597,6 +1638,153 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 for item in narration_service.readiness(track_id)
             ],
         }
+
+    @app.get("/api/narration/{track_id}/voices")
+    def list_narration_voices(track_id: UUID):
+        track = narration_service.get_track(track_id)
+        if track is None:
+            raise HTTPException(status_code=404, detail="Narration track not found")
+        _project_or_404(track.project_id)
+        try:
+            provider = app.state.tts_provider_factory()
+            voices = provider.list_voices(track.language)
+        except TTSUnavailableError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        except TTSSynthesisError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        return {
+            "language": track.language,
+            "provider": provider.provider_id,
+            "voices": voices,
+        }
+
+    @app.post("/api/narration/{track_id}/synthesize")
+    def synthesize_narration(track_id: UUID, payload: NarrationAudioGenerate):
+        track = narration_service.get_track(track_id)
+        if track is None:
+            raise HTTPException(status_code=404, detail="Narration track not found")
+        _project_or_404(track.project_id)
+        if not audio_governor.acquire():
+            raise HTTPException(
+                status_code=429,
+                detail="Another narration synthesis is already running.",
+            )
+        try:
+            result = synthesize_narration_track(
+                narration=narration_service,
+                provider=app.state.tts_provider_factory(),
+                files=files,
+                visual_service=visual_service,
+                track_id=track_id,
+                voice=payload.voice,
+                speed=payload.speed,
+                tone=payload.tone,
+                segment_id=payload.segment_id,
+            )
+        except TTSUnavailableError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        except TTSSynthesisError as exc:
+            logger.warning("Narration synthesis failed: %s", exc)
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        except (LookupError, TypeError, ValueError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except (OSError, subprocess.SubprocessError) as exc:
+            logger.exception("Narration synthesis infrastructure failed")
+            raise HTTPException(
+                status_code=503, detail="Narration audio storage or assembly failed"
+            ) from exc
+        finally:
+            audio_governor.release()
+        return result
+
+    @app.get("/api/narration/{track_id}/audio/{asset_id}")
+    def stream_narration_audio(track_id: UUID, asset_id: UUID):
+        track = narration_service.get_track(track_id)
+        if track is None:
+            raise HTTPException(status_code=404, detail="Narration track not found")
+        _project_or_404(track.project_id)
+        asset = next(
+            (
+                item
+                for item in visual_service.list_assets(track.project_id)
+                if item.asset_id == asset_id
+            ),
+            None,
+        )
+        if asset is None or asset.asset_type is not VisualAssetType.AUDIO:
+            raise HTTPException(status_code=404, detail="Narration audio not found")
+        try:
+            belongs_to_track = False
+            for event in narration_service.history(track_id):
+                if event["event_type"] != "audio_track_generated":
+                    continue
+                try:
+                    metadata = json.loads(str(event["note"]))
+                except (TypeError, json.JSONDecodeError):
+                    continue
+                if metadata.get("track_id") == str(track_id) and metadata.get(
+                    "asset_id"
+                ) == str(asset_id):
+                    belongs_to_track = True
+                    break
+            if not belongs_to_track:
+                raise HTTPException(status_code=404, detail="Narration audio not found")
+            relative = (
+                Path(asset.local_path).resolve().relative_to(files.root.resolve())
+            )
+            content = files.read(relative.as_posix())
+            if hashlib.sha256(content).hexdigest() != asset.sha256:
+                raise ValueError("Narration audio checksum verification failed")
+        except HTTPException:
+            raise
+        except (
+            OSError,
+            ValueError,
+            TypeError,
+            json.JSONDecodeError,
+            UnsafePathError,
+        ) as exc:
+            raise HTTPException(
+                status_code=404, detail="Narration audio file not found"
+            ) from exc
+        return Response(
+            content=content,
+            media_type="audio/wav",
+            headers={
+                "Content-Disposition": 'inline; filename="narration.wav"',
+                "Cache-Control": "no-store",
+            },
+        )
+
+    @app.get("/api/narration/{track_id}/segments/{segment_id}/audio")
+    def stream_narration_segment_audio(track_id: UUID, segment_id: UUID):
+        track = narration_service.get_track(track_id)
+        if track is None:
+            raise HTTPException(status_code=404, detail="Narration track not found")
+        _project_or_404(track.project_id)
+        metadata = latest_segment_audio(narration_service, track_id).get(
+            str(segment_id)
+        )
+        if metadata is None:
+            raise HTTPException(
+                status_code=404, detail="Narration segment audio not found"
+            )
+        try:
+            content = files.read(metadata["path"])
+            if hashlib.sha256(content).hexdigest() != metadata.get("sha256"):
+                raise ValueError("Narration segment checksum verification failed")
+        except (OSError, ValueError, UnsafePathError) as exc:
+            raise HTTPException(
+                status_code=404, detail="Narration segment audio file not found"
+            ) from exc
+        return Response(
+            content=content,
+            media_type="audio/wav",
+            headers={
+                "Content-Disposition": 'inline; filename="narration-segment.wav"',
+                "Cache-Control": "no-store",
+            },
+        )
 
     @app.patch("/api/narration/{track_id}/segments/{segment_id}/timing")
     def update_narration_timing(

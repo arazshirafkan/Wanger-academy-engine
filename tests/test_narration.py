@@ -1,16 +1,33 @@
 """Tests for revision-bound narration, pronunciation review, and subtitles."""
 
+import io
+import sqlite3
+import wave
+
 import pytest
 
 from wanger_academy_engine.citation_repositories import CitationRepository
 from wanger_academy_engine.claim_models import EvidenceRelationship
 from wanger_academy_engine.claim_repositories import ClaimRepository
 from wanger_academy_engine.claim_services import ClaimService
+from wanger_academy_engine.infrastructure import FileStore
 from wanger_academy_engine.models import SourceType
+from wanger_academy_engine.narration_audio import (
+    _concat_wav,
+    latest_segment_audio,
+    latest_track_audio,
+    synthesize_narration_track,
+)
 from wanger_academy_engine.narration_models import (
     NarrationStatus,
     PronunciationNotation,
     PronunciationReviewStatus,
+)
+from wanger_academy_engine.narration_providers import (
+    EspeakNGProvider,
+    SpeechSynthesisRequest,
+    SpeechSynthesisResult,
+    TTSSynthesisError,
 )
 from wanger_academy_engine.narration_repositories import NarrationRepository
 from wanger_academy_engine.narration_services import NarrationService
@@ -26,6 +43,9 @@ from wanger_academy_engine.script_repositories import ScriptDevelopmentRepositor
 from wanger_academy_engine.script_services import ScriptDevelopmentService
 from wanger_academy_engine.services import ProjectService, ResearchService
 from wanger_academy_engine.storage import database_connection
+from wanger_academy_engine.visual_models import RightsStatus, VisualAssetType
+from wanger_academy_engine.visual_repositories import VisualRepository
+from wanger_academy_engine.visual_services import VisualPlanningService
 
 
 def _approved_script(database):
@@ -240,3 +260,330 @@ def test_narration_cli_creates_and_lists_tracks(tmp_path, capsys):
     )
     assert result == 0
     assert "revision" in capsys.readouterr().out
+
+
+class _FakeSpeechProvider:
+    provider_id = "fake-tts"
+
+    def __init__(self):
+        self.requests = []
+
+    def synthesize(self, request):
+        self.requests.append(request)
+        payload = ("WAV:" + request.text).encode("utf-8")
+        return SpeechSynthesisResult(
+            provider_id="fake-tts",
+            model_id=request.voice,
+            audio_bytes=payload,
+            media_type="audio/wav",
+            duration_ms=2400 + len(self.requests) * 100,
+        )
+
+    def list_voices(self, language):
+        return ({"id": "fake-voice", "name": "Fake Voice", "locale": language},)
+
+
+def test_tts_generates_track_audio_and_regenerates_one_segment(tmp_path, monkeypatch):
+    from wanger_academy_engine import narration_audio
+
+    database = tmp_path / "tts.sqlite3"
+    project, _, revision = _approved_script(database)
+    narration = NarrationService(NarrationRepository(database))
+    track = narration.create_track(revision.revision_id)
+    segments = narration.list_segments(track.track_id)
+    files = FileStore(tmp_path / "managed")
+    visuals = VisualPlanningService(VisualRepository(database))
+    provider = _FakeSpeechProvider()
+    monkeypatch.setattr(narration_audio, "_concat_wav", lambda parts: b"".join(parts))
+
+    generated = synthesize_narration_track(
+        narration=narration,
+        provider=provider,
+        files=files,
+        visual_service=visuals,
+        track_id=track.track_id,
+        voice="fake-voice",
+        speed=1.0,
+        tone="warm",
+    )
+
+    assert generated["duration_ms"] == 5100
+    assert generated["rights_status"] == "pending"
+    assert len(provider.requests) == 2
+    assert all(
+        item.timing_source == "tts" for item in narration.list_segments(track.track_id)
+    )
+    assert any(
+        item.code == "tts_timing_review" and item.severity == "blocker"
+        for item in narration.readiness(track.track_id)
+    )
+    first_audio = latest_segment_audio(narration, track.track_id)[
+        str(segments[0].segment_id)
+    ]
+    assert files.read(first_audio["path"]).startswith(b"WAV:")
+    assert (
+        latest_track_audio(narration, visuals, track)["asset_id"]
+        == generated["asset_id"]
+    )
+    audio_asset = next(
+        item
+        for item in visuals.list_assets(project.project_id)
+        if item.asset_id.hex == generated["asset_id"].replace("-", "")
+    )
+    assert audio_asset.asset_type is VisualAssetType.AUDIO
+
+    with pytest.raises(ValueError, match="keep the existing voice"):
+        synthesize_narration_track(
+            narration=narration,
+            provider=provider,
+            files=files,
+            visual_service=visuals,
+            track_id=track.track_id,
+            voice="fake-voice",
+            speed=1.1,
+            tone="energetic",
+            segment_id=segments[0].segment_id,
+        )
+    regenerated = synthesize_narration_track(
+        narration=narration,
+        provider=provider,
+        files=files,
+        visual_service=visuals,
+        track_id=track.track_id,
+        voice="fake-voice",
+        speed=1.0,
+        tone="warm",
+        segment_id=segments[0].segment_id,
+    )
+    assert len(provider.requests) == 3
+    assert regenerated["asset_id"] != generated["asset_id"]
+    latest = latest_segment_audio(narration, track.track_id)
+    assert latest[str(segments[0].segment_id)]["speed"] == 1.0
+    assert latest[str(segments[1].segment_id)]["speed"] == 1.0
+    assert (
+        latest_track_audio(narration, visuals, track)["asset_id"]
+        == regenerated["asset_id"]
+    )
+
+
+def test_tts_generation_requires_full_track_before_partial_regeneration(tmp_path):
+    database = tmp_path / "tts-partial.sqlite3"
+    _, _, revision = _approved_script(database)
+    narration = NarrationService(NarrationRepository(database))
+    track = narration.create_track(revision.revision_id)
+    segment = narration.list_segments(track.track_id)[0]
+    with pytest.raises(ValueError, match="complete narration once"):
+        synthesize_narration_track(
+            narration=narration,
+            provider=_FakeSpeechProvider(),
+            files=FileStore(tmp_path / "managed"),
+            visual_service=VisualPlanningService(VisualRepository(database)),
+            track_id=track.track_id,
+            voice="fake-voice",
+            speed=1.0,
+            tone="neutral",
+            segment_id=segment.segment_id,
+        )
+
+
+def test_v19_database_migrates_narration_timing_without_data_loss(tmp_path):
+    database = tmp_path / "v19-narration.sqlite3"
+    _, _, revision = _approved_script(database)
+    narration = NarrationService(NarrationRepository(database))
+    track = narration.create_track(revision.revision_id)
+    before = narration.list_segments(track.track_id)
+
+    with sqlite3.connect(database) as connection:
+        connection.execute("DROP INDEX idx_narration_segments_order")
+        connection.execute(
+            "ALTER TABLE narration_segments RENAME TO narration_segments_v20"
+        )
+        connection.execute(
+            """
+            CREATE TABLE narration_segments (
+                segment_id TEXT PRIMARY KEY,
+                track_id TEXT NOT NULL,
+                revision_section_id TEXT NOT NULL,
+                section_key TEXT NOT NULL,
+                title TEXT NOT NULL,
+                text TEXT NOT NULL CHECK (length(trim(text)) > 0),
+                position INTEGER NOT NULL CHECK (position >= 0),
+                word_count INTEGER NOT NULL CHECK (word_count > 0),
+                start_ms INTEGER NOT NULL CHECK (start_ms >= 0),
+                end_ms INTEGER NOT NULL CHECK (end_ms > start_ms),
+                timing_source TEXT NOT NULL CHECK (
+                    timing_source IN ('estimated', 'manual')
+                ),
+                FOREIGN KEY (track_id)
+                    REFERENCES narration_tracks(track_id) ON DELETE CASCADE,
+                FOREIGN KEY (revision_section_id)
+                    REFERENCES document_revision_sections(revision_section_id)
+                    ON DELETE RESTRICT,
+                UNIQUE (track_id, position)
+            )
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO narration_segments
+            SELECT * FROM narration_segments_v20
+            """
+        )
+        connection.execute("DROP TABLE narration_segments_v20")
+        connection.execute(
+            """
+            CREATE INDEX idx_narration_segments_order
+            ON narration_segments(track_id, position, segment_id)
+            """
+        )
+        connection.execute("PRAGMA user_version = 19")
+
+    from wanger_academy_engine.storage import initialize_database
+
+    initialize_database(database)
+    after = narration.list_segments(track.track_id)
+    assert [(item.text, item.start_ms, item.end_ms) for item in after] == [
+        (item.text, item.start_ms, item.end_ms) for item in before
+    ]
+    assert (
+        narration.set_timing(
+            after[0].segment_id,
+            after[0].start_ms,
+            after[0].end_ms,
+            timing_source="tts",
+        ).timing_source
+        == "tts"
+    )
+
+
+def test_espeak_adapter_discovers_local_voices_and_generates_measured_wav(
+    monkeypatch,
+):
+    import subprocess
+    import wave
+
+    calls = {"synthesis": None, "input": None}
+
+    def fake_run(args, **kwargs):
+        if "--voices=fa" in args:
+            return subprocess.CompletedProcess(
+                args,
+                0,
+                stdout=(
+                    "Pty Language Age/Gender VoiceName File Other Languages\n"
+                    " 5 fa M Persian fa\n"
+                    " 5 en-us F English_US en-us\n"
+                ),
+                stderr="",
+            )
+        calls["synthesis"] = args
+        calls["input"] = kwargs.get("input")
+        output_path = args[args.index("-w") + 1]
+        with wave.open(output_path, "wb") as stream:
+            stream.setnchannels(1)
+            stream.setsampwidth(2)
+            stream.setframerate(22050)
+            stream.writeframes(b"\x00\x00" * 2205)
+        return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(
+        "wanger_academy_engine.narration_providers.subprocess.run", fake_run
+    )
+    provider = EspeakNGProvider(binary="espeak-ng")
+    voices = provider.list_voices("fa")
+    assert [item["id"] for item in voices] == ["fa"]
+    assert provider.list_voices("fa") == voices
+
+    result = provider.synthesize(
+        SpeechSynthesisRequest(
+            track_id=__import__("uuid").uuid4(),
+            language="fa",
+            text="سلام به وانگر",
+            voice="fa",
+            speed=1.15,
+            tone="warm",
+        )
+    )
+    assert result.provider_id == "espeak-ng"
+    assert result.media_type == "audio/wav"
+    assert result.duration_ms == 100
+    assert result.audio_bytes.startswith(b"RIFF")
+    assert calls["input"] == "سلام به وانگر".encode()
+    assert calls["synthesis"][calls["synthesis"].index("-s") + 1] == "150"
+    assert calls["synthesis"][calls["synthesis"].index("-p") + 1] == "45"
+
+
+def test_tts_web_api_lists_voices_generates_and_streams_audio(tmp_path, monkeypatch):
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
+    from fastapi.testclient import TestClient
+
+    from wanger_academy_engine import narration_audio
+    from wanger_academy_engine.web import create_app
+
+    database = tmp_path / "tts-web.sqlite3"
+    _, _, revision = _approved_script(database)
+    narration = NarrationService(NarrationRepository(database))
+    track = narration.create_track(revision.revision_id)
+    monkeypatch.setattr(narration_audio, "_concat_wav", lambda parts: b"".join(parts))
+    app = create_app(database)
+    app.state.tts_provider_factory = _FakeSpeechProvider
+    client = TestClient(app)
+    bootstrapped = client.post(
+        "/api/auth/bootstrap",
+        headers={"origin": "http://testserver"},
+        json={
+            "email": "tts-owner@example.test",
+            "password": "correct horse battery staple",
+        },
+    )
+    assert bootstrapped.status_code == 201
+
+    voices = client.get(f"/api/narration/{track.track_id}/voices")
+    assert voices.status_code == 200
+    assert voices.json()["voices"][0]["id"] == "fake-voice"
+
+    generated = client.post(
+        f"/api/narration/{track.track_id}/synthesize",
+        headers={"origin": "http://testserver"},
+        json={"voice": "fake-voice", "speed": 1.0, "tone": "neutral"},
+    )
+    assert generated.status_code == 200
+    result = generated.json()
+    assert result["rights_status"] == "pending"
+    visual_service = VisualPlanningService(VisualRepository(database))
+    visual_service.set_rights(
+        __import__("uuid").UUID(result["asset_id"]),
+        RightsStatus.CLEARED,
+        note="Reviewed local eSpeak NG voice license.",
+    )
+    assert client.get(result["audio_url"]).content.startswith(b"WAV:")
+    assert client.get(
+        f"/api/narration/{track.track_id}/segments/"
+        f"{narration.list_segments(track.track_id)[0].segment_id}/audio"
+    ).content.startswith(b"WAV:")
+    workspace = client.get(f"/api/narration/{track.track_id}")
+    assert workspace.status_code == 200
+    assert workspace.json()["audio"]["asset_id"] == result["asset_id"]
+
+
+def _wav_bytes(frame_count, sample_rate=22050):
+    output = io.BytesIO()
+    with wave.open(output, "wb") as stream:
+        stream.setnchannels(1)
+        stream.setsampwidth(2)
+        stream.setframerate(sample_rate)
+        stream.writeframes(b"\x00\x00" * frame_count)
+    return output.getvalue()
+
+
+def test_wav_segments_are_joined_without_reencoding():
+    combined = _concat_wav([_wav_bytes(1000), _wav_bytes(2000)])
+    with wave.open(io.BytesIO(combined), "rb") as stream:
+        assert stream.getnframes() == 3000
+        assert stream.getframerate() == 22050
+
+
+def test_wav_assembly_rejects_incompatible_segment_formats():
+    with pytest.raises(TTSSynthesisError, match="incompatible audio formats"):
+        _concat_wav([_wav_bytes(1000), _wav_bytes(1000, sample_rate=16000)])

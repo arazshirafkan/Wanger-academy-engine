@@ -610,7 +610,10 @@ class NarrationRepository:
         end_ms: int,
         *,
         note: str | None = None,
+        timing_source: str = "manual",
     ) -> NarrationSegment:
+        if timing_source not in {"manual", "tts"}:
+            raise ValueError("timing_source must be manual or tts")
         if type(start_ms) is not int or type(end_ms) is not int:
             raise TypeError("subtitle timing values must be integers in milliseconds")
         if start_ms < 0 or end_ms <= start_ms:
@@ -636,10 +639,10 @@ class NarrationRepository:
             db.execute(
                 """
                 UPDATE narration_segments
-                SET start_ms = ?, end_ms = ?, timing_source = 'manual'
+                SET start_ms = ?, end_ms = ?, timing_source = ?
                 WHERE segment_id = ?
                 """,
-                (start_ms, end_ms, str(segment_id)),
+                (start_ms, end_ms, timing_source, str(segment_id)),
             )
             db.execute(
                 "UPDATE narration_tracks SET updated_at = ? WHERE track_id = ?",
@@ -755,6 +758,14 @@ class NarrationRepository:
                         entry_id=UUID(entry["entry_id"]),
                     )
                 )
+        if any(segment.timing_source == "tts" for segment in segments):
+            findings.append(
+                NarrationFinding(
+                    "tts_timing_review",
+                    "blocker",
+                    "TTS subtitle timing must be reviewed and confirmed manually.",
+                )
+            )
         if any(segment.timing_source == "estimated" for segment in segments):
             findings.append(
                 NarrationFinding(
@@ -879,6 +890,31 @@ class NarrationRepository:
             else:
                 lines.extend((f"{start} --> {end}", segment.text, ""))
         return "\n".join(lines).rstrip() + "\n"
+
+    def record_audio_event(self, track_id: UUID, *, event_type: str, note: str) -> None:
+        if event_type not in {"audio_segment_generated", "audio_track_generated"}:
+            raise ValueError("unsupported narration audio event")
+        note = _required(note, "audio event metadata")
+        now = _datetime_to_text(datetime.now(UTC))
+        with database_connection(self._database_path, immediate=True) as db:
+            row = db.execute(
+                "SELECT status FROM narration_tracks WHERE track_id = ?",
+                (str(track_id),),
+            ).fetchone()
+            if row is None:
+                raise MissingNarrationRecordError(
+                    f"Narration track {track_id} was not found."
+                )
+            if row[0] == NarrationStatus.APPROVED.value:
+                raise ValueError("approved narration audio is immutable")
+            db.execute(
+                """
+                INSERT INTO narration_events (
+                    track_id, event_type, from_status, to_status, note, occurred_at
+                ) VALUES (?, ?, NULL, NULL, ?, ?)
+                """,
+                (str(track_id), event_type, note, now),
+            )
 
     def history(self, track_id: UUID) -> tuple[dict[str, object], ...]:
         if self.get_track(track_id) is None:

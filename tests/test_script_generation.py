@@ -355,7 +355,7 @@ def test_edit_after_ai_review_resets_script_and_invalidates_review(tmp_path):
         service.set_status(draft.script_id, ScriptDraftStatus.APPROVED)
 
 
-def test_v13_database_migrates_to_v19_and_preserves_existing_script_draft(tmp_path):
+def test_v13_database_migrates_to_v20_and_preserves_existing_script_draft(tmp_path):
     database = tmp_path / "v13-to-v14.sqlite3"
     draft, _, generations, _, _ = prepare(database)
     with database_connection(database) as connection:
@@ -388,7 +388,7 @@ def test_v13_database_migrates_to_v19_and_preserves_existing_script_draft(tmp_pa
                 "SELECT name FROM sqlite_master WHERE type='table'"
             )
         }
-    assert version == 19
+    assert version == 20
     assert preserved[0] == str(draft.script_id)
     assert {"script_generations", "script_generation_sections"} <= tables
     assert generations.list_for_script(draft.script_id) == ()
