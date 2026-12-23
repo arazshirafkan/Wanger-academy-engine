@@ -23,8 +23,6 @@ def test_v17_database_migrates_to_v18_and_preserves_existing_data(tmp_path):
         connection.execute("DROP TRIGGER IF EXISTS youtube_audience_snapshots_no_update")
         connection.execute("DROP TRIGGER IF EXISTS youtube_audience_snapshots_no_delete")
         connection.execute("DROP TABLE IF EXISTS youtube_audience_snapshots")
-        connection.execute("DROP INDEX IF EXISTS idx_youtube_audience_project_period")
-        connection.execute("DROP INDEX IF EXISTS idx_youtube_audience_channel_kind")
     initialize_database(database)
     with database_connection(database) as connection:
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 18
@@ -44,8 +42,6 @@ def test_audience_migration_rolls_back_atomically(tmp_path, monkeypatch):
         connection.execute("DROP TRIGGER youtube_audience_snapshots_no_update")
         connection.execute("DROP TRIGGER youtube_audience_snapshots_no_delete")
         connection.execute("DROP TABLE youtube_audience_snapshots")
-        connection.execute("DROP INDEX idx_youtube_audience_project_period")
-        connection.execute("DROP INDEX idx_youtube_audience_channel_kind")
     original = storage._migrate_v17_to_v18
 
     def fail(connection):
@@ -184,7 +180,7 @@ def test_provider_uses_official_dimension_and_header_order(monkeypatch):
     assert "filters" not in calls[0]
 
 
-def test_provider_retention_is_video_filtered(monkeypatch):
+def test_provider_retention_is_video_filtered(monkeypatch, tmp_path):
     import sys
     import types
 
@@ -222,7 +218,7 @@ def test_provider_retention_is_video_filtered(monkeypatch):
     provider = GoogleAudienceAnalyticsProvider(object(), "UC123")
     report = fetch_audience_report(
         provider,
-        tmp_path := __import__("pathlib").Path("unused.db"),
+        tmp_path / "retention.db",
         channel_id="UC123",
         kind="retention",
         start_date=date(2026, 1, 1),
@@ -232,4 +228,3 @@ def test_provider_retention_is_video_filtered(monkeypatch):
     assert report.video_id == "v123"
     assert calls[0]["dimensions"] == "elapsedVideoTimeRatio"
     assert calls[0]["filters"] == "video==v123"
-    tmp_path.unlink(missing_ok=True)
