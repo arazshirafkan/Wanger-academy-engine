@@ -522,7 +522,7 @@ class DatabaseBackup:
         fd, temp_name = tempfile.mkstemp(prefix=".wanger-backup-", dir=target.parent)
         os.close(fd)
         try:
-            with sqlite3.connect(source) as src, sqlite3.connect(temp_name) as dst:
+            with closing(sqlite3.connect(source)) as src, closing(sqlite3.connect(temp_name)) as dst:
                 src.backup(dst)
                 result = dst.execute("PRAGMA integrity_check").fetchone()[0]
                 if result != "ok":
@@ -548,7 +548,7 @@ class DatabaseBackup:
         target = Path(database_path).resolve()
         if backup == target or not backup.is_file():
             raise ValueError("a distinct existing backup file is required")
-        with sqlite3.connect(backup) as check:
+        with closing(sqlite3.connect(backup)) as check:
             result = check.execute("PRAGMA integrity_check").fetchone()[0]
             if result != "ok":
                 raise InfrastructureError(
@@ -565,7 +565,7 @@ class DatabaseBackup:
         fd, temp_name = tempfile.mkstemp(prefix=".wanger-restore-", dir=target.parent)
         os.close(fd)
         try:
-            with sqlite3.connect(backup) as src, sqlite3.connect(temp_name) as dst:
+            with closing(sqlite3.connect(backup)) as src, closing(sqlite3.connect(temp_name)) as dst:
                 src.backup(dst)
                 if dst.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
                     raise InfrastructureError(
