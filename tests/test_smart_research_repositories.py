@@ -173,6 +173,33 @@ def test_candidate_conflict_recommendation_persistence_and_review(tmp_path):
     assert event_count == 4
     assert json.loads(stored_sources) == [str(first_intake.source_id)]
 
+    accepted_candidate_id = next(iter(candidate_ids.values()))
+    candidate = repository.get_candidate(accepted_candidate_id)
+    claim_service = ClaimService(ClaimRepository(database))
+    canonical_claim = claim_service.create_claim(candidate["statement"])
+    location = (
+        f"page {candidate['page_number']}, "
+        f"chars {candidate['start_offset']}-{candidate['end_offset']}"
+    )
+    claim_service.add_evidence_passage(
+        canonical_claim.claim_id,
+        __import__("uuid").UUID(candidate["source_id"]),
+        relationship=EvidenceRelationship.SUPPORTS,
+        location=location,
+        excerpt_text=candidate["statement"][:500],
+    )
+    promoted_id = repository.mark_candidate_promoted(
+        accepted_candidate_id, canonical_claim.claim_id
+    )
+
+    assert promoted_id == canonical_claim.claim_id
+    assert repository.get_candidate(accepted_candidate_id)["canonical_claim_id"] == str(
+        canonical_claim.claim_id
+    )
+    assert repository.mark_candidate_promoted(
+        accepted_candidate_id, canonical_claim.claim_id
+    ) == canonical_claim.claim_id
+
 
 def test_review_rejects_invalid_decisions_and_empty_notes(tmp_path):
     repository = SmartResearchRepository(tmp_path / "invalid-review.sqlite3")
