@@ -41,7 +41,7 @@ from wanger_academy_engine.narration_audio import (
 )
 from wanger_academy_engine.narration_models import NarrationStatus
 from wanger_academy_engine.narration_providers import (
-    EdgeTTSProvider,
+    EspeakNGProvider,
     TTSUnavailableError,
     TTSSynthesisError,
 )
@@ -378,7 +378,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     visual_repository = VisualRepository(database_path)
     visual_service = VisualPlanningService(visual_repository)
     narration_service = NarrationService(NarrationRepository(database_path))
-    tts_provider_factory = EdgeTTSProvider
+    tts_provider_factory = EspeakNGProvider
     quality_service = EditorialQualityService(citation_repository)
     domain_database = (
         Path(database_path) if database_path is not None else default_database_path()
@@ -1720,9 +1720,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             ) from exc
         return Response(
             content=content,
-            media_type="audio/mpeg",
+            media_type="audio/wav",
             headers={
-                "Content-Disposition": 'inline; filename="narration.mp3"',
+                "Content-Disposition": 'inline; filename="narration.wav"',
                 "Cache-Control": "no-store",
             },
         )
@@ -1752,7 +1752,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             content=content,
             media_type="audio/mpeg",
             headers={
-                "Content-Disposition": 'inline; filename="narration-segment.mp3"',
+                "Content-Disposition": 'inline; filename="narration-segment.wav"',
                 "Cache-Control": "no-store",
             },
         )
