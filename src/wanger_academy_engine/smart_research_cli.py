@@ -248,7 +248,8 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
             print(f"Topic: {item['term']}")
             print(f"Rationale: {item['rationale']}")
             print(f"Evidence sources: {', '.join(item['evidence_sources']) or '-'}")
-            print(f"Evidence pages: {', '.join(map(str, item['evidence_pages'])) or '-'}")
+            evidence_pages = ", ".join(map(str, item["evidence_pages"])) or "-"
+            print(f"Evidence pages: {evidence_pages}")
             for hit in item['suggested_sources']:
                 print(
                     f"- {hit['title']} [{hit['provider']}] | DOI: {hit['doi'] or '-'}"
