@@ -291,6 +291,7 @@ def test_failed_second_section_provider_call_never_applies_partial_output(tmp_pa
     )
     assert generations.list_for_script(draft.script_id) == ()
 
+
 def test_concurrent_human_edit_is_not_overwritten(tmp_path):
     database = tmp_path / "concurrent.sqlite3"
     draft, _, _, generations, _, _ = build_generator(database, FakeProvider())
