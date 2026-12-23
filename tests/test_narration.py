@@ -261,7 +261,6 @@ def test_narration_cli_creates_and_lists_tracks(tmp_path, capsys):
     assert result == 0
     assert "revision" in capsys.readouterr().out
 
-
 class _FakeSpeechProvider:
     provider_id = "fake-tts"
 
@@ -294,9 +293,7 @@ def test_tts_generates_track_audio_and_regenerates_one_segment(tmp_path, monkeyp
     files = FileStore(tmp_path / "managed")
     visuals = VisualPlanningService(VisualRepository(database))
     provider = _FakeSpeechProvider()
-    monkeypatch.setattr(
-        narration_audio, "_concat_wav", lambda parts: b"".join(parts)
-    )
+    monkeypatch.setattr(narration_audio, "_concat_wav", lambda parts: b"".join(parts))
 
     generated = synthesize_narration_track(
         narration=narration,
@@ -313,8 +310,7 @@ def test_tts_generates_track_audio_and_regenerates_one_segment(tmp_path, monkeyp
     assert generated["rights_status"] == "pending"
     assert len(provider.requests) == 2
     assert all(
-        item.timing_source == "tts"
-        for item in narration.list_segments(track.track_id)
+        item.timing_source == "tts" for item in narration.list_segments(track.track_id)
     )
     assert any(
         item.code == "tts_timing_review" and item.severity == "blocker"
@@ -329,7 +325,8 @@ def test_tts_generates_track_audio_and_regenerates_one_segment(tmp_path, monkeyp
         == generated["asset_id"]
     )
     audio_asset = next(
-        item for item in visuals.list_assets(project.project_id)
+        item
+        for item in visuals.list_assets(project.project_id)
         if item.asset_id.hex == generated["asset_id"].replace("-", "")
     )
     assert audio_asset.asset_type is VisualAssetType.AUDIO
@@ -448,12 +445,15 @@ def test_v19_database_migrates_narration_timing_without_data_loss(tmp_path):
     assert [(item.text, item.start_ms, item.end_ms) for item in after] == [
         (item.text, item.start_ms, item.end_ms) for item in before
     ]
-    assert narration.set_timing(
-        after[0].segment_id,
-        after[0].start_ms,
-        after[0].end_ms,
-        timing_source="tts",
-    ).timing_source == "tts"
+    assert (
+        narration.set_timing(
+            after[0].segment_id,
+            after[0].start_ms,
+            after[0].end_ms,
+            timing_source="tts",
+        ).timing_source
+        == "tts"
+    )
 
 
 
@@ -562,8 +562,6 @@ def test_tts_web_api_lists_voices_generates_and_streams_audio(tmp_path, monkeypa
     workspace = client.get(f"/api/narration/{track.track_id}")
     assert workspace.status_code == 200
     assert workspace.json()["audio"]["asset_id"] == result["asset_id"]
-
-
 
 def _wav_bytes(frame_count, sample_rate=22050):
     output = io.BytesIO()
