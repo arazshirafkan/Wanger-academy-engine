@@ -455,3 +455,59 @@ def test_motion_timeline_renders_camera_transitions_construction_and_ducked_musi
     assert "sidechaincompress" in graph
     assert "amix=inputs=2" in graph
     assert captured["kwargs"]["shell"] is False
+
+
+def test_web_motion_timeline_is_project_scoped_and_embedded_in_render_manifest(
+    tmp_path,
+):
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
+    from fastapi.testclient import TestClient
+
+    from wanger_academy_engine.web import create_app
+
+    database, board, track, audio_asset, _, _ = _approved_production(tmp_path)
+    client = TestClient(create_app(database))
+    bootstrap = client.post(
+        "/api/auth/bootstrap",
+        headers={"origin": "http://testserver"},
+        json={
+            "email": "motion@example.test",
+            "password": "correct horse battery staple",
+        },
+    )
+    assert bootstrap.status_code == 201
+
+    project_id = str(board.project_id)
+    created = client.post(
+        f"/api/projects/{project_id}/motion-timelines",
+        headers={"origin": "http://testserver"},
+        json={
+            "storyboard_id": str(board.storyboard_id),
+            "camera_motion": "zoom_in",
+            "transition": "fade",
+            "transition_ms": 400,
+            "effect": "contrast",
+        },
+    )
+    assert created.status_code == 201, created.text
+    timeline_id = created.json()["timeline_id"]
+    loaded = client.get(
+        f"/api/projects/{project_id}/motion-timelines/{timeline_id}"
+    )
+    assert loaded.status_code == 200
+    assert loaded.json()["timeline_id"] == timeline_id
+
+    manifest = client.post(
+        f"/api/projects/{project_id}/render-manifests",
+        headers={"origin": "http://testserver"},
+        json={
+            "storyboard_id": str(board.storyboard_id),
+            "narration_track_id": str(track.track_id),
+            "audio_asset_id": str(audio_asset.asset_id),
+            "motion_timeline_id": timeline_id,
+            "output_path": "renders/motion.mp4",
+        },
+    )
+    assert manifest.status_code == 201, manifest.text
+    assert manifest.json()["manifest_sha256"]
