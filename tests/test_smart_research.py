@@ -445,7 +445,7 @@ def test_schema_v15_migration_adds_smart_research_tables_and_preserves_data(
             "smart_research_runs",
         ):
             connection.execute(f"DROP TABLE IF EXISTS {table}")
-                for trigger in (
+        for trigger in (
             "script_generation_review_reset_on_section_edit",
             "script_generation_review_reset_on_citation_insert",
             "script_generation_review_reset_on_citation_update",
