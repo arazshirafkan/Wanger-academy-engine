@@ -1265,4 +1265,6 @@ class APIKeyStore:
         except keyring.errors.PasswordDeleteError:
             pass
         except keyring.errors.KeyringError as exc:
-            raise InfrastructureError("the operating-system keyring is unavailable") from exc
+            raise InfrastructureError(
+                "the operating-system keyring is unavailable"
+            ) from exc
