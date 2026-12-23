@@ -374,7 +374,7 @@ def test_motion_timeline_renders_camera_transitions_construction_and_ducked_musi
     )
     second_scene = visuals.add_scene(
         board.storyboard_id,
-        UUID(first["section_id"]),
+        UUID(first[1]),
         scene_key="bridge-detail",
         title="Bridge detail",
         visual_brief="A closer view of the bridge structure.",
