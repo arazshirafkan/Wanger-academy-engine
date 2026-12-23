@@ -322,3 +322,71 @@ def test_web_visual_image_generation_reports_unconfigured_provider(
         },
     )
     assert response.status_code == 503
+
+
+def test_web_visual_image_generation_uses_local_provider_and_persists_metadata(
+    tmp_path, monkeypatch
+):
+    from wanger_academy_engine import web
+
+    class FakeProvider:
+        def generate(self, prompt):
+            assert prompt.category == "architecture"
+            assert "Pedestrian bridge" in prompt.prompt
+            return b"\x89PNG\r\n\x1a\nfixture-image"
+
+    monkeypatch.setattr(web, "ComfyUIProvider", FakeProvider)
+    client = make_client(tmp_path / "visual-image-success.sqlite")
+    project = client.post(
+        "/api/projects",
+        headers={"origin": "http://testserver"},
+        json={"title": "Visual project"},
+    ).json()
+    response = client.post(
+        f"/api/projects/{project['id']}/visuals/generate-image",
+        headers={"origin": "http://testserver"},
+        json={
+            "title": "Bridge concept",
+            "category": "architecture",
+            "subject": "Pedestrian bridge",
+            "context": "Urban river crossing",
+            "creator": "Fixture checkpoint",
+            "rights_holder": "Wanger Academy",
+            "license_name": "Review required",
+            "source_uri": "https://example.test/model",
+        },
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["rights_status"] == "pending"
+    assets = client.get(f"/api/projects/{project['id']}/workspace").json()["assets"]
+    registered = next(item for item in assets if item["id"] == response.json()["id"])
+    assert registered["creator"] == "Fixture checkpoint"
+    assert registered["rights_holder"] == "Wanger Academy"
+    assert registered["license_name"] == "Review required"
+    preview = client.get(f"/api/assets/{response.json()['id']}/content")
+    assert preview.status_code == 200
+    assert preview.headers["content-type"].startswith("image/png")
+    assert preview.content.startswith(b"\x89PNG\r\n\x1a\n")
+
+
+def test_web_visual_svg_preview_is_served_from_managed_storage(tmp_path):
+    client = make_client(tmp_path / "visual-svg-preview.sqlite")
+    project = client.post(
+        "/api/projects",
+        headers={"origin": "http://testserver"},
+        json={"title": "Visual project"},
+    ).json()
+    response = client.post(
+        f"/api/projects/{project['id']}/visuals/generate-graphic",
+        headers={"origin": "http://testserver"},
+        json={
+            "graphic_type": "infographic",
+            "title": "Bridge facts",
+            "facts": [["Span", "120 m"], ["Material", "Concrete"]],
+        },
+    )
+    assert response.status_code == 201, response.text
+    preview = client.get(f"/api/assets/{response.json()['id']}/content")
+    assert preview.status_code == 200
+    assert preview.headers["content-type"].startswith("image/svg+xml")
+    assert b"Bridge facts" in preview.content
