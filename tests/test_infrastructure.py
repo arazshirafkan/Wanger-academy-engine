@@ -41,8 +41,10 @@ def test_identity_rejects_weak_password_and_duplicate_email(tmp_path: Path):
     with pytest.raises(ValueError):
         store.create_account("owner@example.test", "short")
     store.create_account("owner@example.test", "correct horse battery staple")
+    with pytest.raises(ValueError, match="bootstrap"):
+        store.create_account("other@example.test", "another secure password")
     with pytest.raises(ValueError, match="already exists"):
-        store.create_account("OWNER@example.test", "another secure password")
+        store.create_account("OWNER@example.test", "another secure password", role="editor")
 
 
 def test_failed_logins_apply_temporary_lockout(tmp_path: Path):
@@ -149,3 +151,27 @@ def test_logging_redacts_secret_values(tmp_path: Path):
         handler.flush()
     assert "[REDACTED]" in path.read_text(encoding="utf-8")
     assert "secret-value" not in path.read_text(encoding="utf-8")
+
+
+
+def test_encrypted_file_store_round_trip(tmp_path: Path):
+    cryptography = pytest.importorskip("cryptography.fernet")
+    from wanger_academy_engine.infrastructure import EncryptedFileStore
+
+    store = EncryptedFileStore(tmp_path / "encrypted", cryptography.Fernet.generate_key())
+    metadata = store.put("media/private.bin", b"confidential material")
+    assert metadata["encrypted"] is True
+    assert store.read("media/private.bin") == b"confidential material"
+    assert (store.root / "media" / "private.bin").read_bytes() != b"confidential material"
+
+
+def test_job_worker_executes_registered_handler(tmp_path: Path):
+    from wanger_academy_engine.infrastructure import JobWorker
+
+    queue = JobQueue(tmp_path / "worker.sqlite")
+    seen = []
+    queue.enqueue("index", {"document_id": "doc-1"})
+    worker = JobWorker(queue, {"index": lambda payload: seen.append(payload["document_id"])})
+    assert worker.run_once(queue_name="index") is True
+    assert seen == ["doc-1"]
+    assert queue.counts()["done"] == 1
