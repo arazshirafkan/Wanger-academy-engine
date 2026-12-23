@@ -118,7 +118,12 @@ class UploadStateStore:
                 (digest, str(package), visibility, scheduled_at, _utc_now()),
             )
             row = db.execute(
-                "SELECT release_digest, package_path, status, bytes_uploaded, video_id, visibility, scheduled_at, updated_at FROM youtube_uploads WHERE release_digest=?",
+                """
+                SELECT release_digest, package_path, status, bytes_uploaded,
+                       video_id, visibility, scheduled_at, updated_at
+                FROM youtube_uploads
+                WHERE release_digest=?
+                """,
                 (digest,),
             ).fetchone()
         if row[1] != str(package) or row[5] != visibility or row[6] != scheduled_at:
