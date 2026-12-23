@@ -304,7 +304,6 @@ def test_cross_source_mode_ignores_same_source_and_flags_independent_sources():
     )
 
 
-
 def test_schema_v15_migration_adds_smart_research_tables_and_preserves_data(
     tmp_path,
 ):
