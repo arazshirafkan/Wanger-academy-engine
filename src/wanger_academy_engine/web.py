@@ -658,6 +658,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
 
     # Project-scoped document library. File bytes stay in managed storage; the
     # sidecar catalogue keeps immutable version metadata and extracted text.
+
     def _managed_document_or_404(document_id: UUID):
         try:
             return document_store.get(document_id)
