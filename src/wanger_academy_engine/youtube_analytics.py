@@ -27,6 +27,17 @@ METRICS = (
     "impressions",
     "impressionClickThroughRate",
 )
+API_METRICS = (
+    "views",
+    "estimatedMinutesWatched",
+    "averageViewDuration",
+    "averageViewPercentage",
+    "likes",
+    "comments",
+    "shares",
+    "subscribersGained",
+    "subscribersLost",
+)
 INTEGER_METRICS = {
     "views",
     "likes",
@@ -524,7 +535,7 @@ class GoogleAnalyticsProvider:
                 ids="channel==MINE",
                 startDate=start_date.isoformat(),
                 endDate=end_date.isoformat(),
-                metrics=",".join(METRICS),
+                metrics=",".join(API_METRICS),
                 dimensions="day",
                 filters=f"video=={video_id}",
                 sort="day",
