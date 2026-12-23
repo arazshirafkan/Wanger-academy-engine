@@ -532,26 +532,51 @@ class GoogleAnalyticsProvider:
     def daily_video_report(
         self, video_id: str, start_date: date, end_date: date
     ) -> list[AnalyticsRow]:
-        response = (
-            self.client.reports()
-            .query(
-                ids="channel==MINE",
-                startDate=start_date.isoformat(),
-                endDate=end_date.isoformat(),
-                metrics=",".join(API_METRICS),
-                dimensions="day",
-                filters=f"video=={video_id}",
-                sort="day",
-                maxResults=200,
-            )
-            .execute()
-        )
-        headers = [item["name"] for item in response.get("columnHeaders", [])]
-        if not headers or "day" not in headers:
-            raise AnalyticsError("YouTube Analytics API returned invalid headers")
+        headers: list[str] | None = None
+        rows: list[list[Any]] = []
+        start_index = 1
+        page_size = 200
+        while start_index <= 10000:
+            try:
+                response = (
+                    self.client.reports()
+                    .query(
+                        ids="channel==MINE",
+                        startDate=start_date.isoformat(),
+                        endDate=end_date.isoformat(),
+                        metrics=",".join(API_METRICS),
+                        dimensions="day",
+                        filters=f"video=={video_id}",
+                        sort="day",
+                        maxResults=page_size,
+                        startIndex=start_index,
+                    )
+                    .execute()
+                )
+            except Exception as exc:
+                status = getattr(getattr(exc, "resp", None), "status", None)
+                raise AnalyticsError(
+                    "YouTube Analytics API request failed "
+                    f"(HTTP {status or 'unknown'}); check scopes, API access, "
+                    "date range, and channel eligibility"
+                ) from exc
+            page_headers = [item["name"] for item in response.get("columnHeaders", [])]
+            if not page_headers or "day" not in page_headers:
+                raise AnalyticsError("YouTube Analytics API returned invalid headers")
+            if headers is None:
+                headers = page_headers
+            elif page_headers != headers:
+                raise AnalyticsError("YouTube Analytics API changed report columns")
+            page_rows = response.get("rows", [])
+            rows.extend(page_rows)
+            if len(page_rows) < page_size:
+                break
+            start_index += len(page_rows)
+        if start_index > 10000 and len(rows) >= 10000:
+            raise AnalyticsError("analytics report exceeds the 10,000-row safety limit")
         result = []
-        for raw in response.get("rows", []):
-            record = dict(zip(headers, raw, strict=True))
+        for raw in rows:
+            record = dict(zip(headers or [], raw, strict=True))
             result.append(
                 AnalyticsRow(
                     _validate_date(record["day"], "API day"),
