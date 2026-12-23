@@ -204,7 +204,7 @@ class NarrationCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     revision_id: UUID
-    words_per_minute: int = Field(default=130, ge=30, le=300)
+    words_per_minute: int = Field(default=130, ge=60, le=300)
 
 
 class NarrationTimingUpdate(BaseModel):
