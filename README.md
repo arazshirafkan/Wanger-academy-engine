@@ -739,3 +739,24 @@ wanger-academy infra key delete openai-compatible
 The set command reads the key without echoing it and stores it in the operating
 system keyring. Script generation checks the keyring first and retains
 WANGER_AI_API_KEY as an environment-variable override.
+
+
+AI script generation has default monthly limits of 100 provider requests,
+200,000 estimated input tokens, and 100,000 output tokens per provider profile.
+Set a USD cost ceiling by supplying the provider's input/output price per
+million tokens:
+
+~~~bash
+wanger-academy infra budget set openai-compatible-gpt-model \
+  --monthly-requests 100 \
+  --monthly-input-tokens 200000 \
+  --monthly-output-tokens 100000 \
+  --monthly-cost-usd 10 \
+  --input-price-per-million 2.0 \
+  --output-price-per-million 8.0
+wanger-academy infra budget show openai-compatible-gpt-model
+~~~
+
+Use a distinct provider ID when model prices differ. The ledger records
+provider-reported token counts when available and estimates otherwise; its USD
+figure is not a billing statement.
