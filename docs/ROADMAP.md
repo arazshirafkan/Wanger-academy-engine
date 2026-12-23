@@ -311,7 +311,7 @@ See [YouTube Analytics architecture](architecture/youtube-analytics.md).
 
 ## 14. Phase 11: Audience and Traffic-Source Analytics
 
-**Status: implemented on the Phase 11 branch; awaiting reviewed merge and full CI.**
+**Status: completed and merged to main via PR #51.**
 
 Schema v18 adds immutable SHA-256-addressed audience analytics snapshots.
 Read-only YouTube Analytics API queries collect channel/video traffic-source

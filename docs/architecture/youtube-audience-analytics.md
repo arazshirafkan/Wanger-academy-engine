@@ -2,7 +2,7 @@
 
 ## Status
 
-Implemented on the Phase 11 branch. Release status is determined by the reviewed PR, merge, and full CI matrix, not by this design note alone.
+Completed and merged to main via PR #51. The full Ubuntu/Windows × Python 3.11/3.14 CI matrix passed.
 
 ## Goal
 
