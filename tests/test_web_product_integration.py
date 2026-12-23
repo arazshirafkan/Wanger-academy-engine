@@ -239,7 +239,10 @@ def test_render_quality_inspection_is_managed_and_reports_probe_limitations(
     report = result.json()
     assert report["probe_available"] is False
     assert report["size_bytes"] > 0
-    signature = next(\n        item for item in report["checks"] if item["code"] == "mp4_signature"\n    )\n    assert signature["passed"] is True
+    signature = next(
+        item for item in report["checks"] if item["code"] == "mp4_signature"
+    )
+    assert signature["passed"] is True
     assert "Install FFprobe" in report["limitations"][0]
 
     rejected = client.get("/api/render/quality/../outside.mp4")
