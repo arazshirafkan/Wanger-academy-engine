@@ -231,3 +231,14 @@ def test_api_key_store_uses_keyring_without_echoing_secret(monkeypatch):
     assert store.get("openai") == "secret-value"
     store.delete("openai")
     assert store.get("openai") is None
+
+
+
+def test_last_active_owner_cannot_be_demoted_or_disabled(tmp_path: Path):
+    store = IdentityStore(tmp_path / "identity.sqlite")
+    owner = store.create_account("owner@example.test", "correct horse battery staple")
+    with pytest.raises(ValueError, match="last active owner"):
+        store.set_account_role(owner["user_id"], owner["user_id"], "admin")
+    with pytest.raises(ValueError, match="last active owner"):
+        store.set_account_active(owner["user_id"], False)
+    assert store.authenticate("owner@example.test", "correct horse battery staple")["role"] == "owner"
