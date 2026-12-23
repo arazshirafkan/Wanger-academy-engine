@@ -155,17 +155,22 @@ def synthesize_narration_track(
         raise TTSSynthesisError("Generated narration exceeds the 100 MB file limit.")
 
     segment_metadata = []
+    cursor = 0
     for segment, duration in zip(segments, ordered_durations, strict=True):
-        cursor = sum(ordered_durations[: segment.position])
         end = cursor + duration
-        narration.set_timing(
-            segment.segment_id,
-            cursor,
-            end,
-            note="Aligned from TTS word-boundary metadata.",
-            timing_source="tts",
-        )
         key = str(segment.segment_id)
+        if (
+            key in generated
+            or segment.start_ms != cursor
+            or segment.end_ms != end
+        ):
+            narration.set_timing(
+                segment.segment_id,
+                cursor,
+                end,
+                note="Aligned from TTS word-boundary metadata.",
+                timing_source="tts",
+            )
         if key in generated:
             generated_item = generated[key]
             relative_path = (
@@ -200,6 +205,7 @@ def synthesize_narration_track(
                 "audio_url": f"/api/narration/{track_id}/segments/{key}/audio",
             }
         )
+        cursor = end
 
     relative_path = (
         f"projects/{track.project_id}/narration/{track_id}/"
