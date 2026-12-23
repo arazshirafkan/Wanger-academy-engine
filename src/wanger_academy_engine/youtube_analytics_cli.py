@@ -133,9 +133,10 @@ def handle_analytics_command(args: argparse.Namespace) -> int:
                 "youtube", "v3", credentials=credentials, cache_discovery=False
             )
             try:
-                channel_response = (
-                    youtube.channels().list(part="id", mine=True, maxResults=1).execute()
+                channel_request = youtube.channels().list(
+                    part="id", mine=True, maxResults=1
                 )
+                channel_response = channel_request.execute()
             except Exception as exc:
                 status = getattr(getattr(exc, "resp", None), "status", None)
                 raise AnalyticsError(
