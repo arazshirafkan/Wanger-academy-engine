@@ -664,14 +664,16 @@ class EncryptedFileStore(FileStore):
 
     def __init__(self, root: str | Path, key: bytes, *, max_file_bytes: int = 100 * 1024 * 1024):
         try:
-            from cryptography.fernet import Fernet
+            from cryptography.fernet import Fernet, InvalidToken
         except ImportError as exc:
             raise InfrastructureError("encrypted file storage requires the security extra") from exc
         self._fernet = Fernet(key)
-        super().__init__(root, max_file_bytes=max_file_bytes)
+        self._invalid_token_error = InvalidToken
+        self._max_plaintext_bytes = max_file_bytes
+        super().__init__(root, max_file_bytes=max_file_bytes + max_file_bytes // 2 + 1024)
 
     def put(self, relative_path: str | Path, data: bytes) -> dict[str, Any]:
-        if not isinstance(data, bytes) or len(data) > self.max_file_bytes:
+        if not isinstance(data, bytes) or len(data) > self._max_plaintext_bytes:
             raise ValueError("file data is invalid or exceeds configured storage size limit")
         encrypted = self._fernet.encrypt(data)
         stored = super().put(relative_path, encrypted)
@@ -680,9 +682,12 @@ class EncryptedFileStore(FileStore):
 
     def read(self, relative_path: str | Path) -> bytes:
         try:
-            return self._fernet.decrypt(super().read(relative_path))
-        except Exception as exc:
+            plaintext = self._fernet.decrypt(super().read(relative_path))
+        except self._invalid_token_error as exc:
             raise InfrastructureError("stored file authentication/decryption failed") from exc
+        if len(plaintext) > self._max_plaintext_bytes:
+            raise InfrastructureError("decrypted file exceeds configured storage size limit")
+        return plaintext
 
 
 class JobWorker:
