@@ -831,7 +831,7 @@ def execute_render_manifest(
             f"[music][{audio_index}:a]sidechaincompress=threshold=0.03:"
             "ratio=8:attack=20:release=250[ducked];"
             f"[{audio_index}:a][ducked]amix=inputs=2:duration=first:"
-            "dropout_transition=2,alimiter=limit=0.95[aout]"
+            "dropout_transition=2,alimiter=limit=0.95,apad[aout]"
         )
 
     temporary_output = output.with_name(f".{output.stem}.{uuid4().hex}.partial.mp4")
@@ -888,8 +888,6 @@ def execute_render_manifest(
             "aac",
             "-b:a",
             "192k",
-            "-af",
-            "apad",
             "-t",
             f"{manifest['duration_ms'] / 1000:.3f}",
             "-threads",
@@ -897,6 +895,8 @@ def execute_render_manifest(
             "-movflags",
             "+faststart",
         ]
+        if music_index is None:
+            command.extend(["-af", "apad"])
         if subtitle_index is not None:
             command.extend(["-map", f"{subtitle_index}:s:0", "-c:s", "mov_text"])
         command.append(str(temporary_output))
