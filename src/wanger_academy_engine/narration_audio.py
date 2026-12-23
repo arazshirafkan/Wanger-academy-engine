@@ -299,6 +299,7 @@ def latest_track_audio(narration: NarrationService, visual_service, track):
         "asset_id": str(asset.asset_id),
         "title": asset.title,
         "audio_url": f"/api/narration/{track.track_id}/audio/{asset.asset_id}",
+        "provider": latest_event["provider"],
         "duration_ms": int(latest_event["duration_ms"]),
         "voice": latest_event["voice"],
         "speed": latest_event["speed"],
