@@ -525,6 +525,16 @@ def _load_release(package: Path) -> tuple[dict[str, Any], str]:
     return release, digest
 
 
+
+def get_upload_state(
+    package_path: str | Path, database_path: str | Path
+) -> UploadState | None:
+    """Read upload state for a verified package without contacting YouTube."""
+    package = Path(package_path).resolve(strict=True)
+    _release, digest = _load_release(package)
+    store = UploadStateStore(database_path)
+    return store.get(digest)
+
 def start_upload(
     package_path: str | Path,
     database_path: str | Path,
