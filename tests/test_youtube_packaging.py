@@ -108,7 +108,7 @@ def test_rejects_symlinked_parent_directory(tmp_path):
     real_dir = tmp_path / "real"
     real_dir.mkdir()
     video = _video(real_dir / "final.mp4")
-    render = _render(real_dir / "render.json", video)
+    _render(real_dir / "render.json", video)
     linked_dir = tmp_path / "linked"
     linked_dir.symlink_to(real_dir, target_is_directory=True)
 
