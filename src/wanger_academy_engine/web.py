@@ -1149,6 +1149,14 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             "project_id": str(board.project_id),
             "title": board.title,
             "status": board.status.value,
+            "sections": [
+                {
+                    "id": str(section.section_id),
+                    "key": section.section_key,
+                    "title": section.title,
+                }
+                for section in citation_service.list_sections(board.document_id)
+            ],
             "scenes": [
                 {
                     "id": str(scene.scene_id),
