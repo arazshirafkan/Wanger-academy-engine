@@ -219,7 +219,11 @@ def save_report(
     initialize_database(database_path)
     start = _validate_date(start_date, "start date")
     end = _validate_date(end_date, "end date")
-    if start > end or not channel_id.strip():
+    if (
+        start > end
+        or not channel_id.strip()
+        or len(channel_id.strip()) > 128
+    ):
         raise AnalyticsError("invalid report period or channel ID")
     if source not in {"csv_import", "youtube_analytics_api"}:
         raise AnalyticsError("unsupported analytics source")
@@ -401,8 +405,12 @@ def compare_reports(
         raise AnalyticsError("both analytics report IDs must exist")
     if earlier.channel_id != later.channel_id:
         raise AnalyticsError("cannot compare reports from different channels")
+    if earlier.video_id is None or later.video_id is None:
+        raise AnalyticsError("compare reports must each cover exactly one video")
     if earlier.video_id != later.video_id:
         raise AnalyticsError("compare reports must cover the same single video")
+    if earlier.project_id != later.project_id:
+        raise AnalyticsError("cannot compare reports from different projects")
     if (earlier.period_end - earlier.period_start).days != (
         later.period_end - later.period_start
     ).days:
