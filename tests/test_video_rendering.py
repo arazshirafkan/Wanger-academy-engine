@@ -402,7 +402,7 @@ def test_motion_timeline_renders_camera_transitions_construction_and_ducked_musi
         effect="none",
         background_music_asset_id=music_asset.asset_id,
         scene_settings={
-            str(first["scene_id"]): {"camera_motion": "pan_left"},
+            str(first[0]): {"camera_motion": "pan_left"},
             str(second_scene.scene_id): {
                 "camera_motion": "zoom_in",
                 "transition": "fade",
