@@ -22,6 +22,7 @@ from wanger_academy_engine.smart_research import (
     recommend_complementary_topics,
 )
 
+
 def test_crossref_provider_normalizes_scholarly_metadata():
     payload = {
         "message": {
