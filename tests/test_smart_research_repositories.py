@@ -124,6 +124,11 @@ def test_candidate_conflict_recommendation_persistence_and_review(tmp_path):
             "appears in evidence but not in the query",
             (1,),
             (str(first_intake.source_id),),
+            (SearchHit(
+                "Recommended geotechnical study",
+                "crossref",
+                doi="10.1234/geotech",
+            ),),
         ),
     )
     recommendation_ids = repository.save_recommendations(
@@ -165,7 +170,7 @@ def test_candidate_conflict_recommendation_persistence_and_review(tmp_path):
         ).fetchone()[0]
         stored_sources = connection.execute(
             """
-            SELECT evidence_sources_json
+            SELECT evidence_sources_json, suggested_sources_json
             FROM smart_research_recommendations
             WHERE recommendation_id = ?
             """,
@@ -174,7 +179,9 @@ def test_candidate_conflict_recommendation_persistence_and_review(tmp_path):
 
     assert "accepted" in {row[0] for row in statuses}
     assert event_count == 4
-    assert json.loads(stored_sources) == [str(first_intake.source_id)]
+    assert json.loads(stored_sources[0]) == [str(first_intake.source_id)]
+    suggested_sources = json.loads(stored_sources[1])
+    assert suggested_sources[0]["doi"] == "10.1234/geotech"
 
     accepted_candidate_id = next(iter(candidate_ids.values()))
     candidate = repository.get_candidate(accepted_candidate_id)
