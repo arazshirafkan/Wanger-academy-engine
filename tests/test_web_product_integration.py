@@ -223,3 +223,32 @@ def test_render_preview_is_confined_to_managed_mp4_files(tmp_path):
 
     rejected = client.get("/api/render/preview/../outside.mp4")
     assert rejected.status_code in {400, 404}
+
+
+def test_render_quality_inspection_is_managed_and_reports_probe_limitations(
+    tmp_path, monkeypatch
+):
+    client = make_client(tmp_path / "quality.sqlite")
+    monkeypatch.setattr("wanger_academy_engine.web.shutil.which", lambda _: None)
+    client.app.state.file_store.put(
+        "renders/quality.mp4", b"\\x00\\x00\\x00\\x18ftypisomfake-mp4"
+    )
+
+    result = client.get("/api/render/quality/renders/quality.mp4")
+    assert result.status_code == 200
+    report = result.json()
+    assert report["probe_available"] is False
+    assert report["size_bytes"] > 0
+    assert next(item for item in report["checks"] if item["code"] == "mp4_signature")["passed"] is True
+    assert "Install FFprobe" in report["limitations"][0]
+
+    rejected = client.get("/api/render/quality/../outside.mp4")
+    assert rejected.status_code in {400, 404}
+
+
+def test_motion_timeline_listing_is_project_scoped(tmp_path):
+    client = make_client(tmp_path / "timeline-list.sqlite")
+    project_id = create_project(client)
+    result = client.get(f"/api/projects/{project_id}/motion-timelines")
+    assert result.status_code == 200
+    assert result.json() == {"timelines": []}
