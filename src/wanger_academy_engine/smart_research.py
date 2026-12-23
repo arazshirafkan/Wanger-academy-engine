@@ -189,7 +189,9 @@ class CrossrefSearchProvider:
             payload = json.loads(self._http_get(url))
             items = payload["message"]["items"]
         except (KeyError, TypeError, ValueError, UnicodeDecodeError) as exc:
-            raise SearchProviderError(f"Invalid Crossref search response: {exc}") from exc
+            raise SearchProviderError(
+                f"Invalid Crossref search response: {exc}"
+            ) from exc
         results = []
         for item in items:
             if not isinstance(item, dict):
@@ -245,19 +247,29 @@ class OpenAlexSearchProvider:
             payload = json.loads(self._http_get(url))
             items = payload["results"]
         except (KeyError, TypeError, ValueError, UnicodeDecodeError) as exc:
-            raise SearchProviderError(f"Invalid OpenAlex search response: {exc}") from exc
+            raise SearchProviderError(
+                f"Invalid OpenAlex search response: {exc}"
+            ) from exc
         results = []
         for item in items:
             if not isinstance(item, dict) or not isinstance(item.get("title"), str):
                 continue
             authors = []
             for authorship in item.get("authorships", []):
-                author = authorship.get("author") if isinstance(authorship, dict) else None
+                author = (
+                    authorship.get("author")
+                    if isinstance(authorship, dict)
+                    else None
+                )
                 name = author.get("display_name") if isinstance(author, dict) else None
                 if isinstance(name, str) and name.strip():
                     authors.append(name.strip())
             location = item.get("primary_location")
-            source = location.get("landing_page_url") if isinstance(location, dict) else None
+            source = (
+                location.get("landing_page_url")
+                if isinstance(location, dict)
+                else None
+            )
             results.append(_normalise_hit(SearchHit(
                 title=item["title"], provider=self.name, doi=item.get("doi"),
                 url=source or item.get("id"), authors=tuple(authors),
@@ -366,7 +378,8 @@ def extract_candidate_claims(
             start = match.start() + leading
             end = start + len(sentence)
             claims.append(CandidateClaim(
-                sentence, CandidateEvidence(page_number, start, end, sentence, source_id)
+                sentence,
+                CandidateEvidence(page_number, start, end, sentence, source_id),
             ))
     return tuple(claims)
 
@@ -398,14 +411,21 @@ def detect_potential_contradictions(
                 or first.evidence.source_id == second.evidence.source_id
             ):
                 continue
-            second_tokens, second_numbers, second_negated = _claim_signature(second.text)
+            second_tokens, second_numbers, second_negated = _claim_signature(
+                second.text
+            )
             if not first_tokens or not second_tokens:
                 continue
-            similarity = len(first_tokens & second_tokens) / len(first_tokens | second_tokens)
+            similarity = len(first_tokens & second_tokens) / len(
+                first_tokens | second_tokens
+            )
             if similarity < minimum_similarity:
                 continue
             reason = None
-            if first_negated != second_negated and len(first_tokens & second_tokens) >= 3:
+            if (
+                first_negated != second_negated
+                and len(first_tokens & second_tokens) >= 3
+            ):
                 reason = "similar statements have different explicit negation"
             elif first_numbers and second_numbers and first_numbers != second_numbers:
                 ratio = SequenceMatcher(
@@ -442,7 +462,9 @@ def recommend_complementary_topics(
     return tuple(
         ResearchRecommendation(
             term=term,
-            reason="appears in extracted claims but is not covered by the original query",
+            reason=(
+                "appears in extracted claims but is not covered by the original query"
+            ),
             evidence_pages=tuple(sorted(pages[term])),
         )
         for term in ranked[:limit]
