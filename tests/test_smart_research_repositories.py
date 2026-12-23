@@ -49,6 +49,7 @@ def test_search_runs_are_persisted_as_immutable_history(tmp_path):
             ),
         ),
         (),
+        ("bridge engineering", "مهندسی پل"),
     )
 
     run_id = repository.save_search_report(report)
@@ -58,6 +59,10 @@ def test_search_runs_are_persisted_as_immutable_history(tmp_path):
     assert runs[0]["run_id"] == str(run_id)
     assert runs[0]["query"] == "bridge engineering"
     assert runs[0]["result_count"] == 1
+    assert json.loads(runs[0]["query_variants_json"]) == [
+        "bridge engineering",
+        "مهندسی پل",
+    ]
     with sqlite3.connect(database) as connection:
         result = connection.execute(
             """
