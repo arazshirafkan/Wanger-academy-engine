@@ -13,6 +13,7 @@ from wanger_academy_engine.claim_models import EvidenceRelationship
 from wanger_academy_engine.claim_repositories import ClaimRepository
 from wanger_academy_engine.claim_services import ClaimService
 from wanger_academy_engine.models import SourceType
+from wanger_academy_engine.motion_graphics import build_motion_timeline
 from wanger_academy_engine.narration_models import NarrationStatus
 from wanger_academy_engine.narration_repositories import NarrationRepository
 from wanger_academy_engine.planning_models import ContentPlanStatus
@@ -341,3 +342,116 @@ def test_cli_render_plan_creates_manifest(tmp_path, capsys):
     assert result == 0
     assert manifest.is_file()
     assert "No media was rendered" in capsys.readouterr().out
+
+
+def test_motion_timeline_renders_camera_transitions_construction_and_ducked_music(
+    tmp_path, monkeypatch
+):
+    database, board, track, audio_asset, _, _ = _approved_production(tmp_path)
+    visuals = VisualRepository(database)
+    with database_connection(database) as connection:
+        first = connection.execute(
+            """
+            SELECT scene.scene_id, scene.section_id, asset.asset_id
+            FROM visual_scenes AS scene
+            JOIN visual_scene_assets AS link ON link.scene_id=scene.scene_id
+            JOIN visual_assets AS asset ON asset.asset_id=link.asset_id
+            WHERE scene.storyboard_id=?
+            """,
+            (str(board.storyboard_id),),
+        ).fetchone()
+    second_image = tmp_path / "bridge-detail.png"
+    second_image.write_bytes(b"second image for the motion scene")
+    second_asset = visuals.create_asset(
+        board.project_id,
+        title="Bridge detail",
+        asset_type=VisualAssetType.IMAGE,
+        local_path=str(second_image),
+        sha256=hashlib.sha256(second_image.read_bytes()).hexdigest(),
+        rights_holder="Test studio",
+        rights_status=RightsStatus.CLEARED,
+        notes="Permission documented for test.",
+    )
+    second_scene = visuals.add_scene(
+        board.storyboard_id,
+        UUID(first["section_id"]),
+        scene_key="bridge-detail",
+        title="Bridge detail",
+        visual_brief="A closer view of the bridge structure.",
+        position=1,
+    )
+    visuals.attach_asset(second_scene.scene_id, second_asset.asset_id)
+    music_file = tmp_path / "music.wav"
+    music_file.write_bytes(b"licensed background music fixture")
+    music_asset = visuals.create_asset(
+        board.project_id,
+        title="Background score",
+        asset_type=VisualAssetType.AUDIO,
+        local_path=str(music_file),
+        sha256=hashlib.sha256(music_file.read_bytes()).hexdigest(),
+        rights_holder="Test composer",
+        rights_status=RightsStatus.CLEARED,
+        notes="Permission documented for test.",
+    )
+    timeline = build_motion_timeline(
+        database,
+        board.storyboard_id,
+        camera_motion="static",
+        transition="fade",
+        transition_ms=500,
+        effect="none",
+        background_music_asset_id=music_asset.asset_id,
+        scene_settings={
+            str(first["scene_id"]): {"camera_motion": "pan_left"},
+            str(second_scene.scene_id): {
+                "camera_motion": "zoom_in",
+                "transition": "fade",
+                "transition_ms": 500,
+                "effect": "sepia",
+                "construction_elements": [
+                    {
+                        "x": 0.1,
+                        "y": 0.7,
+                        "width": 0.8,
+                        "height": 0.05,
+                        "start_ms": 0,
+                        "end_ms": 1800,
+                        "color": "concrete",
+                    }
+                ],
+            },
+        },
+    )
+    manifest = build_render_manifest(
+        database,
+        board.storyboard_id,
+        track.track_id,
+        audio_asset.asset_id,
+        tmp_path / "motion.mp4",
+        motion_timeline=timeline,
+    )
+    manifest_path = save_render_manifest(manifest, tmp_path / "motion.render.json")
+    assert manifest["scenes"][1]["motion"]["camera_motion"] == "zoom_in"
+    assert manifest["background_music"]["asset_id"] == str(music_asset.asset_id)
+
+    monkeypatch.setattr(
+        "wanger_academy_engine.rendering.shutil.which",
+        lambda executable: "/usr/bin/ffmpeg",
+    )
+    captured = {}
+
+    def fake_run(command, **kwargs):
+        captured["command"] = command
+        Path(command[-1]).write_bytes(b"motion rendered mp4")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr("wanger_academy_engine.rendering.subprocess.run", fake_run)
+    result = execute_render_manifest(manifest_path)
+    graph = captured["command"][captured["command"].index("-filter_complex") + 1]
+    assert result.read_bytes() == b"motion rendered mp4"
+    assert "zoompan" in graph
+    assert "xfade=transition=fade" in graph
+    assert "drawbox=" in graph
+    assert "sidechaincompress" in graph
+    assert "amix=inputs=2" in graph
+    assert captured["kwargs"]["shell"] is False
