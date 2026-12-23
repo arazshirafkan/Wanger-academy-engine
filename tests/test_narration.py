@@ -265,7 +265,7 @@ class _FakeSpeechProvider:
 
     def synthesize(self, request):
         self.requests.append(request)
-        payload = ("MP3:" + request.text).encode("utf-8")
+        payload = ("WAV:" + request.text).encode("utf-8")
         return SpeechSynthesisResult(
             provider_id="fake-tts",
             model_id=request.voice,
@@ -318,7 +318,7 @@ def test_tts_generates_track_audio_and_regenerates_one_segment(tmp_path, monkeyp
     first_audio = latest_segment_audio(narration, track.track_id)[
         str(segments[0].segment_id)
     ]
-    assert files.read(first_audio["path"]).startswith(b"MP3:")
+    assert files.read(first_audio["path"]).startswith(b"WAV:")
     assert (
         latest_track_audio(narration, visuals, track)["asset_id"]
         == generated["asset_id"]
@@ -329,6 +329,18 @@ def test_tts_generates_track_audio_and_regenerates_one_segment(tmp_path, monkeyp
     )
     assert audio_asset.asset_type is VisualAssetType.AUDIO
 
+    with pytest.raises(ValueError, match="keep the existing voice"):
+        synthesize_narration_track(
+            narration=narration,
+            provider=provider,
+            files=files,
+            visual_service=visuals,
+            track_id=track.track_id,
+            voice="fake-voice",
+            speed=1.1,
+            tone="energetic",
+            segment_id=segments[0].segment_id,
+        )
     regenerated = synthesize_narration_track(
         narration=narration,
         provider=provider,
@@ -336,14 +348,14 @@ def test_tts_generates_track_audio_and_regenerates_one_segment(tmp_path, monkeyp
         visual_service=visuals,
         track_id=track.track_id,
         voice="fake-voice",
-        speed=1.1,
-        tone="energetic",
+        speed=1.0,
+        tone="warm",
         segment_id=segments[0].segment_id,
     )
     assert len(provider.requests) == 3
     assert regenerated["asset_id"] != generated["asset_id"]
     latest = latest_segment_audio(narration, track.track_id)
-    assert latest[str(segments[0].segment_id)]["speed"] == 1.1
+    assert latest[str(segments[0].segment_id)]["speed"] == 1.0
     assert latest[str(segments[1].segment_id)]["speed"] == 1.0
     assert (
         latest_track_audio(narration, visuals, track)["asset_id"]
@@ -537,11 +549,11 @@ def test_tts_web_api_lists_voices_generates_and_streams_audio(tmp_path, monkeypa
     assert generated.status_code == 200
     result = generated.json()
     assert result["rights_status"] == "pending"
-    assert client.get(result["audio_url"]).content.startswith(b"MP3:")
+    assert client.get(result["audio_url"]).content.startswith(b"WAV:")
     assert client.get(
         f"/api/narration/{track.track_id}/segments/"
         f"{narration.list_segments(track.track_id)[0].segment_id}/audio"
-    ).content.startswith(b"MP3:")
+    ).content.startswith(b"WAV:")
     workspace = client.get(f"/api/narration/{track.track_id}")
     assert workspace.status_code == 200
     assert workspace.json()["audio"]["asset_id"] == result["asset_id"]
