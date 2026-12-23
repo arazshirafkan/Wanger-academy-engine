@@ -377,3 +377,76 @@ def test_google_provider_resumable_and_asset_calls_are_fakeable(tmp_path, monkey
     assert any(call[0] == "thumbnail" for call in calls)
     assert any(call[0] == "list" for call in calls)
     assert any(call[0] == "insert" for call in calls)
+
+
+
+def test_google_provider_reconciles_exact_release_marker(monkeypatch):
+    pytest.importorskip("googleapiclient")
+    from googleapiclient import discovery
+
+    from wanger_academy_engine.youtube_publishing import GoogleYouTubeProvider
+
+    release_digest = "a" * 64
+    marker = f"[Wanger Release ID: {release_digest}]"
+
+    class FakeRequest:
+        def __init__(self, response):
+            self.response = response
+
+        def execute(self, num_retries):
+            assert num_retries == 0
+            return self.response
+
+    class Channels:
+        def list(self, **kwargs):
+            assert kwargs["mine"] is True
+            return FakeRequest(
+                {
+                    "items": [
+                        {
+                            "contentDetails": {
+                                "relatedPlaylists": {"uploads": "uploads-1"}
+                            }
+                        }
+                    ]
+                }
+            )
+
+    class PlaylistItems:
+        def list(self, **kwargs):
+            assert kwargs["playlistId"] == "uploads-1"
+            return FakeRequest(
+                {
+                    "items": [
+                        {"contentDetails": {"videoId": "video-123"}}
+                    ]
+                }
+            )
+
+    class Videos:
+        def list(self, **kwargs):
+            return FakeRequest(
+                {
+                    "items": [
+                        {
+                            "id": "video-123",
+                            "snippet": {"description": f"Title\\n{marker}"},
+                        }
+                    ]
+                }
+            )
+
+    fake_client = type(
+        "FakeClient",
+        (),
+        {
+            "channels": lambda self: Channels(),
+            "playlistItems": lambda self: PlaylistItems(),
+            "videos": lambda self: Videos(),
+        },
+    )()
+    monkeypatch.setattr(discovery, "build", lambda *args, **kwargs: fake_client)
+
+    provider = GoogleYouTubeProvider(object())
+    assert provider.reconcile(release_digest) == "video-123"
+    assert provider.reconcile("b" * 64) is None
