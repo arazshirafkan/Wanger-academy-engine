@@ -463,7 +463,7 @@ def test_espeak_adapter_discovers_local_voices_and_generates_measured_wav(
     import subprocess
     import wave
 
-    calls = {"synthesis": None}
+    calls = {"synthesis": None, "input": None}
 
     def fake_run(args, **kwargs):
         if "--voices=fa" in args:
@@ -478,6 +478,7 @@ def test_espeak_adapter_discovers_local_voices_and_generates_measured_wav(
                 stderr="",
             )
         calls["synthesis"] = args
+        calls["input"] = kwargs.get("input")
         output_path = args[args.index("-w") + 1]
         with wave.open(output_path, "wb") as stream:
             stream.setnchannels(1)
@@ -508,6 +509,7 @@ def test_espeak_adapter_discovers_local_voices_and_generates_measured_wav(
     assert result.media_type == "audio/wav"
     assert result.duration_ms == 100
     assert result.audio_bytes.startswith(b"RIFF")
+    assert calls["input"] == "سلام به وانگر".encode("utf-8")
     assert calls["synthesis"][calls["synthesis"].index("-s") + 1] == "150"
     assert calls["synthesis"][calls["synthesis"].index("-p") + 1] == "45"
 
