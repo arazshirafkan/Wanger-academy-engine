@@ -363,7 +363,9 @@ def summarize_report(
     totals: dict[str, int | float | None] = {}
     for metric in METRICS:
         present = [item[metric] for item in values if item.get(metric) is not None]
-        totals[metric] = sum(present) if present else None
+        totals[metric] = (
+            sum(present) if len(present) == len(values) else None
+        )
     views = totals["views"]
     watch_minutes = totals["estimatedMinutesWatched"]
     impressions = totals["impressions"]
