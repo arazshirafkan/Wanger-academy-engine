@@ -129,6 +129,25 @@ wanger-academy --database .\\data\\wanger_academy.db analytics report REPORT_ID
 wanger-academy --database .\\data\\wanger_academy.db analytics compare EARLIER_REPORT_ID LATER_REPORT_ID
 ```
 
+## Optional live acceptance test
+
+The read-only live smoke test is skipped by default. After enabling the YouTube
+Analytics API and configuring a Desktop OAuth client, set these environment
+variables and run only that test:
+
+```powershell
+$env:WANGER_YOUTUBE_ANALYTICS_LIVE = "1"
+$env:WANGER_YOUTUBE_ANALYTICS_CLIENT_SECRETS = ".\\secrets\\oauth-client.json"
+$env:WANGER_YOUTUBE_ANALYTICS_VIDEO_ID = "VIDEO_ID"
+$env:WANGER_YOUTUBE_ANALYTICS_START_DATE = "2026-01-01"
+$env:WANGER_YOUTUBE_ANALYTICS_END_DATE = "2026-01-07"
+pytest tests/test_youtube_analytics_live.py
+```
+
+It requests read-only scopes and only reads daily report rows. It does not
+upload, edit, publish, or change channel settings. The test is not run in CI
+because it requires the operator's Google account and OAuth consent.
+
 ## Explicit limitations
 
 - The first API adapter fetches one video's daily report, not a complete channel
