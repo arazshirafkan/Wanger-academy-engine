@@ -157,6 +157,14 @@ class AssetCreate(BaseModel):
     notes: str | None = Field(default=None, max_length=2000)
 
 
+class SceneAssetAttach(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    asset_id: UUID
+    role: str = Field(default="primary", min_length=1, max_length=50)
+    notes: str | None = Field(default=None, max_length=1000)
+
+
 class AssetRightsUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -1256,6 +1264,15 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             "project_id": str(board.project_id),
             "title": board.title,
             "status": board.status.value,
+            "assets": [
+                {
+                    "id": str(asset.asset_id),
+                    "title": asset.title,
+                    "type": asset.asset_type.value,
+                    "rights_status": asset.rights_status.value,
+                }
+                for asset in visual_service.list_assets(board.project_id)
+            ],
             "sections": [
                 {
                     "id": str(section.section_id),
@@ -1302,6 +1319,36 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         except (LookupError, TypeError, ValueError) as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return {"id": str(scene.scene_id), "key": scene.scene_key}
+
+
+    @app.post("/api/projects/{project_id}/scenes/{scene_id}/assets", status_code=201)
+    def attach_project_asset_to_scene(
+        project_id: UUID, scene_id: UUID, payload: SceneAssetAttach
+    ):
+        _project_or_404(project_id)
+        asset = visual_repository.get_asset(payload.asset_id)
+        if asset is None or asset.project_id != project_id:
+            raise HTTPException(
+                status_code=404, detail="Asset not found in this project"
+            )
+        scene = next(
+            (
+                scene
+                for board in visual_repository.list_storyboards(project_id)
+                for scene in visual_service.list_scenes(board.storyboard_id)
+                if scene.scene_id == scene_id
+            ),
+            None,
+        )
+        if scene is None:
+            raise HTTPException(status_code=404, detail="Scene not found in this project")
+        try:
+            visual_service.attach_asset(
+                scene_id, payload.asset_id, role=payload.role, notes=payload.notes
+            )
+        except (LookupError, TypeError, ValueError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"scene_id": str(scene_id), "asset_id": str(payload.asset_id)}
 
     @app.get("/api/projects/{project_id}/narration")
     def project_narration(project_id: UUID):
