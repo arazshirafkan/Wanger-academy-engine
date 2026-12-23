@@ -245,8 +245,10 @@ def build_motion_timeline(
                     "camera_motion", camera_aliases[camera_motion]
                 ),
                 "transition": "cut" if index == 0 else override.get("transition", transition),
-                "transition_ms": 0 if index == 0 else override.get(
-                    "transition_ms", transition_ms
+                "transition_ms": (
+                    0
+                    if index == 0 or override.get("transition", transition) == "cut"
+                    else override.get("transition_ms", transition_ms)
                 ),
                 "effect": override.get("effect", effect),
                 "construction_elements": override.get("construction_elements", []),
