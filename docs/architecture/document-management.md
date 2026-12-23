@@ -33,7 +33,7 @@ All endpoints use the existing authenticated web workspace middleware. Project l
 - PDF text extraction uses pypdf and preserves page markers in extracted text.
 - TXT and Markdown use UTF-8 decoding.
 - DOCX extraction uses python-docx.
-- Image OCR and scanned-PDF OCR are optional. Install the ocr extra and the system Tesseract executable; scanned PDFs additionally use PyMuPDF. Language packs such as English and Persian must be installed in Tesseract separately.
+- Image OCR and scanned-PDF OCR are optional. Install the ocr extra and the system Tesseract executable; scanned PDFs additionally use pypdfium2. Language packs such as English and Persian must be installed in Tesseract separately.
 - OCR failures are returned as real service errors. The application does not pretend that OCR completed when dependencies or language data are missing.
 
 ## Technical drawing analysis
