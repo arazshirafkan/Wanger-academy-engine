@@ -327,12 +327,8 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
             if not item.suggested_sources:
                 print("  No additional scholarly results were found.")
             for hit in item.suggested_sources:
-                print(
-                    f"  • {hit.title} [{hit.provider}] | DOI: {hit.doi or '-'}"
-                )
-                print(
-                    f"    URL: {hit.url or '-'} | PDF: {hit.pdf_url or '-'}"
-                )
+                print(f"  • {hit.title} [{hit.provider}] | DOI: {hit.doi or '-'}")
+                print(f"    URL: {hit.url or '-'} | PDF: {hit.pdf_url or '-'}")
         print(
             "\nThese are rule-based candidates and review leads, not verified "
             "claims or proven contradictions."
