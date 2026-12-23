@@ -262,3 +262,29 @@ def test_review_rejects_invalid_decisions_and_empty_notes(tmp_path):
         repository.review_candidate(uuid4(), "maybe")
     with pytest.raises(ValueError, match="review note cannot be empty"):
         repository.review_recommendation(uuid4(), "accept", note=" ")
+
+
+
+def test_candidate_promotion_requires_source_intake_to_remain_accepted(tmp_path):
+    database = tmp_path / "promotion-review-gate.sqlite3"
+    sources = ResearchSourceRepository(database)
+    intakes = ResearchIntakeRepository(database)
+    pdf_path = tmp_path / "source.pdf"
+    _make_pdf(pdf_path, 1)
+    intake = ResearchIntakeService(sources, intakes, database).import_pdf(pdf_path)
+    repository = SmartResearchRepository(database)
+    statement = "The bridge has a maximum load capacity of 100 tons."
+    candidate = CandidateClaim(
+        statement,
+        CandidateEvidence(
+            1, 0, len(statement), statement,
+            str(intake.source_id), str(intake.intake_id),
+        ),
+    )
+    candidate_id = next(iter(repository.save_candidate_claims([candidate]).values()))
+    intakes.review(intake.intake_id, ResearchReviewStatus.ACCEPTED, datetime.now(UTC))
+    assert repository.review_candidate(candidate_id, "accept")
+    intakes.review(intake.intake_id, ResearchReviewStatus.REJECTED, datetime.now(UTC))
+
+    with pytest.raises(ValueError, match="source intake must remain accepted"):
+        repository.mark_candidate_promoted(candidate_id, uuid4())
