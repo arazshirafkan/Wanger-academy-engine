@@ -16,6 +16,12 @@ from wanger_academy_engine.youtube_analytics import (
     list_reports,
     summarize_report,
 )
+from wanger_academy_engine.youtube_audience import (
+    AudienceAnalyticsError,
+    GoogleAudienceAnalyticsProvider,
+    fetch_audience_report,
+    get_audience_report,
+)
 
 
 def _parse_iso_date(value: str) -> date:
@@ -60,6 +66,30 @@ def add_analytics_parser(commands: argparse._SubParsersAction) -> None:
     fetch.add_argument("--client-secrets", type=Path, required=True)
     fetch.add_argument("--account-key", default="default")
     fetch.add_argument("--project-id")
+
+    # fmt: off
+    audience_fetch = actions.add_parser(
+        "audience-fetch",
+        help="fetch read-only traffic-source or audience-retention analytics",
+    )
+    audience_fetch.add_argument(
+        "--kind", choices=("traffic_sources", "retention"), required=True
+    )
+    audience_fetch.add_argument(
+        "--video-id", help="required for retention; optional for traffic sources"
+    )
+    audience_fetch.add_argument("--channel-id", help="select a managed channel")
+    audience_fetch.add_argument("--start-date", type=_parse_iso_date, required=True)
+    audience_fetch.add_argument("--end-date", type=_parse_iso_date, required=True)
+    audience_fetch.add_argument("--client-secrets", type=Path, required=True)
+    audience_fetch.add_argument("--account-key", default="default")
+    audience_fetch.add_argument("--project-id")
+
+    audience_report = actions.add_parser(
+        "audience-report", help="verify and display an audience analytics snapshot"
+    )
+    audience_report.add_argument("report_id")
+    # fmt: on
 
     report = actions.add_parser("report", help="summarize one immutable report")
     report.add_argument("report_id")
@@ -245,6 +275,47 @@ def handle_analytics_command(args: argparse.Namespace) -> int:
             print(f"SHA-256: {report.data_sha256}")
             print("Note: YouTube Analytics data is delayed and is not real-time.")
             return 0
+        # fmt: off
+        if args.analytics_command == "audience-fetch":
+            if args.kind == "retention" and not args.video_id:
+                raise AudienceAnalyticsError("retention reports require --video-id")
+            credentials = _authenticate(args.client_secrets, args.account_key)
+            try:
+                from googleapiclient.discovery import build
+                youtube = build(
+                    "youtube", "v3", credentials=credentials, cache_discovery=False
+                )
+                channel_id = _resolve_channel_id(youtube, args.channel_id)
+            except Exception as exc:
+                if isinstance(exc, AnalyticsError):
+                    raise
+                status = getattr(getattr(exc, "resp", None), "status", None)
+                raise AnalyticsError(
+                    "YouTube channel lookup failed "
+                    f"(HTTP {status or 'unknown'}); check read-only OAuth access"
+                ) from exc
+            provider = GoogleAudienceAnalyticsProvider(credentials, channel_id)
+            report = fetch_audience_report(
+                provider, database_path, channel_id=channel_id, kind=args.kind,
+                start_date=args.start_date, end_date=args.end_date,
+                video_id=args.video_id, project_id=args.project_id,
+            )
+            print(f"Audience analytics report saved: {report.report_id}")
+            print(f"Kind: {report.kind}")
+            print(f"Rows: {report.row_count}")
+            print(f"SHA-256: {report.data_sha256}")
+            print(
+                "Note: YouTube Analytics data is delayed and may be "
+                "privacy-thresholded."
+            )
+            return 0
+        if args.analytics_command == "audience-report":
+            print(json.dumps(
+                get_audience_report(database_path, args.report_id),
+                indent=2, sort_keys=True,
+            ))
+            return 0
+        # fmt: on
         if args.analytics_command == "report":
             report = get_report(database_path, args.report_id)
             if report is None:

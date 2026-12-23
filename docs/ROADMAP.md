@@ -1,7 +1,7 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–10 completed; Phase 10 merged to main via PR #50  
-**Current schema:** v17  
+**Roadmap status:** Phases 0–11 completed; Phase 11 merged to main via reviewed PR  
+**Current schema:** v18  
 **Current implementation baseline:** main after Phase 10 YouTube Analytics and Improvement  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
@@ -309,7 +309,26 @@ available for an operator-configured Google account; it performs no writes.
 
 See [YouTube Analytics architecture](architecture/youtube-analytics.md).
 
-## 14. Cross-cutting architecture rules
+## 14. Phase 11: Audience and Traffic-Source Analytics
+
+**Status: implemented on the Phase 11 branch; awaiting reviewed merge and full CI.**
+
+Schema v18 adds immutable SHA-256-addressed audience analytics snapshots.
+Read-only YouTube Analytics API queries collect channel/video traffic-source
+categories and per-video sampled audience-retention data using the official
+`insightTrafficSourceType` and `elapsedVideoTimeRatio` reports. Response
+headers determine column mapping, retention requires one video, and malformed
+or duplicate dimension rows are rejected. Conservative editorial diagnostics
+identify possible distribution patterns and sampled retention points without
+claiming causation or automatically editing content. No paid service, new OAuth
+write scope, background collection, or automatic publishing action is added.
+
+The API's sampled retention ratios are not timestamped edit instructions.
+Geography, demographics, device reports, detailed referrer reports, revenue,
+experiments, and Reporting API bulk ingestion remain out of scope. See
+[Audience Analytics architecture](architecture/youtube-audience-analytics.md).
+
+## 15. Cross-cutting architecture rules
 
 1. Preserve the existing domain/repository/service/CLI separation.
 2. Keep SQLite migrations transactional and backward-compatible.
@@ -323,13 +342,13 @@ See [YouTube Analytics architecture](architecture/youtube-analytics.md).
    failure cases.
 10. Keep each milestone small enough to review independently.
 
-## 15. Next priorities
+## 16. Next priorities
 
 1. Run the opt-in read-only Analytics fetch after the operator configures Google OAuth and enables YouTube Analytics API access.
 2. Continue Phase 11 planning: audience/traffic-source analysis and richer editorial feedback, only where the official APIs expose the required data.
 3. Keep factual quality, evidence provenance, rights clearance, and human editorial control ahead of engagement metrics.
 
-## 16. Definition of done for future phases
+## 17. Definition of done for future phases
 
 A future phase is complete only when its scope and non-goals are documented,
 acceptance criteria are testable, implementation is merged through a reviewed

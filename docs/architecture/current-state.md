@@ -1,8 +1,8 @@
 # Wanger Academy Engine: Current Architecture and Capability Baseline
 
 **Baseline date:** 2026-12-23  
-**Default branch baseline:** `main` after Phase 10 YouTube Analytics and Improvement  
-**Current database schema:** v17  
+**Default branch baseline:** `main` after Phase 11 Audience and Traffic-Source Analytics  
+**Current database schema:** v18  
 **Runtime:** Python 3.11+, SQLite, `pypdf`, and `tzdata` for portable IANA timezone support
 
 This document is the authoritative snapshot of what exists in the repository. It distinguishes implemented behavior from planned product capabilities. A design document, open pull request, or roadmap item is not an implemented feature.
@@ -33,7 +33,7 @@ The engine should remain modular and provider-independent. AI, research retrieva
 | Visual planning and asset management | Storyboards from approved scripts; ordered scenes linked to script sections; scene-to-claim traceability; project-scoped asset metadata, rights/attribution, and readiness checks | No file ingestion, license interpretation, media generation, or publishing |
 | Audio and narration | Narration tracks snapshotted from approved immutable script revisions; paragraph-level segments; project/language pronunciation dictionaries with human review; estimated and manually editable cue timing; deterministic SRT/WebVTT export after approval | No audio generation/storage, transcription, waveform synchronization, automatic pronunciation inference, or bundled TTS provider |
 | Video rendering | Canonical SHA-256 manifests and optional local FFmpeg rendering of existing images, diagrams, video clips, pre-rendered animations, one narration recording, and SRT subtitles to MP4 | No generated media, motion graphics/transitions, music/effects, remote downloads, or publishing |\n| YouTube release packaging | Phase 9 implemented on main via PR #49 | Offline packaging, guarded OAuth publishing, scheduling, thumbnails, captions, and safe reconciliation are available; live OAuth acceptance remains operator-opt-in |
-| YouTube analytics | Phase 10 implemented on main via PR #50 | Immutable snapshots, normalized CSV import, read-only per-video Analytics API v2 fetch, weighted summaries, comparisons, and cautious diagnostics; bulk Reporting API ingestion and live acceptance remain operator-opt-in |
+| YouTube analytics | Phases 10–11 implemented on main | Immutable daily and audience snapshots, normalized CSV import, read-only Analytics API v2 per-video fetch, traffic-source categories, sampled retention curves, weighted summaries, comparisons, and cautious diagnostics; live OAuth acceptance remains operator-opt-in |
 | Editorial quality review | Deterministic, read-only checks over immutable revisions for evidence gaps, contradictions, traceability, repetition, supplied term variants, bilingual structure/claim parity, and approximate pacing | No truth verdict, source credibility score, semantic translation assessment, or automatic approval |
 | Quality automation | Ruff lint/format and pytest in GitHub Actions | No automated scientific fact-checking or grammar correction |
 
@@ -56,7 +56,7 @@ Milestone 11 is implemented on `main` by PRs #25 and #27. The format is version 
 - `quality_models.py`, `quality_services.py`, `quality_cli.py`: deterministic editorial review over immutable revisions, evidence traceability, repetition, editor-supplied term variants, bilingual structure comparison, and pacing estimates.
 - `narration_models.py`, `narration_repositories.py`, `narration_services.py`, `narration_cli.py`, `narration_providers.py`: immutable narration snapshots, pronunciation review, subtitle timing/export, and an optional speech-synthesis adapter contract.
 - `rendering.py`, `render_cli.py`: validated render-manifest creation, source hashing, resource-bounded local FFmpeg execution, and CLI commands.
-- `youtube_analytics.py`, `youtube_analytics_cli.py`: explicit CSV/API ingestion, immutable analytics snapshots, weighted summaries, period comparison, and cautious diagnostics.
+- `youtube_analytics.py`, `youtube_analytics_cli.py`, `youtube_audience.py`: explicit CSV/API ingestion, immutable daily and audience snapshots, traffic-source and retention reports, weighted summaries, period comparison, and cautious diagnostics. See [Audience Analytics](youtube-audience-analytics.md).
 - `revision_export.py`: deterministic serialization, checksums, staging, and safe package publication.
 - `cli.py` and `__main__.py`: command-line entry point and project/research commands.
 - `tests/`: domain, repository, service, migration, CLI, revision, and export regression coverage.
@@ -65,10 +65,10 @@ The current layering is adequate for the next milestones. Do not perform a broad
 
 ## 4. Persistence and compatibility
 
-- Current schema version: **17**.
+- Current schema version: **18**.
 - Migration v13 → v14 adds visual asset, storyboard, scene, scene-asset, scene-claim, and rights audit tables without rewriting existing records.
 - Migration v14 → v15 adds narration tracks, segments, pronunciation snapshots, and append-only narration events without rewriting existing records.
-- Migration v16 → v17 adds immutable YouTube analytics snapshots and daily metric rows; it does not rewrite existing project, research, evidence, document, or revision records.
+- Migration v16 → v17 adds immutable daily YouTube analytics snapshots and metric rows. Migration v17 → v18 adds immutable traffic-source and audience-retention snapshots. Neither migration rewrites existing project, research, evidence, document, or revision records.
 - Phase 8 adds no schema migration; render manifests are standalone canonical JSON files.
 - Migration v12 → v13 adds script draft/plan/document associations and append-only lifecycle events without rewriting existing records.
 - Migration v10 → v11 adds content plans, learning objectives, ordered chapters, and chapter-to-claim relationships without rewriting existing records.
@@ -103,7 +103,7 @@ Each matrix job installs the project and development tools, runs `ruff check .`,
 - Automated scientific verification, source credibility scoring, semantic translation assessment, AI editorial review, and grammar correction. Deterministic revision-based editorial checks are implemented.
 - Media file ingestion, file copying/storage, asset binary versioning, license interpretation, automated rights verification, and stock-provider integration.
 - Voice synthesis/transcription, image/animation generation, motion graphics, transitions, music/effects, and graphical editing. Local MP4 rendering from existing approved assets is implemented in Phase 8.
-- YouTube Reporting API bulk-report ingestion, full channel dashboards, traffic-source/geography/demographic breakdowns, granular audience-retention curves, revenue reports, thumbnail experiments, and automatic content optimization.
+- YouTube Reporting API bulk-report ingestion, detailed traffic-source referrers, geography/demographic/device reports, revenue reports, thumbnail experiments, and automatic content optimization. Phase 11 includes top-level traffic-source categories and the official sampled per-video retention report.
 - Hosted API, web dashboard, user authentication, multi-user permissions, and Telegram integration.
 - Production job queues, distributed processing, observability, and operational backup/restore tooling.
 

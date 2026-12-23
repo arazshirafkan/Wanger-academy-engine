@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
 
-SCHEMA_VERSION = 17
+SCHEMA_VERSION = 18
 
 
 class UnsupportedSchemaVersionError(RuntimeError):
@@ -108,7 +108,7 @@ def database_connection(
 
 
 def initialize_database(database_path: str | Path | None = None) -> None:
-    """Create schema version 17 or atomically upgrade a supported older database.
+    """Create schema version 18 or atomically upgrade a supported older database.
 
     Raises:
         DatabaseMigrationError: A legacy database cannot be migrated safely.
@@ -174,6 +174,8 @@ def initialize_database(database_path: str | Path | None = None) -> None:
             connection.execute("PRAGMA user_version = 16")
             _migrate_v16_to_v17(connection)
             connection.execute("PRAGMA user_version = 17")
+            _migrate_v17_to_v18(connection)
+            connection.execute("PRAGMA user_version = 18")
             return
 
         if current_version == 1:
@@ -254,6 +256,11 @@ def initialize_database(database_path: str | Path | None = None) -> None:
         if current_version == 16:
             _migrate_v16_to_v17(connection)
             connection.execute("PRAGMA user_version = 17")
+            current_version = 17
+
+        if current_version == 17:
+            _migrate_v17_to_v18(connection)
+            connection.execute("PRAGMA user_version = 18")
 
 
 def _migrate_v2_to_v3(connection: sqlite3.Connection) -> None:
@@ -2177,5 +2184,56 @@ def _migrate_v16_to_v17(connection: sqlite3.Connection) -> None:
     if violations:
         raise DatabaseMigrationError(
             "Foreign-key integrity check failed during schema v17 migration: "
+            f"{violations!r}"
+        )
+
+
+def _migrate_v17_to_v18(connection: sqlite3.Connection) -> None:
+    """Add immutable audience-retention and traffic-source snapshots."""
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS youtube_audience_snapshots (
+            report_id TEXT PRIMARY KEY,
+            channel_id TEXT NOT NULL,
+            video_id TEXT,
+            kind TEXT NOT NULL CHECK (kind IN ('traffic_sources', 'retention')),
+            period_start TEXT NOT NULL,
+            period_end TEXT NOT NULL,
+            fetched_at TEXT NOT NULL,
+            row_count INTEGER NOT NULL CHECK (row_count > 0),
+            data_sha256 TEXT NOT NULL CHECK (length(data_sha256) = 64),
+            project_id TEXT,
+            payload_json TEXT NOT NULL,
+            FOREIGN KEY (project_id)
+                REFERENCES projects(project_id) ON DELETE RESTRICT,
+            CHECK (period_start <= period_end),
+            CHECK (kind <> 'retention' OR video_id IS NOT NULL)
+        )
+    """)
+    connection.execute("""
+        CREATE INDEX IF NOT EXISTS idx_youtube_audience_project_period
+        ON youtube_audience_snapshots(project_id, period_start, period_end)
+    """)
+    connection.execute("""
+        CREATE INDEX IF NOT EXISTS idx_youtube_audience_channel_kind
+        ON youtube_audience_snapshots(channel_id, kind, fetched_at)
+    """)
+    connection.execute("""
+        CREATE TRIGGER IF NOT EXISTS youtube_audience_snapshots_no_update
+        BEFORE UPDATE ON youtube_audience_snapshots
+        BEGIN
+            SELECT RAISE(ABORT, 'youtube audience snapshots are immutable');
+        END
+    """)
+    connection.execute("""
+        CREATE TRIGGER IF NOT EXISTS youtube_audience_snapshots_no_delete
+        BEFORE DELETE ON youtube_audience_snapshots
+        BEGIN
+            SELECT RAISE(ABORT, 'youtube audience snapshots are immutable');
+        END
+    """)
+    violations = connection.execute("PRAGMA foreign_key_check").fetchall()
+    if violations:
+        raise DatabaseMigrationError(
+            "Foreign-key integrity check failed during schema v18 migration: "
             f"{violations!r}"
         )

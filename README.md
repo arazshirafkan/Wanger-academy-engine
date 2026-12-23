@@ -634,3 +634,15 @@ channel dashboard. Traffic-source, geography, demographic, audience-retention
 curve, revenue, and A/B test reports are outside this release.
 
 See [YouTube Analytics architecture](docs/architecture/youtube-analytics.md).
+
+### Audience and traffic-source analytics
+
+Fetch read-only traffic-source categories or sampled audience-retention data from the official YouTube Analytics API. The reports are stored as immutable SHA-256 snapshots and produce conservative editorial inspection prompts.
+
+```powershell
+wanger-academy --database .\data\wanger_academy.db analytics audience-fetch --kind traffic_sources --start-date 2026-01-01 --end-date 2026-01-31 --client-secrets .\secrets\oauth-client.json
+wanger-academy --database .\data\wanger_academy.db analytics audience-fetch --kind retention --video-id VIDEO_ID --start-date 2026-01-01 --end-date 2026-01-31 --client-secrets .\secrets\oauth-client.json
+wanger-academy --database .\data\wanger_academy.db analytics audience-report REPORT_ID
+```
+
+Traffic-source reports can optionally be filtered to one `--video-id`. Retention requires one video ID. Add `--channel-id` for accounts managing multiple channels and `--project-id` to associate a snapshot with an existing project. These commands reuse the read-only OAuth scopes and OS keyring from Phase 10. They do not edit or publish content. See [Audience Analytics architecture](docs/architecture/youtube-audience-analytics.md).
