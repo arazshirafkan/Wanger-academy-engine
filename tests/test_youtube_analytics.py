@@ -564,6 +564,7 @@ def test_comparison_supports_channel_wide_snapshots(tmp_path):
     result = compare_reports(database, earlier.report_id, later.report_id)
     assert result["deltas"]["views"]["earlier"] == 300
     assert result["deltas"]["views"]["later"] == 400
+    assert len(result["coverage_warnings"]) == 2
 
 
 def test_analytics_cli_rejects_noncanonical_dates(tmp_path):
