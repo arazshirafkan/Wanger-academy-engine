@@ -8,9 +8,12 @@ from uuid import UUID, uuid4
 import pytest
 from pypdf import PdfWriter
 
+from wanger_academy_engine.claim_models import EvidenceRelationship
+from wanger_academy_engine.claim_repositories import ClaimRepository
+from wanger_academy_engine.claim_services import ClaimService
 from wanger_academy_engine.repositories import ResearchSourceRepository
-from wanger_academy_engine.research_intake_repositories import ResearchIntakeRepository
 from wanger_academy_engine.research_intake_models import ResearchReviewStatus
+from wanger_academy_engine.research_intake_repositories import ResearchIntakeRepository
 from wanger_academy_engine.research_intake_services import ResearchIntakeService
 from wanger_academy_engine.smart_research import (
     CandidateClaim,
