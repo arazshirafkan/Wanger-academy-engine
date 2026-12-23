@@ -35,7 +35,11 @@ from wanger_academy_engine.narration_repositories import NarrationRepository
 from wanger_academy_engine.narration_services import NarrationService
 from wanger_academy_engine.planning_repositories import ContentPlanningRepository
 from wanger_academy_engine.quality_services import EditorialQualityService
-from wanger_academy_engine.rendering import RenderPlanningError, build_render_manifest, save_render_manifest
+from wanger_academy_engine.rendering import (
+    RenderPlanningError,
+    build_render_manifest,
+    save_render_manifest,
+)
 from wanger_academy_engine.repositories import (
     ProjectRepository,
     ResearchSourceRepository,
@@ -1341,7 +1345,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             None,
         )
         if scene is None:
-            raise HTTPException(status_code=404, detail="Scene not found in this project")
+            raise HTTPException(
+                status_code=404, detail="Scene not found in this project"
+            )
         try:
             visual_service.attach_asset(
                 scene_id, payload.asset_id, role=payload.role, notes=payload.notes
@@ -1548,7 +1554,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             or ":" in payload.output_path
             or any(part in {"", ".", ".."} for part in relative_output.parts)
         ):
-            raise HTTPException(status_code=400, detail="Invalid managed MP4 output path")
+            raise HTTPException(
+                status_code=400, detail="Invalid managed MP4 output path"
+            )
         root = files.root.resolve(strict=True)
         parent = root
         try:
