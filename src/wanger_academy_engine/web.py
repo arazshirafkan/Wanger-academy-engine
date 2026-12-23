@@ -1098,6 +1098,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 }
                 for item in documents
             ],
+            "managed_documents": document_store.list_project(project_id),
             "scripts": [
                 {
                     "id": str(item.script_id),
