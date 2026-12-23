@@ -112,28 +112,47 @@ def _build_parser() -> argparse.ArgumentParser:
         "infra", help="manage backups and background workers"
     )
     infra_commands = infra_parser.add_subparsers(dest="infra_command", required=True)
-    backup_parser = infra_commands.add_parser("backup", help="create a consistent SQLite backup")
+    backup_parser = infra_commands.add_parser(
+        "backup", help="create a consistent SQLite backup"
+    )
     backup_parser.add_argument("destination", type=Path)
-    restore_parser = infra_commands.add_parser("restore", help="restore a verified SQLite backup")
+    restore_parser = infra_commands.add_parser(
+        "restore", help="restore a verified SQLite backup"
+    )
     restore_parser.add_argument("backup", type=Path)
     restore_parser.add_argument(
         "--safety-backup", type=Path,
-        help="required when the target database exists; preserves its pre-restore state",
+        help=(
+            "required when the target database exists; "
+            "preserves its pre-restore state"
+        ),
     )
-    enqueue_parser = infra_commands.add_parser("render-enqueue", help="queue a verified render manifest")
+    enqueue_parser = infra_commands.add_parser(
+        "render-enqueue", help="queue a verified render manifest"
+    )
     enqueue_parser.add_argument("manifest", type=Path)
     enqueue_parser.add_argument("--priority", type=int, default=0)
     enqueue_parser.add_argument("--idempotency-key")
-    worker_parser = infra_commands.add_parser("worker", help="run the render background worker")
-    worker_parser.add_argument("--once", action="store_true", help="process at most one ready job")
+    worker_parser = infra_commands.add_parser(
+        "worker", help="run the render background worker"
+    )
+    worker_parser.add_argument(
+        "--once", action="store_true", help="process at most one ready job"
+    )
     worker_parser.add_argument("--idle-sleep", type=float, default=1.0)
-    key_parser = infra_commands.add_parser("key", help="manage provider API keys in the OS keyring")
+    key_parser = infra_commands.add_parser(
+        "key", help="manage provider API keys in the OS keyring"
+    )
     key_commands = key_parser.add_subparsers(dest="key_command", required=True)
-    key_set = key_commands.add_parser("set", help="securely enter or replace a provider key")
+    key_set = key_commands.add_parser(
+        "set", help="securely enter or replace a provider key"
+    )
     key_set.add_argument("provider")
     key_delete = key_commands.add_parser("delete", help="delete a provider key")
     key_delete.add_argument("provider")
-    key_status = key_commands.add_parser("status", help="check whether a provider key exists")
+    key_status = key_commands.add_parser(
+        "status", help="check whether a provider key exists"
+    )
     key_status.add_argument("provider")
     project_parser = top_level_commands.add_parser(
         "project", help="manage documentary projects"
@@ -360,13 +379,18 @@ def main(argv: Sequence[str] | None = None) -> int:
 
             secrets_store = APIKeyStore()
             if parsed_arguments.key_command == "set":
-                secrets_store.set(parsed_arguments.provider, getpass("API key (input hidden): "))
+                secret = getpass("API key (input hidden): ")
+                secrets_store.set(parsed_arguments.provider, secret)
                 print(f"API key saved in OS keyring for {parsed_arguments.provider}.")
             elif parsed_arguments.key_command == "delete":
                 secrets_store.delete(parsed_arguments.provider)
                 print(f"API key deleted for {parsed_arguments.provider}.")
             else:
-                status = "configured" if secrets_store.get(parsed_arguments.provider) else "not configured"
+                status = (
+                    "configured"
+                    if secrets_store.get(parsed_arguments.provider)
+                    else "not configured"
+                )
                 print(f"{parsed_arguments.provider}: {status}")
             return 0
         queue = JobQueue(runtime_database)
@@ -376,7 +400,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print("Render manifest was not found.", file=sys.stderr)
                 return 2
             job_id = queue.enqueue(
-                "render", {"manifest_path": str(manifest), "timeout_seconds": 3600, "threads": 2},
+                "render",
+                {
+                    "manifest_path": str(manifest),
+                    "timeout_seconds": 3600,
+                    "threads": 2,
+                },
                 priority=parsed_arguments.priority,
                 idempotency_key=parsed_arguments.idempotency_key,
             )
@@ -410,7 +439,12 @@ def main(argv: Sequence[str] | None = None) -> int:
 
             worker = JobWorker(queue, {"render": render_handler})
             if parsed_arguments.once:
-                print("Processed a job." if worker.run_once(queue_name="render") else "No ready jobs.")
+                message = (
+                    "Processed a job."
+                    if worker.run_once(queue_name="render")
+                    else "No ready jobs."
+                )
+                print(message)
                 return 0
             try:
                 worker.run_forever(
