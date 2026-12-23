@@ -153,7 +153,7 @@ def test_schema_v3_migrates_to_v12_without_changing_existing_project(tmp_path):
         connection.execute("DROP INDEX IF EXISTS idx_research_sources_type")
         connection.execute("DROP INDEX IF EXISTS idx_project_sources_source")
     initialize_database(path)
-    assert sqlite3.connect(path).execute("PRAGMA user_version").fetchone()[0] == 16
+    assert sqlite3.connect(path).execute("PRAGMA user_version").fetchone()[0] == 17
     assert ProjectRepository(path).get_by_id(project.project_id) == project
 
 
