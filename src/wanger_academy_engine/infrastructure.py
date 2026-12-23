@@ -675,13 +675,16 @@ class _RedactionFilter(logging.Filter):
         return True
 
 
-def configure_logging(log_path: str | Path, *, level: int = logging.INFO) -> logging.Logger:
+def configure_logging(
+    log_path: str | Path, *, level: int = logging.INFO,
+    logger_name: str = "wanger_academy",
+) -> logging.Logger:
     """Configure rotating UTF-8 logs with best-effort secret redaction."""
     path = Path(log_path)
     path.parent.mkdir(parents=True, exist_ok=True)
     if os.name == "posix":
         os.chmod(path.parent, 0o700)
-    logger = logging.getLogger("wanger_academy")
+    logger = logging.getLogger(logger_name)
     logger.setLevel(level)
     logger.propagate = False
     if not logger.handlers:
