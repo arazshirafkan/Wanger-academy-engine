@@ -3,7 +3,7 @@
 import json
 import sqlite3
 from datetime import UTC, datetime
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from pypdf import PdfWriter
@@ -183,7 +183,7 @@ def test_candidate_conflict_recommendation_persistence_and_review(tmp_path):
     )
     claim_service.add_evidence_passage(
         canonical_claim.claim_id,
-        __import__("uuid").UUID(candidate["source_id"]),
+        UUID(candidate["source_id"]),
         relationship=EvidenceRelationship.SUPPORTS,
         location=location,
         excerpt_text=candidate["statement"][:500],
