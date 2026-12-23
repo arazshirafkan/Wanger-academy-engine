@@ -246,7 +246,9 @@ class CrossrefSearchProvider:
                 "proceedings-article": SourceType.CONFERENCE_PAPER,
                 "report": SourceType.TECHNICAL_REPORT,
             }.get(kind, SourceType.OTHER)
-            links = item.get("link", [])
+            links = item.get("link")
+            if not isinstance(links, list):
+                links = []
             pdf_url = next(
                 (
                     link.get("URL")
