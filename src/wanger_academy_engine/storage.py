@@ -1932,10 +1932,14 @@ def _migrate_v15_to_v16(connection: sqlite3.Connection) -> None:
             ),
             created_at TEXT NOT NULL,
             reviewed_at TEXT,
+            canonical_claim_id TEXT,
+            promoted_at TEXT,
             FOREIGN KEY (intake_id)
                 REFERENCES research_intakes(intake_id) ON DELETE CASCADE,
             FOREIGN KEY (source_id)
                 REFERENCES research_sources(source_id) ON DELETE CASCADE,
+            FOREIGN KEY (canonical_claim_id)
+                REFERENCES claims(claim_id) ON DELETE SET NULL,
             UNIQUE (intake_id, page_number, start_offset, end_offset)
         )
         """
