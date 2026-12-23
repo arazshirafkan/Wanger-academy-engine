@@ -43,15 +43,15 @@ def add_analytics_parser(commands: argparse._SubParsersAction) -> None:
     imported.add_argument("csv_file", type=Path)
     imported.add_argument("--channel-id", required=True)
     imported.add_argument("--start-date", type=_parse_iso_date, required=True)
-    imported.add_argument("--end-date", type=date.fromisoformat, required=True)
+    imported.add_argument("--end-date", type=_parse_iso_date, required=True)
     imported.add_argument("--project-id")
 
     fetch = actions.add_parser(
         "fetch", help="fetch daily metrics for one video using read-only OAuth"
     )
     fetch.add_argument("--video-id", required=True)
-    fetch.add_argument("--start-date", type=date.fromisoformat, required=True)
-    fetch.add_argument("--end-date", type=date.fromisoformat, required=True)
+    fetch.add_argument("--start-date", type=_parse_iso_date, required=True)
+    fetch.add_argument("--end-date", type=_parse_iso_date, required=True)
     fetch.add_argument("--client-secrets", type=Path, required=True)
     fetch.add_argument("--account-key", default="default")
     fetch.add_argument("--project-id")
