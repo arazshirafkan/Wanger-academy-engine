@@ -591,10 +591,10 @@ before running pytest. The normal CI suite leaves this live test skipped.
 
 ## YouTube analytics and improvement
 
-Import a daily CSV export from YouTube Studio (UTF-8; include `date`,
-`video_id`, and any available recognized metric columns), or fetch one video's
-daily report with read-only OAuth. Analytics collection is explicit; nothing
-is fetched in the background.
+Import a normalized UTF-8 daily CSV (include `date`, `video_id`, and
+recognized metric columns), or fetch one video's daily report with read-only
+OAuth. Raw YouTube Studio exports may need column/date normalization before
+import. Analytics collection is explicit; nothing is fetched in the background.
 
 ~~~bash
 wanger-academy --database ./data/wanger_academy.db analytics import ./exports/video.csv --channel-id UCxxxxxxxx --start-date 2026-01-01 --end-date 2026-01-31
@@ -607,7 +607,11 @@ wanger-academy --database ./data/wanger_academy.db analytics compare EARLIER_REP
 
 The API integration requests only `yt-analytics.readonly` and
 `youtube.readonly`; its OAuth token is stored in the OS keyring. It does not
-request upload or monetization permissions. CSV imports and API fetches create
+request upload or monetization permissions. The API fetch includes views,
+watch time, average view duration/percentage, likes, comments, shares, and
+subscriber changes. YouTube Studio impressions and impression CTR are not
+included in that standard API query; those fields remain available only when
+a normalized CSV source provides them. CSV imports and API fetches create
 immutable, SHA-256-addressed snapshots in SQLite. Re-importing a period creates
 a new snapshot rather than overwriting history. Missing metrics remain null;
 weighted averages and click-through rates are not calculated as unweighted
