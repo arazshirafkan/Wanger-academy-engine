@@ -126,11 +126,10 @@ def test_rejects_symlinked_parent_directory(tmp_path):
         )
 
 
-
 def test_validates_webvtt_cue_identifiers_and_timestamps(tmp_path):
     subtitle = tmp_path / "captions.vtt"
     subtitle.write_text(
-        "WEBVTT\\n\\ncue-1\\n00:00.000 --> 00:01.000\\nHello\\n",
+        "WEBVTT\n\ncue-1\n00:00.000 --> 00:01.000\nHello\n",
         encoding="utf-8",
     )
     _validate_subtitle(subtitle)
@@ -139,7 +138,7 @@ def test_validates_webvtt_cue_identifiers_and_timestamps(tmp_path):
 def test_rejects_subtitle_with_invalid_timing(tmp_path):
     subtitle = tmp_path / "captions.srt"
     subtitle.write_text(
-        "1\\n00:00:02,000 --> 00:00:01,000\\nHello\\n",
+        "1\n00:00:02,000 --> 00:00:01,000\nHello\n",
         encoding="utf-8",
     )
     with pytest.raises(ReleasePackageError, match="timings"):
