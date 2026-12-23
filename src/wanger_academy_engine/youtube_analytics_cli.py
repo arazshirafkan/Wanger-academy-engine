@@ -78,24 +78,33 @@ def _authenticate(client_secrets: Path, account_key: str):
                 credentials = Credentials.from_authorized_user_info(
                     payload, ANALYTICS_SCOPES
                 )
-        except (ValueError, TypeError):
+        except (AttributeError, ValueError, TypeError):
             keyring.delete_password(service, account_key)
     if credentials and credentials.expired and credentials.refresh_token:
         from google.auth.transport.requests import Request
 
-        credentials.refresh(Request())
-        keyring.set_password(service, account_key, credentials.to_json())
+        try:
+            credentials.refresh(Request())
+        except Exception:
+            credentials = None
+        else:
+            keyring.set_password(service, account_key, credentials.to_json())
     if not credentials or not credentials.valid:
-        flow = InstalledAppFlow.from_client_secrets_file(
-            str(client_secrets), ANALYTICS_SCOPES
-        )
-        credentials = flow.run_local_server(
-            host="localhost",
-            port=0,
-            open_browser=True,
-            access_type="offline",
-            prompt="consent",
-        )
+        try:
+            flow = InstalledAppFlow.from_client_secrets_file(
+                str(client_secrets), ANALYTICS_SCOPES
+            )
+            credentials = flow.run_local_server(
+                host="localhost",
+                port=0,
+                open_browser=True,
+                access_type="offline",
+                prompt="consent",
+            )
+        except Exception as exc:
+            raise AnalyticsError(
+                "Google OAuth failed; check the Desktop client and consent setup"
+            ) from exc
         keyring.set_password(service, account_key, credentials.to_json())
     return credentials
 
@@ -123,9 +132,16 @@ def handle_analytics_command(args: argparse.Namespace) -> int:
             youtube = build(
                 "youtube", "v3", credentials=credentials, cache_discovery=False
             )
-            channel_response = (
-                youtube.channels().list(part="id", mine=True, maxResults=1).execute()
-            )
+            try:
+                channel_response = (
+                    youtube.channels().list(part="id", mine=True, maxResults=1).execute()
+                )
+            except Exception as exc:
+                status = getattr(getattr(exc, "resp", None), "status", None)
+                raise AnalyticsError(
+                    "YouTube channel lookup failed "
+                    f"(HTTP {status or 'unknown'}); check read-only OAuth access"
+                ) from exc
             channels = channel_response.get("items", [])
             if not channels:
                 raise AnalyticsError("the authenticated Google account has no channel")
