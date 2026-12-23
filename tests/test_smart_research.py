@@ -202,6 +202,63 @@ def test_contradiction_detector_flags_polarity_and_numeric_conflicts():
     assert all(item.review_required for item in conflicts)
 
 
+def test_contradiction_detector_normalizes_units_and_overlapping_ranges():
+    def claim(text, source_id):
+        return CandidateClaim(
+            text,
+            CandidateEvidence(
+                page=1,
+                start=0,
+                end=len(text),
+                text=text,
+                source_id=source_id,
+            ),
+        )
+
+    equivalent_pairs = (
+        (
+            claim("Concrete compressive strength is 10 mm.", "source-a"),
+            claim("Concrete compressive strength is 1 cm.", "source-b"),
+        ),
+        (
+            claim("Concrete compressive strength is 100 kPa.", "source-a"),
+            claim("Concrete compressive strength is 1 MPa.", "source-b"),
+        ),
+        (
+            claim("Concrete compressive strength is 1,000 kPa.", "source-a"),
+            claim("Concrete compressive strength is 1 MPa.", "source-b"),
+        ),
+        (
+            claim("Concrete compressive strength is 10-20 MPa.", "source-a"),
+            claim("Concrete compressive strength is 15 MPa.", "source-b"),
+        ),
+        (
+            claim("Concrete compressive strength is 100 kPa.", "source-a"),
+            claim("Concrete compressive strength is 100 kN.", "source-b"),
+        ),
+    )
+    assert all(
+        detect_potential_contradictions(pair) == () for pair in equivalent_pairs
+    )
+
+    pressure_conflict = detect_potential_contradictions(
+        (
+            claim("Concrete compressive strength is 100 kPa.", "source-a"),
+            claim("Concrete compressive strength is 2 MPa.", "source-b"),
+        )
+    )
+    range_conflict = detect_potential_contradictions(
+        (
+            claim("Concrete compressive strength is 10-20 MPa.", "source-a"),
+            claim("Concrete compressive strength is 30 MPa.", "source-b"),
+        )
+    )
+
+    assert len(pressure_conflict) == 1
+    assert "pressure" in pressure_conflict[0].reason
+    assert len(range_conflict) == 1
+
+
 def test_contradiction_detector_ignores_unrelated_claims():
     claims = (
         CandidateClaim(
