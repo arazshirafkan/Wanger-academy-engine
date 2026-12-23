@@ -535,6 +535,7 @@ def get_upload_state(
     store = UploadStateStore(database_path)
     return store.get(digest)
 
+
 def start_upload(
     package_path: str | Path,
     database_path: str | Path,
