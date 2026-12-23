@@ -83,8 +83,8 @@ def test_search_isolates_provider_failure_and_deduplicates_by_doi():
     from wanger_academy_engine.smart_research import SearchHit
 
     providers = [
-        Provider("first", [SearchHit("Bridge design", "first", doi="10.1/a")]),
-        Provider("second", [SearchHit("Bridge design research", "second", doi="10.1/a")]),
+        Provider("first", [SearchHit("Bridge design", "first", doi="10.1234/a")]),
+        Provider("second", [SearchHit("Bridge design research", "second", doi="10.1234/a")]),
         Provider("offline", error=True),
     ]
     report = SmartResearchService(providers).search("bridge design", limit=10)
@@ -106,7 +106,7 @@ def test_search_validates_query_and_limit():
 
 def test_candidate_extraction_preserves_exact_page_and_offsets():
     first = "The bridge has a measured maximum load capacity of 120 tons."
-    second = "This paragraph is descriptive and does not state a technical finding."
+    second = "A descriptive paragraph containing no technical finding or numerical observation."
     claims = extract_candidate_claims([first, second])
 
     assert len(claims) == 1
