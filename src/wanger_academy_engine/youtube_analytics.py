@@ -353,7 +353,7 @@ def get_report(database_path: str | Path, report_id: str) -> AnalyticsReport | N
         row[6],
         row[7],
         row[8],
-        row[9]
+        row[9],
     )
 
 
