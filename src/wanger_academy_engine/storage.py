@@ -1973,6 +1973,7 @@ def _migrate_v15_to_v16(connection: sqlite3.Connection) -> None:
         """
         CREATE TABLE smart_research_recommendations (
             recommendation_id TEXT PRIMARY KEY,
+            analysis_id TEXT NOT NULL,
             query TEXT NOT NULL CHECK (length(trim(query)) > 0),
             term TEXT NOT NULL CHECK (length(trim(term)) > 0),
             rationale TEXT NOT NULL,
@@ -1983,7 +1984,7 @@ def _migrate_v15_to_v16(connection: sqlite3.Connection) -> None:
             ),
             created_at TEXT NOT NULL,
             reviewed_at TEXT,
-            UNIQUE (query, term)
+            UNIQUE (analysis_id, term)
         )
         """
     )
