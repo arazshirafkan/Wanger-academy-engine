@@ -56,6 +56,7 @@ _BILINGUAL_TERM_PAIRS = (
     ("reinforced concrete", "بتن مسلح"),
     ("civil engineering", "مهندسی عمران"),
     ("structural engineering", "مهندسی سازه"),
+    ("engineering", "مهندسی"),
     ("earthquake engineering", "مهندسی زلزله"),
     ("bearing capacity", "ظرفیت باربری"),
     ("soil testing", "آزمایش خاک"),
