@@ -4,7 +4,6 @@ import argparse
 import sys
 from uuid import UUID
 
-from wanger_academy_engine.repositories import ResearchSourceRepository
 from wanger_academy_engine.research_intake_repositories import ResearchIntakeRepository
 from wanger_academy_engine.research_intake_services import (
     ResearchIntakeError,
@@ -64,7 +63,6 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
             )
             return 0
 
-        sources = ResearchSourceRepository(arguments.database)
         intakes = ResearchIntakeRepository(arguments.database)
         intake_service = ResearchIntakeService(sources, intakes, arguments.database)
         intake = intake_service.get_intake(arguments.intake_id)
