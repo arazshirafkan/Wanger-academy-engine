@@ -22,6 +22,7 @@ from wanger_academy_engine.infrastructure import (
     InfrastructureError,
     PermissionDeniedError,
     UnsafePathError,
+    UsageLedger,
 )
 from wanger_academy_engine.models import DocumentaryProject, ProjectStatus, StageType
 from wanger_academy_engine.repositories import (
@@ -53,6 +54,17 @@ class APIKeyInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     api_key: str = Field(min_length=1, max_length=4096)
+
+
+class UsageBudgetInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    monthly_requests: int = Field(default=100, ge=1)
+    monthly_input_tokens: int = Field(default=200000, ge=1)
+    monthly_output_tokens: int = Field(default=100000, ge=1)
+    monthly_cost_usd: float | None = Field(default=None, ge=0)
+    input_price_per_million: float | None = Field(default=None, ge=0)
+    output_price_per_million: float | None = Field(default=None, ge=0)
 
 
 class AccountRoleUpdate(BaseModel):
@@ -183,6 +195,10 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         domain_database.with_name(domain_database.name + ".identity.sqlite3")
     )
     api_keys = APIKeyStore()
+    runtime_database = domain_database.with_name(
+        domain_database.name + ".runtime.sqlite3"
+    )
+    usage_ledger = UsageLedger(runtime_database)
     storage_root = Path(
         os.environ.get(
             "WANGER_FILE_STORAGE_ROOT",
@@ -335,6 +351,35 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         except LookupError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         return {"user_id": user_id, "active": False}
+
+    @app.get("/api/admin/usage/{provider}")
+    def get_usage_budget(provider: str, request: Request):
+        try:
+            identity.authorize(request.state.account, "operate")
+            return usage_ledger.summary(provider)
+        except PermissionDeniedError as exc:
+            raise HTTPException(status_code=403, detail="Permission denied") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.put("/api/admin/usage/{provider}")
+    def set_usage_budget(provider: str, payload: UsageBudgetInput, request: Request):
+        try:
+            identity.authorize(request.state.account, "operate")
+            usage_ledger.set_limits(
+                provider,
+                monthly_requests=payload.monthly_requests,
+                monthly_input_tokens=payload.monthly_input_tokens,
+                monthly_output_tokens=payload.monthly_output_tokens,
+                monthly_cost_usd=payload.monthly_cost_usd,
+                input_price_per_million=payload.input_price_per_million,
+                output_price_per_million=payload.output_price_per_million,
+            )
+            return usage_ledger.summary(provider)
+        except PermissionDeniedError as exc:
+            raise HTTPException(status_code=403, detail="Permission denied") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @app.get("/api/admin/api-keys/{provider}")
     def api_key_status(provider: str, request: Request):
