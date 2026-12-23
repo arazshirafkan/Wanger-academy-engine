@@ -1642,7 +1642,11 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         except TTSSynthesisError as exc:
             raise HTTPException(status_code=502, detail=str(exc)) from exc
-        return {"language": track.language, "provider": provider.provider_id, "voices": voices}
+        return {
+            "language": track.language,
+            "provider": provider.provider_id,
+            "voices": voices,
+        }
 
     @app.post("/api/narration/{track_id}/synthesize")
     def synthesize_narration(track_id: UUID, payload: NarrationAudioGenerate):
