@@ -168,6 +168,7 @@ def test_viewer_role_cannot_mutate_projects(tmp_path):
 
 
 def test_remote_server_binding_is_disabled_without_explicit_https(monkeypatch):
+    pytest.importorskip("fastapi")
     from wanger_academy_engine.web import run_web_server
 
     monkeypatch.delenv("WANGER_ALLOW_REMOTE", raising=False)
