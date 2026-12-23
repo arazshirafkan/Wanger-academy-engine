@@ -1,0 +1,166 @@
+"""Tests for provider-neutral smart research discovery and analysis."""
+
+import json
+
+import pytest
+
+from wanger_academy_engine.smart_research import (
+    CandidateClaim,
+    CandidateEvidence,
+    CrossrefSearchProvider,
+    OpenAlexSearchProvider,
+    SearchProviderError,
+    SearchReport,
+    SmartResearchService,
+    detect_potential_contradictions,
+    extract_candidate_claims,
+    recommend_complementary_topics,
+)
+
+
+def test_crossref_provider_normalizes_scholarly_metadata():
+    payload = {
+        "message": {
+            "items": [{
+                "DOI": "10.5555/bridge.2024",
+                "title": ["Bridge load behaviour"],
+                "author": [{"given": "Ada", "family": "Lovelace"}],
+                "published": {"date-parts": [[2024, 5, 2]]},
+                "URL": "https://doi.org/10.5555/bridge.2024",
+                "type": "journal-article",
+            }]
+        }
+    }
+    provider = CrossrefSearchProvider(
+        http_get=lambda url: json.dumps(payload).encode()
+    )
+
+    results = provider.search("bridge loads", 10)
+
+    assert len(results) == 1
+    assert results[0].doi == "10.5555/bridge.2024"
+    assert results[0].authors == ("Ada Lovelace",)
+    assert results[0].publication_date.isoformat() == "2024-05-02"
+
+
+def test_openalex_provider_extracts_authorship_and_citation_count():
+    payload = {
+        "results": [{
+            "title": "Concrete durability",
+            "doi": "https://doi.org/10.1234/concrete",
+            "publication_date": "2022-03-01",
+            "authorships": [
+                {"author": {"display_name": "Research Group"}}
+            ],
+            "primary_location": {"landing_page_url": "https://example.org/paper"},
+            "cited_by_count": 12,
+        }]
+    }
+    provider = OpenAlexSearchProvider(
+        http_get=lambda url: json.dumps(payload).encode()
+    )
+
+    hit = provider.search("concrete", 5)[0]
+
+    assert hit.doi == "10.1234/concrete"
+    assert hit.authors == ("Research Group",)
+    assert hit.cited_by_count == 12
+    assert hit.publication_date.isoformat() == "2022-03-01"
+
+
+def test_search_isolates_provider_failure_and_deduplicates_by_doi():
+    class Provider:
+        def __init__(self, name, results=None, error=False):
+            self.name = name
+            self.results = results or []
+            self.error = error
+
+        def search(self, query, limit):
+            if self.error:
+                raise SearchProviderError("temporarily unavailable")
+            return self.results[:limit]
+
+    from wanger_academy_engine.smart_research import SearchHit
+
+    providers = [
+        Provider("first", [SearchHit("Bridge design", "first", doi="10.1/a")]),
+        Provider("second", [SearchHit("Bridge design research", "second", doi="10.1/a")]),
+        Provider("offline", error=True),
+    ]
+    report = SmartResearchService(providers).search("bridge design", limit=10)
+
+    assert isinstance(report, SearchReport)
+    assert len(report.results) == 1
+    assert report.results[0].provider == "second"
+    assert len(report.failures) == 1
+    assert report.failures[0].provider == "offline"
+
+
+def test_search_validates_query_and_limit():
+    service = SmartResearchService(providers=[])
+    with pytest.raises(ValueError):
+        service.search(" ")
+    with pytest.raises(ValueError):
+        service.search("bridge", limit=0)
+
+
+def test_candidate_extraction_preserves_exact_page_and_offsets():
+    first = "The bridge has a measured maximum load capacity of 120 tons."
+    second = "This paragraph is descriptive and does not state a technical finding."
+    claims = extract_candidate_claims([first, second])
+
+    assert len(claims) == 1
+    assert claims[0].text == first
+    assert claims[0].evidence.page == 1
+    assert claims[0].evidence.start == 0
+    assert claims[0].evidence.end == len(first)
+    assert claims[0].evidence.text == first
+
+
+def test_candidate_extraction_enforces_document_size_limit():
+    with pytest.raises(ValueError, match="character limit"):
+        extract_candidate_claims(["x" * 100], max_characters=10)
+
+
+def test_contradiction_detector_flags_polarity_and_numeric_conflicts():
+    claims = extract_candidate_claims([
+        "The bridge has a maximum load capacity of 100 tons.",
+        "The bridge does not have a maximum load capacity of 100 tons.",
+        "The bridge has a maximum load capacity of 200 tons.",
+    ])
+
+    conflicts = detect_potential_contradictions(claims)
+
+    assert any("negation" in item.reason for item in conflicts)
+    assert any("numeric" in item.reason for item in conflicts)
+    assert all(item.review_required for item in conflicts)
+
+
+def test_contradiction_detector_ignores_unrelated_claims():
+    claims = (
+        CandidateClaim("Concrete gains strength over time.", CandidateEvidence(1, 0, 37, "Concrete gains strength over time.")),
+        CandidateClaim("Wind speed increased in the region.", CandidateEvidence(2, 0, 37, "Wind speed increased in the region.")),
+    )
+
+    assert detect_potential_contradictions(claims) == ()
+
+
+def test_recommendations_are_deterministic_and_include_page_rationale():
+    claims = extract_candidate_claims([
+        "Bridge foundations require geotechnical investigation and soil testing.",
+        "Geotechnical investigation measures soil settlement and bearing capacity.",
+    ])
+
+    recommendations = recommend_complementary_topics("bridge foundations", claims)
+
+    assert recommendations
+    assert recommendations == recommend_complementary_topics("bridge foundations", claims)
+    assert all(item.evidence_pages for item in recommendations)
+    assert all(item.term not in {"bridge", "foundations"} for item in recommendations)
+
+
+def test_recommendations_validate_inputs():
+    with pytest.raises(ValueError):
+        recommend_complementary_topics("", [])
+    with pytest.raises(ValueError):
+        recommend_complementary_topics("bridge", [], limit=0)
