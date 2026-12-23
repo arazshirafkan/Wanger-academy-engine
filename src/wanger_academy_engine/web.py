@@ -1,7 +1,7 @@
 """Optional local web application for Wanger Academy Engine."""
 
-from datetime import date
 import os
+from datetime import date
 from urllib.parse import urlparse
 from pathlib import Path
 from uuid import UUID
