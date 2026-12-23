@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -87,7 +88,7 @@ def test_file_store_rejects_symlink_escape(tmp_path: Path):
 
 def test_database_backup_and_restore_are_integrity_checked(tmp_path: Path):
     source = tmp_path / "source.sqlite"
-    with sqlite3.connect(source) as db:
+    with closing(sqlite3.connect(source)) as db:
         db.execute("CREATE TABLE sample(value TEXT)")
         db.execute("INSERT INTO sample VALUES ('preserved')")
         db.execute("PRAGMA user_version=19")
