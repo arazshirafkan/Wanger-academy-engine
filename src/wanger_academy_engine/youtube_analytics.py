@@ -509,9 +509,39 @@ def compare_reports(
                     ((after - before) / before * 100) if before else None
                 ),
             }
+    coverage_warnings = []
+    for label, report in (("earlier", earlier), ("later", later)):
+        if (
+            report.coverage_start > report.period_start
+            or report.coverage_end < report.period_end
+        ):
+            coverage_warnings.append(
+                f"{label} report has incomplete returned-date coverage "
+                f"({report.coverage_start} to {report.coverage_end})"
+            )
+    if (
+        (earlier.coverage_end - earlier.coverage_start).days
+        != (later.coverage_end - later.coverage_start).days
+    ):
+        coverage_warnings.append(
+            "returned data coverage durations differ; interpret period deltas cautiously"
+        )
     return {
         "earlier_report": earlier_id,
         "later_report": later_id,
+        "earlier_period": {
+            "requested_start": earlier.period_start.isoformat(),
+            "requested_end": earlier.period_end.isoformat(),
+            "data_start": earlier.coverage_start.isoformat(),
+            "data_end": earlier.coverage_end.isoformat(),
+        },
+        "later_period": {
+            "requested_start": later.period_start.isoformat(),
+            "requested_end": later.period_end.isoformat(),
+            "data_start": later.coverage_start.isoformat(),
+            "data_end": later.coverage_end.isoformat(),
+        },
+        "coverage_warnings": coverage_warnings,
         "deltas": deltas,
         "recommendations": improvement_recommendations(old, new),
     }
