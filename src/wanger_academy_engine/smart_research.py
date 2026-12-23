@@ -194,7 +194,7 @@ class CrossrefSearchProvider:
         try:
             payload = json.loads(self._http_get(url))
             items = payload["message"]["items"]
-        except (KeyError, TypeError, ValueError, UnicodeDecodeError) as exc:
+        except (KeyError, TypeError, ValueError) as exc:
             raise SearchProviderError(
                 f"Invalid Crossref search response: {exc}"
             ) from exc
@@ -265,7 +265,7 @@ class OpenAlexSearchProvider:
         try:
             payload = json.loads(self._http_get(url))
             items = payload["results"]
-        except (KeyError, TypeError, ValueError, UnicodeDecodeError) as exc:
+        except (KeyError, TypeError, ValueError) as exc:
             raise SearchProviderError(
                 f"Invalid OpenAlex search response: {exc}"
             ) from exc
