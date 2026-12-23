@@ -587,9 +587,14 @@ class GoogleAnalyticsProvider:
             from googleapiclient.discovery import build
         except ImportError as exc:
             raise AnalyticsError("install the 'youtube' optional dependencies") from exc
-        self.client = build(
-            "youtubeAnalytics", "v2", credentials=credentials, cache_discovery=False
-        )
+        try:
+            self.client = build(
+                "youtubeAnalytics", "v2", credentials=credentials, cache_discovery=False
+            )
+        except Exception as exc:
+            raise AnalyticsError(
+                "could not initialize the YouTube Analytics API client"
+            ) from exc
 
     def daily_video_report(
         self, video_id: str, start_date: date, end_date: date
