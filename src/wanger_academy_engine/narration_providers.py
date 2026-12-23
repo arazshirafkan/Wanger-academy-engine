@@ -171,9 +171,7 @@ class EspeakNGProvider:
                     if completed.stderr
                     else ""
                 )
-                detail = (
-                    stderr or "eSpeak NG did not create a WAV file"
-                )[-500:]
+                detail = (stderr or "eSpeak NG did not create a WAV file")[-500:]
                 raise TTSSynthesisError(f"Local speech synthesis failed: {detail}")
             try:
                 with wave.open(output, "rb") as audio:
