@@ -1,5 +1,7 @@
 """Tests for revision-bound narration, pronunciation review, and subtitles."""
 
+import sqlite3
+
 import pytest
 
 from wanger_academy_engine.citation_repositories import CitationRepository
@@ -309,6 +311,10 @@ def test_tts_generates_track_audio_and_regenerates_one_segment(tmp_path, monkeyp
     assert generated["rights_status"] == "pending"
     assert len(provider.requests) == 2
     assert all(item.timing_source == "tts" for item in narration.list_segments(track.track_id))
+    assert any(
+        item.code == "tts_timing_review" and item.severity == "blocker"
+        for item in narration.readiness(track.track_id)
+    )
     assert files.read(latest_segment_audio(narration, track.track_id)[str(segments[0].segment_id)]["path"]).startswith(b"MP3:")
     assert latest_track_audio(narration, visuals, track)["asset_id"] == generated["asset_id"]
     audio_asset = next(
@@ -356,3 +362,71 @@ def test_tts_generation_requires_full_track_before_partial_regeneration(tmp_path
             tone="neutral",
             segment_id=segment.segment_id,
         )
+
+
+
+def test_v19_database_migrates_narration_timing_without_data_loss(tmp_path):
+    database = tmp_path / "v19-narration.sqlite3"
+    _, _, revision = _approved_script(database)
+    narration = NarrationService(NarrationRepository(database))
+    track = narration.create_track(revision.revision_id)
+    before = narration.list_segments(track.track_id)
+
+    with sqlite3.connect(database) as connection:
+        connection.execute("DROP INDEX idx_narration_segments_order")
+        connection.execute(
+            "ALTER TABLE narration_segments RENAME TO narration_segments_v20"
+        )
+        connection.execute(
+            """
+            CREATE TABLE narration_segments (
+                segment_id TEXT PRIMARY KEY,
+                track_id TEXT NOT NULL,
+                revision_section_id TEXT NOT NULL,
+                section_key TEXT NOT NULL,
+                title TEXT NOT NULL,
+                text TEXT NOT NULL CHECK (length(trim(text)) > 0),
+                position INTEGER NOT NULL CHECK (position >= 0),
+                word_count INTEGER NOT NULL CHECK (word_count > 0),
+                start_ms INTEGER NOT NULL CHECK (start_ms >= 0),
+                end_ms INTEGER NOT NULL CHECK (end_ms > start_ms),
+                timing_source TEXT NOT NULL CHECK (
+                    timing_source IN ('estimated', 'manual')
+                ),
+                FOREIGN KEY (track_id)
+                    REFERENCES narration_tracks(track_id) ON DELETE CASCADE,
+                FOREIGN KEY (revision_section_id)
+                    REFERENCES document_revision_sections(revision_section_id)
+                    ON DELETE RESTRICT,
+                UNIQUE (track_id, position)
+            )
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO narration_segments
+            SELECT * FROM narration_segments_v20
+            """
+        )
+        connection.execute("DROP TABLE narration_segments_v20")
+        connection.execute(
+            """
+            CREATE INDEX idx_narration_segments_order
+            ON narration_segments(track_id, position, segment_id)
+            """
+        )
+        connection.execute("PRAGMA user_version = 19")
+
+    from wanger_academy_engine.storage import initialize_database
+
+    initialize_database(database)
+    after = narration.list_segments(track.track_id)
+    assert [(item.text, item.start_ms, item.end_ms) for item in after] == [
+        (item.text, item.start_ms, item.end_ms) for item in before
+    ]
+    assert narration.set_timing(
+        after[0].segment_id,
+        after[0].start_ms,
+        after[0].end_ms,
+        timing_source="tts",
+    ).timing_source == "tts"
