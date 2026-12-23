@@ -50,7 +50,7 @@ def test_technical_diagram_is_valid_escaped_svg():
     )
     assert svg.startswith('<svg xmlns="http://www.w3.org/2000/svg"')
     assert "Deck &amp; slab" in svg
-    assert svg.count("<rect") == 3
+    assert svg.count("<rect") == 4
     assert "marker-end" in svg
 
 
@@ -70,7 +70,7 @@ def test_infographic_escapes_user_supplied_facts():
     )
     assert "30 MPa &amp; above" in svg
     assert "&lt;bridges&gt;" in svg
-    assert svg.count("<rect") == 2
+    assert svg.count("<rect") == 3
 
 
 def test_styles_have_consistent_palette_contract():
