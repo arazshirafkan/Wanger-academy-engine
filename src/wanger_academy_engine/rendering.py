@@ -541,6 +541,8 @@ def _validate_manifest(manifest: dict[str, Any]) -> None:
             )
         music_id = timeline["background_music_asset_id"]
         manifest_music = manifest.get("background_music")
+        if manifest_music is not None and not isinstance(manifest_music, dict):
+            raise RenderExecutionError("manifest background music is invalid")
         if music_id != (
             manifest_music.get("asset_id") if manifest_music is not None else None
         ):
