@@ -261,6 +261,7 @@ def test_narration_cli_creates_and_lists_tracks(tmp_path, capsys):
     assert result == 0
     assert "revision" in capsys.readouterr().out
 
+
 class _FakeSpeechProvider:
     provider_id = "fake-tts"
 
@@ -455,7 +456,6 @@ def test_v19_database_migrates_narration_timing_without_data_loss(tmp_path):
     )
 
 
-
 def test_espeak_adapter_discovers_local_voices_and_generates_measured_wav(
     monkeypatch,
 ):
@@ -565,6 +565,7 @@ def test_tts_web_api_lists_voices_generates_and_streams_audio(tmp_path, monkeypa
     workspace = client.get(f"/api/narration/{track.track_id}")
     assert workspace.status_code == 200
     assert workspace.json()["audio"]["asset_id"] == result["asset_id"]
+
 
 def _wav_bytes(frame_count, sample_rate=22050):
     output = io.BytesIO()
