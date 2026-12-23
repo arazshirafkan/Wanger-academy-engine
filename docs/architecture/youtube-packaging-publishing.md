@@ -111,12 +111,19 @@ The package workflow is complete, deterministic, secure, documented, and tested.
 - The CLI supports offline packaging and approval-gated `youtube upload start`.
 - Resumable session URLs are held in the OS keyring; acknowledged byte offsets are
   persisted in SQLite after each chunk and restored when resuming.
-- YouTube's API does not provide an idempotency key for `videos.insert`.
-  If a process loses the session before a video ID is confirmed, the engine blocks
-  a second create attempt and requires operator reconciliation in YouTube Studio.
+- YouTube's API does not provide an idempotency key for `videos.insert`. The
+  uploader appends an exact SHA-256 release marker to the uploaded description.
+  If a process loses the session before a video ID is confirmed, the engine scans
+  the channel's 500 most recent uploads and verifies the exact marker. No match or
+  multiple matches blocks a second create attempt and requires operator review.
 - The scheduler maps a future timezone-aware timestamp to `status.publishAt`
   while keeping `privacyStatus=private`. This depends on the channel/API project
   being eligible for the requested YouTube Data API operation.
+- OAuth requests `youtube.upload` and `youtube.readonly` for upload and remote
+  reconciliation. Caption upload adds `youtube.force-ssl` only when explicitly
+  requested with `--upload-captions`.
+- The live integration test is opt-in and private-only; normal CI exercises the
+  provider using fake Google API resources.
 - Thumbnail assets are uploaded after the video ID is confirmed using the
   least-privilege `youtube.upload` scope.
 - Subtitle tracks are uploaded only when the operator supplies
