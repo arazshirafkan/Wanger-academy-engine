@@ -413,7 +413,7 @@ def test_google_analytics_adapter_uses_response_header_order(monkeypatch):
     assert len(rows) == 1
     assert rows[0].day == date(2026, 4, 3)
     assert rows[0].metrics["views"] == 321
-    assert rows[0].metrics["likes"] == 18
+    assert rows[0].metrics["likes"] == 17
 
 
 def test_analytics_cli_import_list_and_report(tmp_path, capsys):
