@@ -1,11 +1,14 @@
 """Tests for provider-neutral smart research discovery and analysis."""
 
 import json
+import sqlite3
 
 import pytest
 from pypdf import PdfWriter
 
-from wanger_academy_engine.repositories import ResearchSourceRepository
+from wanger_academy_engine.models import DocumentaryProject
+from wanger_academy_engine.repositories import ProjectRepository, ResearchSourceRepository
+from wanger_academy_engine.storage import SCHEMA_VERSION, initialize_database
 from wanger_academy_engine.research_intake_repositories import ResearchIntakeRepository
 from wanger_academy_engine.research_intake_services import ResearchIntakeService
 from wanger_academy_engine.smart_research import (
@@ -263,3 +266,46 @@ def test_cross_source_mode_ignores_same_source_and_flags_independent_sources():
     assert detect_potential_contradictions(
         [first, other_source], require_distinct_sources=True
     )
+
+
+
+def test_schema_v15_migration_adds_smart_research_tables_and_preserves_data(
+    tmp_path,
+):
+    database = tmp_path / "v15-migration.sqlite3"
+    project = DocumentaryProject(title="Preserved project")
+    ProjectRepository(database).save(project)
+
+    with sqlite3.connect(database) as connection:
+        for table in (
+            "smart_research_review_events",
+            "smart_research_recommendations",
+            "smart_research_conflicts",
+            "smart_research_candidates",
+            "smart_research_results",
+            "smart_research_runs",
+        ):
+            connection.execute(f"DROP TABLE IF EXISTS {table}")
+        connection.execute("PRAGMA user_version = 15")
+
+    initialize_database(database)
+
+    with sqlite3.connect(database) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            )
+        }
+        violations = connection.execute("PRAGMA foreign_key_check").fetchall()
+
+    assert version == SCHEMA_VERSION == 16
+    assert "smart_research_runs" in tables
+    assert "smart_research_results" in tables
+    assert "smart_research_candidates" in tables
+    assert "smart_research_conflicts" in tables
+    assert "smart_research_recommendations" in tables
+    assert "smart_research_review_events" in tables
+    assert violations == []
+    assert ProjectRepository(database).get_by_id(project.project_id) == project
