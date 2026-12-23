@@ -204,7 +204,8 @@ class DocumentStore:
         if media_type not in {
             "application/pdf", "image/png", "image/jpeg", "image/webp",
             "image/tiff", "text/plain", "text/markdown",
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/vnd.openxmlformats-officedocument."
+                "wordprocessingml.document",
         }:
             raise DocumentError("Unsupported document type")
         version = int(current["version"]) + 1
