@@ -139,7 +139,9 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
             source = sources.get_source(intake.source_id)
             pages = intake_service.read_extracted_pages(intake_id)
             candidates = extract_candidate_claims(
-                pages, source_id=str(intake.source_id)
+                pages,
+                source_id=str(intake.source_id),
+                intake_id=str(intake.intake_id),
             )
             all_candidates.extend(candidates)
             print(
