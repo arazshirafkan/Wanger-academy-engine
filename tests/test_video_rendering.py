@@ -511,3 +511,98 @@ def test_web_motion_timeline_is_project_scoped_and_embedded_in_render_manifest(
     )
     assert manifest.status_code == 201, manifest.text
     assert manifest.json()["manifest_sha256"]
+
+
+def test_real_ffmpeg_motion_smoke_when_binary_is_available(tmp_path):
+    import shutil
+    import struct
+    import wave
+    import zlib
+
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg is None:
+        pytest.skip("FFmpeg is not installed on this runner")
+
+    def png_chunk(kind, payload):
+        return (
+            struct.pack(">I", len(payload))
+            + kind
+            + payload
+            + struct.pack(">I", zlib.crc32(kind + payload) & 0xFFFFFFFF)
+        )
+
+    def write_png(path, rgb):
+        raw = b"\x00" + bytes(rgb)
+        payload = (
+            b"\x89PNG\r\n\x1a\n"
+            + png_chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
+            + png_chunk(b"IDAT", zlib.compress(raw))
+            + png_chunk(b"IEND", b"")
+        )
+        path.write_bytes(payload)
+
+    database, board, track, audio_asset, image, audio = _approved_production(tmp_path)
+    write_png(image, (80, 130, 180))
+    with wave.open(str(audio), "wb") as stream:
+        stream.setnchannels(1)
+        stream.setsampwidth(2)
+        stream.setframerate(8000)
+        stream.writeframes(b"\x00\x00" * 8000 * 4)
+    with database_connection(database) as connection:
+        connection.execute(
+            "UPDATE visual_assets SET sha256=? WHERE local_path=?",
+            (hashlib.sha256(image.read_bytes()).hexdigest(), str(image)),
+        )
+        connection.execute(
+            "UPDATE visual_assets SET sha256=? WHERE asset_id=?",
+            (hashlib.sha256(audio.read_bytes()).hexdigest(), str(audio_asset.asset_id)),
+        )
+        first_scene = connection.execute(
+            "SELECT scene_id, section_id FROM visual_scenes WHERE storyboard_id=?",
+            (str(board.storyboard_id),),
+        ).fetchone()
+    second_image = tmp_path / "second.png"
+    write_png(second_image, (180, 110, 70))
+    visuals = VisualRepository(database)
+    second_asset = visuals.create_asset(
+        board.project_id,
+        title="Second frame",
+        asset_type=VisualAssetType.IMAGE,
+        local_path=str(second_image),
+        sha256=hashlib.sha256(second_image.read_bytes()).hexdigest(),
+        rights_holder="Test studio",
+        rights_status=RightsStatus.CLEARED,
+        notes="Test fixture.",
+    )
+    second_scene = visuals.add_scene(
+        board.storyboard_id,
+        UUID(first_scene[1]),
+        scene_key="second-frame",
+        title="Second frame",
+        visual_brief="A second visual frame.",
+        position=1,
+    )
+    visuals.attach_asset(second_scene.scene_id, second_asset.asset_id)
+    timeline = build_motion_timeline(
+        database,
+        board.storyboard_id,
+        camera_motion="zoom_in",
+        transition="fade",
+        transition_ms=250,
+        effect="contrast",
+    )
+    manifest = build_render_manifest(
+        database,
+        board.storyboard_id,
+        track.track_id,
+        audio_asset.asset_id,
+        tmp_path / "real-motion.mp4",
+        width=640,
+        height=360,
+        fps=15,
+        motion_timeline=timeline,
+    )
+    manifest_path = save_render_manifest(manifest, tmp_path / "real-motion.json")
+    output = execute_render_manifest(manifest_path, ffmpeg_executable=ffmpeg)
+    assert output.is_file()
+    assert output.stat().st_size > 1000
