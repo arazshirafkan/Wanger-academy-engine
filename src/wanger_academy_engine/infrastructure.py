@@ -915,7 +915,9 @@ class APIKeyStore:
         try:
             keyring.set_password(self.service_name, provider, api_key)
         except keyring.errors.KeyringError as exc:
-            raise InfrastructureError("the operating-system keyring is unavailable") from exc
+            raise InfrastructureError(
+                "the operating-system keyring is unavailable"
+            ) from exc
 
     def get(self, provider: str) -> str | None:
         provider = self._provider_name(provider)
