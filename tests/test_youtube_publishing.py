@@ -551,3 +551,21 @@ def test_authentication_refreshes_expired_keyring_token(monkeypatch):
     assert result is credentials
     assert credentials.valid is True
     assert stored[0][2] == "refreshed-token-json"
+
+
+
+def test_new_upload_embeds_exact_release_marker_in_description(tmp_path):
+    package = make_package(tmp_path)
+    from wanger_academy_engine.youtube_publishing import _load_release
+
+    _release, digest = _load_release(package)
+
+    class MarkerProvider(CompletedProvider):
+        def begin(self, package, metadata, visibility):
+            assert f"[Wanger Release ID: {digest}]" in metadata["description"]
+            return "completed:marked-video"
+
+    state = start_upload(
+        package, tmp_path / "marker.db", MarkerProvider(), approved=True
+    )
+    assert state.video_id == "marked-video"
