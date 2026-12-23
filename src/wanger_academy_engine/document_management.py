@@ -328,8 +328,10 @@ class DocumentStore:
         return self.file_store.read(str(item["storage_path"]))
 
     def preview_info(self, document_id: UUID, version: int | None = None):
-        item = self.get(document_id) if version is None else self._version_row(
-            str(document_id), version
+        item = (
+            self.get(document_id)
+            if version is None
+            else self._version_row(str(document_id), version)
         )
         return item
 
@@ -356,8 +358,10 @@ class DocumentStore:
     def extract(
         self, document_id: UUID, version: int | None = None
     ) -> dict[str, object]:
-        item = self.get(document_id) if version is None else self._version_row(
-            str(document_id), version
+        item = (
+            self.get(document_id)
+            if version is None
+            else self._version_row(str(document_id), version)
         )
         data = self.file_store.read(str(item["storage_path"]))
         media_type = (
@@ -415,8 +419,10 @@ class DocumentStore:
     def ocr(
         self, document_id: UUID, version: int | None = None, language: str = "eng"
     ) -> dict[str, object]:
-        item = self.get(document_id) if version is None else self._version_row(
-            str(document_id), version
+        item = (
+            self.get(document_id)
+            if version is None
+            else self._version_row(str(document_id), version)
         )
         data = self.file_store.read(str(item["storage_path"]))
         try:
@@ -522,8 +528,10 @@ class DocumentStore:
     def analyze_technical(
         self, document_id: UUID, version: int | None = None
     ) -> dict[str, object]:
-        item = self.get(document_id) if version is None else self._version_row(
-            str(document_id), version
+        item = (
+            self.get(document_id)
+            if version is None
+            else self._version_row(str(document_id), version)
         )
         with self._connect() as db:
             row = db.execute(
