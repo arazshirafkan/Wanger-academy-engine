@@ -535,6 +535,18 @@ def _validate_manifest(manifest: dict[str, Any]) -> None:
             )
         except MotionTimelineError as exc:
             raise RenderExecutionError(str(exc)) from exc
+        if timeline["storyboard_id"] != manifest.get("storyboard_id"):
+            raise RenderExecutionError(
+                "motion timeline belongs to a different storyboard"
+            )
+        music_id = timeline["background_music_asset_id"]
+        manifest_music = manifest.get("background_music")
+        if music_id != (
+            manifest_music.get("asset_id") if manifest_music is not None else None
+        ):
+            raise RenderExecutionError(
+                "motion timeline background music does not match manifest audio"
+            )
         composed_duration_ms = scenes[0]["duration_ms"]
         for index, (scene, motion) in enumerate(
             zip(scenes, timeline["scenes"], strict=True)
