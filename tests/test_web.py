@@ -327,6 +327,8 @@ def test_web_visual_image_generation_reports_unconfigured_provider(
 def test_web_visual_image_generation_uses_local_provider_and_persists_metadata(
     tmp_path, monkeypatch
 ):
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
     from wanger_academy_engine import web
 
     class FakeProvider:
