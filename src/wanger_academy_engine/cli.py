@@ -18,9 +18,9 @@ from wanger_academy_engine.claim_cli import add_claim_parser, handle_claim_comma
 from wanger_academy_engine.infrastructure import (
     APIKeyStore,
     DatabaseBackup,
+    InfrastructureError,
     JobQueue,
     JobWorker,
-    InfrastructureError,
     ResourceGovernor,
     ResourceLimits,
     UsageLedger,
