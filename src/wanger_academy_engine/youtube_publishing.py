@@ -15,6 +15,7 @@ from typing import Any, Protocol
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 SCOPE = ["https://www.googleapis.com/auth/youtube.upload"]
+CAPTIONS_SCOPE = "https://www.googleapis.com/auth/youtube.force-ssl"
 CHUNK_SIZE = 8 * 1024 * 1024
 MAX_RETRIES = 5
 
@@ -136,15 +137,22 @@ class UploadStateStore:
 class GoogleYouTubeProvider:
     """Official Google API client adapter using a keyring-backed OAuth refresh token."""
 
-    def __init__(self, credentials: Any):
+    def __init__(self, credentials: Any, *, upload_captions: bool = False):
         try:
             from googleapiclient.discovery import build
         except ImportError as exc:
             raise PublishingError("install the 'youtube' optional dependencies first") from exc
         self.client = build("youtube", "v3", credentials=credentials, cache_discovery=False)
+        self.upload_captions = upload_captions
 
     @staticmethod
-    def authenticate(client_secrets: str, account_key: str = "default"):
+    def authenticate(
+        client_secrets: str,
+        account_key: str = "default",
+        *,
+        include_captions: bool = False,
+    ):
+        scopes = [*SCOPE, CAPTIONS_SCOPE] if include_captions else SCOPE
         try:
             import keyring
             from google_auth_oauthlib.flow import InstalledAppFlow
@@ -156,7 +164,13 @@ class GoogleYouTubeProvider:
         if token:
             try:
                 payload = json.loads(token)
-                credentials = Credentials.from_authorized_user_info(payload, SCOPE)
+                granted = set(payload.get("scopes", []))
+                if not set(scopes).issubset(granted):
+                    credentials = None
+                else:
+                    credentials = Credentials.from_authorized_user_info(
+                        payload, scopes
+                    )
             except (ValueError, TypeError):
                 keyring.delete_password("wanger-academy-youtube", account_key)
         if credentials and credentials.expired and credentials.refresh_token:
@@ -164,7 +178,7 @@ class GoogleYouTubeProvider:
             credentials.refresh(Request())
             keyring.set_password("wanger-academy-youtube", account_key, credentials.to_json())
         if not credentials or not credentials.valid:
-            flow = InstalledAppFlow.from_client_secrets_file(client_secrets, SCOPE)
+            flow = InstalledAppFlow.from_client_secrets_file(client_secrets, scopes)
             credentials = flow.run_local_server(host="localhost", port=0, open_browser=True, access_type="offline", prompt="consent")
             keyring.set_password("wanger-academy-youtube", account_key, credentials.to_json())
         return credentials
@@ -245,6 +259,40 @@ class GoogleYouTubeProvider:
             self.client.thumbnails().set(
                 videoId=video_id, media_body=media
             ).execute(num_retries=MAX_RETRIES)
+        if self.upload_captions:
+            for name, info in release.get("files", {}).items():
+                if not name.startswith("subtitles."):
+                    continue
+                subtitle_path = package / name
+                digest = hashlib.sha256(subtitle_path.read_bytes()).hexdigest()[:12]
+                language = release["metadata"]["language"]
+                track_name = f"Wanger {language} {digest}"
+                tracks = self.client.captions().list(
+                    part="snippet", videoId=video_id
+                ).execute(num_retries=MAX_RETRIES)
+                exists = any(
+                    item.get("snippet", {}).get("name") == track_name
+                    and item.get("snippet", {}).get("language") == language
+                    for item in tracks.get("items", [])
+                )
+                if exists:
+                    continue
+                caption_media = MediaFileUpload(
+                    str(subtitle_path),
+                    mimetype="application/octet-stream",
+                    resumable=False,
+                )
+                self.client.captions().insert(
+                    part="snippet",
+                    body={
+                        "snippet": {
+                            "videoId": video_id,
+                            "language": language,
+                            "name": track_name,
+                        }
+                    },
+                    media_body=caption_media,
+                ).execute(num_retries=MAX_RETRIES)
 
     def reconcile(self, release_digest: str) -> str | None:
         # YouTube has no idempotency key for videos.insert. Never guess based on
