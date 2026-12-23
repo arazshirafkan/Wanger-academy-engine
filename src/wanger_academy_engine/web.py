@@ -377,7 +377,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         try:
             content_length = int(raw_length)
         except ValueError as exc:
-            raise HTTPException(status_code=400, detail="Invalid Content-Length") from exc
+            raise HTTPException(
+                status_code=400, detail="Invalid Content-Length"
+            ) from exc
         if content_length < 0 or content_length > files.max_file_bytes:
             raise HTTPException(
                 status_code=413, detail="File exceeds configured size limit"
