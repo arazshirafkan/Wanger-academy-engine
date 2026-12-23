@@ -1,0 +1,151 @@
+from __future__ import annotations
+
+import sqlite3
+from pathlib import Path
+
+import pytest
+
+from wanger_academy_engine.infrastructure import (
+    AccountLockedError,
+    AuthenticationError,
+    DatabaseBackup,
+    FileStore,
+    IdentityStore,
+    JobQueue,
+    PermissionDeniedError,
+    QueueConflictError,
+    ResourceGovernor,
+    ResourceLimits,
+    UnsafePathError,
+    configure_logging,
+)
+
+
+def test_identity_passwords_sessions_and_roles(tmp_path: Path):
+    store = IdentityStore(tmp_path / "identity.sqlite")
+    owner = store.create_account("OWNER@example.test", "correct horse battery staple")
+    assert owner["role"] == "owner"
+    assert store.account_count() == 1
+    account = store.authenticate("owner@example.test", "correct horse battery staple")
+    token, _ = store.create_session(account["user_id"], ttl_seconds=3600)
+    assert store.resolve_session(token)["user_id"] == account["user_id"]
+    store.authorize(account, "manage_users")
+    with pytest.raises(PermissionDeniedError):
+        store.authorize({"role": "viewer"}, "write")
+    store.revoke_session(token)
+    assert store.resolve_session(token) is None
+
+
+def test_identity_rejects_weak_password_and_duplicate_email(tmp_path: Path):
+    store = IdentityStore(tmp_path / "identity.sqlite")
+    with pytest.raises(ValueError):
+        store.create_account("owner@example.test", "short")
+    store.create_account("owner@example.test", "correct horse battery staple")
+    with pytest.raises(ValueError, match="already exists"):
+        store.create_account("OWNER@example.test", "another secure password")
+
+
+def test_failed_logins_apply_temporary_lockout(tmp_path: Path):
+    store = IdentityStore(tmp_path / "identity.sqlite")
+    store.create_account("owner@example.test", "correct horse battery staple")
+    for _ in range(4):
+        with pytest.raises(AuthenticationError):
+            store.authenticate("owner@example.test", "incorrect password")
+    with pytest.raises(AccountLockedError):
+        store.authenticate("owner@example.test", "incorrect password")
+    with pytest.raises(AccountLockedError):
+        store.authenticate("owner@example.test", "correct horse battery staple")
+
+
+def test_file_store_confines_paths_and_hashes_content(tmp_path: Path):
+    store = FileStore(tmp_path / "private", max_file_bytes=32)
+    result = store.put("projects/demo/source.bin", b"evidence")
+    assert result["sha256"]
+    assert store.read("projects/demo/source.bin") == b"evidence"
+    with pytest.raises(UnsafePathError):
+        store.put("../outside.txt", b"no")
+    with pytest.raises(ValueError, match="size limit"):
+        store.put("too-large.bin", b"x" * 33)
+
+
+def test_file_store_rejects_symlink_escape(tmp_path: Path):
+    store = FileStore(tmp_path / "private")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    link = store.root / "escape"
+    try:
+        link.symlink_to(outside, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlink creation is not supported in this environment")
+    with pytest.raises(UnsafePathError):
+        store.put("escape/secret.txt", b"no")
+
+
+def test_database_backup_and_restore_are_integrity_checked(tmp_path: Path):
+    source = tmp_path / "source.sqlite"
+    with sqlite3.connect(source) as db:
+        db.execute("CREATE TABLE sample(value TEXT)")
+        db.execute("INSERT INTO sample VALUES ('preserved')")
+        db.execute("PRAGMA user_version=19")
+    backup = tmp_path / "backups" / "snapshot.sqlite"
+    metadata = DatabaseBackup.backup(source, backup)
+    assert metadata["sha256"]
+    restored = tmp_path / "restored.sqlite"
+    result = DatabaseBackup.restore(backup, restored)
+    assert result["schema_version"] == 19
+    with sqlite3.connect(restored) as db:
+        assert db.execute("SELECT value FROM sample").fetchone() == ("preserved",)
+    with pytest.raises(FileExistsError):
+        DatabaseBackup.backup(source, backup)
+
+
+def test_restore_rejects_corrupt_backup(tmp_path: Path):
+    corrupt = tmp_path / "broken.sqlite"
+    corrupt.write_bytes(b"not a database")
+    with pytest.raises(sqlite3.DatabaseError):
+        DatabaseBackup.restore(corrupt, tmp_path / "restored.sqlite")
+
+
+def test_job_queue_idempotency_leases_retries_and_completion(tmp_path: Path):
+    queue = JobQueue(tmp_path / "jobs.sqlite")
+    first = queue.enqueue("render", {"project_id": "p1"}, idempotency_key="render-p1")
+    assert queue.enqueue("render", {"project_id": "p1"}, idempotency_key="render-p1") == first
+    job = queue.claim("worker-1", queue_name="render", lease_seconds=60)
+    assert job["job_id"] == first
+    with pytest.raises(QueueConflictError):
+        queue.complete(first, "worker-2")
+    queue.fail(first, "worker-1", "temporary provider error", retry_delay_seconds=0)
+    retried = queue.claim("worker-2", queue_name="render", lease_seconds=60)
+    assert retried["attempt"] == 2
+    queue.complete(first, "worker-2")
+    assert queue.counts()["done"] == 1
+
+
+def test_job_queue_enforces_retry_limit(tmp_path: Path):
+    queue = JobQueue(tmp_path / "jobs.sqlite")
+    job_id = queue.enqueue("default", {"task": "test"}, max_attempts=1)
+    job = queue.claim("worker-1")
+    queue.fail(job_id, "worker-1", "failed")
+    assert queue.claim("worker-2") is None
+    assert queue.counts()["failed"] == 1
+
+
+def test_resource_governor_applies_concurrency_and_size_limits(tmp_path: Path):
+    governor = ResourceGovernor(ResourceLimits(max_parallel_jobs=1, max_input_bytes=4))
+    assert governor.acquire()
+    assert not governor.acquire()
+    governor.release()
+    source = tmp_path / "input.bin"
+    source.write_bytes(b"12345")
+    with pytest.raises(ValueError, match="resource limit"):
+        governor.validate_input(source)
+
+
+def test_logging_redacts_secret_values(tmp_path: Path):
+    path = tmp_path / "logs" / "app.log"
+    logger = configure_logging(path)
+    logger.error("request failed api_key=secret-value")
+    for handler in logger.handlers:
+        handler.flush()
+    assert "[REDACTED]" in path.read_text(encoding="utf-8")
+    assert "secret-value" not in path.read_text(encoding="utf-8")
