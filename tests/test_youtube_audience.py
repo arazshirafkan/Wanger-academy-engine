@@ -142,7 +142,7 @@ def test_invalid_audience_data_is_rejected(tmp_path, kind, headers, rows, messag
 
 
 def test_retention_requires_video_id(tmp_path):
-    with pytest.raises(AudienceAnalyticsError, match="requires a video ID"):
+    with pytest.raises(AudienceAnalyticsError, match="require a video ID"):
         save_audience_report(
             tmp_path / "missing-video.db",
             channel_id="UC123",

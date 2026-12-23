@@ -634,7 +634,7 @@ def test_v2_migration_preserves_data_through_v7(
         ("restore", "2026-04-05T06:07:08+00:00"),
         ("archive", archived_at),
     ]
-    assert version == 17
+    assert version == 18
     assert "custom_project_title_idx" in index_names
     assert violations == []
 

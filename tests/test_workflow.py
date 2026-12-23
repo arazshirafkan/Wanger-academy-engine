@@ -32,7 +32,7 @@ def setup_workflow(path):
     return project, repository, WorkflowService(repository)
 
 
-def test_fresh_schema_is_v17_and_creates_workflow_tables(tmp_path):
+def test_fresh_schema_is_v18_and_creates_workflow_tables(tmp_path):
     path = tmp_path / "fresh.sqlite3"
     initialize_database(path)
     with sqlite3.connect(path) as connection:
@@ -43,7 +43,7 @@ def test_fresh_schema_is_v17_and_creates_workflow_tables(tmp_path):
                 "SELECT name FROM sqlite_master WHERE type = 'table'"
             )
         }
-    assert version == SCHEMA_VERSION == 17
+    assert version == SCHEMA_VERSION == 18
     assert {
         "workflow_tasks",
         "workflow_task_dependencies",

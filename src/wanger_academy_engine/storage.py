@@ -2191,7 +2191,7 @@ def _migrate_v16_to_v17(connection: sqlite3.Connection) -> None:
 def _migrate_v17_to_v18(connection: sqlite3.Connection) -> None:
     """Add immutable audience-retention and traffic-source snapshots."""
     connection.execute("""
-        CREATE TABLE youtube_audience_snapshots (
+        CREATE TABLE IF NOT EXISTS youtube_audience_snapshots (
             report_id TEXT PRIMARY KEY,
             channel_id TEXT NOT NULL,
             video_id TEXT,
@@ -2210,22 +2210,22 @@ def _migrate_v17_to_v18(connection: sqlite3.Connection) -> None:
         )
     """)
     connection.execute("""
-        CREATE INDEX idx_youtube_audience_project_period
+        CREATE INDEX IF NOT EXISTS idx_youtube_audience_project_period
         ON youtube_audience_snapshots(project_id, period_start, period_end)
     """)
     connection.execute("""
-        CREATE INDEX idx_youtube_audience_channel_kind
+        CREATE INDEX IF NOT EXISTS idx_youtube_audience_channel_kind
         ON youtube_audience_snapshots(channel_id, kind, fetched_at)
     """)
     connection.execute("""
-        CREATE TRIGGER youtube_audience_snapshots_no_update
+        CREATE TRIGGER IF NOT EXISTS youtube_audience_snapshots_no_update
         BEFORE UPDATE ON youtube_audience_snapshots
         BEGIN
             SELECT RAISE(ABORT, 'youtube audience snapshots are immutable');
         END
     """)
     connection.execute("""
-        CREATE TRIGGER youtube_audience_snapshots_no_delete
+        CREATE TRIGGER IF NOT EXISTS youtube_audience_snapshots_no_delete
         BEFORE DELETE ON youtube_audience_snapshots
         BEGIN
             SELECT RAISE(ABORT, 'youtube audience snapshots are immutable');
