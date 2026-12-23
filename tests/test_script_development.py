@@ -253,6 +253,20 @@ def test_v12_to_v13_migration_preserves_existing_project(tmp_path):
             "visual_assets",
         ):
             connection.execute(f"DROP TABLE IF EXISTS {table}")
+                for trigger in (
+            "script_generation_review_reset_on_section_edit",
+            "script_generation_review_reset_on_citation_insert",
+            "script_generation_review_reset_on_citation_update",
+            "script_generation_review_reset_on_citation_delete",
+            "script_generation_review_reset_on_evidence_insert",
+            "script_generation_review_reset_on_evidence_update",
+            "script_generation_review_reset_on_evidence_delete",
+            "script_generation_review_reset_on_claim_update",
+        ):
+            connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        connection.execute("DROP TABLE IF EXISTS script_generation_sections")
+        connection.execute("DROP TABLE IF EXISTS script_generations")
+
         connection.execute("PRAGMA user_version = 12")
 
     initialize_database(database)
@@ -268,6 +282,6 @@ def test_v12_to_v13_migration_preserves_existing_project(tmp_path):
             )
         }
 
-    assert version == 18
+    assert version == 19
     assert title == "Legacy"
     assert {"script_drafts", "script_draft_events"} <= names
