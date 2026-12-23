@@ -460,6 +460,7 @@ Search public scholarly metadata providers and inspect provider-specific failure
 ~~~bash
 wanger-academy research smart search "seismic performance of reinforced concrete bridges" --limit 20
 wanger-academy research smart import-doi 10.1234/example.doi
+wanger-academy research smart fetch-pdf https://arxiv.org/pdf/2401.00001.pdf --title "Example paper" --doi 10.1234/example.doi --confirm-open-access
 ~~~
 
 Analyse candidate claims from one or more already imported local PDFs, compare
@@ -472,11 +473,15 @@ wanger-academy research smart claims <intake-uuid-1> <intake-uuid-2> --query "re
 
 The first provider adapters use the public OpenAlex and Crossref APIs without
 credentials. Search results are discovery candidates; use the DOI import command
-to add a selected DOI to the provenance-aware intake catalogue. Search ranking
-is deterministic metadata triage, not a scientific
-quality score. Claim extraction is a conservative sentence heuristic;
-potential cross-source contradictions are review leads, not verified conflicts. The current heuristic does not yet resolve units, populations, or time scope. The current
-CLI analysis is read-only and does not automatically approve claims or add
-them to the canonical evidence catalogue.
+to add a selected DOI to the provenance-aware intake catalogue. The PDF command
+requires an explicit open-access confirmation and accepts only direct HTTPS PDF
+URLs on a narrow repository allowlist. It rejects redirects, private/reserved DNS
+addresses, non-PDF responses, and oversized downloads. Search ranking is
+deterministic metadata triage, not a scientific quality score. Claim extraction
+is a conservative sentence heuristic; potential cross-source contradictions
+are review leads, not verified conflicts. The current heuristic does not yet
+resolve units, populations, or time scope. Candidate analysis is read-only and
+does not automatically approve claims or add them to the canonical evidence
+catalogue.
 
 See [Smart Research Engine design](docs/superpowers/specs/2026-12-23-smart-research-design.md).
