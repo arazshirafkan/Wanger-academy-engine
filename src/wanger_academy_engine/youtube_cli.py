@@ -5,7 +5,11 @@ import sys
 from pathlib import Path
 
 from wanger_academy_engine.youtube_packaging import build_release_package
-from wanger_academy_engine.youtube_publishing import (\n    GoogleYouTubeProvider,\n    PublishingError,\n    start_upload,\n)
+from wanger_academy_engine.youtube_publishing import (
+    GoogleYouTubeProvider,
+    PublishingError,
+    start_upload,
+)
 
 
 def add_youtube_parser(commands: argparse._SubParsersAction) -> None:
