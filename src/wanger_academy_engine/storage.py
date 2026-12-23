@@ -1820,14 +1820,14 @@ def _migrate_v14_to_v15(connection: sqlite3.Connection) -> None:
     """)
     for table in ("narration_events", "narration_pronunciation_events"):
         connection.execute(f"""
-            CREATE TRIGGER {table}_no_update
+            CREATE TRIGGER IF NOT EXISTS {table}_no_update
             BEFORE UPDATE ON {table}
             BEGIN
                 SELECT RAISE(ABORT, '{table} are append-only');
             END
         """)
         connection.execute(f"""
-            CREATE TRIGGER {table}_no_delete
+            CREATE TRIGGER IF NOT EXISTS {table}_no_delete
             BEFORE DELETE ON {table}
             BEGIN
                 SELECT RAISE(ABORT, '{table} are append-only');
@@ -1872,7 +1872,7 @@ def _migrate_v15_to_v16(connection: sqlite3.Connection) -> None:
     """Add persistent, provenance-linked smart-research run and review records."""
     connection.execute(
         """
-        CREATE TABLE smart_research_runs (
+        CREATE TABLE IF NOT EXISTS smart_research_runs (
             run_id TEXT PRIMARY KEY,
             query TEXT NOT NULL CHECK (length(trim(query)) > 0),
             started_at TEXT NOT NULL,
@@ -1885,7 +1885,7 @@ def _migrate_v15_to_v16(connection: sqlite3.Connection) -> None:
     )
     connection.execute(
         """
-        CREATE TABLE smart_research_results (
+        CREATE TABLE IF NOT EXISTS smart_research_results (
             result_id TEXT PRIMARY KEY,
             run_id TEXT NOT NULL,
             position INTEGER NOT NULL CHECK (position > 0),
@@ -1912,13 +1912,13 @@ def _migrate_v15_to_v16(connection: sqlite3.Connection) -> None:
     )
     connection.execute(
         """
-        CREATE INDEX idx_smart_research_results_doi
+        CREATE INDEX IF NOT EXISTS idx_smart_research_results_doi
         ON smart_research_results(doi)
         """
     )
     connection.execute(
         """
-        CREATE TABLE smart_research_candidates (
+        CREATE TABLE IF NOT EXISTS smart_research_candidates (
             candidate_id TEXT PRIMARY KEY,
             intake_id TEXT NOT NULL,
             source_id TEXT NOT NULL,
@@ -1946,13 +1946,13 @@ def _migrate_v15_to_v16(connection: sqlite3.Connection) -> None:
     )
     connection.execute(
         """
-        CREATE INDEX idx_smart_research_candidates_source
+        CREATE INDEX IF NOT EXISTS idx_smart_research_candidates_source
         ON smart_research_candidates(source_id, page_number, candidate_id)
         """
     )
     connection.execute(
         """
-        CREATE TABLE smart_research_conflicts (
+        CREATE TABLE IF NOT EXISTS smart_research_conflicts (
             conflict_id TEXT PRIMARY KEY,
             first_candidate_id TEXT NOT NULL,
             second_candidate_id TEXT NOT NULL,
@@ -1975,7 +1975,7 @@ def _migrate_v15_to_v16(connection: sqlite3.Connection) -> None:
     )
     connection.execute(
         """
-        CREATE TABLE smart_research_recommendations (
+        CREATE TABLE IF NOT EXISTS smart_research_recommendations (
             recommendation_id TEXT PRIMARY KEY,
             analysis_id TEXT NOT NULL,
             query TEXT NOT NULL CHECK (length(trim(query)) > 0),
@@ -1995,7 +1995,7 @@ def _migrate_v15_to_v16(connection: sqlite3.Connection) -> None:
     )
     connection.execute(
         """
-        CREATE TABLE smart_research_review_events (
+        CREATE TABLE IF NOT EXISTS smart_research_review_events (
             event_id INTEGER PRIMARY KEY,
             entity_type TEXT NOT NULL CHECK (
                 entity_type IN ('candidate', 'conflict', 'recommendation')
@@ -2028,7 +2028,7 @@ def _migrate_v15_to_v16(connection: sqlite3.Connection) -> None:
         )
     connection.execute(
         """
-        CREATE TRIGGER smart_research_candidates_content_immutable
+        CREATE TRIGGER IF NOT EXISTS smart_research_candidates_content_immutable
         BEFORE UPDATE OF intake_id, source_id, page_number, start_offset,
                          end_offset, statement, extraction_method
         ON smart_research_candidates
@@ -2039,7 +2039,7 @@ def _migrate_v15_to_v16(connection: sqlite3.Connection) -> None:
     )
     connection.execute(
         """
-        CREATE TRIGGER smart_research_conflicts_content_immutable
+        CREATE TRIGGER IF NOT EXISTS smart_research_conflicts_content_immutable
         BEFORE UPDATE OF first_candidate_id, second_candidate_id, reason
         ON smart_research_conflicts
         BEGIN
@@ -2049,7 +2049,7 @@ def _migrate_v15_to_v16(connection: sqlite3.Connection) -> None:
     )
     connection.execute(
         """
-        CREATE TRIGGER smart_research_recommendations_content_immutable
+        CREATE TRIGGER IF NOT EXISTS smart_research_recommendations_content_immutable
         BEFORE UPDATE OF query, term, rationale, evidence_sources_json,
                          evidence_pages_json, suggested_sources_json
         ON smart_research_recommendations
@@ -2060,7 +2060,7 @@ def _migrate_v15_to_v16(connection: sqlite3.Connection) -> None:
     )
     connection.execute(
         """
-        CREATE TRIGGER smart_research_review_events_no_update
+        CREATE TRIGGER IF NOT EXISTS smart_research_review_events_no_update
         BEFORE UPDATE ON smart_research_review_events
         BEGIN
             SELECT RAISE(ABORT, 'smart research review events are append-only');
@@ -2069,7 +2069,7 @@ def _migrate_v15_to_v16(connection: sqlite3.Connection) -> None:
     )
     connection.execute(
         """
-        CREATE TRIGGER smart_research_review_events_no_delete
+        CREATE TRIGGER IF NOT EXISTS smart_research_review_events_no_delete
         BEFORE DELETE ON smart_research_review_events
         BEGIN
             SELECT RAISE(ABORT, 'smart research review events are append-only');
