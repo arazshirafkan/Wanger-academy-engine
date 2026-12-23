@@ -20,7 +20,6 @@ from wanger_academy_engine.smart_research import (
     SmartResearchService,
     detect_potential_contradictions,
     extract_candidate_claims,
-    recommend_complementary_topics,
 )
 from wanger_academy_engine.smart_research_acquisition import (
     download_open_access_pdf,
