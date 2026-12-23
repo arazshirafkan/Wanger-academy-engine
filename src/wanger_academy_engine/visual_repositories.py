@@ -288,8 +288,13 @@ class VisualRepository:
     def update_scene(self, scene_id: UUID, **changes) -> VisualScene:
         """Update editable scene metadata without changing its script-section link."""
         allowed = {
-            "scene_key", "title", "visual_brief", "shot_type",
-            "animation_brief", "narration_cue", "position",
+            "scene_key",
+            "title",
+            "visual_brief",
+            "shot_type",
+            "animation_brief",
+            "narration_cue",
+            "position",
         }
         if not changes or set(changes) - allowed:
             raise ValueError("provide supported scene fields to update")
