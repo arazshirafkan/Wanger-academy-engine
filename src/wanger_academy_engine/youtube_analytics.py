@@ -232,11 +232,7 @@ def save_report(
     initialize_database(database_path)
     start = _validate_date(start_date, "start date")
     end = _validate_date(end_date, "end date")
-    if (
-        start > end
-        or not channel_id.strip()
-        or len(channel_id.strip()) > 128
-    ):
+    if start > end or not channel_id.strip() or len(channel_id.strip()) > 128:
         raise AnalyticsError("invalid report period or channel ID")
     if source not in {"csv_import", "youtube_analytics_api"}:
         raise AnalyticsError("unsupported analytics source")
@@ -269,9 +265,13 @@ def save_report(
         len(normalized),
     )
     with database_connection(database_path, immediate=True) as connection:
-        if project_id is not None and connection.execute(
-            "SELECT 1 FROM projects WHERE project_id=?", (project_id,)
-        ).fetchone() is None:
+        if (
+            project_id is not None
+            and connection.execute(
+                "SELECT 1 FROM projects WHERE project_id=?", (project_id,)
+            ).fetchone()
+            is None
+        ):
             raise AnalyticsError("project ID does not exist")
         connection.execute(
             """
@@ -326,8 +326,16 @@ def get_report(database_path: str | Path, report_id: str) -> AnalyticsReport | N
     if row is None:
         return None
     return AnalyticsReport(
-        row[0], row[1], row[2], row[3], date.fromisoformat(row[4]),
-        date.fromisoformat(row[5]), row[6], row[7], row[8], row[9]
+        row[0],
+        row[1],
+        row[2],
+        row[3],
+        date.fromisoformat(row[4]),
+        date.fromisoformat(row[5]),
+        row[6],
+        row[7],
+        row[8],
+        row[9]
     )
 
 
@@ -358,9 +366,7 @@ def list_reports(
     )
 
 
-def summarize_report(
-    database_path: str | Path, report_id: str
-) -> AnalyticsSummary:
+def summarize_report(database_path: str | Path, report_id: str) -> AnalyticsSummary:
     initialize_database(database_path)
     with database_connection(database_path) as connection:
         rows = connection.execute(
@@ -376,9 +382,7 @@ def summarize_report(
     totals: dict[str, int | float | None] = {}
     for metric in METRICS:
         present = [item[metric] for item in values if item.get(metric) is not None]
-        totals[metric] = (
-            sum(present) if len(present) == len(values) else None
-        )
+        totals[metric] = sum(present) if len(present) == len(values) else None
     views = totals["views"]
     impressions = totals["impressions"]
     # Averages and rates are weighted; summing daily percentages is invalid.
@@ -391,8 +395,7 @@ def summarize_report(
         totals["averageViewDuration"] = None
     if views and all(item.get("averageViewPercentage") is not None for item in values):
         weighted = sum(
-            item["averageViewPercentage"] * (item.get("views") or 0)
-            for item in values
+            item["averageViewPercentage"] * (item.get("views") or 0) for item in values
         )
         totals["averageViewPercentage"] = weighted / views
     else:
