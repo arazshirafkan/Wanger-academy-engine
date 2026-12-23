@@ -660,3 +660,39 @@ def test_project_with_analytics_history_cannot_be_deleted(tmp_path):
                 "DELETE FROM projects WHERE project_id=?",
                 (project.project_id,),
             )
+
+
+
+def test_google_analytics_adapter_queries_selected_channel_id(monkeypatch):
+    import sys
+    import types
+
+    class FakeRequest:
+        def execute(self):
+            return {
+                "columnHeaders": [{"name": "day"}, {"name": "views"}],
+                "rows": [["2026-09-01", 5]],
+            }
+
+    class FakeReports:
+        def query(self, **kwargs):
+            assert kwargs["ids"] == "channel==selected-channel"
+            return FakeRequest()
+
+    class FakeClient:
+        def reports(self):
+            return FakeReports()
+
+    discovery = types.ModuleType("googleapiclient.discovery")
+    discovery.build = lambda *args, **kwargs: FakeClient()
+    package = types.ModuleType("googleapiclient")
+    package.__path__ = []
+    package.discovery = discovery
+    monkeypatch.setitem(sys.modules, "googleapiclient", package)
+    monkeypatch.setitem(sys.modules, "googleapiclient.discovery", discovery)
+
+    provider = GoogleAnalyticsProvider(object(), channel_id="selected-channel")
+    rows = provider.daily_video_report(
+        "video-selected", date(2026, 9, 1), date(2026, 9, 2)
+    )
+    assert rows[0].metrics["views"] == 5
