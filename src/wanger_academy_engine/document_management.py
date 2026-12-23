@@ -145,13 +145,25 @@ class DocumentStore:
         if len(data) > self.file_store.max_file_bytes:
             raise DocumentError("File exceeds configured storage size limit")
         safe_name = self._safe_filename(filename)
-        media_type = (content_type or mimetypes.guess_type(safe_name)[0] or
-                      "application/octet-stream").split(";")[0].strip().lower()
+        media_type = (
+            (
+                content_type
+                or mimetypes.guess_type(safe_name)[0]
+                or "application/octet-stream"
+            )
+            .split(";")[0]
+            .strip()
+            .lower()
+        )
         allowed = {
-            "application/pdf", "image/png", "image/jpeg", "image/webp",
-            "image/tiff", "text/plain", "text/markdown",
-            "application/vnd.openxmlformats-officedocument."
-                "wordprocessingml.document",
+            "application/pdf",
+            "image/png",
+            "image/jpeg",
+            "image/webp",
+            "image/tiff",
+            "text/plain",
+            "text/markdown",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         }
         if media_type not in allowed:
             raise DocumentError("Unsupported document type")
