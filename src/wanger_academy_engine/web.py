@@ -71,9 +71,6 @@ from wanger_academy_engine.services import (
     ResearchService,
 )
 from wanger_academy_engine.storage import default_database_path
-from wanger_academy_engine.visual_models import RightsStatus, VisualAssetType
-from wanger_academy_engine.visual_repositories import VisualRepository
-from wanger_academy_engine.visual_services import VisualPlanningService
 from wanger_academy_engine.visual_generation import (
     ComfyUIProvider,
     VisualGenerationError,
@@ -83,6 +80,9 @@ from wanger_academy_engine.visual_generation import (
     render_infographic,
     render_technical_diagram,
 )
+from wanger_academy_engine.visual_models import RightsStatus, VisualAssetType
+from wanger_academy_engine.visual_repositories import VisualRepository
+from wanger_academy_engine.visual_services import VisualPlanningService
 from wanger_academy_engine.workflow import (
     TaskPriority,
     TaskStatus,
