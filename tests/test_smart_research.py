@@ -14,6 +14,7 @@ from wanger_academy_engine.smart_research import (
     CrossrefSearchProvider,
     OpenAlexSearchProvider,
     SearchProviderError,
+    SearchHit,
     SearchReport,
     SmartResearchService,
     detect_potential_contradictions,
@@ -21,18 +22,19 @@ from wanger_academy_engine.smart_research import (
     recommend_complementary_topics,
 )
 
-
 def test_crossref_provider_normalizes_scholarly_metadata():
     payload = {
         "message": {
-            "items": [{
-                "DOI": "10.5555/bridge.2024",
-                "title": ["Bridge load behaviour"],
-                "author": [{"given": "Ada", "family": "Lovelace"}],
-                "published": {"date-parts": [[2024, 5, 2]]},
-                "URL": "https://doi.org/10.5555/bridge.2024",
-                "type": "journal-article",
-            }]
+            "items": [
+                {
+                    "DOI": "10.5555/bridge.2024",
+                    "title": ["Bridge load behaviour"],
+                    "author": [{"given": "Ada", "family": "Lovelace"}],
+                    "published": {"date-parts": [[2024, 5, 2]]},
+                    "URL": "https://doi.org/10.5555/bridge.2024",
+                    "type": "journal-article",
+                }
+            ]
         }
     }
     provider = CrossrefSearchProvider(
@@ -46,19 +48,22 @@ def test_crossref_provider_normalizes_scholarly_metadata():
     assert results[0].authors == ("Ada Lovelace",)
     assert results[0].publication_date.isoformat() == "2024-05-02"
 
-
 def test_openalex_provider_extracts_authorship_and_citation_count():
     payload = {
-        "results": [{
-            "title": "Concrete durability",
-            "doi": "https://doi.org/10.1234/concrete",
-            "publication_date": "2022-03-01",
-            "authorships": [
-                {"author": {"display_name": "Research Group"}}
-            ],
-            "primary_location": {"landing_page_url": "https://example.org/paper"},
-            "cited_by_count": 12,
-        }]
+        "results": [
+            {
+                "title": "Concrete durability",
+                "doi": "https://doi.org/10.1234/concrete",
+                "publication_date": "2022-03-01",
+                "authorships": [
+                    {"author": {"display_name": "Research Group"}}
+                ],
+                "primary_location": {
+                    "landing_page_url": "https://example.org/paper"
+                },
+                "cited_by_count": 12,
+            }
+        ]
     }
     provider = OpenAlexSearchProvider(
         http_get=lambda url: json.dumps(payload).encode()
@@ -71,7 +76,6 @@ def test_openalex_provider_extracts_authorship_and_citation_count():
     assert hit.cited_by_count == 12
     assert hit.publication_date.isoformat() == "2022-03-01"
 
-
 def test_search_isolates_provider_failure_and_deduplicates_by_doi():
     class Provider:
         def __init__(self, name, results=None, error=False):
@@ -83,8 +87,6 @@ def test_search_isolates_provider_failure_and_deduplicates_by_doi():
             if self.error:
                 raise SearchProviderError("temporarily unavailable")
             return self.results[:limit]
-
-    from wanger_academy_engine.smart_research import SearchHit
 
     providers = [
         Provider("first", [SearchHit("Bridge design", "first", doi="10.1234/a")]),
@@ -102,14 +104,12 @@ def test_search_isolates_provider_failure_and_deduplicates_by_doi():
     assert len(report.failures) == 1
     assert report.failures[0].provider == "offline"
 
-
 def test_search_validates_query_and_limit():
     service = SmartResearchService(providers=[])
     with pytest.raises(ValueError):
         service.search(" ")
     with pytest.raises(ValueError):
         service.search("bridge", limit=0)
-
 
 def test_candidate_extraction_preserves_exact_page_and_offsets():
     first = "The bridge has a measured maximum load capacity of 120 tons."
@@ -126,25 +126,24 @@ def test_candidate_extraction_preserves_exact_page_and_offsets():
     assert claims[0].evidence.end == len(first)
     assert claims[0].evidence.text == first
 
-
 def test_candidate_extraction_enforces_document_size_limit():
     with pytest.raises(ValueError, match="character limit"):
         extract_candidate_claims(["x" * 100], max_characters=10)
 
-
 def test_contradiction_detector_flags_polarity_and_numeric_conflicts():
-    claims = extract_candidate_claims([
-        "The bridge has a maximum load capacity of 100 tons.",
-        "The bridge does not have a maximum load capacity of 100 tons.",
-        "The bridge has a maximum load capacity of 200 tons.",
-    ])
+    claims = extract_candidate_claims(
+        [
+            "The bridge has a maximum load capacity of 100 tons.",
+            "The bridge does not have a maximum load capacity of 100 tons.",
+            "The bridge has a maximum load capacity of 200 tons.",
+        ]
+    )
 
     conflicts = detect_potential_contradictions(claims)
 
     assert any("negation" in item.reason for item in conflicts)
     assert any("numeric" in item.reason for item in conflicts)
     assert all(item.review_required for item in conflicts)
-
 
 def test_contradiction_detector_ignores_unrelated_claims():
     claims = (
@@ -160,12 +159,13 @@ def test_contradiction_detector_ignores_unrelated_claims():
 
     assert detect_potential_contradictions(claims) == ()
 
-
 def test_recommendations_are_deterministic_and_include_page_rationale():
-    claims = extract_candidate_claims([
-        "Bridge foundations require geotechnical investigation and soil testing.",
-        "Geotechnical investigation measures soil settlement and bearing capacity.",
-    ])
+    claims = extract_candidate_claims(
+        [
+            "Bridge foundations require geotechnical investigation and soil testing.",
+            "Geotechnical investigation measures soil settlement and bearing capacity.",
+        ]
+    )
 
     recommendations = recommend_complementary_topics("bridge foundations", claims)
 
@@ -176,14 +176,11 @@ def test_recommendations_are_deterministic_and_include_page_rationale():
     assert all(item.evidence_pages for item in recommendations)
     assert all(item.term not in {"bridge", "foundations"} for item in recommendations)
 
-
 def test_recommendations_validate_inputs():
     with pytest.raises(ValueError):
         recommend_complementary_topics("", [])
     with pytest.raises(ValueError):
         recommend_complementary_topics("bridge", [], limit=0)
-
-
 
 def test_research_intake_can_recover_exact_pdf_page_boundaries(tmp_path):
     pdf_path = tmp_path / "two-pages.pdf"
@@ -203,13 +200,13 @@ def test_research_intake_can_recover_exact_pdf_page_boundaries(tmp_path):
 
     assert service.read_extracted_pages(intake.intake_id) == ("", "")
 
-
-
 def test_cross_source_mode_ignores_same_source_and_flags_independent_sources():
     first = CandidateClaim(
         "The bridge has a maximum load capacity of 100 tons.",
         CandidateEvidence(
-            1, 0, 55,
+            1,
+            0,
+            55,
             "The bridge has a maximum load capacity of 100 tons.",
             "source-a",
         ),
@@ -217,7 +214,9 @@ def test_cross_source_mode_ignores_same_source_and_flags_independent_sources():
     same_source = CandidateClaim(
         "The bridge does not have a maximum load capacity of 100 tons.",
         CandidateEvidence(
-            2, 0, 63,
+            2,
+            0,
+            63,
             "The bridge does not have a maximum load capacity of 100 tons.",
             "source-a",
         ),
@@ -225,7 +224,9 @@ def test_cross_source_mode_ignores_same_source_and_flags_independent_sources():
     other_source = CandidateClaim(
         "The bridge does not have a maximum load capacity of 100 tons.",
         CandidateEvidence(
-            1, 0, 63,
+            1,
+            0,
+            63,
             "The bridge does not have a maximum load capacity of 100 tons.",
             "source-b",
         ),
