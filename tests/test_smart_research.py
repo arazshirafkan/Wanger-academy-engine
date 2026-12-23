@@ -221,7 +221,7 @@ def test_contradiction_detector_normalizes_units_and_overlapping_ranges():
             claim("Concrete compressive strength is 1 cm.", "source-b"),
         ),
         (
-            claim("Concrete compressive strength is 100 kPa.", "source-a"),
+            claim("Concrete compressive strength is 1,000 kPa.", "source-a"),
             claim("Concrete compressive strength is 1 MPa.", "source-b"),
         ),
         (
