@@ -18,8 +18,12 @@ def add_youtube_parser(commands: argparse._SubParsersAction) -> None:
     package = actions.add_parser("package", help="build an offline release package")
     package.add_argument("render_manifest", type=Path)
     package.add_argument("video", type=Path)
-    package.add_argument("--metadata", type=Path, required=True, help="UTF-8 JSON metadata file")
-    package.add_argument("--output", type=Path, required=True, help="new output directory")
+    package.add_argument(
+        "--metadata", type=Path, required=True, help="UTF-8 JSON metadata file"
+    )
+    package.add_argument(
+        "--output", type=Path, required=True, help="new output directory"
+    )
     package.add_argument("--thumbnail", type=Path)
     package.add_argument("--subtitles", type=Path)
     upload = actions.add_parser("upload", help="upload an approved package to YouTube")
@@ -28,9 +32,19 @@ def add_youtube_parser(commands: argparse._SubParsersAction) -> None:
     start.add_argument("package", type=Path)
     start.add_argument("--client-secrets", type=Path, required=True)
     start.add_argument("--state-db", type=Path, required=True)
-    start.add_argument("--visibility", choices=("private", "unlisted", "public"), default="private")
-    start.add_argument("--approve", action="store_true", help="explicitly approve this release and visibility")
-    start.add_argument("--account-key", default="default", help="OS keyring account label")
+    start.add_argument(
+        "--visibility",
+        choices=("private", "unlisted", "public"),
+        default="private",
+    )
+    start.add_argument(
+        "--approve",
+        action="store_true",
+        help="explicitly approve this release and visibility",
+    )
+    start.add_argument(
+        "--account-key", default="default", help="OS keyring account label"
+    )
     start.add_argument(
         "--schedule-at",
         help="future RFC3339 publication time; upload remains private until then",
@@ -38,7 +52,7 @@ def add_youtube_parser(commands: argparse._SubParsersAction) -> None:
     start.add_argument(
         "--upload-captions",
         action="store_true",
-        help="also upload subtitle tracks (requires broader YouTube caption permission)",
+        help="also upload subtitle tracks (requires broader YouTube permission)",
     )
 
 
@@ -50,7 +64,9 @@ def handle_youtube_command(args: argparse.Namespace) -> int:
             if not args.approve:
                 raise ValueError("upload requires the explicit --approve flag")
             if args.client_secrets.is_symlink() or not args.client_secrets.is_file():
-                raise ValueError("OAuth client secrets must be an existing regular, non-symlink file")
+                raise ValueError(
+                    "OAuth client secrets must be an existing regular, non-symlink file"
+                )
             credentials = GoogleYouTubeProvider.authenticate(
                 str(args.client_secrets),
                 args.account_key,
@@ -89,6 +105,12 @@ def handle_youtube_command(args: argparse.Namespace) -> int:
         print("Visibility: private (not uploaded or published)")
         print("Human review required: REVIEW.md")
         return 0
-    except (OSError, ValueError, TypeError, json.JSONDecodeError, PublishingError) as exc:
+    except (
+        OSError,
+        ValueError,
+        TypeError,
+        json.JSONDecodeError,
+        PublishingError,
+    ) as exc:
         print(f"YouTube packaging error: {exc}", file=sys.stderr)
         return 2
