@@ -289,12 +289,14 @@ def assess_source_quality(hit: SearchHit) -> SourceQualityAssessment:
         signals.append(f"Recognized source type: {hit.source_type.value}")
     else:
         warnings.append("Source type is unclassified")
-    if hit.cited_by_count is not None:
-        citations = max(0, hit.cited_by_count)
+    if hit.cited_by_count is None:
+        warnings.append("Citation metadata unavailable")
+    elif type(hit.cited_by_count) is int and hit.cited_by_count >= 0:
+        citations = hit.cited_by_count
         score += min(20, int(math.log10(citations + 1) * 5))
         signals.append(f"Citation metadata available: {citations}")
     else:
-        warnings.append("Citation metadata unavailable")
+        warnings.append("Citation metadata is invalid")
     if hit.publication_date is not None:
         score += 10
         signals.append("Publication date present")
@@ -444,7 +446,11 @@ def _normalise_hit(hit: SearchHit) -> SearchHit:
         authors=tuple(author.strip() for author in hit.authors if author.strip()),
         publication_date=hit.publication_date,
         source_type=hit.source_type,
-        cited_by_count=hit.cited_by_count,
+        cited_by_count=(
+            hit.cited_by_count
+            if type(hit.cited_by_count) is int and hit.cited_by_count >= 0
+            else None
+        ),
     )
 
 
