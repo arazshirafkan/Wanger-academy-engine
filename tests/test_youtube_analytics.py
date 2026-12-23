@@ -656,7 +656,7 @@ def test_project_with_analytics_history_cannot_be_deleted(tmp_path):
         with database_connection(database) as connection:
             connection.execute(
                 "DELETE FROM projects WHERE project_id=?",
-                (project.project_id,),
+                (str(project.project_id),),
             )
 
 
