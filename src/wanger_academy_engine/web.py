@@ -1229,6 +1229,13 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                     "type": item.asset_type.value,
                     "rights_status": item.rights_status.value,
                     "sha256": item.sha256,
+                    "creator": item.creator,
+                    "source_uri": item.source_uri,
+                    "rights_holder": item.rights_holder,
+                    "license_name": item.license_name,
+                    "license_url": item.license_url,
+                    "attribution_text": item.attribution_text,
+                    "notes": item.notes,
                 }
                 for item in assets
             ],
@@ -1370,6 +1377,31 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             "sha256": asset.sha256,
             "rights_status": asset.rights_status.value,
         }
+
+    @app.get("/api/assets/{asset_id}/content")
+    def get_visual_asset_content(asset_id: UUID):
+        asset = visual_repository.get_asset(asset_id)
+        if asset is None:
+            raise HTTPException(status_code=404, detail="Asset not found")
+        _project_or_404(asset.project_id)
+        if not asset.local_path:
+            raise HTTPException(status_code=404, detail="Asset has no managed local file")
+        candidate = Path(asset.local_path)
+        if not candidate.is_absolute():
+            candidate = files.root / candidate
+        try:
+            resolved = candidate.resolve(strict=True)
+            relative = resolved.relative_to(files.root.resolve(strict=True))
+            content = files.read(relative.as_posix())
+        except (OSError, ValueError, UnsafePathError) as exc:
+            raise HTTPException(status_code=404, detail="Managed asset file not found") from exc
+        media_type = {
+            ".png": "image/png",
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".svg": "image/svg+xml",
+        }.get(resolved.suffix.lower(), "application/octet-stream")
+        return Response(content=content, media_type=media_type, headers={"X-Content-Type-Options": "nosniff"})
 
     @app.patch("/api/assets/{asset_id}/rights")
     def update_asset_rights(asset_id: UUID, payload: AssetRightsUpdate):
