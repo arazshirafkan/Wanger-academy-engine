@@ -571,7 +571,6 @@ def test_new_upload_embeds_exact_release_marker_in_description(tmp_path):
     assert state.video_id == "marked-video"
 
 
-
 def test_local_upload_status_reads_state_without_provider(tmp_path):
     from wanger_academy_engine.youtube_publishing import get_upload_state
 
