@@ -5,7 +5,6 @@ from daily performance totals because their dimensions and aggregation rules
 are not interchangeable with per-video/day analytics.
 """
 from __future__ import annotations
-# fmt: off
 
 import hashlib
 import json
@@ -17,6 +16,8 @@ from pathlib import Path
 from typing import Any
 
 from wanger_academy_engine.storage import database_connection, initialize_database
+
+# fmt: off
 
 TRAFFIC_METRICS = ("engagedViews", "views", "estimatedMinutesWatched")
 RETENTION_METRICS = (
