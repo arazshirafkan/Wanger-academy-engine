@@ -54,20 +54,40 @@ The five project stages now have a local task workflow in main, including valida
 - Identified and closed obsolete or superseded pull requests after confirming
   their changes were already present in main.
 
-## 4. Phase 1: Research Intake
+## 4. Phase 1: Smart Research Engine
 
-**Status: completed**
+**Status: in progress (expanded scope; design baseline committed).**
 
-- Added schema v10 provenance records with unique intake identity, provider, retrieval timestamp, source link, review state, and PDF artifact metadata.
-- Added public DOI metadata lookup through Crossref with DataCite fallback, local catalogue caching, bounded responses, timeout handling, and explicit provider errors.
-- Added URL reference registration without fetching arbitrary pages or scraping.
-- Added local PDF storage using SHA-256 content addressing and selectable-text extraction with pypdf.
-- Added file-size, page-count, extracted-text, encrypted-file, and PDF-header safeguards.
-- Added pending/accepted/rejected human metadata review and CLI commands to inspect intake provenance and read extracted text.
-- Kept abstracts, OCR, claim extraction, scientific verification, and arbitrary URL fetching out of scope.
-- Added architecture documentation, README examples, migration tests, provider tests, PDF tests, and CLI tests.
+The existing Research Intake implementation is the foundation, not the complete
+definition of this phase. Phase 1 expands it into a reproducible research
+workflow covering:
 
-The URL no-fetch boundary is intentional. General web-page fetching requires a separate SSRF, DNS, redirect, content-type, licensing, and resource-limit design.
+- Automated scholarly and academic discovery through replaceable public
+  providers, beginning with OpenAlex and Crossref.
+- Provider-isolated search, query variants, deterministic ranking, deduplication,
+  and persisted search provenance.
+- Permitted full-text acquisition with strict SSRF, redirect, DNS/IP, content
+  type, size, timeout, and licensing safeguards; no paywall circumvention.
+- Local PDF extraction with page-level provenance and immutable content hashes.
+- Candidate factual/technical claim extraction linked to exact source passages.
+- Potential contradiction detection with explicit false-positive controls for
+  differing units, dates, populations, and scopes.
+- Complementary-source recommendations tied to identified evidence gaps.
+- Human review of imported sources, candidate claims, conflict flags, and
+  recommendations before downstream editorial use.
+
+The current DOI metadata intake, URL registration without automatic fetching,
+local PDF extraction, SHA-256 provenance, and intake review remain in place and
+must be reused rather than duplicated. Existing claims/evidence/citation
+entities remain the downstream source of truth.
+
+This phase does not make automated scientific-verification claims. Extracted
+claims are candidates; conflict flags are review leads; source scores are
+transparent heuristics. OCR, figures, tables, equations, and engineering
+drawing extraction must remain explicitly unsupported until separately tested.
+
+Architecture and acceptance criteria:
+[Smart Research Engine design](superpowers/specs/2026-12-23-smart-research-design.md).
 
 ## 5. Phase 2: Content Planning
 
