@@ -25,8 +25,20 @@ MAX_SEARCH_RESULTS = 50
 MAX_DOCUMENT_CHARACTERS = 10_000_000
 _NEGATIONS = frozenset(
     {
-        "not", "no", "never", "neither", "without", "cannot",
-        "نیست", "نیستند", "ندارد", "ندارند", "نبود", "نبوده", "بدون", "هرگز",
+        "not",
+        "no",
+        "never",
+        "neither",
+        "without",
+        "cannot",
+        "نیست",
+        "نیستند",
+        "ندارد",
+        "ندارند",
+        "نبود",
+        "نبوده",
+        "بدون",
+        "هرگز",
     }
 )
 _NEGATION_PATTERN = re.compile(
@@ -34,9 +46,7 @@ _NEGATION_PATTERN = re.compile(
     r"نیست(?:ند)?|ندار(?:د|ند)|نبود(?:ه)?|بدون|هرگز|نمی(?:‌|\s)?شود",
     re.IGNORECASE,
 )
-_PERSIAN_DIGITS = str.maketrans(
-    "۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789"
-)
+_PERSIAN_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 _MEASUREMENT_UNITS = {
     "mm": ("length", 0.001),
     "cm": ("length", 0.01),
