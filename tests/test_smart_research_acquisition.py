@@ -100,9 +100,7 @@ def test_download_rejects_non_allowlisted_hosts_before_dns_lookup():
 
 def test_download_rejects_private_or_reserved_dns_addresses():
     def private_resolver(host, port, **kwargs):
-        return [
-            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", port))
-        ]
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", port))]
 
     with pytest.raises(PDFDownloadError, match="non-public IP"):
         download_open_access_pdf(
@@ -140,9 +138,7 @@ def test_download_rejects_non_pdf_content_type():
 
 
 def test_download_enforces_declared_and_streamed_size_limits():
-    declared = FakeConnection(
-        FakeResponse(b"%PDF-1.7", content_type="application/pdf")
-    )
+    declared = FakeConnection(FakeResponse(b"%PDF-1.7", content_type="application/pdf"))
 
     with pytest.raises(PDFDownloadError, match="download size limit"):
         download_open_access_pdf(
