@@ -2100,7 +2100,6 @@ def _migrate_v15_to_v16(connection: sqlite3.Connection) -> None:
         )
 
 
-
 def _migrate_v16_to_v17(connection: sqlite3.Connection) -> None:
     """Add immutable, provenance-linked YouTube analytics snapshots."""
     connection.execute("""
