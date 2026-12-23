@@ -23,7 +23,8 @@ from wanger_academy_engine.models import ResearchSource, SourceType, normalize_d
 MAX_SEARCH_RESPONSE_BYTES = 2 * 1024 * 1024
 MAX_SEARCH_RESULTS = 50
 MAX_DOCUMENT_CHARACTERS = 10_000_000
-_NEGATIONS = frozenset({"not", "no", "never", "neither", "without", "cannot"})
+_NEGATIONS = frozenset({"not", "no", "never", "neither", "without", "cannot", "نیست", "نیستند", "ندارد", "ندارند", "نبود", "نبوده", "بدون", "هرگز"})
+_NEGATION_PATTERN = re.compile(r"\\b(?:not|no|never|neither|without|cannot)\\b|نیست(?:ند)?|ندار(?:د|ند)|نبود(?:ه)?|بدون|هرگز|نمی(?:‌|\\s)?شود", re.IGNORECASE)
 _MEASUREMENT_UNITS = {
     "mm": ("length", 0.001),
     "cm": ("length", 0.01),
@@ -80,11 +81,15 @@ _CLAIM_CUES = (
     "shows",
     "demonstrates",
     "approximately",
+    "است", "هست", "بود", "دارد", "دارند", "داشت", "شامل", "باعث",
+    "افزایش", "کاهش", "اندازه‌گیری", "اندازه گیری", "نشان می‌دهد",
+    "گزارش می‌کند", "نیاز دارد", "می‌شود", "می‌گردد", "رسید",
+    "برابر است", "میانگین", "ظرفیت", "مقاومت", "فشار", "سرعت", "درصد",
 )
 _STOP_WORDS = frozenset(
     "a an and are as at be been by for from in into is it of on or that the "
     "their this to was were with without study results using based "
-    "does do has have".split()
+    "does do has have و یا از به در که این آن برای با را تا بر یک نیز می شود شده است هستند بود بوده دارد دارند بدون اگر اما بنابراین همچنین می تواند میتواند".split()
 )
 _BILINGUAL_TERM_PAIRS = (
     ("reinforced concrete", "بتن مسلح"),
@@ -675,7 +680,7 @@ def extract_candidate_claims(
         consumed += len(page_text)
         if consumed > max_characters:
             raise ValueError("document text exceeds the configured character limit")
-        for match in re.finditer(r"[^.!?\n]+[.!?]?", page_text):
+        for match in re.finditer(r"[^.!?؟؛\\n]+[.!?؟؛]?", page_text):
             sentence = match.group().strip()
             if len(sentence) < 35 or len(sentence) > 1200:
                 continue
@@ -732,8 +737,7 @@ def _claim_signature(
         if unit:
             numeric_tokens.add(unit)
     tokens = set(_tokens(without_dates)) - numeric_tokens - _NEGATIONS
-    negated = any(re.search(rf"\b{word}\b", text.casefold()) for word in _NEGATIONS)
-    return (
+    negated = bool(_NEGATION_PATTERN.search(text.casefold()))
         tokens,
         {key: tuple(value) for key, value in measurements.items()},
         negated,
