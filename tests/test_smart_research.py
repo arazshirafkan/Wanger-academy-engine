@@ -498,9 +498,11 @@ def test_persian_digits_and_mass_units_are_normalized_for_conflicts():
 
 
 def test_persian_negation_is_detected_in_candidate_conflicts():
-    claims = extract_candidate_claims([
-        "ظرفیت باربری پی برابر با ۱۰۰ تن است.",
-        "ظرفیت باربری پی برابر با ۱۰۰ تن نیست.",
-    ])
+    claims = extract_candidate_claims(
+        [
+            "ظرفیت باربری پی برابر با ۱۰۰ تن است.",
+            "ظرفیت باربری پی برابر با ۱۰۰ تن نیست.",
+        ]
+    )
     conflicts = detect_potential_contradictions(claims)
     assert any("negation" in conflict.reason for conflict in conflicts)
