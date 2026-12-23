@@ -1,14 +1,17 @@
 import pytest
 
-pytest.importorskip("fastapi")
-pytest.importorskip("httpx")
 
-from fastapi.testclient import TestClient
-from wanger_academy_engine.web import create_app
+def make_client(database_path):
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
+    from fastapi.testclient import TestClient
+    from wanger_academy_engine.web import create_app
+
+    return TestClient(create_app(database_path))
 
 
 def test_project_lifecycle_and_dashboard(tmp_path):
-    client = TestClient(create_app(tmp_path / "web.sqlite"))
+    client = make_client(tmp_path / "web.sqlite")
     assert client.get("/api/health").json()["status"] == "ok"
     assert client.get("/api/dashboard").json()["active_projects"] == 0
     created = client.post("/api/projects", headers={"origin": "http://testserver"}, json={"title": "Bridge documentary", "languages": ["en", "fa"]})

@@ -152,10 +152,10 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
 
 
 def run_web_server(*, host: str, port: int, database_path: str | Path | None = None) -> int:
-    import uvicorn
     if host not in {"127.0.0.1", "localhost", "::1"}:
         raise ValueError("The web interface only binds to loopback addresses in this release.")
     if not 1 <= port <= 65535:
         raise ValueError("port must be between 1 and 65535")
+    import uvicorn
     uvicorn.run(create_app(database_path), host=host, port=port, log_level="info")
     return 0
