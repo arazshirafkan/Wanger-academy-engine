@@ -1636,12 +1636,13 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Narration track not found")
         _project_or_404(track.project_id)
         try:
-            voices = app.state.tts_provider_factory().list_voices(track.language)
+            provider = app.state.tts_provider_factory()
+            voices = provider.list_voices(track.language)
         except TTSUnavailableError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         except TTSSynthesisError as exc:
             raise HTTPException(status_code=502, detail=str(exc)) from exc
-        return {"language": track.language, "provider": "edge-tts", "voices": voices}
+        return {"language": track.language, "provider": provider.provider_id, "voices": voices}
 
     @app.post("/api/narration/{track_id}/synthesize")
     def synthesize_narration(track_id: UUID, payload: NarrationAudioGenerate):
@@ -1750,7 +1751,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             ) from exc
         return Response(
             content=content,
-            media_type="audio/mpeg",
+            media_type="audio/wav",
             headers={
                 "Content-Disposition": 'inline; filename="narration-segment.wav"',
                 "Cache-Control": "no-store",
