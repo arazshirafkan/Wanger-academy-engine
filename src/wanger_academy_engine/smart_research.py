@@ -629,9 +629,7 @@ def _claim_signature(
         start_text = match.group("start")
         end_text = match.group("end")
         start_value = float(start_text.replace(",", ""))
-        end_value = (
-            float(end_text.replace(",", "")) if end_text is not None else start_value
-        )
+        end_value = float(end_text.replace(",", "")) if end_text is not None else start_value
         unit = (match.group("unit") or "").casefold()
         dimension, scale = _MEASUREMENT_UNITS.get(unit, ("unitless", 1.0))
         if not unit and 1900 <= start_value <= 2100:
@@ -648,9 +646,7 @@ def _claim_signature(
         if unit:
             numeric_tokens.add(unit)
     tokens = set(_tokens(without_dates)) - numeric_tokens
-    negated = any(
-        re.search(rf"\b{word}\b", text.casefold()) for word in _NEGATIONS
-    )
+    negated = any(re.search(rf"\b{word}\b", text.casefold()) for word in _NEGATIONS)
     return (
         tokens,
         {key: tuple(value) for key, value in measurements.items()},
