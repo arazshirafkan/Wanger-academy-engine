@@ -39,9 +39,7 @@ def test_bilingual_query_expansion_preserves_original_and_translates_domain_term
         "پل لرزه‌ای",
         "bridge seismic",
     )
-    assert build_bilingual_query_variants("unmapped phrase") == (
-        "unmapped phrase",
-    )
+    assert build_bilingual_query_variants("unmapped phrase") == ("unmapped phrase",)
 
 
 def test_search_calls_each_provider_with_original_and_bilingual_variants():
