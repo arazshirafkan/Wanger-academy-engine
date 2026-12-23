@@ -2142,7 +2142,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             path.relative_to(root)
             timeline = load_motion_timeline(path)
         except (OSError, ValueError, MotionTimelineError) as exc:
-            raise HTTPException(status_code=404, detail="Motion timeline not found") from exc
+            raise HTTPException(
+                status_code=404, detail="Motion timeline not found"
+            ) from exc
         board = visual_service.get_storyboard(UUID(timeline["storyboard_id"]))
         if (
             timeline["timeline_id"] != str(timeline_id)
@@ -2209,7 +2211,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 timeline_path.relative_to(root)
                 motion_timeline = load_motion_timeline(timeline_path)
                 if motion_timeline["storyboard_id"] != str(payload.storyboard_id):
-                    raise ValueError("motion timeline belongs to a different storyboard")
+                    raise ValueError(
+                        "motion timeline belongs to a different storyboard"
+                    )
             manifest = build_render_manifest(
                 domain_database,
                 payload.storyboard_id,
