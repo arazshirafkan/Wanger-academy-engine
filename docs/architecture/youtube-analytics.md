@@ -22,11 +22,18 @@ Two ingestion paths are supported:
    Recognized optional metrics are views, estimated minutes watched, average
    view duration, average view percentage, likes, comments, shares, subscribers
    gained/lost, impressions, and impression click-through rate. Unavailable
-   values remain null; they are never silently converted to zero.
+   values remain null; they are never silently converted to zero. The importer
+   expects a normalized daily CSV schema, not every raw YouTube Studio export
+   layout; normalize Studio columns and date granularity before importing.
 2. **Optional read-only YouTube Analytics API v2** for one video and a bounded
    date range. OAuth requests only `yt-analytics.readonly` and
    `youtube.readonly`; credentials are stored in the OS keyring. It does not
-   request monetization, upload, or account-management scopes.
+   request monetization, upload, or account-management scopes. The API adapter
+   requests views, watch time, average view duration/percentage, likes,
+   comments, shares, and subscribers gained/lost. YouTube Studio impressions
+   and impression CTR are not included in this API request; they can only be
+   analyzed when supplied in a normalized CSV from a source that actually
+   provides them.
 
 No analytics are fetched automatically, no channel is assumed, and no
 credentials or raw exports are committed. A user explicitly runs the import or
@@ -111,7 +118,8 @@ wanger-academy --database .\\data\\wanger_academy.db analytics compare EARLIER_R
   dashboard or every video's data in one operation.
 - Traffic-source breakdowns, geography, demographics, audience-retention
   curves, revenue, ad metrics, thumbnails A/B tests, and automated publishing
-  changes are not included.
+  changes are not included. YouTube Studio impression counts and impression
+  CTR are not exposed by the standard channel Analytics API query used here.
 - The CSV importer accepts recognized daily video metrics; it is not a general
   parser for every YouTube Studio export layout. Normalize column names to the
   documented schema if the export differs.
