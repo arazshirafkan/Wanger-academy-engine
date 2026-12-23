@@ -352,12 +352,12 @@ class GoogleYouTubeProvider:
                 resumable=False,
             )
             _api_retry(
-                lambda: self.client.thumbnails()
+                lambda media=media, video_id=video_id: self.client.thumbnails()
                 .set(videoId=video_id, media_body=media)
                 .execute(num_retries=0)
             )
         if self.upload_captions:
-            for name, info in release.get("files", {}).items():
+            for name, _info in release.get("files", {}).items():
                 if not name.startswith("subtitles."):
                     continue
                 subtitle_path = package / name
@@ -382,7 +382,8 @@ class GoogleYouTubeProvider:
                     resumable=False,
                 )
                 _api_retry(
-                    lambda: self.client.captions()
+                    lambda language=language, track_name=track_name,
+                    caption_media=caption_media, video_id=video_id: self.client.captions()
                     .insert(
                         part="snippet",
                         body={
