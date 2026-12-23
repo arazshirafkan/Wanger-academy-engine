@@ -39,7 +39,7 @@ The following capabilities are in the current main branch:
 | Editorial quality review | Deterministic checks over immutable revisions for evidence gaps, contradictions, traceability, repetition, editor-supplied term variants, bilingual structure/claim parity, and approximate pacing |
 | Quality gates | pytest, Ruff lint/format, GitHub Actions on Python 3.11 and 3.14; M11 also covers Ubuntu and Windows |
 | Visual planning and asset management | Script-linked storyboards, scene-to-claim traceability, project-scoped asset metadata, rights and attribution readiness |
-| Audio and narration | Immutable narration snapshots, pronunciation review, manual cue timing, deterministic SRT/WebVTT export |
+| Audio and narration | Immutable narration snapshots, pronunciation review, offline bilingual TTS, per-segment regeneration, measured cue timing, SRT/WebVTT export |
 | Video rendering | Canonical render manifests and optional local FFmpeg MP4 rendering from approved assets |
 | YouTube release packaging | Deterministic release packages and optional guarded OAuth publishing, scheduling, thumbnails, captions, and safe reconciliation |
 | YouTube analytics | Immutable analytics snapshots, normalized CSV import, read-only Analytics API v2 per-video fetch, weighted summaries, comparisons, and cautious diagnostics |
