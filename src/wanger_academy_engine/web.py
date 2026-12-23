@@ -2097,9 +2097,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         }
 
     @app.post("/api/projects/{project_id}/motion-timelines", status_code=201)
-    def create_project_motion_timeline(
-        project_id: UUID, payload: MotionTimelineCreate
-    ):
+    def create_project_motion_timeline(project_id: UUID, payload: MotionTimelineCreate):
         _project_or_404(project_id)
         board = visual_service.get_storyboard(payload.storyboard_id)
         if board is None or board.project_id != project_id:
