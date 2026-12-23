@@ -1034,6 +1034,12 @@ class UsageLedger:
         reservation_id = str(uuid4())
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
+            stale_before = _utc_text(now - timedelta(hours=2))
+            db.execute(
+                "UPDATE usage_events SET status='failed',updated_at=? "
+                "WHERE status='reserved' AND updated_at<?",
+                (_utc_text(now), stale_before),
+            )
             limits = db.execute(
                 "SELECT * FROM usage_limits WHERE provider_id=?", (provider_id,)
             ).fetchone()
