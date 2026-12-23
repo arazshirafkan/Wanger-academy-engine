@@ -582,6 +582,22 @@ def test_real_ffmpeg_motion_smoke_when_binary_is_available(tmp_path):
         position=1,
     )
     visuals.attach_asset(second_scene.scene_id, second_asset.asset_id)
+    music_file = tmp_path / "real-background.wav"
+    with wave.open(str(music_file), "wb") as stream:
+        stream.setnchannels(1)
+        stream.setsampwidth(2)
+        stream.setframerate(8000)
+        stream.writeframes(b"\\x00\\x00" * 8000 * 4)
+    music_asset = visuals.create_asset(
+        board.project_id,
+        title="Licensed background score",
+        asset_type=VisualAssetType.AUDIO,
+        local_path=str(music_file),
+        sha256=hashlib.sha256(music_file.read_bytes()).hexdigest(),
+        rights_holder="Test composer",
+        rights_status=RightsStatus.CLEARED,
+        notes="Test fixture.",
+    )
     timeline = build_motion_timeline(
         database,
         board.storyboard_id,
@@ -589,6 +605,23 @@ def test_real_ffmpeg_motion_smoke_when_binary_is_available(tmp_path):
         transition="fade",
         transition_ms=250,
         effect="contrast",
+        background_music_asset_id=music_asset.asset_id,
+        scene_settings={
+            str(second_scene.scene_id): {
+                "effect": "sepia",
+                "construction_elements": [
+                    {
+                        "x": 0.1,
+                        "y": 0.7,
+                        "width": 0.8,
+                        "height": 0.05,
+                        "start_ms": 0,
+                        "end_ms": 1800,
+                        "color": "concrete",
+                    }
+                ],
+            }
+        },
     )
     manifest = build_render_manifest(
         database,
