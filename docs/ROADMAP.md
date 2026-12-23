@@ -480,10 +480,10 @@ Automated integration tests have been added for project workspace aggregation, d
 
 **Status: implementation in progress on `feat/phase-16-audio-generation`.**
 
-- Provider-neutral TTS adapter with optional no-key Edge TTS integration.
-- Live Persian and English voice discovery and voice selection.
+- Provider-neutral TTS adapter with offline eSpeak NG integration.
+- Local Persian and English voice discovery and voice selection.
 - Configurable speech speed and neutral/warm/energetic pitch presets.
-- MP3 generation per narration segment, managed storage, track assembly, and
+- WAV generation per narration segment, managed storage, track assembly, and
   authenticated playback.
 - Word-boundary-based subtitle cue alignment, explicitly marked as TTS-derived
   until manually reviewed.
@@ -493,7 +493,6 @@ Automated integration tests have been added for project workspace aggregation, d
 - Schema v20 preserves existing narration rows while adding a distinct TTS
   timing provenance value.
 
-The default Edge TTS adapter is online and free to access without an API key;
-it is not an offline model or guaranteed API. FFmpeg is required for assembly.
-Generated audio rights require human review. CI uses fake TTS adapters and
-does not make live provider calls.
+The default eSpeak NG adapter is fully offline and free to run; install the
+system executable and voice data. Generated audio rights require human review.
+CI uses fake TTS adapters and does not call external TTS services.
