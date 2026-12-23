@@ -84,6 +84,7 @@ class CandidateEvidence:
     start: int
     end: int
     text: str
+    source_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -335,7 +336,10 @@ def _tokens(value: str) -> list[str]:
 
 
 def extract_candidate_claims(
-    pages: Iterable[str], *, max_characters: int = MAX_DOCUMENT_CHARACTERS
+    pages: Iterable[str],
+    *,
+    source_id: str | None = None,
+    max_characters: int = MAX_DOCUMENT_CHARACTERS,
 ) -> tuple[CandidateClaim, ...]:
     """Extract sentence candidates with exact page-local character offsets.
 
@@ -362,7 +366,7 @@ def extract_candidate_claims(
             start = match.start() + leading
             end = start + len(sentence)
             claims.append(CandidateClaim(
-                sentence, CandidateEvidence(page_number, start, end, sentence)
+                sentence, CandidateEvidence(page_number, start, end, sentence, source_id)
             ))
     return tuple(claims)
 
@@ -375,7 +379,10 @@ def _claim_signature(text: str) -> tuple[set[str], set[str], bool]:
 
 
 def detect_potential_contradictions(
-    claims: Iterable[CandidateClaim], *, minimum_similarity: float = 0.55
+    claims: Iterable[CandidateClaim],
+    *,
+    minimum_similarity: float = 0.55,
+    require_distinct_sources: bool = False,
 ) -> tuple[PotentialContradiction, ...]:
     """Flag possible polarity or numeric conflicts for human review."""
     items = tuple(claims)
@@ -385,6 +392,12 @@ def detect_potential_contradictions(
     for index, first in enumerate(items):
         first_tokens, first_numbers, first_negated = _claim_signature(first.text)
         for second in items[index + 1:]:
+            if require_distinct_sources and (
+                first.evidence.source_id is None
+                or second.evidence.source_id is None
+                or first.evidence.source_id == second.evidence.source_id
+            ):
+                continue
             second_tokens, second_numbers, second_negated = _claim_signature(second.text)
             if not first_tokens or not second_tokens:
                 continue
