@@ -770,7 +770,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         document_id: UUID, version: int | None = None, language: str = "eng"
     ):
         _managed_document_or_404(document_id)
-        if not re.fullmatch(r"[a-z]{3}(?:\\+[a-z]{3})*", language):
+        if not re.fullmatch(r"[a-z]{3}(?:\+[a-z]{3})*", language):
             raise HTTPException(status_code=422, detail="Invalid OCR language code")
         try:
             return document_store.ocr(document_id, version, language)
