@@ -1,4 +1,5 @@
 """Opt-in live YouTube smoke test; private uploads only."""
+
 import os
 from pathlib import Path
 
