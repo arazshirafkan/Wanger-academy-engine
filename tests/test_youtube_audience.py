@@ -104,7 +104,12 @@ def test_retention_snapshot_reports_sampled_segments_without_causal_claims(tmp_p
 @pytest.mark.parametrize(
     ("kind", "headers", "rows", "message"),
     [
-        ("other", ["elapsedVideoTimeRatio", "audienceWatchRatio"], [[0.2, 0.5]], "kind"),  # noqa: E501
+        (
+            "other",
+            ["elapsedVideoTimeRatio", "audienceWatchRatio"],
+            [[0.2, 0.5]],
+            "kind",
+        ),
         ("retention", ["elapsedVideoTimeRatio", "audienceWatchRatio"], [[1.1, 0.5]], "between 0 and 1"),
         (
             "retention",
