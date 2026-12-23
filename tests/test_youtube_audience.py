@@ -213,7 +213,7 @@ def test_provider_retention_is_video_filtered(monkeypatch, tmp_path):
                     {"name": "startedWatching"},
                     {"name": "stoppedWatching"},
                 ],
-                "rows": [[0.5, 0.6, 1.1, 100, 40]],
+                "rows": [[0.5, 0.6, 0.6, 100, 40]],
             }
 
     class Reports:
