@@ -230,7 +230,6 @@ def _validate_subtitle(path: Path) -> None:
         raise ReleasePackageError("subtitle file must contain at least one valid cue")
 
 
-
 def _rename_no_replace(source: Path, destination: Path) -> None:
     """Atomically publish a directory without replacing an existing target."""
     if sys.platform == "linux":
@@ -265,6 +264,7 @@ def _rename_no_replace(source: Path, destination: Path) -> None:
         raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), destination)
     # Windows os.rename already fails when the destination exists.
     os.rename(source, destination)
+
 
 def build_release_package(
     render_manifest_path: str | Path,
