@@ -57,3 +57,13 @@ both the *.documents.sqlite3 sidecar and the complete WANGER_FILE_STORAGE_ROOT
 directory as one recovery set. Restoring only the primary database is not a
 complete document-library restore. Coordinated automatic file-store backup and
 restore is not part of this phase.
+
+
+## Sensitive extracted text
+
+When encrypted file storage is enabled, uploaded binary files are encrypted by
+EncryptedFileStore. Extracted text and document metadata are currently stored in
+the sidecar SQLite catalogue without field-level encryption. The sidecar must
+therefore be treated as sensitive, protected with restrictive filesystem
+permissions, and included in encrypted backups. Field-level encryption of the
+searchable text index remains a security-hardening follow-up.
