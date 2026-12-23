@@ -69,7 +69,7 @@ wanger-academy infra budget set openai-compatible-gpt-model \
 wanger-academy infra budget show openai-compatible-gpt-model
 ~~~
 
-The ledger uses provider-reported token counts when available and conservative
+The ledger uses provider-reported token counts when available and approximate
 text estimates otherwise. Cost is therefore an estimate, not a billing
 statement; provider dashboards remain the source of truth. The wrapper enforces
 the configured quotas before requests and stops later requests when a monthly
