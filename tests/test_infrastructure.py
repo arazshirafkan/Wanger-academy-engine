@@ -325,3 +325,27 @@ def test_budgeted_provider_releases_failed_reservations(tmp_path: Path):
     assert summary["usage"]["requests"] == 1
     assert summary["usage"]["input_tokens"] == 7
     assert summary["usage"]["output_tokens"] == 3
+
+
+
+def test_usage_budget_cli_sets_and_displays_provider_limits(tmp_path: Path):
+    from wanger_academy_engine.cli import main
+    from wanger_academy_engine.infrastructure import UsageLedger
+
+    database = tmp_path / "domain.sqlite"
+    assert main([
+        "--database", str(database), "infra", "budget", "set", "provider-a",
+        "--monthly-requests", "12",
+        "--monthly-input-tokens", "50000",
+        "--monthly-output-tokens", "25000",
+        "--monthly-cost-usd", "5",
+        "--input-price-per-million", "1.5",
+        "--output-price-per-million", "4.0",
+    ]) == 0
+    runtime = database.with_name(database.name + ".runtime.sqlite3")
+    summary = UsageLedger(runtime).summary("provider-a")
+    assert summary["limits"]["monthly_requests"] == 12
+    assert summary["limits"]["monthly_cost_usd"] == 5
+    assert main([
+        "--database", str(database), "infra", "budget", "show", "provider-a"
+    ]) == 0
