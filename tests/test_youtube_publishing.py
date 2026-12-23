@@ -224,6 +224,7 @@ def test_interrupted_upload_resumes_existing_session_without_restarting(tmp_path
             self.interrupt = True
 
         def transfer(self, session_uri, package, offset, visibility):
+            self.transfers.append(offset)
             if self.interrupt:
                 self.interrupt = False
                 raise OSError("simulated network interruption")
@@ -238,7 +239,7 @@ def test_interrupted_upload_resumes_existing_session_without_restarting(tmp_path
     state = start_upload(package, database, provider, approved=True)
     assert state.status == "uploaded"
     assert state.video_id == "resumed-video"
-    assert provider.transfers == [4]
+    assert provider.transfers == [4, 4]
 
 
 def test_upload_manifest_rejects_path_traversal(tmp_path):
