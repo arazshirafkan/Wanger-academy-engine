@@ -3,7 +3,7 @@
 **Baseline date:** 2026-12-22  
 **Default branch baseline:** `main` after Phase 8 Video Rendering  
 **Current database schema:** v15  
-**Runtime:** Python 3.11+, SQLite, and the open-source `pypdf` runtime dependency
+**Runtime:** Python 3.11+, SQLite, `pypdf`, and `tzdata` for portable IANA timezone support
 
 This document is the authoritative snapshot of what exists in the repository. It distinguishes implemented behavior from planned product capabilities. A design document, open pull request, or roadmap item is not an implemented feature.
 
