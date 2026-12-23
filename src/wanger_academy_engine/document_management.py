@@ -337,7 +337,8 @@ class DocumentStore:
                 pages = [{"page": 1, "text": extracted}]
                 status = "complete"
             elif media_type == (
-                "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                "application/vnd.openxmlformats-officedocument."
+                "wordprocessingml.document"
             ):
                 from docx import Document
 
