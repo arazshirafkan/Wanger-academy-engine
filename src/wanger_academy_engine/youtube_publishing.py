@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import random
 import sqlite3
+import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -53,6 +55,38 @@ class ResumableProvider(Protocol):
 
 def _utc_now() -> str:
     return datetime.now(UTC).isoformat()
+
+
+def _api_retry(operation):
+    """Retry transient/rate-limit failures, never hard quota or permission errors."""
+    for attempt in range(MAX_RETRIES + 1):
+        try:
+            return operation()
+        except Exception as exc:
+            response = getattr(exc, "resp", None)
+            status = getattr(response, "status", None)
+            reason = None
+            try:
+                payload = json.loads(exc.content.decode("utf-8"))
+                reason = payload["error"]["errors"][0]["reason"]
+            except (AttributeError, KeyError, TypeError, ValueError):
+                pass
+            retryable = (
+                isinstance(exc, (OSError, TimeoutError))
+                or status in {429, 500, 502, 503, 504}
+                or (
+                    status == 403
+                    and reason in {"rateLimitExceeded", "userRateLimitExceeded"}
+                )
+            )
+            if not retryable or attempt >= MAX_RETRIES:
+                raise
+            retry_after = response.get("retry-after") if response else None
+            try:
+                delay = float(retry_after)
+            except (TypeError, ValueError):
+                delay = min(60.0, (2**attempt) + random.uniform(0, 1))
+            time.sleep(max(0.0, min(delay, 60.0)))
 
 
 def parse_schedule(value: str, timezone_name: str) -> str:
@@ -273,7 +307,9 @@ class GoogleYouTubeProvider:
 
     def begin(self, package: Path, metadata: dict[str, Any], visibility: str) -> str:
         request = self._request(package, metadata, visibility)
-        response, _ = request.next_chunk(num_retries=MAX_RETRIES)
+        response, _ = _api_retry(
+            lambda: request.next_chunk(num_retries=0)
+        )
         if response is not None:
             return "completed:" + response["id"]
         uri = getattr(request, "resumable_uri", None)
@@ -290,7 +326,9 @@ class GoogleYouTubeProvider:
         request = self._request(package, release["metadata"], visibility)
         request.resumable_uri = session_uri
         request.resumable_progress = offset
-        response, _ = request.next_chunk(num_retries=MAX_RETRIES)
+        response, _ = _api_retry(
+            lambda: request.next_chunk(num_retries=0)
+        )
         progress = int(getattr(request, "resumable_progress", offset))
         return progress, response.get("id") if response else None
 
@@ -310,7 +348,7 @@ class GoogleYouTubeProvider:
             )
             self.client.thumbnails().set(
                 videoId=video_id, media_body=media
-            ).execute(num_retries=MAX_RETRIES)
+            ).execute(num_retries=0)
         if self.upload_captions:
             for name, info in release.get("files", {}).items():
                 if not name.startswith("subtitles."):
@@ -321,7 +359,7 @@ class GoogleYouTubeProvider:
                 track_name = f"Wanger {language} {digest}"
                 tracks = self.client.captions().list(
                     part="snippet", videoId=video_id
-                ).execute(num_retries=MAX_RETRIES)
+                ).execute(num_retries=0)
                 exists = any(
                     item.get("snippet", {}).get("name") == track_name
                     and item.get("snippet", {}).get("language") == language
