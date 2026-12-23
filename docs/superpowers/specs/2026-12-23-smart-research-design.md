@@ -74,8 +74,8 @@ Do not duplicate source records, DOI normalization, PDF storage, or existing evi
 
 - Add schema migrations transactionally and preserve all v15 data.
 - Keep provider adapters, discovery orchestration, acquisition, extraction, analysis, repositories, and CLI separate.
-- Store provider payload snapshots only when licensing and size constraints permit; otherwise store normalized metadata and a response digest.
-- Persist run IDs, timestamps, query variants, provider versions, source IDs, artifact hashes, extraction versions, and review decisions.
+- Persist normalized provider metadata snapshots rather than raw provider payloads, which may be subject to size and licensing limits.
+- Persist run IDs, timestamps, query variants, provider identifiers, result order, source IDs, artifact hashes, extraction-method versions, and review decisions. The first release does not persist raw response digests or external API version identifiers; exact provider responses cannot be reconstructed.
 - All generated candidate claims, conflict flags, and recommendations must be traceable to their input passages and source records.
 - No credentials, personal tokens, private source content, or downloaded research documents may enter Git.
 
@@ -84,7 +84,7 @@ Do not duplicate source records, DOI normalization, PDF storage, or existing evi
 - External metadata and documents are untrusted input.
 - SSRF protection must include redirect denial, hostname policy, DNS resolution checks, rejection of non-global IP addresses, bounded streaming reads, and response validation.
 - Do not fetch arbitrary user URLs as a side effect of registering them.
-- Respect publisher access controls, robots/terms where applicable, copyright, and repository licences. No paywall circumvention.
+- Acquire only from documented repository hosts after explicit user acknowledgement of open-access rights. The downloader does not bypass paywalls or independently verify licence/terms status; users remain responsible for confirming permitted use.
 - Network operations require timeouts, response caps, retryable error classification, and deterministic tests with injected transports.
 
 ## CLI acceptance surface
