@@ -6,7 +6,10 @@ from uuid import UUID
 
 from wanger_academy_engine.repositories import ResearchSourceRepository
 from wanger_academy_engine.research_intake_repositories import ResearchIntakeRepository
-from wanger_academy_engine.research_intake_services import ResearchIntakeService
+from wanger_academy_engine.research_intake_services import (
+    ResearchIntakeError,
+    ResearchIntakeService,
+)
 from wanger_academy_engine.smart_research import (
     SmartResearchError,
     SmartResearchService,
@@ -99,6 +102,6 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
             "claims or proven contradictions."
         )
         return 0
-    except (SmartResearchError, TypeError, ValueError, OSError) as exc:
+    except (SmartResearchError, ResearchIntakeError, TypeError, ValueError, OSError) as exc:
         print(f"Smart research error: {exc}", file=sys.stderr)
         return 2
