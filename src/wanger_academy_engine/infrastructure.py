@@ -876,43 +876,48 @@ class APIKeyStore:
     def __init__(self, service_name: str = "wanger-academy"):
         self.service_name = service_name
 
-    def set(self, provider: str, api_key: str) -> None:
-        if not re.fullmatch(r"[a-zA-Z0-9_.-]{1,64}", provider):
+    @staticmethod
+    def _provider_name(provider: str) -> str:
+        if not isinstance(provider, str) or not re.fullmatch(
+            r"[a-zA-Z0-9_.-]{1,64}", provider
+        ):
             raise ValueError("invalid provider identifier")
+        return provider
+
+    @staticmethod
+    def _load_keyring():
+        try:
+            import keyring
+        except ImportError as exc:
+            raise InfrastructureError(
+                "API-key storage requires the optional keyring package"
+            ) from exc
+        return keyring
+
+    def set(self, provider: str, api_key: str) -> None:
+        provider = self._provider_name(provider)
         if not isinstance(api_key, str) or not api_key.strip() or len(api_key) > 4096:
             raise ValueError("invalid API key")
+        keyring = self._load_keyring()
         try:
-            import keyring
-        except ImportError as exc:
-            raise InfrastructureError(
-            raise InfrastructureError(
-                "API-key storage requires the optional keyring package"
-            ) from exc
-                "install the security extra or use an environment variable."
-            ) from exc
-        keyring.set_password(self.service_name, provider, api_key)
+            keyring.set_password(self.service_name, provider, api_key)
+        except keyring.errors.KeyringError as exc:
+            raise InfrastructureError("the operating-system keyring is unavailable") from exc
 
     def get(self, provider: str) -> str | None:
+        provider = self._provider_name(provider)
+        keyring = self._load_keyring()
         try:
-            import keyring
-        except ImportError as exc:
-            raise InfrastructureError(
-            raise InfrastructureError(
-                "API-key storage requires the optional keyring package"
-            ) from exc
-            ) from exc
-        return keyring.get_password(self.service_name, provider)
+            return keyring.get_password(self.service_name, provider)
+        except keyring.errors.KeyringError as exc:
+            raise InfrastructureError("the operating-system keyring is unavailable") from exc
 
     def delete(self, provider: str) -> None:
-        try:
-            import keyring
-        except ImportError as exc:
-            raise InfrastructureError(
-            raise InfrastructureError(
-                "API-key storage requires the optional keyring package"
-            ) from exc
-            ) from exc
+        provider = self._provider_name(provider)
+        keyring = self._load_keyring()
         try:
             keyring.delete_password(self.service_name, provider)
         except keyring.errors.PasswordDeleteError:
             pass
+        except keyring.errors.KeyringError as exc:
+            raise InfrastructureError("the operating-system keyring is unavailable") from exc
