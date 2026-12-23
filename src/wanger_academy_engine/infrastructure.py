@@ -198,7 +198,7 @@ class IdentityStore:
                 "SELECT * FROM accounts WHERE email=?", (email,)
             ).fetchone()
             if row is None:
-                # Perform a dummy scrypt to reduce account-enumeration timing differences.
+                # Reduce account-enumeration timing differences with dummy scrypt.
                 _password_digest(
                     password if isinstance(password, str) else "", bytes(16)
                 )
@@ -898,7 +898,9 @@ class APIKeyStore:
         try:
             import keyring
         except ImportError as exc:
-            raise InfrastructureError("API-key storage requires the optional 'keyring' package") from exc
+            raise InfrastructureError(
+                "API-key storage requires the optional keyring package"
+            ) from exc
         try:
             keyring.delete_password(self.service_name, provider)
         except keyring.errors.PasswordDeleteError:
