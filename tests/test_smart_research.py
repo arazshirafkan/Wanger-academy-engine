@@ -188,3 +188,26 @@ def test_research_intake_can_recover_exact_pdf_page_boundaries(tmp_path):
     intake = service.import_pdf(pdf_path)
 
     assert service.read_extracted_pages(intake.intake_id) == ("", "")
+
+
+
+def test_cross_source_mode_ignores_same_source_and_flags_independent_sources():
+    first = CandidateClaim(
+        "The bridge has a maximum load capacity of 100 tons.",
+        CandidateEvidence(1, 0, 55, "The bridge has a maximum load capacity of 100 tons.", "source-a"),
+    )
+    same_source = CandidateClaim(
+        "The bridge does not have a maximum load capacity of 100 tons.",
+        CandidateEvidence(2, 0, 63, "The bridge does not have a maximum load capacity of 100 tons.", "source-a"),
+    )
+    other_source = CandidateClaim(
+        "The bridge does not have a maximum load capacity of 100 tons.",
+        CandidateEvidence(1, 0, 63, "The bridge does not have a maximum load capacity of 100 tons.", "source-b"),
+    )
+
+    assert detect_potential_contradictions(
+        [first, same_source], require_distinct_sources=True
+    ) == ()
+    assert detect_potential_contradictions(
+        [first, other_source], require_distinct_sources=True
+    )
