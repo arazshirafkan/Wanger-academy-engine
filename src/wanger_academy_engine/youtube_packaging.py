@@ -210,7 +210,9 @@ def _validate_subtitle(path: Path) -> None:
         start_ms = to_milliseconds(start_text.strip())
         end_ms = to_milliseconds(end_token)
         if start_ms >= end_ms or start_ms < previous_start:
-            raise ReleasePackageError("subtitle cue timings must be ordered and positive")
+            raise ReleasePackageError(
+                "subtitle cue timings must be ordered and positive"
+            )
         if not any(line.strip() for line in cue_lines[timing_index + 1 :]):
             raise ReleasePackageError("subtitle cue text must not be empty")
         previous_start = start_ms
