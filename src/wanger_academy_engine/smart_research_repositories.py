@@ -35,13 +35,17 @@ class SmartResearchRepository:
             connection.execute(
                 """
                 INSERT INTO smart_research_runs (
-                    run_id, query, started_at, completed_at, result_count,
-                    provider_failures_json, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    run_id, query, query_variants_json, started_at, completed_at,
+                    result_count, provider_failures_json, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     str(run_id),
                     report.query,
+                    json.dumps(
+                        report.query_variants or (report.query,),
+                        ensure_ascii=False,
+                    ),
                     now,
                     now,
                     len(report.results),
@@ -87,8 +91,8 @@ class SmartResearchRepository:
             connection.row_factory = sqlite3.Row
             rows = connection.execute(
                 """
-                SELECT run_id, query, started_at, completed_at, result_count,
-                       provider_failures_json
+                SELECT run_id, query, query_variants_json, started_at,
+                       completed_at, result_count, provider_failures_json
                 FROM smart_research_runs
                 ORDER BY created_at DESC, run_id DESC
                 LIMIT ?
