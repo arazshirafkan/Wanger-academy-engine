@@ -231,7 +231,7 @@ def test_render_quality_inspection_is_managed_and_reports_probe_limitations(
     client = make_client(tmp_path / "quality.sqlite")
     monkeypatch.setattr("wanger_academy_engine.web.shutil.which", lambda _: None)
     client.app.state.file_store.put(
-        "renders/quality.mp4", b"\\x00\\x00\\x00\\x18ftypisomfake-mp4"
+        "renders/quality.mp4", b"\x00\x00\x00\x18ftypisomfake-mp4"
     )
 
     result = client.get("/api/render/quality/renders/quality.mp4")
