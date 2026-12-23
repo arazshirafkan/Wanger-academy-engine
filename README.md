@@ -470,6 +470,12 @@ SHA-256 digest:
 ~~~bash
 wanger-academy research smart claims <intake-uuid-1> <intake-uuid-2> --query "reinforced concrete bridge seismic performance"
 wanger-academy research smart history
+wanger-academy research smart candidates --review-status pending
+wanger-academy research smart show-candidate <candidate-uuid>
+wanger-academy research smart conflicts --review-status pending
+wanger-academy research smart show-conflict <conflict-uuid>
+wanger-academy research smart recommendations --review-status pending
+wanger-academy research smart show-recommendation <recommendation-uuid>
 wanger-academy research smart review-candidate <candidate-uuid> --decision accept
 wanger-academy research smart promote-candidate <candidate-uuid>
 wanger-academy research smart review-conflict <conflict-uuid> --decision confirm
