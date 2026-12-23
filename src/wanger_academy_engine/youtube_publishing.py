@@ -525,7 +525,6 @@ def _load_release(package: Path) -> tuple[dict[str, Any], str]:
     return release, digest
 
 
-
 def get_upload_state(
     package_path: str | Path, database_path: str | Path
 ) -> UploadState | None:
