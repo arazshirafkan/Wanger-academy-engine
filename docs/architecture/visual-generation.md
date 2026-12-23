@@ -33,11 +33,13 @@ the existing storyboard, project-scoped asset registry, and rights-review gate.
 WANGER_COMFYUI_URL=http://127.0.0.1:8188
 WANGER_COMFYUI_WORKFLOW=/absolute/path/to/workflow_api.json
 WANGER_COMFYUI_PROMPT_NODE=6
+WANGER_COMFYUI_NEGATIVE_PROMPT_NODE=7
 ~~~
 
-The workflow may optionally contain a top-level negative node with an
-inputs.text field. The positive prompt node receives the complete generated
-prompt. Workflows with a different graph shape need a small adapter mapping.
+The optional negative prompt node ID points to the negative text-encoder node
+in the API workflow. Both selected nodes must expose inputs.text. The positive
+prompt node receives the complete generated prompt. Workflows with a different
+graph shape need a small adapter mapping.
 
 The Python API includes ComfyUIProvider.generate(VisualPrompt) and
  generate_and_register_image(...). Generated raster bytes are written through
