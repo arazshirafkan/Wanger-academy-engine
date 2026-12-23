@@ -263,9 +263,9 @@ See [Video Rendering](architecture/video-rendering.md).
 
 ## 12. Phase 9: YouTube Packaging and Publishing
 
-**Status: implementation in progress; design contract established.**
+**Status: offline release packaging implemented on the Phase 9 branch; online publishing remains incomplete.**
 
-The implementation contract is documented in [YouTube Packaging and Publishing](architecture/youtube-packaging-publishing.md). The phase must deliver a deterministic offline release package first, then an optional resumable YouTube Data API uploader with explicit human approval, private-by-default visibility, secret-safe credential handling, quota-aware retries, and duplicate prevention. A design document alone does not complete this phase.
+The offline package builder validates editor metadata, verifies render-manifest integrity and MP4 signatures, hashes release files, records script/render provenance, and emits a private-by-default review package with a human checklist. CLI and focused tests are included. OAuth, resumable upload, upload reconciliation/idempotency, scheduling, and live private-only integration tests remain outstanding; Phase 9 is not complete until those items and full CI/end-to-end acceptance pass.
 
 ## 13. Phase 10: Analytics and Improvement
 
