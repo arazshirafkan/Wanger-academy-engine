@@ -253,7 +253,8 @@ class SmartResearchRepository:
                 return False
             if row[0] != "accepted":
                 raise ValueError(
-                    "source intake must be accepted before accepting its claim candidate"
+                    "source intake must be accepted before accepting its "
+                    "claim candidate"
                 )
         return self._review(
             "smart_research_candidates",
