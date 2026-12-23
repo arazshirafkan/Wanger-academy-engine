@@ -21,6 +21,12 @@ the existing storyboard, project-scoped asset registry, and rights-review gate.
   rights holder, source URI, license, attribution, SHA-256, and human-reviewed
   rights status. New generated assets must be registered there and start with
   pending rights until a person checks the model/workflow license and usage.
+- The authenticated Media workspace exposes separate forms for raster images
+  and SVG graphics. Forms collect creator/model, source URI, rights holder,
+  license name and URL, attribution, and review notes. The project workspace
+  displays this provenance and offers authenticated previews for managed PNG,
+  JPEG, and SVG files. Preview reads remain confined to the configured managed
+  FileStore and support encrypted storage.
 
 ## Local ComfyUI setup
 
