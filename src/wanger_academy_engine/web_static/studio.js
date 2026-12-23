@@ -91,7 +91,6 @@
       const audio = (workspace.assets || []).filter(item => item.type === "audio" && item.rights_status === "cleared");
       $("#studio-track").innerHTML = options(tracks, "id", "title");
       $("#studio-audio").innerHTML = options(audio, "id", "title");
-      selectedTrack = tracks[0]?.id || "";
       selectedAudio = audio[0]?.id || "";
       if (selectedTrack) $("#studio-track").value = selectedTrack;
       if (selectedAudio) $("#studio-audio").value = selectedAudio;
@@ -148,7 +147,7 @@
     async function loadNarration() {
       const tracks = workspace.narration_tracks || [];
       if (!tracks.length) {
-        $("#studio-narration").innerHTML = '<p class="muted">' + msg("برای تدوین، ابتدا یک ترک نریشن را تأیید کنید.", "Approve a narration track before editing its cues.") + '</p>';
+        $("#studio-narration").innerHTML = '<p class="muted">' + msg("برای ویرایش، ابتدا یک ترک نریشن ایجاد کنید.", "Create a narration track before editing its cues.") + '</p>';
         return;
       }
       selectedTrack = $("#studio-edit-track").value || tracks[0].id;
