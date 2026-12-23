@@ -1,5 +1,6 @@
 """Optional local web application for Wanger Academy Engine."""
 
+import hashlib
 import os
 from datetime import date
 from pathlib import Path
@@ -25,6 +26,7 @@ from wanger_academy_engine.script_repositories import ScriptDevelopmentRepositor
 from wanger_academy_engine.script_services import ScriptDevelopmentService
 from wanger_academy_engine.visual_repositories import VisualRepository
 from wanger_academy_engine.visual_services import VisualPlanningService
+from wanger_academy_engine.visual_models import RightsStatus, VisualAssetType
 
 from wanger_academy_engine.infrastructure import (
     APIKeyStore,
@@ -137,6 +139,29 @@ class BlockerResolve(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     resolution_note: str = Field(min_length=1, max_length=1000)
+
+
+class AssetCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(min_length=1, max_length=300)
+    asset_type: VisualAssetType
+    storage_path: str | None = Field(default=None, max_length=500)
+    source_uri: str | None = Field(default=None, max_length=2000)
+    creator: str | None = Field(default=None, max_length=300)
+    rights_holder: str | None = Field(default=None, max_length=300)
+    license_name: str | None = Field(default=None, max_length=300)
+    license_url: str | None = Field(default=None, max_length=2000)
+    attribution_text: str | None = Field(default=None, max_length=2000)
+    rights_status: RightsStatus = RightsStatus.PENDING
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class AssetRightsUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: RightsStatus
+    note: str | None = Field(default=None, max_length=1000)
 
 
 class DOIImport(BaseModel):
@@ -938,6 +963,69 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 }
                 for item in tracks
             ],
+        }
+
+
+
+    @app.post("/api/projects/{project_id}/assets", status_code=201)
+    def register_project_asset(project_id: UUID, payload: AssetCreate):
+        _project_or_404(project_id)
+        local_path = None
+        digest = None
+        if payload.storage_path:
+            try:
+                content = files.read(payload.storage_path)
+                path = (files.root / payload.storage_path).resolve(strict=True)
+                path.relative_to(files.root.resolve(strict=True))
+            except (OSError, ValueError, UnsafePathError) as exc:
+                raise HTTPException(status_code=400, detail="Invalid managed asset path") from exc
+            local_path = str(path)
+            digest = hashlib.sha256(content).hexdigest()
+        if not payload.source_uri and not local_path:
+            raise HTTPException(
+                status_code=422,
+                detail="Provide a managed storage_path or a source_uri",
+            )
+        try:
+            asset = visual_service.register_asset(
+                project_id,
+                title=payload.title,
+                asset_type=payload.asset_type,
+                source_uri=payload.source_uri,
+                local_path=local_path,
+                sha256=digest,
+                creator=payload.creator,
+                rights_holder=payload.rights_holder,
+                license_name=payload.license_name,
+                license_url=payload.license_url,
+                attribution_text=payload.attribution_text,
+                rights_status=payload.rights_status,
+                notes=payload.notes,
+            )
+        except (LookupError, TypeError, ValueError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {
+            "id": str(asset.asset_id),
+            "title": asset.title,
+            "sha256": asset.sha256,
+            "rights_status": asset.rights_status.value,
+        }
+
+    @app.patch("/api/assets/{asset_id}/rights")
+    def update_asset_rights(asset_id: UUID, payload: AssetRightsUpdate):
+        asset = visual_repository.get_asset(asset_id)
+        if asset is None:
+            raise HTTPException(status_code=404, detail="Asset not found")
+        _project_or_404(asset.project_id)
+        try:
+            updated = visual_service.set_rights(
+                asset_id, payload.status, note=payload.note
+            )
+        except (LookupError, TypeError, ValueError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {
+            "id": str(updated.asset_id),
+            "rights_status": updated.rights_status.value,
         }
 
     @app.get("/api/projects/{project_id}/documents")
