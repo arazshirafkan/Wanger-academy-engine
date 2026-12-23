@@ -18,7 +18,7 @@ deterministic SRT/WebVTT export; and manifest-driven local MP4 rendering from
 rights-cleared existing images, diagrams, video clips, pre-rendered animations,
 and a recorded narration track.
 
-Audio generation, media generation, and motion graphics remain future capabilities. Offline YouTube release packaging is available; live YouTube uploading is not implemented.
+Audio generation, media generation, and motion graphics remain future capabilities. Offline YouTube release packaging and an optional approval-gated uploader are available. Uploads require a configured Google OAuth desktop client, local OS keyring, and explicit operator approval.
 
 ## Requirements
 
@@ -529,3 +529,41 @@ passage to the existing evidence catalogue. This records traceability; it does
 not certify scientific truth.
 
 See [Smart Research Engine design](docs/superpowers/specs/2026-12-23-smart-research-design.md).
+
+
+## YouTube release packaging and publishing
+
+Build a private, reviewable release package from a verified render manifest and MP4.
+Optional thumbnail and subtitle files are copied into the package and included in
+its SHA-256 inventory:
+
+~~~bash
+wanger-academy youtube package ./exports/bridge.render.json ./exports/bridge.mp4 --metadata ./metadata/youtube.json --thumbnail ./assets/thumbnail.jpg --subtitles ./exports/bridge.fa.srt --output ./releases/bridge
+~~~
+
+Install the optional Google API dependencies before uploading:
+
+~~~bash
+python -m pip install -e ".[youtube]"
+~~~
+
+Create a Google Cloud OAuth Desktop application, enable YouTube Data API v3,
+and keep the downloaded client-secrets JSON outside the repository. Uploading
+requires explicit approval and defaults to private. Scheduling requires a
+future RFC3339 timestamp and keeps the video private until YouTube's scheduler
+publishes it:
+
+~~~bash
+wanger-academy youtube upload start ./releases/bridge --client-secrets ./secrets/client_secret.json --state-db ./data/youtube_uploads.db --approve
+wanger-academy youtube upload start ./releases/bridge --client-secrets ./secrets/client_secret.json --state-db ./data/youtube_uploads.db --visibility private --schedule-at 2027-01-15T18:00:00+00:00 --approve
+~~~
+
+OAuth refresh tokens and resumable session URLs are stored in the operating
+system keyring, not in SQLite or release packages. SQLite contains only
+non-secret upload state. If an upload result is ambiguous and no resumable
+session can be recovered, the uploader blocks duplicate creation and requires
+manual reconciliation in YouTube Studio. The package's thumbnail and subtitle
+files are preserved for review; the current uploader does not yet push caption
+tracks or custom thumbnails to YouTube.
+
+See [YouTube Packaging and Publishing](docs/architecture/youtube-packaging-publishing.md).
