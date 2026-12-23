@@ -51,6 +51,10 @@ def add_analytics_parser(commands: argparse._SubParsersAction) -> None:
         "fetch", help="fetch daily metrics for one video using read-only OAuth"
     )
     fetch.add_argument("--video-id", required=True)
+    fetch.add_argument(
+        "--channel-id",
+        help="select one of the channels managed by the authenticated Google account",
+    )
     fetch.add_argument("--start-date", type=_parse_iso_date, required=True)
     fetch.add_argument("--end-date", type=_parse_iso_date, required=True)
     fetch.add_argument("--client-secrets", type=Path, required=True)
@@ -146,6 +150,43 @@ def _authenticate(client_secrets: Path, account_key: str):
     return credentials
 
 
+
+def _resolve_channel_id(youtube, requested_id: str | None) -> str:
+    page_token = None
+    channels = []
+    for _ in range(10):
+        parameters = {"part": "id,snippet", "mine": True, "maxResults": 50}
+        if page_token:
+            parameters["pageToken"] = page_token
+        response = youtube.channels().list(**parameters).execute()
+        page = response.get("items", [])
+        channels.extend(page)
+        if requested_id:
+            selected = next(
+                (item for item in page if item.get("id") == requested_id), None
+            )
+            if selected:
+                return selected["id"]
+        page_token = response.get("nextPageToken")
+        if not page_token:
+            break
+    if requested_id:
+        raise AnalyticsError(
+            "the selected channel is not managed by the authenticated Google account"
+        )
+    if len(channels) == 1 and not page_token:
+        return channels[0]["id"]
+    if not channels:
+        raise AnalyticsError("the authenticated Google account has no YouTube channel")
+    choices = [
+        f"{item.get('snippet', {}).get('title', 'Untitled')} ({item.get('id', '?')})"
+        for item in channels
+    ]
+    raise AnalyticsError(
+        "multiple YouTube channels are managed by this account; rerun with "
+        "--channel-id. Available channels: " + "; ".join(choices)
+    )
+
 def handle_analytics_command(args: argparse.Namespace) -> int:
     database_path = args.database
     try:
@@ -170,24 +211,20 @@ def handle_analytics_command(args: argparse.Namespace) -> int:
                 "youtube", "v3", credentials=credentials, cache_discovery=False
             )
             try:
-                channel_request = youtube.channels().list(
-                    part="id", mine=True, maxResults=1
-                )
-                channel_response = channel_request.execute()
+                channel_id = _resolve_channel_id(youtube, args.channel_id)
             except Exception as exc:
+                if isinstance(exc, AnalyticsError):
+                    raise
                 status = getattr(getattr(exc, "resp", None), "status", None)
                 raise AnalyticsError(
                     "YouTube channel lookup failed "
                     f"(HTTP {status or 'unknown'}); check read-only OAuth access"
                 ) from exc
-            channels = channel_response.get("items", [])
-            if not channels:
-                raise AnalyticsError("the authenticated Google account has no channel")
             provider = GoogleAnalyticsProvider(credentials)
             report = fetch_video_report(
                 provider,
                 database_path,
-                channel_id=channels[0]["id"],
+                channel_id=channel_id,
                 video_id=args.video_id,
                 start_date=args.start_date,
                 end_date=args.end_date,
