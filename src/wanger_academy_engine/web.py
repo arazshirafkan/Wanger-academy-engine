@@ -2,9 +2,10 @@
 
 import hashlib
 import os
+import re
 from datetime import date
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -16,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from wanger_academy_engine.citation_repositories import CitationRepository
 from wanger_academy_engine.citation_services import CitationService
 from wanger_academy_engine.claim_repositories import ClaimRepository
+from wanger_academy_engine.document_management import DocumentError, DocumentStore
 from wanger_academy_engine.infrastructure import (
     APIKeyStore,
     AuthenticationError,
@@ -380,8 +382,12 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         if encryption_key
         else FileStore(storage_root)
     )
+    document_store = DocumentStore(
+        domain_database.with_name(domain_database.name + ".documents.sqlite3"), files
+    )
     app.state.identity_store = identity
     app.state.file_store = files
+    app.state.document_store = document_store
     logger = configure_logging(
         domain_database.with_name(domain_database.name + ".logs") / "web.log",
         logger_name="wanger_academy.web." + str(domain_database.resolve()),
@@ -647,6 +653,170 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             raise HTTPException(status_code=400, detail="Unsafe file path") from exc
         if not deleted:
             raise HTTPException(status_code=404, detail="File not found")
+        return {"deleted": True}
+
+    # Project-scoped document library. File bytes stay in managed storage; the
+    # sidecar catalogue keeps immutable version metadata and extracted text.
+
+    def _managed_document_or_404(document_id: UUID):
+        try:
+            return document_store.get(document_id)
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail="Document not found") from exc
+
+    async def _read_document_upload(request: Request) -> bytes:
+        raw_length = request.headers.get("content-length")
+        if raw_length is not None:
+            try:
+                length = int(raw_length)
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=400, detail="Invalid Content-Length"
+                ) from exc
+            if length < 0 or length > files.max_file_bytes:
+                raise HTTPException(
+                    status_code=413, detail="File exceeds configured size limit"
+                )
+        chunks = bytearray()
+        async for chunk in request.stream():
+            chunks.extend(chunk)
+            if len(chunks) > files.max_file_bytes:
+                raise HTTPException(
+                    status_code=413, detail="File exceeds configured size limit"
+                )
+        if raw_length is not None and len(chunks) != int(raw_length):
+            raise HTTPException(
+                status_code=400, detail="File size does not match Content-Length"
+            )
+        return bytes(chunks)
+
+    @app.get("/api/projects/{project_id}/documents/files")
+    def list_managed_documents(project_id: UUID):
+        _project_or_404(project_id)
+        return document_store.list_project(project_id)
+
+    @app.get("/api/projects/{project_id}/documents/search")
+    def search_managed_documents(project_id: UUID, q: str = "", limit: int = 30):
+        _project_or_404(project_id)
+        if len(q) > 200:
+            raise HTTPException(status_code=422, detail="Search query is too long")
+        return document_store.search(project_id, q, limit)
+
+    @app.post("/api/projects/{project_id}/documents/files", status_code=201)
+    async def upload_managed_document(
+        project_id: UUID, request: Request, filename: str, title: str | None = None
+    ):
+        _project_or_404(project_id)
+        data = await _read_document_upload(request)
+        try:
+            return document_store.upload(
+                project_id,
+                filename,
+                request.headers.get("content-type", ""),
+                data,
+                title=title,
+            )
+        except DocumentError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.get("/api/documents/files/{document_id}")
+    def managed_document_detail(document_id: UUID):
+        return _managed_document_or_404(document_id)
+
+    @app.get("/api/documents/files/{document_id}/preview")
+    def preview_managed_document(document_id: UUID, version: int | None = None):
+        _managed_document_or_404(document_id)
+        try:
+            data = document_store.read_version(document_id, version)
+            metadata = document_store.preview_info(document_id, version)
+        except LookupError as exc:
+            raise HTTPException(
+                status_code=404, detail="Document version not found"
+            ) from exc
+        return Response(
+            content=data,
+            media_type=str(
+                metadata["version_content_type"]
+                if "version_content_type" in metadata.keys()
+                else metadata["content_type"]
+            ),
+            headers={
+                "Content-Disposition": "inline; filename*=UTF-8''"
+                + quote(
+                    str(
+                        metadata["version_filename"]
+                        if "version_filename" in metadata.keys()
+                        else metadata["filename"]
+                    ),
+                    safe="",
+                ),
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "private, no-store",
+            },
+        )
+
+    @app.post("/api/documents/files/{document_id}/versions", status_code=201)
+    async def upload_document_version(
+        document_id: UUID, request: Request, filename: str
+    ):
+        _managed_document_or_404(document_id)
+        data = await _read_document_upload(request)
+        try:
+            return document_store.create_version(
+                document_id, filename, request.headers.get("content-type", ""), data
+            )
+        except DocumentError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.get("/api/documents/files/{document_id}/versions")
+    def list_document_versions(document_id: UUID):
+        _managed_document_or_404(document_id)
+        return document_store.versions(document_id)
+
+    @app.post("/api/documents/files/{document_id}/extract")
+    def extract_managed_document(document_id: UUID, version: int | None = None):
+        _managed_document_or_404(document_id)
+        try:
+            return document_store.extract(document_id, version)
+        except LookupError as exc:
+            raise HTTPException(
+                status_code=404, detail="Document version not found"
+            ) from exc
+        except DocumentError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.post("/api/documents/files/{document_id}/ocr")
+    def ocr_managed_document(
+        document_id: UUID, version: int | None = None, language: str = "eng"
+    ):
+        _managed_document_or_404(document_id)
+        if not re.fullmatch(r"[a-z]{3}(?:\+[a-z]{3})*", language):
+            raise HTTPException(status_code=422, detail="Invalid OCR language code")
+        try:
+            return document_store.ocr(document_id, version, language)
+        except LookupError as exc:
+            raise HTTPException(
+                status_code=404, detail="Document version not found"
+            ) from exc
+        except DocumentError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    @app.post("/api/documents/files/{document_id}/analyze")
+    def analyze_technical_document(document_id: UUID, version: int | None = None):
+        _managed_document_or_404(document_id)
+        try:
+            return document_store.analyze_technical(document_id, version)
+        except LookupError as exc:
+            raise HTTPException(
+                status_code=404, detail="Document version not found"
+            ) from exc
+        except DocumentError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.delete("/api/documents/files/{document_id}")
+    def delete_managed_document(document_id: UUID):
+        _managed_document_or_404(document_id)
+        document_store.delete(document_id)
         return {"deleted": True}
 
     @app.get("/api/admin/users")
@@ -952,6 +1122,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 }
                 for item in documents
             ],
+            "managed_documents": document_store.list_project(project_id),
             "scripts": [
                 {
                     "id": str(item.script_id),

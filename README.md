@@ -764,3 +764,19 @@ execution. For example, configure the profile above, store its key with
 Use a distinct provider ID when model prices differ. The ledger records
 provider-reported token counts when available and estimates otherwise; its USD
 figure is not a billing statement.
+
+
+## Project document library
+
+The authenticated web workspace includes a project-scoped document library for
+PDF, image, TXT, Markdown, and DOCX files. It supports managed uploads, inline
+preview, extracted-text search, immutable binary versions, page-aware PDF text
+extraction, and deterministic technical-document indexing. Image OCR and scanned
+PDF OCR are optional: install the project with the [ocr] extra and install the
+Tesseract system binary, pypdfium2 for scanned PDFs, and the required language packs. OCR is never reported
+as successful when the runtime dependency is missing.
+
+The initial technical analysis is a text-indexing aid, not a CAD geometry parser,
+structural calculation engine, code-compliance check, or substitute for a
+qualified engineering review. See docs/architecture/document-management.md for
+the storage model, API surface, and operational limits.
