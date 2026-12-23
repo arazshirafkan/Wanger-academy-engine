@@ -2120,7 +2120,7 @@ def _migrate_v16_to_v17(connection: sqlite3.Connection) -> None:
             ),
             row_count INTEGER NOT NULL CHECK (row_count > 0),
             FOREIGN KEY (project_id)
-                REFERENCES projects(project_id) ON DELETE SET NULL,
+                REFERENCES projects(project_id) ON DELETE RESTRICT,
             CHECK (period_start <= period_end)
         )
     """)
