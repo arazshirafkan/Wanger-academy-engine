@@ -22,6 +22,8 @@ Bilingual TTS audio generation is now available through an optional provider ada
 
 Motion graphics are available through a storyboard-linked timeline with camera moves, crossfades and wipe transitions, color effects, progressive construction overlays, and optional rights-cleared background music ducked under narration. Timelines are validated, hashed into render manifests, and executed locally with FFmpeg; see the [motion graphics guide](docs/architecture/motion-graphics.md).
 
+The bilingual editing studio brings scene editing, narration-cue timing, approved subtitle export, versioned motion-timeline management, multiple MP4 output profiles (HD, Full HD, 4K, vertical, and square), render-queue status, managed video preview, and optional FFprobe-based output checks into one workspace. Render jobs still require the local worker to be running; technical stream inspection requires FFprobe. See the [editing studio guide](docs/architecture/editing-studio.md).
+
 ## Requirements
 
 - Python 3.11 or newer
