@@ -519,10 +519,9 @@ def compare_reports(
                 f"{label} report has incomplete returned-date coverage "
                 f"({report.coverage_start} to {report.coverage_end})"
             )
-    if (
-        (earlier.coverage_end - earlier.coverage_start).days
-        != (later.coverage_end - later.coverage_start).days
-    ):
+    if (earlier.coverage_end - earlier.coverage_start).days != (
+        later.coverage_end - later.coverage_start
+    ).days:
         coverage_warnings.append(
             "returned data coverage durations differ; interpret period deltas "
             "cautiously"
