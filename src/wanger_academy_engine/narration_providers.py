@@ -1,22 +1,26 @@
-"""Replaceable text-to-speech adapters for bilingual narration.
+"""Offline text-to-speech adapters for bilingual narration.
 
-The optional Edge TTS adapter uses Microsoft's publicly reachable neural speech
-endpoint without an API key. It is an online dependency, not an offline model.
+The default adapter invokes the locally installed, open-source eSpeak NG
+executable. No API key, network connection, or hosted speech service is needed.
 """
 
-import asyncio
 import math
+import os
+import shutil
+import subprocess
+import tempfile
+import wave
 from dataclasses import dataclass
 from typing import Protocol
 from uuid import UUID
 
 
 class TTSUnavailableError(RuntimeError):
-    """The selected speech provider or its optional dependency is unavailable."""
+    """The selected speech provider or its local executable is unavailable."""
 
 
 class TTSSynthesisError(RuntimeError):
-    """A provider failed to produce valid, synchronized audio."""
+    """A provider failed to produce valid audio."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,13 +31,7 @@ class SpeechSynthesisRequest:
     voice: str
     speed: float = 1.0
     tone: str = "neutral"
-
-
-@dataclass(frozen=True, slots=True)
-class SpeechWordBoundary:
-    text: str
-    offset_ms: int
-    duration_ms: int
+    words_per_minute: int = 130
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,66 +41,78 @@ class SpeechSynthesisResult:
     audio_bytes: bytes
     media_type: str
     duration_ms: int
-    word_boundaries: tuple[SpeechWordBoundary, ...]
 
 
 class SpeechSynthesisProvider(Protocol):
-    """Replaceable adapter contract for an explicitly configured TTS provider."""
+    """Replaceable adapter contract for a configured TTS provider."""
 
     def list_voices(self, language: str) -> tuple[dict[str, str], ...]:
         """Return real provider voices for the requested language."""
         ...
 
     def synthesize(self, request: SpeechSynthesisRequest) -> SpeechSynthesisResult:
-        """Return generated audio and word-level timing metadata."""
+        """Return generated audio and measured duration."""
         ...
 
 
-class EdgeTTSProvider:
-    """No-key online neural TTS adapter with word-boundary timing metadata."""
+class EspeakNGProvider:
+    """Offline Persian/English TTS backed by the local eSpeak NG executable."""
 
-    provider_id = "edge-tts"
+    provider_id = "espeak-ng"
 
-    def __init__(self) -> None:
+    def __init__(self, binary: str | None = None) -> None:
+        self.binary = binary
         self._voice_cache: dict[str, tuple[dict[str, str], ...]] = {}
 
-    @staticmethod
-    def _module():
-        try:
-            import edge_tts
-        except ImportError as exc:
+    def _executable(self) -> str:
+        configured = self.binary or os.environ.get("WANGER_ESPEAK_NG_BINARY")
+        executable = configured or shutil.which("espeak-ng") or shutil.which("espeak")
+        if not executable:
             raise TTSUnavailableError(
-                "Install the optional 'tts' extra to enable Edge TTS."
-            ) from exc
-        return edge_tts
+                "eSpeak NG is not installed. Install the system package "
+                "and ensure 'espeak-ng' is available on PATH."
+            )
+        return executable
 
     def list_voices(self, language: str) -> tuple[dict[str, str], ...]:
         if language not in {"fa", "en"}:
             raise ValueError("language must be fa or en")
         if language in self._voice_cache:
             return self._voice_cache[language]
-        edge_tts = self._module()
         try:
-            voices = asyncio.run(edge_tts.list_voices())
-        except Exception as exc:
-            raise TTSSynthesisError(
-                f"Could not retrieve live TTS voices: {type(exc).__name__}"
+            completed = subprocess.run(
+                [self._executable(), f"--voices={language}"],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise TTSUnavailableError(
+                f"Could not query local eSpeak NG voices: {type(exc).__name__}"
             ) from exc
-        prefix = "fa-" if language == "fa" else "en-"
-        result = []
-        for voice in voices:
-            locale = str(voice.get("Locale", ""))
-            name = str(voice.get("ShortName", ""))
-            if locale.startswith(prefix) and name:
-                result.append(
-                    {
-                        "id": name,
-                        "name": str(voice.get("FriendlyName") or name),
-                        "locale": locale,
-                        "gender": str(voice.get("Gender", "Unknown")),
-                    }
-                )
-        available = tuple(sorted(result, key=lambda item: (item["locale"], item["id"])))
+        if completed.returncode != 0:
+            raise TTSSynthesisError(
+                f"eSpeak NG voice discovery failed: {completed.stderr[-400:]}"
+            )
+        voices = []
+        for line in completed.stdout.splitlines():
+            columns = line.split()
+            if len(columns) < 5 or columns[0].lower() == "pty":
+                continue
+            locale = columns[1]
+            if not locale.startswith("fa" if language == "fa" else "en"):
+                continue
+            voice_id = columns[4]
+            voices.append(
+                {
+                    "id": voice_id,
+                    "name": columns[3].replace("_", " "),
+                    "locale": locale,
+                    "gender": columns[2],
+                }
+            )
+        available = tuple(sorted(voices, key=lambda item: (item["locale"], item["id"])))
         self._voice_cache[language] = available
         return available
 
@@ -115,63 +125,58 @@ class EdgeTTSProvider:
             raise ValueError("speed must be between 0.75 and 1.25")
         if request.tone not in {"neutral", "warm", "energetic"}:
             raise ValueError("tone must be neutral, warm, or energetic")
-        voices = self.list_voices(request.language)
-        if request.voice not in {item["id"] for item in voices}:
+        if type(request.words_per_minute) is not int or not 60 <= request.words_per_minute <= 300:
+            raise ValueError("words per minute must be an integer from 60 to 300")
+        if request.voice not in {item["id"] for item in self.list_voices(request.language)}:
             raise ValueError("selected voice is not available for this language")
 
-        rate_percent = round((request.speed - 1.0) * 100)
-        rate = f"{rate_percent:+d}%"
-        pitch_hz = {"neutral": 0, "warm": -5, "energetic": 5}[request.tone]
-        pitch = f"{pitch_hz:+d}Hz"
-        edge_tts = self._module()
+        speed = max(80, min(450, round(request.words_per_minute * request.speed)))
+        pitch = {"neutral": 50, "warm": 45, "energetic": 55}[request.tone]
+        executable = self._executable()
+        with tempfile.TemporaryDirectory(prefix="wanger-espeak-") as directory:
+            output = os.path.join(directory, "speech.wav")
+            try:
+                completed = subprocess.run(
+                    [
+                        executable,
+                        "-v",
+                        request.voice,
+                        "-s",
+                        str(speed),
+                        "-p",
+                        str(pitch),
+                        "-w",
+                        output,
+                        "--stdin",
+                    ],
+                    input=request.text,
+                    capture_output=True,
+                    text=True,
+                    timeout=120,
+                    check=False,
+                )
+            except (OSError, subprocess.SubprocessError) as exc:
+                raise TTSSynthesisError(
+                    f"Local speech synthesis failed: {type(exc).__name__}"
+                ) from exc
+            if completed.returncode != 0 or not os.path.isfile(output):
+                detail = (completed.stderr or "eSpeak NG did not create a WAV file")[-500:]
+                raise TTSSynthesisError(f"Local speech synthesis failed: {detail}")
+            try:
+                with wave.open(output, "rb") as audio:
+                    frame_count = audio.getnframes()
+                    sample_rate = audio.getframerate()
+                    if frame_count <= 0 or sample_rate <= 0:
+                        raise ValueError("empty WAV audio")
+                    duration_ms = math.ceil(frame_count * 1000 / sample_rate)
+                audio_bytes = open(output, "rb").read()
+            except (OSError, wave.Error, ValueError) as exc:
+                raise TTSSynthesisError("eSpeak NG produced an invalid WAV file.") from exc
 
-        async def collect():
-            communicate = edge_tts.Communicate(
-                request.text,
-                request.voice,
-                rate=rate,
-                pitch=pitch,
-            )
-            audio = bytearray()
-            boundaries = []
-            async for chunk in communicate.stream():
-                if chunk.get("type") == "audio":
-                    audio.extend(chunk.get("data", b""))
-                elif chunk.get("type") == "WordBoundary":
-                    offset = int(chunk.get("offset", 0))
-                    duration = int(chunk.get("duration", 0))
-                    word = str(chunk.get("text", "")).strip()
-                    if word and duration > 0:
-                        boundaries.append(
-                            SpeechWordBoundary(
-                                text=word,
-                                offset_ms=offset // 10_000,
-                                duration_ms=max(1, math.ceil(duration / 10_000)),
-                            )
-                        )
-            return bytes(audio), tuple(boundaries)
-
-        try:
-            audio_bytes, word_boundaries = asyncio.run(collect())
-        except Exception as exc:
-            raise TTSSynthesisError(
-                f"Speech provider failed: {type(exc).__name__}"
-            ) from exc
-        if not audio_bytes:
-            raise TTSSynthesisError("Speech provider returned an empty audio stream.")
-        if not word_boundaries:
-            raise TTSSynthesisError(
-                "Speech provider returned no word timing metadata; "
-                "synchronized subtitles cannot be generated."
-            )
-        duration_ms = max(
-            item.offset_ms + item.duration_ms for item in word_boundaries
-        ) + 180
         return SpeechSynthesisResult(
             provider_id=self.provider_id,
             model_id=request.voice,
             audio_bytes=audio_bytes,
-            media_type="audio/mpeg",
+            media_type="audio/wav",
             duration_ms=duration_ms,
-            word_boundaries=word_boundaries,
         )
