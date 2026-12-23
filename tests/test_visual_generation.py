@@ -166,4 +166,9 @@ def test_comfyui_redirects_are_refused():
     from wanger_academy_engine.visual_generation import _NoRedirectHandler
 
     handler = _NoRedirectHandler()
-    assert handler.redirect_request(None, None, 302, "Found", {}, "https://example.test") is None
+    assert (
+        handler.redirect_request(
+            None, None, 302, "Found", {}, "https://example.test"
+        )
+        is None
+    )
