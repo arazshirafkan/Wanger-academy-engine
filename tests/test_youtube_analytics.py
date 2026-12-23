@@ -517,3 +517,35 @@ def test_summary_detects_manual_analytics_database_tampering(tmp_path):
         )
     with pytest.raises(AnalyticsError, match="SHA-256 integrity"):
         summarize_report(database, report.report_id)
+
+
+
+def test_comparison_supports_channel_wide_snapshots(tmp_path):
+    database = tmp_path / "channel-compare.db"
+    earlier = save_report(
+        database,
+        channel_id="channel",
+        start_date="2026-07-01",
+        end_date="2026-07-07",
+        source="csv_import",
+        rows=[
+            _row("2026-07-01", "video-a", 100),
+            _row("2026-07-01", "video-b", 200),
+        ],
+    )
+    later = save_report(
+        database,
+        channel_id="channel",
+        start_date="2026-07-08",
+        end_date="2026-07-14",
+        source="csv_import",
+        rows=[
+            _row("2026-07-08", "video-a", 150),
+            _row("2026-07-08", "video-b", 250),
+        ],
+    )
+    assert earlier.video_id is None
+    assert later.video_id is None
+    result = compare_reports(database, earlier.report_id, later.report_id)
+    assert result["deltas"]["views"]["earlier"] == 300
+    assert result["deltas"]["views"]["later"] == 400
