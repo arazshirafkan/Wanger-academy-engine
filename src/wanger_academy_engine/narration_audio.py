@@ -93,6 +93,8 @@ def synthesize_narration_track(
     segments = narration.list_segments(track_id)
     if not segments:
         raise ValueError("Narration track has no segments")
+    if sum(len(item.text) for item in segments) > 50_000:
+        raise ValueError("Narration exceeds the 50000-character synthesis limit")
     if segment_id is not None and not any(
         item.segment_id == segment_id for item in segments
     ):
