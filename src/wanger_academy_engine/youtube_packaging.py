@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import tempfile
 from pathlib import Path
@@ -158,6 +159,60 @@ def _validate_metadata(metadata: dict[str, Any]) -> dict[str, Any]:
     return normalized
 
 
+
+def _validate_subtitle(path: Path) -> None:
+    """Validate UTF-8 SRT/WebVTT cue structure and monotonically ordered timings."""
+    try:
+        content = path.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise ReleasePackageError("subtitle file must be valid UTF-8") from exc
+    lines = content.splitlines()
+    is_vtt = path.suffix.lower() == ".vtt"
+    if is_vtt:
+        if not lines or not lines[0].startswith("WEBVTT"):
+            raise ReleasePackageError("WebVTT subtitle must start with WEBVTT")
+        lines = lines[1:]
+    blocks = re.split(r"\n\s*\n", "\n".join(lines).strip())
+    timestamp = re.compile(
+        r"^(?:(\d{2}):)?(\d{2}):(\d{2})[,.](\d{3})$"
+    )
+
+    def to_milliseconds(value: str) -> int:
+        match = timestamp.fullmatch(value)
+        if not match:
+            raise ReleasePackageError("subtitle cue has an invalid timestamp")
+        hours = int(match.group(1) or 0)
+        minutes = int(match.group(2))
+        seconds = int(match.group(3))
+        millis = int(match.group(4))
+        if minutes > 59 or seconds > 59:
+            raise ReleasePackageError("subtitle timestamp component is out of range")
+        return (((hours * 60) + minutes) * 60 + seconds) * 1000 + millis
+
+    cue_count = 0
+    previous_start = -1
+    for block in blocks:
+        cue_lines = [line.strip() for line in block.splitlines() if line.strip()]
+        if not cue_lines:
+            continue
+        if is_vtt and cue_lines[0].startswith(("NOTE", "STYLE", "REGION")):
+            continue
+        timing_index = 1 if cue_lines[0].isdigit() else 0
+        if timing_index >= len(cue_lines) or "-->" not in cue_lines[timing_index]:
+            raise ReleasePackageError("subtitle cue is missing its timing line")
+        start_text, end_text = cue_lines[timing_index].split("-->", 1)
+        end_token = end_text.strip().split()[0]
+        start_ms = to_milliseconds(start_text.strip())
+        end_ms = to_milliseconds(end_token)
+        if start_ms >= end_ms or start_ms < previous_start:
+            raise ReleasePackageError("subtitle cue timings must be ordered and positive")
+        if not any(line.strip() for line in cue_lines[timing_index + 1 :]):
+            raise ReleasePackageError("subtitle cue text must not be empty")
+        previous_start = start_ms
+        cue_count += 1
+    if cue_count == 0:
+        raise ReleasePackageError("subtitle file must contain at least one valid cue")
+
 def build_release_package(
     render_manifest_path: str | Path,
     video_path: str | Path,
@@ -224,6 +279,7 @@ def build_release_package(
         )
         if subtitle.suffix.lower() not in {".srt", ".vtt"}:
             raise ReleasePackageError("subtitle must use .srt or .vtt extension")
+        _validate_subtitle(subtitle)
         subtitle_name = "subtitles" + subtitle.suffix.lower()
         subtitle_type = (
             "text/vtt" if subtitle.suffix.lower() == ".vtt" else "application/x-subrip"
