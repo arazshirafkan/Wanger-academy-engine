@@ -377,8 +377,16 @@ def list_reports(
         rows = connection.execute(query, (*parameters, limit)).fetchall()
     return tuple(
         AnalyticsReport(
-            row[0], row[1], row[2], row[3], date.fromisoformat(row[4]),
-            date.fromisoformat(row[5]), row[6], row[7], row[8], row[9]
+            row[0],
+            row[1],
+            row[2],
+            row[3],
+            date.fromisoformat(row[4]),
+            date.fromisoformat(row[5]),
+            row[6],
+            row[7],
+            row[8],
+            row[9],
         )
         for row in rows
     )
