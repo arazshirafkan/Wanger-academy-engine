@@ -968,6 +968,8 @@ class UsageLedger:
                 isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0
             ):
                 raise ValueError(f"{name} must be a non-negative number or None")
+        if (input_price_per_million is None) != (output_price_per_million is None):
+            raise ValueError("input and output token prices must be configured together")
         if monthly_cost_usd is not None and (
             input_price_per_million is None or output_price_per_million is None
         ):
@@ -1083,6 +1085,7 @@ class UsageLedger:
         ):
             raise ValueError("actual token counts must be non-negative integers")
         with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
             row = db.execute(
                 """SELECT e.provider_id,e.status,l.input_price_per_million,
                     l.output_price_per_million
@@ -1111,6 +1114,7 @@ class UsageLedger:
 
     def release(self, reservation_id: str) -> None:
         with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
             db.execute(
                 """UPDATE usage_events SET status='failed',updated_at=?
                 WHERE reservation_id=? AND status='reserved'""",
