@@ -9,7 +9,7 @@ import hashlib
 import json
 import sqlite3
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timezone
 from pathlib import Path
 from typing import Any, Protocol
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -47,7 +47,7 @@ class ResumableProvider(Protocol):
 
 
 def _utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def parse_schedule(value: str, timezone_name: str) -> str:
@@ -210,7 +210,7 @@ class GoogleYouTubeProvider:
             raise PublishingError("Google API did not return a resumable session URI")
         return uri
 
-    def transfer(self, session_uri: str, package: Path, offset: int) -> tuple[int, str | None]:
+    def transfer(\n        self, session_uri: str, package: Path, offset: int, visibility: str\n    ) -> tuple[int, str | None]:
         # Reconstruct the resumable request and restore its server-issued session.
         release = json.loads((package / "release.json").read_text(encoding="utf-8"))
         request = self._request(package, release["metadata"], visibility)
