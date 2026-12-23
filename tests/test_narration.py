@@ -262,7 +262,6 @@ def test_narration_cli_creates_and_lists_tracks(tmp_path, capsys):
     assert "revision" in capsys.readouterr().out
 
 
-
 class _FakeSpeechProvider:
     provider_id = "fake-tts"
 
