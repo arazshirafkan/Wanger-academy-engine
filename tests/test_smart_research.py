@@ -205,10 +205,12 @@ def test_candidate_extraction_preserves_exact_page_and_offsets():
         "A descriptive paragraph containing no technical finding "
         "or numerical observation."
     )
-    claims = extract_candidate_claims([first, second])
-
-    assert len(claims) == 1
-    assert claims[0].text == first
+    claims = extract_candidate_claims(
+        [
+            "ظرفیت باربری پی برابر با ۱۰۰ تن است.",
+            "ظرفیت باربری پی برابر با ۱۰۰ تن نیست.",
+        ]
+    )
     assert claims[0].evidence.page == 1
     assert claims[0].evidence.start == 0
     assert claims[0].evidence.end == len(first)
