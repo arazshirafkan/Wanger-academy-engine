@@ -17,6 +17,7 @@ from wanger_academy_engine.youtube_analytics import (
     summarize_report,
 )
 
+
 def _parse_iso_date(value: str) -> date:
     try:
         parsed = date.fromisoformat(value)
