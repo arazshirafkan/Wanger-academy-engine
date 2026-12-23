@@ -906,8 +906,6 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             )
         ]
 
-
-
     # Product workspace APIs. These deliberately delegate all domain rules to
     # the existing services; HTTP handlers only validate ownership and shape.
     def _project_or_404(project_id: UUID):
@@ -1324,7 +1322,6 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return {"id": str(scene.scene_id), "key": scene.scene_key}
 
-
     @app.post("/api/projects/{project_id}/scenes/{scene_id}/assets", status_code=201)
     def attach_project_asset_to_scene(
         project_id: UUID, scene_id: UUID, payload: SceneAssetAttach
@@ -1490,8 +1487,6 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return {"format": format, "content": content}
 
-
-
     @app.post("/api/research/intake/doi", status_code=201)
     def import_research_doi(payload: DOIImport):
         try:
@@ -1525,12 +1520,8 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             "jobs": job_queue.counts(),
         }
 
-
-
     @app.post("/api/projects/{project_id}/render-manifests", status_code=201)
-    def create_project_render_manifest(
-        project_id: UUID, payload: RenderManifestCreate
-    ):
+    def create_project_render_manifest(project_id: UUID, payload: RenderManifestCreate):
         _project_or_404(project_id)
         board = visual_service.get_storyboard(payload.storyboard_id)
         track = narration_service.get_track(payload.narration_track_id)
