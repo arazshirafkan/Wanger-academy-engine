@@ -430,7 +430,13 @@ class ResearchIntakeService:
         url: str | None = None,
         publisher: str | None = None,
         language: str | None = None,
+        submitted_value: str | None = None,
+        provider: str = "pypdf",
     ) -> ResearchIntake:
+        if submitted_value is not None and not submitted_value.strip():
+            raise PDFIntakeError("Submitted PDF provenance value cannot be empty")
+        if not provider.strip():
+            raise PDFIntakeError("PDF intake provider cannot be empty")
         original = Path(path).expanduser()
         if not original.is_file():
             raise PDFIntakeError(f"PDF file does not exist: {original}")
@@ -523,8 +529,8 @@ class ResearchIntakeService:
                 source_id=source.source_id,
                 kind=ResearchIntakeKind.PDF,
                 input_key=key,
-                submitted_value=str(original),
-                provider="pypdf",
+                submitted_value=submitted_value or str(original),
+                provider=provider,
                 retrieved_at=datetime.now(UTC),
                 original_filename=original.name,
                 sha256=digest,
