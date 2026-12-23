@@ -784,10 +784,26 @@ the storage model, API surface, and operational limits.
 
 ## Optional bilingual TTS
 
-Install the optional online neural TTS adapter with:
+The web narration workspace discovers installed Persian and English voices from
+eSpeak NG, generates WAV audio offline, supports voice selection, speed
+(0.75–1.25×), neutral/warm/energetic pitch presets, and regenerates individual
+segments without synthesizing the remaining segments again. Generated audio is
+stored in the managed file store and can be previewed per segment or as a full
+track.
+
+Install the web extra and the local eSpeak NG system executable:
 
 ```bash
 pip install -e ".[web]"
+# Debian / Ubuntu
+sudo apt install espeak-ng
+# macOS
+brew install espeak-ng
 ```
 
-undefined
+On Windows, install the eSpeak NG package and add `espeak-ng.exe` to PATH.
+No API key, network connection, hosted TTS service, or paid provider is used.
+The voice quality is more synthetic than neural cloud voices. Tone presets
+adjust pitch only. Generated assets start with pending usage rights and must
+be reviewed before rendering. TTS-derived subtitle timing is marked `tts` and
+must be manually reviewed before render-manifest creation.
