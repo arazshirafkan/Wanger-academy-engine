@@ -491,8 +491,10 @@ URLs on a narrow repository allowlist. It rejects redirects, private/reserved DN
 addresses, non-PDF responses, and oversized downloads. Search ranking is
 deterministic metadata triage, not a scientific quality score. Claim extraction
 is a conservative sentence heuristic; potential cross-source contradictions
-are review leads, not verified conflicts. The current heuristic does not yet
-resolve units, populations, or time scope. Candidate analysis persists reviewable candidates, evidence provenance, and
+are review leads, not verified conflicts. The current contradiction heuristic
+normalizes a limited set of common SI length, pressure, force, mass, and
+percentage units and checks interval overlap. It does not yet resolve
+population, date, time-scope, or domain-specific unit context. Candidate analysis persists reviewable candidates, evidence provenance, and
 external source suggestions discovered by searching evidence-gap topic
 expansions.
 After the source intake and candidate are explicitly accepted, the promotion
