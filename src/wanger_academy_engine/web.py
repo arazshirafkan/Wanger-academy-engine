@@ -1715,10 +1715,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Narration audio not found")
         try:
             metadata = json.loads(asset.notes or "{}").get("wanger_tts", {})
-            if (
-                metadata.get("kind") != "track"
-                or metadata.get("track_id") != str(track_id)
-            ):
+            if metadata.get("kind") != "track" or metadata.get("track_id") != str(track_id):
                 raise HTTPException(status_code=404, detail="Narration audio not found")
             relative = (
                 Path(asset.local_path)
