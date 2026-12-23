@@ -101,6 +101,8 @@ class AnalyticsProvider(Protocol):
 
 
 def _validate_date(value: str | date, label: str) -> date:
+    if isinstance(value, datetime):
+        raise AnalyticsError(f"{label} must be a date, not a datetime")
     try:
         parsed = value if isinstance(value, date) else date.fromisoformat(value)
     except (TypeError, ValueError) as exc:
@@ -108,6 +110,18 @@ def _validate_date(value: str | date, label: str) -> date:
     if parsed.isoformat() != str(value):
         raise AnalyticsError(f"{label} must use YYYY-MM-DD")
     return parsed
+
+
+def _validate_identifier(value: Any, label: str) -> str:
+    if (
+        not isinstance(value, str)
+        or not value
+        or len(value) > 128
+        or not value.isascii()
+        or any(not (character.isalnum() or character in "_-") for character in value)
+    ):
+        raise AnalyticsError(f"{label} must contain only ASCII letters, digits, _ or -")
+    return value
 
 
 def _number(value: Any, metric: str) -> int | float | None:
@@ -138,9 +152,11 @@ def _normalize_rows(
     normalized = []
     for row in rows:
         day = _validate_date(row.day, "row day")
-        video_id = row.video_id.strip()
-        if not video_id or len(video_id) > 128:
-            raise AnalyticsError("each analytics row needs a valid video ID")
+        video_id = _validate_identifier(row.video_id, "video ID")
+        if row.video_title and (
+            len(row.video_title) > 500 or "\\x00" in row.video_title
+        ):
+            raise AnalyticsError("video title exceeds the 500-character limit")
         if not start <= day <= end:
             raise AnalyticsError("analytics row day is outside the report period")
         key = (day, video_id)
@@ -205,6 +221,8 @@ def import_csv_report(
                 )
     except UnicodeDecodeError as exc:
         raise AnalyticsError("CSV must be UTF-8 encoded") from exc
+    except csv.Error as exc:
+        raise AnalyticsError("CSV file is malformed") from exc
     except OSError as exc:
         raise AnalyticsError(f"cannot read analytics CSV: {exc}") from exc
     return save_report(
@@ -620,8 +638,9 @@ def fetch_video_report(
 ) -> AnalyticsReport:
     start = _validate_date(start_date, "start date")
     end = _validate_date(end_date, "end date")
-    if start > end or not video_id.strip():
-        raise AnalyticsError("invalid video ID or report period")
+    if start > end:
+        raise AnalyticsError("invalid report period")
+    video_id = _validate_identifier(video_id, "video ID")
     rows = provider.daily_video_report(video_id, start, end)
     return save_report(
         database_path,
