@@ -108,7 +108,7 @@ async function render(){
    $("#manifest-form").onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);try{const m=await api("/api/projects/"+projectId+"/render-manifests",{method:"POST",body:JSON.stringify({storyboard_id:f.get("storyboard_id"),narration_track_id:f.get("narration_track_id"),audio_asset_id:f.get("audio_asset_id"),output_path:f.get("output_path")})});const j=await api("/api/render/jobs",{method:"POST",body:JSON.stringify({manifest_path:m.manifest_path,idempotency_key:m.manifest_sha256})});showToast("Queued: "+j.job_id);render()}catch(x){showToast(x.message)}};
    $("#render-form").onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);try{const j=await api("/api/render/jobs",{method:"POST",body:JSON.stringify({manifest_path:f.get("manifest_path")})});showToast("Queued: "+j.job_id);render()}catch(x){showToast(x.message)}};
   }else if(view==="studio"){
-   await window.renderStudio(c);
+   await window.renderStudio(c, selectedProject);
   }else if(view==="motion"){
    await renderMotion(c);
   }else if(view==="settings"){
