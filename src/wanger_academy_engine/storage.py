@@ -1983,6 +1983,7 @@ def _migrate_v15_to_v16(connection: sqlite3.Connection) -> None:
             rationale TEXT NOT NULL,
             evidence_sources_json TEXT NOT NULL,
             evidence_pages_json TEXT NOT NULL,
+            suggested_sources_json TEXT NOT NULL,
             review_status TEXT NOT NULL CHECK (
                 review_status IN ('pending', 'accepted', 'ignored')
             ),
@@ -2050,7 +2051,7 @@ def _migrate_v15_to_v16(connection: sqlite3.Connection) -> None:
         """
         CREATE TRIGGER smart_research_recommendations_content_immutable
         BEFORE UPDATE OF query, term, rationale, evidence_sources_json,
-                         evidence_pages_json
+                         evidence_pages_json, suggested_sources_json
         ON smart_research_recommendations
         BEGIN
             SELECT RAISE(ABORT, 'smart research recommendation content is immutable');
