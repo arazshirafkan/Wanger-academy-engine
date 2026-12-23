@@ -212,9 +212,14 @@ def handle_analytics_command(args: argparse.Namespace) -> int:
                     "install the 'youtube' optional dependencies"
                 ) from exc
 
-            youtube = build(
-                "youtube", "v3", credentials=credentials, cache_discovery=False
-            )
+            try:
+                youtube = build(
+                    "youtube", "v3", credentials=credentials, cache_discovery=False
+                )
+            except Exception as exc:
+                raise AnalyticsError(
+                    "could not initialize the YouTube Data API client"
+                ) from exc
             try:
                 channel_id = _resolve_channel_id(youtube, args.channel_id)
             except Exception as exc:
