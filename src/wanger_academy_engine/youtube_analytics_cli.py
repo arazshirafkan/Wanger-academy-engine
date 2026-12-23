@@ -123,9 +123,9 @@ def handle_analytics_command(args: argparse.Namespace) -> int:
             youtube = build(
                 "youtube", "v3", credentials=credentials, cache_discovery=False
             )
-            channel_response = youtube.channels().list(
-                part="id", mine=True, maxResults=1
-            ).execute()
+            channel_response = (
+                youtube.channels().list(part="id", mine=True, maxResults=1).execute()
+            )
             channels = channel_response.get("items", [])
             if not channels:
                 raise AnalyticsError("the authenticated Google account has no channel")
