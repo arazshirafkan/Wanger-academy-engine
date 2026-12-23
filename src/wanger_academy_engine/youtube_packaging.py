@@ -42,6 +42,7 @@ YOUTUBE_CATEGORIES = {
     "29",
 }
 
+
 class ReleasePackageError(ValueError):
     """Release inputs are invalid or cannot be packaged safely."""
 
@@ -173,9 +174,7 @@ def _validate_subtitle(path: Path) -> None:
             raise ReleasePackageError("WebVTT subtitle must start with WEBVTT")
         lines = lines[1:]
     blocks = re.split(r"\n\s*\n", "\n".join(lines).strip())
-    timestamp = re.compile(
-        r"^(?:(\d{2}):)?(\d{2}):(\d{2})[,.](\d{3})$"
-    )
+    timestamp = re.compile(r"^(?:(\d{2}):)?(\d{2}):(\d{2})[,.](\d{3})$")
 
     def to_milliseconds(value: str) -> int:
         match = timestamp.fullmatch(value)
