@@ -278,3 +278,51 @@ def test_v13_to_v15_migration_preserves_existing_project(tmp_path):
         "visual_scene_claims",
         "visual_asset_rights_events",
     } <= names
+
+
+def test_scene_editor_updates_metadata_and_preserves_section_link(tmp_path):
+    db = tmp_path / "scene-editor.db"
+    _, draft, _, section = _script(db)
+    repo = VisualRepository(db)
+    board = repo.create_storyboard(draft.script_id, "Editor board")
+    scene = repo.add_scene(
+        board.storyboard_id,
+        section,
+        scene_key="opening",
+        title="Original title",
+        visual_brief="Original visual",
+        shot_type="wide",
+        position=0,
+    )
+    updated = repo.update_scene(
+        scene.scene_id,
+        title="Revised title",
+        visual_brief="A closer view of the bridge deck.",
+        animation_brief="Pan slowly from left to right.",
+        narration_cue="Introduce the bridge structure.",
+        position=2,
+    )
+    assert updated.title == "Revised title"
+    assert updated.visual_brief == "A closer view of the bridge deck."
+    assert updated.animation_brief == "Pan slowly from left to right."
+    assert updated.narration_cue == "Introduce the bridge structure."
+    assert updated.position == 2
+    assert updated.section_id == section
+
+
+def test_scene_editor_rejects_invalid_values_and_unknown_fields(tmp_path):
+    db = tmp_path / "scene-editor-invalid.db"
+    _, draft, _, section = _script(db)
+    repo = VisualRepository(db)
+    board = repo.create_storyboard(draft.script_id, "Editor board")
+    scene = repo.add_scene(
+        board.storyboard_id,
+        section,
+        scene_key="opening",
+        title="Opening",
+        visual_brief="Wide shot",
+    )
+    with pytest.raises(ValueError, match="non-negative"):
+        repo.update_scene(scene.scene_id, position=-1)
+    with pytest.raises(ValueError, match="supported scene fields"):
+        repo.update_scene(scene.scene_id, project_id=UUID(int=1))
