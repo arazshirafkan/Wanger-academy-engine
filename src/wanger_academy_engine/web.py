@@ -2,24 +2,24 @@
 
 import os
 from datetime import date
-from urllib.parse import urlparse
 from pathlib import Path
+from urllib.parse import urlparse
 from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
-from wanger_academy_engine.models import DocumentaryProject, ProjectStatus, StageType
 from wanger_academy_engine.infrastructure import (
+    APIKeyStore,
     AuthenticationError,
     IdentityStore,
-    APIKeyStore,
     InfrastructureError,
     PermissionDeniedError,
 )
+from wanger_academy_engine.models import DocumentaryProject, ProjectStatus, StageType
 from wanger_academy_engine.repositories import (
     ProjectRepository,
     ResearchSourceRepository,
@@ -37,7 +37,6 @@ from wanger_academy_engine.workflow import (
     WorkflowRepository,
     WorkflowService,
 )
-
 
 class AuthCredentials(BaseModel):
     model_config = ConfigDict(extra="forbid")
