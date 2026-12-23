@@ -1294,8 +1294,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         except VisualGenerationError as exc:
             status = (
                 503
-                if "WANGER_COMFYUI" in str(exc)
-                or "ComfyUI request failed" in str(exc)
+                if "WANGER_COMFYUI" in str(exc) or "ComfyUI request failed" in str(exc)
                 else 422
             )
             raise HTTPException(status_code=status, detail=str(exc)) from exc
