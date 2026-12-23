@@ -2,7 +2,7 @@
 
 **Roadmap status:** Phases 0–8 completed  
 **Current schema:** v16  
-**Current implementation baseline:** main after Phase 8 Video Rendering  
+**Current implementation baseline:** main after Phase 8 Video Rendering and Phase 1 Smart Research  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
 
@@ -56,7 +56,7 @@ The five project stages now have a local task workflow in main, including valida
 
 ## 4. Phase 1: Smart Research Engine
 
-**Status: in progress (expanded scope; design baseline committed).**
+**Status: completed (Smart Research Engine v1).**
 
 The existing Research Intake implementation is the foundation, not the complete
 definition of this phase. Phase 1 expands it into a reproducible research
@@ -77,6 +77,25 @@ workflow covering:
 - Complementary-source recommendations tied to identified evidence gaps.
 - Human review of imported sources, candidate claims, conflict flags, and
   recommendations before downstream editorial use.
+
+Implemented in the Phase 1 release:
+
+- OpenAlex/Crossref discovery with Persian-English query expansion, provider
+  isolation, deterministic ranking, deduplication, and immutable search history.
+- Transparent metadata-completeness signals; these are not peer-review or
+  scientific-validity scores.
+- User-confirmed PDF acquisition from a strict host allowlist with HTTPS,
+  DNS/IP pinning, redirect denial, content-type, size, timeout, and header
+  safeguards. Licensing is not independently certified and paywalls are not
+  bypassed.
+- Persian/English candidate extraction with exact page offsets, extraction
+  version, and a rationale explaining the rule-based heuristic.
+- Cross-source polarity and normalized numeric-range conflict candidates,
+  including common SI/Persian units.
+- Evidence-gap recommendations with concrete scholarly source results.
+- Human review, candidate/conflict/recommendation inspection, and auditable
+  promotion into the existing canonical claim/evidence model.
+- Schema v16 migration, CLI, documentation, and regression/security tests.
 
 The current DOI metadata intake, URL registration without automatic fetching,
 local PDF extraction, SHA-256 provenance, and intake review remain in place and
