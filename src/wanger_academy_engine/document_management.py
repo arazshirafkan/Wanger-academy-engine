@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import hashlib
 import io
-import json
 import mimetypes
 import re
 import sqlite3
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -73,6 +73,8 @@ class DocumentStore:
                     document_id TEXT NOT NULL,
                     version INTEGER NOT NULL,
                     storage_path TEXT NOT NULL UNIQUE,
+                    filename TEXT NOT NULL,
+                    content_type TEXT NOT NULL,
                     size_bytes INTEGER NOT NULL,
                     sha256 TEXT NOT NULL,
                     extraction_status TEXT NOT NULL DEFAULT 'pending',
@@ -88,11 +90,15 @@ class DocumentStore:
                 """
             )
 
+    @contextmanager
     def _connect(self):
         db = sqlite3.connect(self.database_path)
-        db.row_factory = sqlite3.Row
-        db.execute("PRAGMA foreign_keys = ON")
-        return db
+        try:
+            db.row_factory = sqlite3.Row
+            db.execute("PRAGMA foreign_keys = ON")
+            yield db
+        finally:
+            db.close()
 
     @staticmethod
     def _safe_filename(filename: str) -> str:
@@ -107,8 +113,9 @@ class DocumentStore:
         with self._connect() as db:
             row = db.execute(
                 """
-                SELECT d.*, v.version, v.storage_path, v.size_bytes, v.sha256,
-                       v.extraction_status, length(v.extracted_text) AS text_length
+                SELECT d.*, v.version, v.storage_path, v.filename, v.content_type,
+                       v.size_bytes, v.sha256, v.extraction_status,
+                       length(v.extracted_text) AS text_length
                 FROM managed_documents d
                 JOIN managed_document_versions v ON v.document_id=d.document_id
                 WHERE d.document_id=? AND v.version=? AND d.deleted_at IS NULL
@@ -161,9 +168,10 @@ class DocumentStore:
                 )
                 db.execute(
                     """INSERT INTO managed_document_versions
-                    (document_id, version, storage_path, size_bytes, sha256, created_at)
-                    VALUES (?, 1, ?, ?, ?, ?)""",
-                    (document_id, path, stored["size"], stored["sha256"], now),
+                    (document_id, version, storage_path, filename, content_type,
+                     size_bytes, sha256, created_at)
+                    VALUES (?, 1, ?, ?, ?, ?, ?, ?)""",
+                    (document_id, path, safe_name, media_type, stored["size"], stored["sha256"], now),
                 )
         except Exception:
             self.file_store.delete(path)
@@ -195,9 +203,11 @@ class DocumentStore:
             with self._connect() as db:
                 db.execute(
                     """INSERT INTO managed_document_versions
-                    (document_id, version, storage_path, size_bytes, sha256, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?)""",
-                    (str(document_id), version, path, stored["size"], stored["sha256"], now),
+                    (document_id, version, storage_path, filename, content_type,
+                     size_bytes, sha256, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (str(document_id), version, path, safe_name, media_type,
+                     stored["size"], stored["sha256"], now),
                 )
                 db.execute(
                     """UPDATE managed_documents SET filename=?, content_type=?,
@@ -212,8 +222,9 @@ class DocumentStore:
     def get(self, document_id: UUID) -> dict[str, object]:
         with self._connect() as db:
             row = db.execute(
-                """SELECT d.*, v.version, v.storage_path, v.size_bytes, v.sha256,
-                   v.extraction_status, length(v.extracted_text) AS text_length
+                """SELECT d.*, v.version, v.storage_path, v.filename, v.content_type,
+                   v.size_bytes, v.sha256, v.extraction_status,
+                   length(v.extracted_text) AS text_length
                    FROM managed_documents d JOIN managed_document_versions v
                    ON v.document_id=d.document_id AND v.version=d.current_version
                    WHERE d.document_id=? AND d.deleted_at IS NULL""",
@@ -240,8 +251,8 @@ class DocumentStore:
         self.get(document_id)
         with self._connect() as db:
             rows = db.execute(
-                """SELECT version, storage_path, size_bytes, sha256, extraction_status,
-                   length(extracted_text) AS text_length, created_at
+                """SELECT version, storage_path, filename, content_type, size_bytes, sha256,
+                   extraction_status, length(extracted_text) AS text_length, created_at
                    FROM managed_document_versions WHERE document_id=?
                    ORDER BY version DESC""",
                 (str(document_id),),
