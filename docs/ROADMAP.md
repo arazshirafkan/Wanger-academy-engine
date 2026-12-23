@@ -495,4 +495,5 @@ Automated integration tests have been added for project workspace aggregation, d
 
 The default eSpeak NG adapter is fully offline and free to run; install the
 system executable and voice data. Generated audio rights require human review.
-CI uses fake TTS adapters and does not call external TTS services.
+CI uses fake TTS adapters and does not call external TTS services. Implementation
+is merged to `main` in PR #59.
