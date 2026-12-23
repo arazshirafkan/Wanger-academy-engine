@@ -93,6 +93,11 @@ def _build_parser() -> argparse.ArgumentParser:
     )
 
     top_level_commands = parser.add_subparsers(dest="command", required=True)
+    web_parser = top_level_commands.add_parser(
+        "web", help="run the local web interface"
+    )
+    web_parser.add_argument("--host", default="127.0.0.1")
+    web_parser.add_argument("--port", type=int, default=8765)
     project_parser = top_level_commands.add_parser(
         "project", help="manage documentary projects"
     )
@@ -296,6 +301,14 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     parser = _build_parser()
     parsed_arguments = parser.parse_args(arguments)
+    if parsed_arguments.command == "web":
+        from wanger_academy_engine.web import run_web_server
+
+        return run_web_server(
+            host=parsed_arguments.host,
+            port=parsed_arguments.port,
+            database_path=parsed_arguments.database,
+        )
     if (
         parsed_arguments.command == "research"
         and parsed_arguments.research_command == "intake"
