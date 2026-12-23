@@ -7,7 +7,7 @@ from datetime import date
 import pytest
 from pypdf import PdfWriter
 
-from wanger_academy_engine.models import DocumentaryProject
+from wanger_academy_engine.models import DocumentaryProject, SourceType
 from wanger_academy_engine.repositories import (
     ProjectRepository,
     ResearchSourceRepository,
@@ -29,7 +29,6 @@ from wanger_academy_engine.smart_research import (
     extract_candidate_claims,
     recommend_complementary_topics,
 )
-from wanger_academy_engine.models import SourceType
 from wanger_academy_engine.storage import SCHEMA_VERSION, initialize_database
 
 
