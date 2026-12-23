@@ -1,0 +1,354 @@
+from __future__ import annotations
+
+import csv
+import json
+import sqlite3
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from wanger_academy_engine.youtube_analytics import (
+    AnalyticsError,
+    AnalyticsRow,
+    compare_reports,
+    fetch_video_report,
+    get_report,
+    import_csv_report,
+    list_reports,
+    save_report,
+    summarize_report,
+)
+from wanger_academy_engine.storage import (
+    database_connection,
+    initialize_database,
+)
+from wanger_academy_engine.repositories import ProjectRepository
+from wanger_academy_engine.models import DocumentaryProject
+
+
+def _write_csv(path: Path, rows: list[dict[str, str]]) -> Path:
+    fields = [
+        "date",
+        "video_id",
+        "video_title",
+        "views",
+        "estimated_minutes_watched",
+        "average_view_duration",
+        "average_view_percentage",
+        "likes",
+        "comments",
+        "shares",
+        "subscribers_gained",
+        "subscribers_lost",
+        "impressions",
+        "impression_click_through_rate",
+    ]
+    with path.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=fields)
+        writer.writeheader()
+        writer.writerows(rows)
+    return path
+
+
+def _row(day: str, video: str, views: int, **overrides) -> AnalyticsRow:
+    metrics = {
+        "views": views,
+        "estimatedMinutesWatched": float(views),
+        "averageViewDuration": 30.0,
+        "averageViewPercentage": 50.0,
+        "likes": 5,
+        "comments": 1,
+        "shares": 1,
+        "subscribersGained": 1,
+        "subscribersLost": 0,
+        "impressions": 1000,
+        "impressionClickThroughRate": 5.0,
+    }
+    metrics.update(overrides)
+    return AnalyticsRow(date.fromisoformat(day), video, "Test documentary", metrics)
+
+
+def test_csv_import_persists_immutable_provenance_and_metrics(tmp_path):
+    database = tmp_path / "analytics.sqlite3"
+    csv_path = _write_csv(
+        tmp_path / "metrics.csv",
+        [
+            {
+                "date": "2026-01-01",
+                "video_id": "video-123",
+                "video_title": "Bridge documentary",
+                "views": "120",
+                "estimated_minutes_watched": "60",
+                "average_view_duration": "30",
+                "average_view_percentage": "42.5",
+                "likes": "8",
+                "impressions": "2400",
+                "impression_click_through_rate": "4.2",
+            }
+        ],
+    )
+
+    report = import_csv_report(
+        csv_path,
+        database,
+        channel_id="channel-1",
+        start_date="2026-01-01",
+        end_date="2026-01-07",
+    )
+
+    stored = get_report(database, report.report_id)
+    summary = summarize_report(database, report.report_id)
+    assert stored == report
+    assert report.source == "csv_import"
+    assert report.video_id == "video-123"
+    assert report.row_count == 1
+    assert len(report.data_sha256) == 64
+    assert summary.metrics["views"] == 120
+    assert summary.metrics["averageViewPercentage"] == 42.5
+    assert summary.metrics["comments"] is None
+    assert list_reports(database)[0] == report
+
+    with pytest.raises(sqlite3.IntegrityError, match="immutable snapshots"):
+        with database_connection(database) as connection:
+            connection.execute(
+                "UPDATE youtube_analytics_snapshots SET channel_id='other' "
+                "WHERE report_id=?",
+                (report.report_id,),
+            )
+
+
+def test_csv_import_rejects_duplicate_days_and_video_ids(tmp_path):
+    csv_path = _write_csv(
+        tmp_path / "duplicates.csv",
+        [
+            {"date": "2026-01-01", "video_id": "v1", "views": "1"},
+            {"date": "2026-01-01", "video_id": "v1", "views": "2"},
+        ],
+    )
+    with pytest.raises(AnalyticsError, match="duplicate"):
+        import_csv_report(
+            csv_path,
+            tmp_path / "analytics.db",
+            channel_id="channel",
+            start_date="2026-01-01",
+            end_date="2026-01-01",
+        )
+
+
+@pytest.mark.parametrize(
+    ("views", "ctr", "expected"),
+    [
+        ("-1", "2", "finite and non-negative"),
+        ("1.5", "2", "whole number"),
+        ("2", "101", "between 0 and 100"),
+        ("NaN", "2", "finite and non-negative"),
+    ],
+)
+def test_csv_import_rejects_invalid_metric_values(tmp_path, views, ctr, expected):
+    csv_path = _write_csv(
+        tmp_path / "invalid.csv",
+        [
+            {
+                "date": "2026-01-01",
+                "video_id": "v1",
+                "views": views,
+                "impression_click_through_rate": ctr,
+            }
+        ],
+    )
+    with pytest.raises(AnalyticsError, match=expected):
+        import_csv_report(
+            csv_path,
+            tmp_path / "analytics.db",
+            channel_id="channel",
+            start_date="2026-01-01",
+            end_date="2026-01-01",
+        )
+
+
+def test_summary_uses_weighted_averages_and_weighted_ctr(tmp_path):
+    database = tmp_path / "weighted.db"
+    report = save_report(
+        database,
+        channel_id="channel",
+        start_date="2026-01-01",
+        end_date="2026-01-02",
+        source="csv_import",
+        rows=[
+            _row(
+                "2026-01-01",
+                "v1",
+                100,
+                averageViewDuration=10.0,
+                averageViewPercentage=20.0,
+                impressions=100,
+                impressionClickThroughRate=2.0,
+            ),
+            _row(
+                "2026-01-02",
+                "v1",
+                300,
+                averageViewDuration=30.0,
+                averageViewPercentage=60.0,
+                impressions=900,
+                impressionClickThroughRate=6.0,
+            ),
+        ],
+    )
+    summary = summarize_report(database, report.report_id)
+    assert summary.metrics["views"] == 400
+    assert summary.metrics["averageViewDuration"] == 25.0
+    assert summary.metrics["averageViewPercentage"] == 50.0
+    assert summary.metrics["impressionClickThroughRate"] == 5.6
+
+
+def test_comparison_generates_cautious_improvement_diagnostics(tmp_path):
+    database = tmp_path / "compare.db"
+    earlier = save_report(
+        database,
+        channel_id="channel",
+        start_date="2026-01-01",
+        end_date="2026-01-07",
+        source="csv_import",
+        rows=[
+            _row(
+                f"2026-01-0{day}",
+                "v1",
+                200,
+                impressions=2000,
+                impressionClickThroughRate=6.0,
+                averageViewPercentage=60.0,
+            )
+            for day in range(1, 8)
+        ],
+    )
+    later = save_report(
+        database,
+        channel_id="channel",
+        start_date="2026-01-08",
+        end_date="2026-01-14",
+        source="csv_import",
+        rows=[
+            _row(
+                f"2026-01-{day:02d}",
+                "v1",
+                100,
+                impressions=2000,
+                impressionClickThroughRate=4.0,
+                averageViewPercentage=50.0,
+            )
+            for day in range(8, 15)
+        ],
+    )
+    result = compare_reports(database, earlier.report_id, later.report_id)
+    advice = " ".join(result["recommendations"])
+    assert result["deltas"]["views"]["percentage_change"] == -50.0
+    assert "title/thumbnail" in advice
+    assert "opening" in advice
+    assert "Never weaken claim evidence" in advice
+
+
+def test_comparison_rejects_different_videos_and_period_lengths(tmp_path):
+    database = tmp_path / "unsafe-compare.db"
+    first = save_report(
+        database,
+        channel_id="channel",
+        start_date="2026-01-01",
+        end_date="2026-01-07",
+        source="csv_import",
+        rows=[_row("2026-01-01", "v1", 10)],
+    )
+    second = save_report(
+        database,
+        channel_id="channel",
+        start_date="2026-01-08",
+        end_date="2026-01-09",
+        source="csv_import",
+        rows=[_row("2026-01-08", "v2", 10)],
+    )
+    with pytest.raises(AnalyticsError, match="same single video"):
+        compare_reports(database, first.report_id, second.report_id)
+
+
+def test_fetch_provider_maps_rows_and_saves_api_snapshot(tmp_path):
+    class FakeProvider:
+        def daily_video_report(self, video_id, start_date, end_date):
+            assert video_id == "v-api"
+            return [_row("2026-02-01", video_id, 77)]
+
+    report = fetch_video_report(
+        FakeProvider(),
+        tmp_path / "api.db",
+        channel_id="channel",
+        video_id="v-api",
+        start_date="2026-02-01",
+        end_date="2026-02-02",
+    )
+    assert report.source == "youtube_analytics_api"
+    assert report.video_id == "v-api"
+    assert summarize_report(tmp_path / "api.db", report.report_id).metrics["views"] == 77
+
+
+def test_v16_database_migrates_to_v17_without_project_data_loss(tmp_path):
+    database = tmp_path / "migration.db"
+    initialize_database(database)
+    project = DocumentaryProject(title="Analytics migration")
+    ProjectRepository(database).save(project)
+    with database_connection(database) as connection:
+        connection.execute("PRAGMA user_version=16")
+
+    initialize_database(database)
+    with database_connection(database) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        stored = ProjectRepository(database).get_by_id(project.project_id)
+        violations = connection.execute("PRAGMA foreign_key_check").fetchall()
+    assert version == 17
+    assert stored == project
+    assert violations == []
+
+
+def test_v16_to_v17_migration_rolls_back_atomically(tmp_path, monkeypatch):
+    from wanger_academy_engine import storage
+
+    database = tmp_path / "rollback.db"
+    initialize_database(database)
+    with database_connection(database) as connection:
+        connection.execute("PRAGMA user_version=16")
+
+    original = storage._migrate_v16_to_v17
+
+    def fail_after_schema_creation(connection):
+        original(connection)
+        raise RuntimeError("forced analytics migration failure")
+
+    monkeypatch.setattr(storage, "_migrate_v16_to_v17", fail_after_schema_creation)
+    with pytest.raises(RuntimeError, match="forced analytics migration failure"):
+        initialize_database(database)
+
+    with database_connection(database) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        table = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' "
+            "AND name='youtube_analytics_snapshots'"
+        ).fetchone()
+    assert version == 16
+    assert table is None
+
+
+def test_analytics_snapshot_and_daily_rows_are_append_only(tmp_path):
+    database = tmp_path / "append-only.db"
+    report = save_report(
+        database,
+        channel_id="channel",
+        start_date="2026-03-01",
+        end_date="2026-03-01",
+        source="csv_import",
+        rows=[_row("2026-03-01", "v1", 1)],
+    )
+    with pytest.raises(sqlite3.IntegrityError, match="immutable snapshots"):
+        with database_connection(database) as connection:
+            connection.execute(
+                "DELETE FROM youtube_analytics_daily_metrics WHERE report_id=?",
+                (report.report_id,),
+            )
