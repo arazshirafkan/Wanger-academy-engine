@@ -16,8 +16,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from wanger_academy_engine.citation_repositories import CitationRepository
 from wanger_academy_engine.citation_services import CitationService
-from wanger_academy_engine.document_management import DocumentError, DocumentStore
 from wanger_academy_engine.claim_repositories import ClaimRepository
+from wanger_academy_engine.document_management import DocumentError, DocumentStore
 from wanger_academy_engine.infrastructure import (
     APIKeyStore,
     AuthenticationError,
@@ -670,16 +670,22 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             try:
                 length = int(raw_length)
             except ValueError as exc:
-                raise HTTPException(status_code=400, detail="Invalid Content-Length") from exc
+                raise HTTPException(
+                    status_code=400, detail="Invalid Content-Length"
+                ) from exc
             if length < 0 or length > files.max_file_bytes:
-                raise HTTPException(status_code=413, detail="File exceeds configured size limit")
+                raise HTTPException(
+                    status_code=413, detail="File exceeds configured size limit"
+                )
         chunks = bytearray()
         async for chunk in request.stream():
             chunks.extend(chunk)
             if len(chunks) > files.max_file_bytes:
                 raise HTTPException(status_code=413, detail="File exceeds configured size limit")
         if raw_length is not None and len(chunks) != int(raw_length):
-            raise HTTPException(status_code=400, detail="File size does not match Content-Length")
+            raise HTTPException(
+                status_code=400, detail="File size does not match Content-Length"
+            )
         return bytes(chunks)
 
     @app.get("/api/projects/{project_id}/documents/files")
@@ -714,12 +720,14 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
 
     @app.get("/api/documents/files/{document_id}/preview")
     def preview_managed_document(document_id: UUID, version: int | None = None):
-        item = _managed_document_or_404(document_id)
+        _managed_document_or_404(document_id)
         try:
             data = document_store.read_version(document_id, version)
             metadata = document_store.preview_info(document_id, version)
         except LookupError as exc:
-            raise HTTPException(status_code=404, detail="Document version not found") from exc
+            raise HTTPException(
+                status_code=404, detail="Document version not found"
+            ) from exc
         return Response(
             content=data,
             media_type=str(
@@ -743,7 +751,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         )
 
     @app.post("/api/documents/files/{document_id}/versions", status_code=201)
-    async def upload_document_version(document_id: UUID, request: Request, filename: str):
+    async def upload_document_version(
+        document_id: UUID, request: Request, filename: str
+    ):
         _managed_document_or_404(document_id)
         data = await _read_document_upload(request)
         try:
