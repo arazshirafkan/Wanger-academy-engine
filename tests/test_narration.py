@@ -10,17 +10,18 @@ from wanger_academy_engine.citation_repositories import CitationRepository
 from wanger_academy_engine.claim_models import EvidenceRelationship
 from wanger_academy_engine.claim_repositories import ClaimRepository
 from wanger_academy_engine.claim_services import ClaimService
+from wanger_academy_engine.infrastructure import FileStore
 from wanger_academy_engine.models import SourceType
-from wanger_academy_engine.narration_models import (
-    NarrationStatus,
-    PronunciationNotation,
-    PronunciationReviewStatus,
-)
 from wanger_academy_engine.narration_audio import (
     _concat_wav,
     latest_segment_audio,
     latest_track_audio,
     synthesize_narration_track,
+)
+from wanger_academy_engine.narration_models import (
+    NarrationStatus,
+    PronunciationNotation,
+    PronunciationReviewStatus,
 )
 from wanger_academy_engine.narration_providers import (
     EspeakNGProvider,
@@ -41,7 +42,6 @@ from wanger_academy_engine.script_models import ScriptDraftStatus
 from wanger_academy_engine.script_repositories import ScriptDevelopmentRepository
 from wanger_academy_engine.script_services import ScriptDevelopmentService
 from wanger_academy_engine.services import ProjectService, ResearchService
-from wanger_academy_engine.infrastructure import FileStore
 from wanger_academy_engine.storage import database_connection
 from wanger_academy_engine.visual_models import VisualAssetType
 from wanger_academy_engine.visual_repositories import VisualRepository
@@ -370,8 +370,6 @@ def test_tts_generates_track_audio_and_regenerates_one_segment(tmp_path, monkeyp
 
 
 def test_tts_generation_requires_full_track_before_partial_regeneration(tmp_path):
-    from wanger_academy_engine import narration_audio
-
     database = tmp_path / "tts-partial.sqlite3"
     _, _, revision = _approved_script(database)
     narration = NarrationService(NarrationRepository(database))
