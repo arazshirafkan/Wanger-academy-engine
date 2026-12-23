@@ -1286,7 +1286,10 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 license_url=payload.license_url,
                 attribution_text=payload.attribution_text,
                 notes=payload.notes
-                or f"Generated locally; style={payload.style_id}; rights pending human review.",
+                or (
+                    f"Generated locally; style={payload.style_id}; "
+                    "rights pending human review."
+                ),
             )
         except VisualGenerationError as exc:
             status = (
@@ -1337,7 +1340,10 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 license_url=payload.license_url,
                 attribution_text=payload.attribution_text,
                 notes=payload.notes
-                or f"Original editable SVG; {payload.graphic_type}; factual content requires editorial review.",
+                or (
+                    f"Original editable SVG; {payload.graphic_type}; "
+                    "factual content requires editorial review."
+                ),
             )
         except (TypeError, ValueError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
