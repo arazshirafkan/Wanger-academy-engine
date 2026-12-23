@@ -183,7 +183,6 @@ def test_media_asset_registration_and_rights_review(tmp_path):
     assert workspace["assets"][0]["id"] == asset_id
 
 
-
 def test_uploaded_managed_file_can_become_a_render_asset(tmp_path):
     client = make_client(tmp_path / "managed-media.sqlite")
     project_id = create_project(client)
