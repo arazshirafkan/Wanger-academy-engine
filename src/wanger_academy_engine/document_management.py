@@ -113,8 +113,9 @@ class DocumentStore:
         with self._connect() as db:
             row = db.execute(
                 """
-                SELECT d.*, v.version, v.storage_path, v.filename, v.content_type,
-                       v.size_bytes, v.sha256, v.extraction_status,
+                SELECT d.*, v.version, v.storage_path,
+                       v.filename AS version_filename,
+                       v.content_type AS version_content_type, v.size_bytes, v.sha256, v.extraction_status,
                        length(v.extracted_text) AS text_length
                 FROM managed_documents d
                 JOIN managed_document_versions v ON v.document_id=d.document_id
@@ -294,7 +295,11 @@ class DocumentStore:
             str(document_id), version
         )
         data = self.file_store.read(str(item["storage_path"]))
-        media_type = str(item["content_type"])
+        media_type = (
+            str(item["version_content_type"])
+            if "version_content_type" in item.keys()
+            else str(item["content_type"])
+        )
         try:
             if media_type == "application/pdf":
                 reader = PdfReader(io.BytesIO(data))
