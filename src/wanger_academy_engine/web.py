@@ -170,26 +170,26 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     def health():
         return {"status": "ok", "mode": "local"}
 
-    def _issue_session(response: Response, account: dict[str, str]) -> dict[str, str]:
+    def _issue_session(response: Response, account: dict[str, str], request: Request) -> dict[str, str]:
         token, expires = identity.create_session(account["user_id"])
         response.set_cookie(
-            "wanger_session", token, httponly=True, secure=False,
+            "wanger_session", token, httponly=True, secure=request.url.scheme == "https",
             samesite="strict", path="/", expires=expires,
         )
         return {"user_id": account["user_id"], "email": account["email"], "role": account["role"]}
 
     @app.post("/api/auth/bootstrap", status_code=201)
-    def bootstrap(payload: AuthCredentials, response: Response):
+    def bootstrap(payload: AuthCredentials, request: Request, response: Response):
         if identity.account_count() != 0:
             raise HTTPException(status_code=409, detail="Initial owner account already exists")
         try:
             account = identity.create_account(payload.email, payload.password)
-            return _issue_session(response, account)
+            return _issue_session(response, account, request)
         except (TypeError, ValueError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @app.post("/api/auth/login")
-    def login(payload: AuthCredentials, response: Response):
+    def login(payload: AuthCredentials, request: Request, response: Response):
         try:
             account = identity.authenticate(payload.email, payload.password)
             return _issue_session(response, account)
