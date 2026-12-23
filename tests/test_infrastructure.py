@@ -154,10 +154,13 @@ def test_logging_redacts_secret_values(tmp_path: Path):
     path = tmp_path / "logs" / "app.log"
     logger = configure_logging(path)
     logger.error("request failed api_key=secret-value")
-    for handler in logger.handlers:
+    for handler in tuple(logger.handlers):
         handler.flush()
-    assert "[REDACTED]" in path.read_text(encoding="utf-8")
-    assert "secret-value" not in path.read_text(encoding="utf-8")
+        handler.close()
+        logger.removeHandler(handler)
+    log_contents = path.read_text(encoding="utf-8")
+    assert "[REDACTED]" in log_contents
+    assert "secret-value" not in log_contents
 
 
 def test_encrypted_file_store_round_trip(tmp_path: Path):
