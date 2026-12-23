@@ -13,6 +13,10 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
+from wanger_academy_engine.motion_graphics import (
+    MotionTimelineError,
+    validate_motion_timeline,
+)
 from wanger_academy_engine.narration_models import NarrationStatus
 from wanger_academy_engine.narration_repositories import NarrationRepository
 from wanger_academy_engine.storage import database_connection, initialize_database
@@ -97,6 +101,7 @@ def build_render_manifest(
     width: int = 1920,
     height: int = 1080,
     fps: int = 30,
+    motion_timeline: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build a canonical render manifest from approved, traceable project inputs."""
     initialize_database(database_path)
@@ -366,6 +371,55 @@ def build_render_manifest(
             "max_duration_ms": MAX_RENDER_DURATION_MS,
         },
     }
+    if motion_timeline is not None:
+        try:
+            timeline = validate_motion_timeline(
+                motion_timeline,
+                expected_scene_ids=[scene["scene_id"] for scene in render_scenes],
+            )
+        except MotionTimelineError as exc:
+            raise RenderPlanningError(str(exc)) from exc
+        composed_duration_ms = render_scenes[0]["duration_ms"]
+        for index, (scene, motion) in enumerate(
+            zip(render_scenes, timeline["scenes"], strict=True)
+        ):
+            if any(
+                element["end_ms"] > scene["duration_ms"]
+                for element in motion["construction_elements"]
+            ):
+                raise RenderPlanningError(
+                    f"construction animation exceeds scene {scene['scene_key']!r}"
+                )
+            if index:
+                transition_ms = motion["transition_ms"]
+                if transition_ms and transition_ms >= min(
+                    composed_duration_ms, scene["duration_ms"]
+                ):
+                    raise RenderPlanningError(
+                        "transition duration must be shorter than adjacent scenes"
+                    )
+                composed_duration_ms += scene["duration_ms"] - transition_ms
+            scene["motion"] = motion
+        if timeline["background_music_asset_id"]:
+            with database_connection(database_path) as db:
+                db.row_factory = sqlite3.Row
+                music_row = db.execute(
+                    """
+                    SELECT asset_id, title, asset_type, local_path, sha256,
+                           rights_status, license_name, attribution_text
+                    FROM visual_assets WHERE asset_id=? AND project_id=?
+                    """,
+                    (timeline["background_music_asset_id"], board["project_id"]),
+                ).fetchone()
+            if music_row is None:
+                raise RenderPlanningError("background music asset was not found")
+            music_asset = _verified_asset(music_row, expected_type="audio")
+            if total_media_bytes + music_asset["size_bytes"] > MAX_TOTAL_MEDIA_BYTES:
+                raise RenderPlanningError(
+                    "combined render inputs exceed the eight-GiB limit"
+                )
+            manifest["background_music"] = music_asset
+        manifest["motion_timeline"] = timeline
     manifest["manifest_sha256"] = hashlib.sha256(
         _canonical_json(manifest).encode("utf-8")
     ).hexdigest()
@@ -473,11 +527,62 @@ def _validate_manifest(manifest: dict[str, Any]) -> None:
         raise RenderExecutionError(
             "manifest scene durations do not match total duration"
         )
+    if "motion_timeline" in manifest:
+        try:
+            timeline = validate_motion_timeline(
+                manifest["motion_timeline"],
+                expected_scene_ids=[scene["scene_id"] for scene in scenes],
+            )
+        except MotionTimelineError as exc:
+            raise RenderExecutionError(str(exc)) from exc
+        if timeline["storyboard_id"] != manifest.get("storyboard_id"):
+            raise RenderExecutionError(
+                "motion timeline belongs to a different storyboard"
+            )
+        music_id = timeline["background_music_asset_id"]
+        manifest_music = manifest.get("background_music")
+        if manifest_music is not None and not isinstance(manifest_music, dict):
+            raise RenderExecutionError("manifest background music is invalid")
+        if music_id != (
+            manifest_music.get("asset_id") if manifest_music is not None else None
+        ):
+            raise RenderExecutionError(
+                "motion timeline background music does not match manifest audio"
+            )
+        composed_duration_ms = scenes[0]["duration_ms"]
+        for index, (scene, motion) in enumerate(
+            zip(scenes, timeline["scenes"], strict=True)
+        ):
+            if any(
+                element["end_ms"] > scene["duration_ms"]
+                for element in motion["construction_elements"]
+            ):
+                raise RenderExecutionError(
+                    "construction animation exceeds its scene duration"
+                )
+            if index:
+                transition_ms = motion["transition_ms"]
+                if transition_ms and transition_ms >= min(
+                    composed_duration_ms, scene["duration_ms"]
+                ):
+                    raise RenderExecutionError(
+                        "transition duration exceeds adjacent scene timing"
+                    )
+                composed_duration_ms += scene["duration_ms"] - transition_ms
     audio = manifest.get("narration_audio")
     if not isinstance(audio, dict) or audio.get("asset_type") != "audio":
         raise RenderExecutionError("manifest narration audio is invalid")
     _validate_manifest_asset(audio, input_paths)
     total_bytes += audio["size_bytes"]
+    background_music = manifest.get("background_music")
+    if background_music is not None:
+        if (
+            not isinstance(background_music, dict)
+            or background_music.get("asset_type") != "audio"
+        ):
+            raise RenderExecutionError("manifest background music is invalid")
+        _validate_manifest_asset(background_music, input_paths)
+        total_bytes += background_music["size_bytes"]
     if total_bytes > MAX_TOTAL_MEDIA_BYTES:
         raise RenderExecutionError("manifest media inputs exceed the eight-GiB limit")
     output = manifest.get("output_path")
@@ -545,13 +650,28 @@ def execute_render_manifest(
         raise RenderExecutionError("manifest must contain at least one scene")
     input_args: list[str] = []
     filters: list[str] = []
+    overlap_total_ms = 0
+    motion_scenes = (
+        manifest.get("motion_timeline", {}).get("scenes")
+        if manifest.get("motion_timeline")
+        else None
+    )
+    palette = {
+        "steel": "0x66849A@0.88",
+        "concrete": "0xD6D1C8@0.88",
+        "safety": "0xE2A52B@0.92",
+        "timber": "0xA66A3F@0.90",
+        "blueprint": "0x35A7D6@0.90",
+    }
     for index, scene in enumerate(scenes):
         asset = scene["asset"]
         source = Path(asset["path"])
         digest, size = _sha256_file(source, limit=MAX_MEDIA_FILE_BYTES)
         if digest != asset["sha256"] or size != asset["size_bytes"]:
             raise RenderExecutionError(f"scene media changed since planning: {source}")
-        duration_seconds = scene["duration_ms"] / 1000
+        duration_ms = scene["duration_ms"]
+        duration_seconds = duration_ms / 1000
+        frame_count = max(1, round(duration_ms * fps / 1000))
         if asset["asset_type"] in ("video", "animation"):
             input_args.extend(["-stream_loop", "-1", "-i", str(source)])
         else:
@@ -567,15 +687,120 @@ def execute_render_manifest(
                     str(source),
                 ]
             )
-        filters.append(
+        motion = (
+            motion_scenes[index]
+            if motion_scenes
+            else {
+                "camera_motion": "static",
+                "effect": "none",
+                "construction_elements": [],
+                "transition": "cut",
+                "transition_ms": 0,
+            }
+        )
+        chain = (
             f"[{index}:v:0]scale={width}:{height}:"
             f"force_original_aspect_ratio=decrease,"
-            f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,"
-            f"setsar=1,fps={fps},trim=duration={duration_seconds:.3f},"
-            f"setpts=PTS-STARTPTS[v{index}]"
+            f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps}"
         )
-    concat_inputs = "".join(f"[v{index}]" for index in range(len(scenes)))
-    filters.append(f"{concat_inputs}concat=n={len(scenes)}:v=1:a=0[vout]")
+        effect_filters = {
+            "grayscale": "hue=s=0",
+            "sepia": (
+                "colorchannelmixer=rr=.393:rg=.769:rb=.189:"
+                "gr=.349:gg=.686:gb=.168:br=.272:bg=.534:bb=.131"
+            ),
+            "contrast": "eq=contrast=1.12:saturation=1.06",
+            "vignette": "vignette=PI/5",
+        }
+        if motion["effect"] in effect_filters:
+            chain += "," + effect_filters[motion["effect"]]
+        camera = motion["camera_motion"]
+        last_frame = max(1, frame_count - 1)
+        if camera == "zoom_in":
+            zoom = "min(1+on*0.0007,1.12)"
+            x_expr = "iw/2-(iw/zoom/2)"
+            y_expr = "ih/2-(ih/zoom/2)"
+        elif camera == "zoom_out":
+            zoom = "max(1.12-on*0.0007,1.0)"
+            x_expr = "iw/2-(iw/zoom/2)"
+            y_expr = "ih/2-(ih/zoom/2)"
+        elif camera == "pan_left":
+            zoom = "1.08"
+            x_expr = f"(iw-iw/zoom)*(1-on/{last_frame})"
+            y_expr = "ih/2-(ih/zoom/2)"
+        elif camera == "pan_right":
+            zoom = "1.08"
+            x_expr = f"(iw-iw/zoom)*on/{last_frame}"
+            y_expr = "ih/2-(ih/zoom/2)"
+        elif camera == "pan_up":
+            zoom = "1.08"
+            x_expr = "iw/2-(iw/zoom/2)"
+            y_expr = f"(ih-ih/zoom)*(1-on/{last_frame})"
+        elif camera == "pan_down":
+            zoom = "1.08"
+            x_expr = "iw/2-(iw/zoom/2)"
+            y_expr = f"(ih-ih/zoom)*on/{last_frame}"
+        else:
+            zoom = "1.0"
+            x_expr = "0"
+            y_expr = "0"
+        chain += (
+            f",zoompan=z='{zoom}':x='{x_expr}':y='{y_expr}':"
+            f"d=1:s={width}x{height}:fps={fps},format=yuv420p,"
+            f"trim=duration={duration_seconds:.3f},"
+            "setpts=PTS-STARTPTS"
+        )
+        for element in motion["construction_elements"]:
+            x = round(element["x"] * width)
+            y = round(element["y"] * height)
+            box_width = max(1, round(element["width"] * width))
+            box_height = max(1, round(element["height"] * height))
+            start_seconds = element["start_ms"] / 1000
+            end_seconds = min(element["end_ms"], duration_ms) / 1000
+            chain += (
+                f",drawbox=x={x}:y={y}:w={box_width}:h={box_height}:"
+                f"color={palette[element['color']]}:t=fill:"
+                f"enable='between(t\\,{start_seconds:.3f}\\,{end_seconds:.3f})'"
+            )
+        chain += f"[v{index}]"
+        filters.append(chain)
+
+    composed_label = "v0"
+    composed_duration_ms = scenes[0]["duration_ms"]
+    for index in range(1, len(scenes)):
+        motion = (
+            motion_scenes[index]
+            if motion_scenes
+            else {"transition": "cut", "transition_ms": 0}
+        )
+        transition = motion["transition"]
+        transition_ms = motion["transition_ms"]
+        next_label = f"vjoin{index}"
+        if transition == "cut":
+            filters.append(
+                f"[{composed_label}][v{index}]concat=n=2:v=1:a=0[{next_label}]"
+            )
+        else:
+            transition_seconds = transition_ms / 1000
+            offset_seconds = (composed_duration_ms - transition_ms) / 1000
+            filters.append(
+                f"[{composed_label}][v{index}]"
+                f"xfade=transition={transition}:duration={transition_seconds:.3f}:"
+                f"offset={offset_seconds:.3f}[{next_label}]"
+            )
+            overlap_total_ms += transition_ms
+            composed_duration_ms -= transition_ms
+        composed_duration_ms += scenes[index]["duration_ms"]
+        composed_label = next_label
+    if overlap_total_ms:
+        filters.append(
+            f"[{composed_label}]tpad=stop_mode=clone:"
+            f"stop_duration={overlap_total_ms / 1000:.3f},"
+            f"trim=duration={manifest['duration_ms'] / 1000:.3f},"
+            "setpts=PTS-STARTPTS[vout]"
+        )
+    else:
+        filters.append(f"[{composed_label}]null[vout]")
 
     audio = manifest["narration_audio"]
     audio_path = Path(audio["path"])
@@ -586,6 +811,28 @@ def execute_render_manifest(
         )
     audio_index = len(scenes)
     input_args.extend(["-i", str(audio_path)])
+    background_music = manifest.get("background_music")
+    music_index: int | None = None
+    if background_music is not None:
+        music_path = Path(background_music["path"])
+        digest, size = _sha256_file(music_path, limit=MAX_MEDIA_FILE_BYTES)
+        if (
+            digest != background_music["sha256"]
+            or size != background_music["size_bytes"]
+        ):
+            raise RenderExecutionError(
+                f"background music changed since planning: {music_path}"
+            )
+        music_index = audio_index + 1
+        input_args.extend(["-stream_loop", "-1", "-i", str(music_path)])
+        filters.append(
+            f"[{music_index}:a]volume=0.18,"
+            f"atrim=duration={manifest['duration_ms'] / 1000:.3f}[music];"
+            f"[music][{audio_index}:a]sidechaincompress=threshold=0.03:"
+            "ratio=8:attack=20:release=250[ducked];"
+            f"[{audio_index}:a][ducked]amix=inputs=2:duration=first:"
+            "dropout_transition=2,alimiter=limit=0.95,apad[aout]"
+        )
 
     temporary_output = output.with_name(f".{output.stem}.{uuid4().hex}.partial.mp4")
     try:
@@ -612,7 +859,7 @@ def execute_render_manifest(
             ) as stream:
                 stream.write(subtitle_bytes)
                 subtitle_file = stream.name
-            subtitle_index = audio_index + 1
+            subtitle_index = audio_index + 1 + (1 if music_index is not None else 0)
             input_args.extend(["-i", subtitle_file])
 
         command = [
@@ -628,7 +875,7 @@ def execute_render_manifest(
             "-map",
             "[vout]",
             "-map",
-            f"{audio_index}:a:0",
+            "[aout]" if music_index is not None else f"{audio_index}:a:0",
             "-c:v",
             "libx264",
             "-preset",
@@ -641,8 +888,6 @@ def execute_render_manifest(
             "aac",
             "-b:a",
             "192k",
-            "-af",
-            "apad",
             "-t",
             f"{manifest['duration_ms'] / 1000:.3f}",
             "-threads",
@@ -650,6 +895,8 @@ def execute_render_manifest(
             "-movflags",
             "+faststart",
         ]
+        if music_index is None:
+            command.extend(["-af", "apad"])
         if subtitle_index is not None:
             command.extend(["-map", f"{subtitle_index}:s:0", "-c:s", "mov_text"])
         command.append(str(temporary_output))

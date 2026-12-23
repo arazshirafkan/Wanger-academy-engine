@@ -4,6 +4,7 @@ import argparse
 from pathlib import Path
 from uuid import UUID
 
+from wanger_academy_engine.motion_graphics import load_motion_timeline
 from wanger_academy_engine.rendering import (
     build_render_manifest,
     execute_render_manifest,
@@ -32,6 +33,9 @@ def add_render_parser(commands: argparse._SubParsersAction) -> None:
     plan.add_argument("--width", type=int, default=1920)
     plan.add_argument("--height", type=int, default=1080)
     plan.add_argument("--fps", type=int, default=30)
+    plan.add_argument(
+        "--motion-timeline", type=Path, help="validated motion timeline JSON file"
+    )
 
     run = actions.add_parser(
         "run", help="execute a verified render manifest with local FFmpeg"
@@ -54,6 +58,11 @@ def handle_render_command(args: argparse.Namespace) -> int:
                 width=args.width,
                 height=args.height,
                 fps=args.fps,
+                motion_timeline=(
+                    load_motion_timeline(args.motion_timeline)
+                    if args.motion_timeline
+                    else None
+                ),
             )
             manifest_path = args.manifest or args.output.with_suffix(".render.json")
             saved = save_render_manifest(manifest, manifest_path)

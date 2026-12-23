@@ -1,8 +1,8 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–17 implemented and merged to main  
+**Roadmap status:** Phases 0–17 merged to main; Phase 18 motion graphics implemented on a feature branch  
 **Current schema:** v20  
-**Current implementation baseline:** main after Phase 17 visual generation  
+**Current implementation baseline:** main after Phase 17 visual generation; Phase 18 is the active development branch  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
 
@@ -524,3 +524,26 @@ and a license-compatible model. CI uses deterministic fixtures and does not
 claim to verify live model quality or third-party model licensing.
 
 Delivery details: [Visual Generation architecture](architecture/visual-generation.md).
+
+
+## Phase 18: Motion graphics and animation
+
+**Status: implementation in progress on `feat/phase-18-motion-graphics`; PR and CI verification pending.**
+
+- Versioned, project/storyboard-scoped motion timelines with strict allowlists.
+- Camera movement: static, zoom in/out, and four-direction pan.
+- Scene transitions: cut, fade, wipe, slide, circle, and pixelize.
+- Visual effects: grayscale, sepia, contrast, and vignette.
+- Progressive structural construction overlays using bounded, normalized
+  geometry and a fixed palette; these are illustrative graphics, not
+  structural simulation or engineering validation.
+- Optional rights-cleared background music, mixed beneath narration with
+  speech-sidechain ducking.
+- Motion timeline editor in the bilingual web workspace, saved in managed
+  storage and referenced by deterministic render manifests.
+- FFmpeg filter-graph execution remains local, shell-free, and bounded; final
+  video duration stays aligned with approved narration despite crossfade overlap.
+- CLI support for loading a validated motion timeline JSON file.
+
+See [Motion Graphics and Animation](architecture/motion-graphics.md).
+

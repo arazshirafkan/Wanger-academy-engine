@@ -36,6 +36,12 @@ from wanger_academy_engine.infrastructure import (
     configure_logging,
 )
 from wanger_academy_engine.models import DocumentaryProject, ProjectStatus, StageType
+from wanger_academy_engine.motion_graphics import (
+    MotionTimelineError,
+    build_motion_timeline,
+    load_motion_timeline,
+    save_motion_timeline,
+)
 from wanger_academy_engine.narration_audio import (
     latest_segment_audio,
     latest_track_audio,
@@ -252,12 +258,34 @@ class DOIImport(BaseModel):
     doi: str = Field(min_length=3, max_length=300)
 
 
+class MotionTimelineCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    storyboard_id: UUID
+    camera_motion: str = Field(
+        default="slow",
+        pattern="^(slow|static|zoom_in|zoom_out|pan_left|pan_right|pan_up|pan_down)$",
+    )
+    transition: str = Field(
+        default="fade",
+        pattern="^(cut|fade|wipeleft|slideright|smoothleft|circleopen|pixelize)$",
+    )
+    transition_ms: int = Field(default=500, ge=100, le=2000)
+    effect: str = Field(
+        default="none",
+        pattern="^(none|grayscale|sepia|contrast|vignette)$",
+    )
+    scene_settings: dict[str, dict[str, object]] = Field(default_factory=dict)
+    background_music_asset_id: UUID | None = None
+
+
 class RenderManifestCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     storyboard_id: UUID
     narration_track_id: UUID
     audio_asset_id: UUID
+    motion_timeline_id: UUID | None = None
     output_path: str = Field(min_length=1, max_length=500)
     width: int = Field(default=1920, ge=640, le=3840)
     height: int = Field(default=1080, ge=360, le=3840)
@@ -2068,6 +2096,62 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             "jobs": job_queue.counts(),
         }
 
+    @app.post("/api/projects/{project_id}/motion-timelines", status_code=201)
+    def create_project_motion_timeline(project_id: UUID, payload: MotionTimelineCreate):
+        _project_or_404(project_id)
+        board = visual_service.get_storyboard(payload.storyboard_id)
+        if board is None or board.project_id != project_id:
+            raise HTTPException(
+                status_code=404, detail="Storyboard was not found in this project"
+            )
+        try:
+            timeline = build_motion_timeline(
+                domain_database,
+                payload.storyboard_id,
+                camera_motion=payload.camera_motion,
+                transition=payload.transition,
+                transition_ms=payload.transition_ms,
+                effect=payload.effect,
+                scene_settings=payload.scene_settings,
+                background_music_asset_id=payload.background_music_asset_id,
+            )
+            root = files.root.resolve(strict=True)
+            directory = root / ".motion-timelines"
+            if directory.is_symlink():
+                raise ValueError("motion timeline directory cannot be a symbolic link")
+            directory.mkdir(exist_ok=True)
+            directory = directory.resolve(strict=True)
+            directory.relative_to(root)
+            path = directory / (timeline["timeline_id"] + ".json")
+            save_motion_timeline(timeline, path)
+            if os.name == "posix":
+                os.chmod(path, 0o600)
+        except (OSError, ValueError, MotionTimelineError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return timeline
+
+    @app.get("/api/projects/{project_id}/motion-timelines/{timeline_id}")
+    def get_project_motion_timeline(project_id: UUID, timeline_id: UUID):
+        _project_or_404(project_id)
+        root = files.root.resolve(strict=True)
+        path = root / ".motion-timelines" / (str(timeline_id) + ".json")
+        try:
+            path = path.resolve(strict=True)
+            path.relative_to(root)
+            timeline = load_motion_timeline(path)
+        except (OSError, ValueError, MotionTimelineError) as exc:
+            raise HTTPException(
+                status_code=404, detail="Motion timeline not found"
+            ) from exc
+        board = visual_service.get_storyboard(UUID(timeline["storyboard_id"]))
+        if (
+            timeline["timeline_id"] != str(timeline_id)
+            or board is None
+            or board.project_id != project_id
+        ):
+            raise HTTPException(status_code=404, detail="Motion timeline not found")
+        return timeline
+
     @app.post("/api/projects/{project_id}/render-manifests", status_code=201)
     def create_project_render_manifest(project_id: UUID, payload: RenderManifestCreate):
         _project_or_404(project_id)
@@ -2114,6 +2198,20 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 raise ValueError("manifest directory cannot be a symbolic link")
             manifest_directory.mkdir(exist_ok=True)
             manifest_path = manifest_directory / (str(uuid4()) + ".json")
+            motion_timeline = None
+            if payload.motion_timeline_id is not None:
+                timeline_path = (
+                    root
+                    / ".motion-timelines"
+                    / (str(payload.motion_timeline_id) + ".json")
+                )
+                timeline_path = timeline_path.resolve(strict=True)
+                timeline_path.relative_to(root)
+                motion_timeline = load_motion_timeline(timeline_path)
+                if motion_timeline["storyboard_id"] != str(payload.storyboard_id):
+                    raise ValueError(
+                        "motion timeline belongs to a different storyboard"
+                    )
             manifest = build_render_manifest(
                 domain_database,
                 payload.storyboard_id,
@@ -2123,6 +2221,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 width=payload.width,
                 height=payload.height,
                 fps=payload.fps,
+                motion_timeline=motion_timeline,
             )
             save_render_manifest(manifest, manifest_path)
             if os.name == "posix":
