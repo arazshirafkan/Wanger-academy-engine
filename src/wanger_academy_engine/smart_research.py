@@ -24,7 +24,7 @@ MAX_SEARCH_RESPONSE_BYTES = 2 * 1024 * 1024
 MAX_SEARCH_RESULTS = 50
 MAX_DOCUMENT_CHARACTERS = 10_000_000
 _NEGATIONS = frozenset({"not", "no", "never", "neither", "without", "cannot", "نیست", "نیستند", "ندارد", "ندارند", "نبود", "نبوده", "بدون", "هرگز"})
-_NEGATION_PATTERN = re.compile(r"\\b(?:not|no|never|neither|without|cannot)\\b|نیست(?:ند)?|ندار(?:د|ند)|نبود(?:ه)?|بدون|هرگز|نمی(?:‌|\\s)?شود", re.IGNORECASE)
+_NEGATION_PATTERN = re.compile(r"\b(?:not|no|never|neither|without|cannot)\b|نیست(?:ند)?|ندار(?:د|ند)|نبود(?:ه)?|بدون|هرگز|نمی(?:‌|\s)?شود", re.IGNORECASE)
 _MEASUREMENT_UNITS = {
     "mm": ("length", 0.001),
     "cm": ("length", 0.01),
@@ -680,7 +680,7 @@ def extract_candidate_claims(
         consumed += len(page_text)
         if consumed > max_characters:
             raise ValueError("document text exceeds the configured character limit")
-        for match in re.finditer(r"[^.!?؟؛\\n]+[.!?؟؛]?", page_text):
+        for match in re.finditer(r"[^.!?؟؛\n]+[.!?؟؛]?", page_text):
             sentence = match.group().strip()
             if len(sentence) < 35 or len(sentence) > 1200:
                 continue
