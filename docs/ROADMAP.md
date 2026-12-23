@@ -1,8 +1,8 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–9 completed; Phase 10 implementation is on its feature branch pending CI and review  
-**Current schema:** v17 (Phase 10 branch; main remains v16 until merge)  
-**Current implementation baseline:** main after Phase 9 YouTube Packaging and Publishing; Phase 10 is not yet in main  
+**Roadmap status:** Phases 0–10 completed; Phase 10 merged to main via PR #50  
+**Current schema:** v17  
+**Current implementation baseline:** main after Phase 10 YouTube Analytics and Improvement  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
 
@@ -269,13 +269,13 @@ The offline package builder validates metadata, render-manifest integrity, MP4 s
 
 ## 13. Phase 10: Analytics and Improvement
 
-**Status: implementation on `feat/phase-10-analytics-improvement`; acceptance pending CI and reviewed merge.**
+**Status: completed and merged to `main` via PR #50.**
 
-The first analytics release adds two explicit ingestion paths: UTF-8 CSV import
-from YouTube Studio/API exports and optional read-only YouTube Analytics API v2
-fetch for one video over a bounded date range. OAuth requests only
-`yt-analytics.readonly` and `youtube.readonly`; no upload, channel-management,
-or monetization scope is requested.
+The first analytics release adds two explicit ingestion paths: normalized UTF-8
+daily CSV import and optional read-only YouTube Analytics API v2 fetch for one
+video over a bounded date range. OAuth requests only `yt-analytics.readonly`
+and `youtube.readonly`; no upload, channel-management, or monetization scope
+is requested.
 
 Schema v17 stores immutable channel/video/date-range snapshots and daily metric
 rows with a canonical SHA-256 digest. Missing metrics remain null. Imports
@@ -320,9 +320,9 @@ See [YouTube Analytics architecture](architecture/youtube-analytics.md).
 
 ## 15. Next priorities
 
-1. Complete Phase 10 review, full Ubuntu/Windows × Python 3.11/3.14 CI, and merge only after all checks pass.
-2. Run a read-only analytics fetch after the operator configures Google OAuth and enables YouTube Analytics API access.
-3. Continue to Phase 11 only with factual quality, evidence provenance, and human editorial control preserved.
+1. Run the opt-in read-only Analytics fetch after the operator configures Google OAuth and enables YouTube Analytics API access.
+2. Continue Phase 11 planning: audience/traffic-source analysis and richer editorial feedback, only where the official APIs expose the required data.
+3. Keep factual quality, evidence provenance, rights clearance, and human editorial control ahead of engagement metrics.
 
 ## 16. Definition of done for future phases
 
