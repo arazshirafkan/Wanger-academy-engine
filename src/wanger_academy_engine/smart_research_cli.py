@@ -18,6 +18,7 @@ from wanger_academy_engine.research_intake_services import (
 from wanger_academy_engine.smart_research import (
     SmartResearchError,
     SmartResearchService,
+    assess_source_quality,
     detect_potential_contradictions,
     extract_candidate_claims,
 )
@@ -120,6 +121,10 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
                 print(f"   Cited by: {cited_by}")
                 print(f"   URL: {hit.url or '-'}")
                 print(f"   Open-access PDF: {hit.pdf_url or '-'}")
+                assessment = assess_source_quality(hit)
+                print(f"   Metadata quality signal: {assessment.score}/100")
+                for warning in assessment.warnings:
+                    print(f"   Metadata warning: {warning}")
             print(
                 "\nSearch ranking is heuristic metadata triage, not a measure "
                 "of scientific validity."
@@ -330,6 +335,8 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
             for hit in item.suggested_sources:
                 print(f"  • {hit.title} [{hit.provider}] | DOI: {hit.doi or '-'}")
                 print(f"    URL: {hit.url or '-'} | PDF: {hit.pdf_url or '-'}")
+                assessment = assess_source_quality(hit)
+                print(f"    Metadata quality signal: {assessment.score}/100")
         print(
             "\nThese are rule-based candidates and review leads, not verified "
             "claims or proven contradictions."
