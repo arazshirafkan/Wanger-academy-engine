@@ -5,7 +5,7 @@ import os
 from datetime import date
 from pathlib import Path
 from urllib.parse import urlparse
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
@@ -1510,7 +1510,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             if manifest_directory.is_symlink():
                 raise ValueError("manifest directory cannot be a symbolic link")
             manifest_directory.mkdir(exist_ok=True)
-            manifest_path = manifest_directory / (str(UUID(int=__import__("uuid").uuid4().int)) + ".json")
+            manifest_path = manifest_directory / (str(uuid4()) + ".json")
             manifest = build_render_manifest(
                 domain_database,
                 payload.storyboard_id,
