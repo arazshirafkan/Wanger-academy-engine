@@ -458,7 +458,7 @@ Automated integration tests have been added for project workspace aggregation, d
 
 ## Phase 15: Document management
 
-**Status: implementation in progress; merge gated on CI.**
+**Status: implemented and merged to main via PR #58.**
 
 - Project-scoped managed document uploads for PDF, image, text, Markdown, and DOCX.
 - Binary storage reuses the existing root-confined managed file store, including
