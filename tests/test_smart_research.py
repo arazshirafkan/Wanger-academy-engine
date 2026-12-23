@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from datetime import date
 
 import pytest
 from pypdf import PdfWriter
@@ -22,12 +23,40 @@ from wanger_academy_engine.smart_research import (
     SearchProviderError,
     SearchReport,
     SmartResearchService,
+    assess_source_quality,
     build_bilingual_query_variants,
     detect_potential_contradictions,
     extract_candidate_claims,
     recommend_complementary_topics,
 )
+from wanger_academy_engine.models import SourceType
 from wanger_academy_engine.storage import SCHEMA_VERSION, initialize_database
+
+
+def test_source_quality_assessment_exposes_metadata_signals_not_certainty():
+    complete = SearchHit(
+        title="Bridge engineering paper",
+        provider="crossref",
+        doi="10.1234/bridge",
+        url="https://doi.org/10.1234/bridge",
+        pdf_url="https://arxiv.org/pdf/2401.00001.pdf",
+        publisher="ASCE",
+        authors=("A. Author",),
+        publication_date=date(2024, 1, 1),
+        source_type=SourceType.JOURNAL_ARTICLE,
+        cited_by_count=100,
+    )
+    sparse = SearchHit("Unknown source", "openalex")
+
+    assessment = assess_source_quality(complete)
+    sparse_assessment = assess_source_quality(sparse)
+
+    assert assessment.score == 90
+    assert "DOI metadata present" in assessment.signals
+    assert "Publisher or venue metadata present" in assessment.signals
+    assert sparse_assessment.score == 0
+    assert "No DOI metadata" in sparse_assessment.warnings
+    assert "Citation metadata unavailable" in sparse_assessment.warnings
 
 
 def test_bilingual_query_expansion_preserves_original_and_translates_domain_terms():
@@ -74,6 +103,7 @@ def test_crossref_provider_normalizes_scholarly_metadata():
                     "author": [{"given": "Ada", "family": "Lovelace"}],
                     "published": {"date-parts": [[2024, 5, 2]]},
                     "URL": "https://doi.org/10.5555/bridge.2024",
+                    "publisher": "ASCE",
                     "link": [
                         {
                             "URL": "https://arxiv.org/pdf/2401.00001.pdf",
@@ -91,6 +121,7 @@ def test_crossref_provider_normalizes_scholarly_metadata():
 
     assert len(results) == 1
     assert results[0].doi == "10.5555/bridge.2024"
+    assert results[0].publisher == "ASCE"
     assert results[0].pdf_url == "https://arxiv.org/pdf/2401.00001.pdf"
     assert results[0].authors == ("Ada Lovelace",)
     assert results[0].publication_date.isoformat() == "2024-05-02"
@@ -104,7 +135,10 @@ def test_openalex_provider_extracts_authorship_and_citation_count():
                 "doi": "https://doi.org/10.1234/concrete",
                 "publication_date": "2022-03-01",
                 "authorships": [{"author": {"display_name": "Research Group"}}],
-                "primary_location": {"landing_page_url": "https://example.org/paper"},
+                "primary_location": {
+                    "landing_page_url": "https://example.org/paper",
+                    "source": {"display_name": "Journal of Bridge Engineering"},
+                },
                 "best_oa_location": {"pdf_url": "https://arxiv.org/pdf/2401.00001.pdf"},
                 "cited_by_count": 12,
             }
@@ -117,6 +151,7 @@ def test_openalex_provider_extracts_authorship_and_citation_count():
     assert hit.doi == "10.1234/concrete"
     assert hit.authors == ("Research Group",)
     assert hit.pdf_url == "https://arxiv.org/pdf/2401.00001.pdf"
+    assert hit.publisher == "Journal of Bridge Engineering"
     assert hit.cited_by_count == 12
     assert hit.publication_date.isoformat() == "2022-03-01"
 
