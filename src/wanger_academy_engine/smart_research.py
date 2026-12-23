@@ -434,13 +434,16 @@ class SmartResearchService:
         results: list[SearchHit] = []
         failures: list[ProviderFailure] = []
         for provider in self._providers:
+            provider_errors = []
             for variant in query_variants:
                 try:
                     results.extend(provider.search(variant, limit))
                 except SearchProviderError as exc:
-                    failures.append(
-                        ProviderFailure(provider.name, f"query {variant!r}: {exc}")
-                    )
+                    provider_errors.append(f"query {variant!r}: {exc}")
+            if provider_errors:
+                failures.append(
+                    ProviderFailure(provider.name, "; ".join(provider_errors))
+                )
         unique: dict[str, SearchHit] = {}
         for hit in results:
             key = (
