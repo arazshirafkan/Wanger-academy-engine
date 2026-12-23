@@ -469,19 +469,26 @@ SHA-256 digest:
 
 ~~~bash
 wanger-academy research smart claims <intake-uuid-1> <intake-uuid-2> --query "reinforced concrete bridge seismic performance"
+wanger-academy research smart history
+wanger-academy research smart review-candidate <candidate-uuid> --decision accept
+wanger-academy research smart review-conflict <conflict-uuid> --decision confirm
+wanger-academy research smart review-recommendation <recommendation-uuid> --decision accept
 ~~~
 
 The first provider adapters use the public OpenAlex and Crossref APIs without
 credentials. Search results are discovery candidates; use the DOI import command
-to add a selected DOI to the provenance-aware intake catalogue. The PDF command
-requires an explicit open-access confirmation and accepts only direct HTTPS PDF
+to add a selected DOI to the provenance-aware intake catalogue. Search runs, candidate claims, potential conflicts, and complementary
+topics are persisted in SQLite with review history. A source intake must be
+accepted before its candidate claim can be accepted; both source intakes and
+candidate claims must be accepted before a potential contradiction can be
+confirmed. The PDF command requires an explicit open-access confirmation and accepts only direct HTTPS PDF
 URLs on a narrow repository allowlist. It rejects redirects, private/reserved DNS
 addresses, non-PDF responses, and oversized downloads. Search ranking is
 deterministic metadata triage, not a scientific quality score. Claim extraction
 is a conservative sentence heuristic; potential cross-source contradictions
 are review leads, not verified conflicts. The current heuristic does not yet
-resolve units, populations, or time scope. Candidate analysis is read-only and
-does not automatically approve claims or add them to the canonical evidence
-catalogue.
+resolve units, populations, or time scope. Candidate analysis persists reviewable candidates and evidence provenance, but
+does not automatically approve claims or promote them into the canonical
+evidence catalogue.
 
 See [Smart Research Engine design](docs/superpowers/specs/2026-12-23-smart-research-design.md).
