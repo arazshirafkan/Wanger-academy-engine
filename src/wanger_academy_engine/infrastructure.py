@@ -49,6 +49,10 @@ class QueueConflictError(InfrastructureError):
     """A job cannot be changed by the current worker lease."""
 
 
+class BudgetExceededError(InfrastructureError):
+    """A provider usage request would exceed its configured monthly budget."""
+
+
 _ROLE_PERMISSIONS = {
     "owner": frozenset({"read", "write", "manage_users", "manage_secrets", "operate"}),
     "admin": frozenset({"read", "write", "manage_users", "manage_secrets", "operate"}),
@@ -882,6 +886,312 @@ class JobWorker:
         while not stop_event.is_set():
             if not self.run_once(queue_name=queue_name, lease_seconds=lease_seconds):
                 stop_event.wait(idle_sleep_seconds)
+
+class UsageLedger:
+    """Transactional monthly provider quotas and optional estimated cost accounting."""
+
+    DEFAULT_MONTHLY_REQUESTS = 100
+    DEFAULT_MONTHLY_INPUT_TOKENS = 200_000
+    DEFAULT_MONTHLY_OUTPUT_TOKENS = 100_000
+
+    def __init__(self, database_path: str | Path):
+        self.path = Path(database_path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self._connect() as db:
+            db.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS usage_limits (
+                    provider_id TEXT PRIMARY KEY,
+                    monthly_requests INTEGER NOT NULL,
+                    monthly_input_tokens INTEGER NOT NULL,
+                    monthly_output_tokens INTEGER NOT NULL,
+                    monthly_cost_usd REAL,
+                    input_price_per_million REAL,
+                    output_price_per_million REAL,
+                    updated_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS usage_events (
+                    reservation_id TEXT PRIMARY KEY,
+                    provider_id TEXT NOT NULL,
+                    model_id TEXT NOT NULL,
+                    input_tokens INTEGER NOT NULL,
+                    output_tokens INTEGER NOT NULL,
+                    cost_usd REAL,
+                    status TEXT NOT NULL CHECK(status IN ('reserved','completed','failed')),
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_usage_month
+                ON usage_events(provider_id, created_at, status);
+                """
+            )
+
+    def _connect(self) -> sqlite3.Connection:
+        db = sqlite3.connect(self.path, timeout=15)
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA busy_timeout=15000")
+        return db
+
+    @staticmethod
+    def _provider(provider_id: str) -> str:
+        if not isinstance(provider_id, str) or not re.fullmatch(
+            r"[a-zA-Z0-9_.-]{1,64}", provider_id
+        ):
+            raise ValueError("invalid provider identifier")
+        return provider_id
+
+    def set_limits(
+        self,
+        provider_id: str,
+        *,
+        monthly_requests: int = DEFAULT_MONTHLY_REQUESTS,
+        monthly_input_tokens: int = DEFAULT_MONTHLY_INPUT_TOKENS,
+        monthly_output_tokens: int = DEFAULT_MONTHLY_OUTPUT_TOKENS,
+        monthly_cost_usd: float | None = None,
+        input_price_per_million: float | None = None,
+        output_price_per_million: float | None = None,
+    ) -> None:
+        provider_id = self._provider(provider_id)
+        for name, value in (
+            ("monthly_requests", monthly_requests),
+            ("monthly_input_tokens", monthly_input_tokens),
+            ("monthly_output_tokens", monthly_output_tokens),
+        ):
+            if type(value) is not int or value < 1:
+                raise ValueError(f"{name} must be a positive integer")
+        for name, value in (
+            ("monthly_cost_usd", monthly_cost_usd),
+            ("input_price_per_million", input_price_per_million),
+            ("output_price_per_million", output_price_per_million),
+        ):
+            if value is not None and (
+                isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0
+            ):
+                raise ValueError(f"{name} must be a non-negative number or None")
+        if monthly_cost_usd is not None and (
+            input_price_per_million is None or output_price_per_million is None
+        ):
+            raise ValueError("cost limits require both input and output token prices")
+        with self._connect() as db:
+            db.execute(
+                """INSERT INTO usage_limits (
+                    provider_id,monthly_requests,monthly_input_tokens,
+                    monthly_output_tokens,monthly_cost_usd,input_price_per_million,
+                    output_price_per_million,updated_at
+                ) VALUES (?,?,?,?,?,?,?,?)
+                ON CONFLICT(provider_id) DO UPDATE SET
+                    monthly_requests=excluded.monthly_requests,
+                    monthly_input_tokens=excluded.monthly_input_tokens,
+                    monthly_output_tokens=excluded.monthly_output_tokens,
+                    monthly_cost_usd=excluded.monthly_cost_usd,
+                    input_price_per_million=excluded.input_price_per_million,
+                    output_price_per_million=excluded.output_price_per_million,
+                    updated_at=excluded.updated_at""",
+                (
+                    provider_id, monthly_requests, monthly_input_tokens,
+                    monthly_output_tokens, monthly_cost_usd,
+                    input_price_per_million, output_price_per_million,
+                    _utc_text(_now()),
+                ),
+            )
+
+    def reserve(
+        self,
+        provider_id: str,
+        model_id: str,
+        *,
+        estimated_input_tokens: int,
+        max_output_tokens: int,
+    ) -> str:
+        provider_id = self._provider(provider_id)
+        if (
+            not model_id
+            or len(model_id) > 128
+            or type(estimated_input_tokens) is not int
+            or estimated_input_tokens < 1
+            or type(max_output_tokens) is not int
+            or max_output_tokens < 1
+        ):
+            raise ValueError("invalid usage reservation")
+        now = _now()
+        month_start = datetime(now.year, now.month, 1, tzinfo=UTC)
+        reservation_id = str(uuid4())
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            limits = db.execute(
+                "SELECT * FROM usage_limits WHERE provider_id=?", (provider_id,)
+            ).fetchone()
+            request_limit = (
+                limits["monthly_requests"] if limits else self.DEFAULT_MONTHLY_REQUESTS
+            )
+            input_limit = (
+                limits["monthly_input_tokens"]
+                if limits else self.DEFAULT_MONTHLY_INPUT_TOKENS
+            )
+            output_limit = (
+                limits["monthly_output_tokens"]
+                if limits else self.DEFAULT_MONTHLY_OUTPUT_TOKENS
+            )
+            rows = db.execute(
+                """SELECT COUNT(*) AS requests,
+                    COALESCE(SUM(input_tokens),0) AS input_tokens,
+                    COALESCE(SUM(output_tokens),0) AS output_tokens,
+                    COALESCE(SUM(cost_usd),0) AS cost_usd
+                FROM usage_events
+                WHERE provider_id=? AND created_at>=? AND status IN ('reserved','completed')""",
+                (provider_id, _utc_text(month_start)),
+            ).fetchone()
+            if rows["requests"] + 1 > request_limit:
+                raise BudgetExceededError("monthly provider request limit reached")
+            if rows["input_tokens"] + estimated_input_tokens > input_limit:
+                raise BudgetExceededError("monthly provider input-token limit reached")
+            if rows["output_tokens"] + max_output_tokens > output_limit:
+                raise BudgetExceededError("monthly provider output-token limit reached")
+            cost_limit = limits["monthly_cost_usd"] if limits else None
+            input_price = limits["input_price_per_million"] if limits else None
+            output_price = limits["output_price_per_million"] if limits else None
+            estimated_cost = None
+            if cost_limit is not None:
+                estimated_cost = (
+                    estimated_input_tokens * input_price
+                    + max_output_tokens * output_price
+                ) / 1_000_000
+                if rows["cost_usd"] + estimated_cost > cost_limit:
+                    raise BudgetExceededError("monthly provider cost limit reached")
+            db.execute(
+                """INSERT INTO usage_events (
+                    reservation_id,provider_id,model_id,input_tokens,output_tokens,
+                    cost_usd,status,created_at,updated_at
+                ) VALUES (?,?,?,?,?,?,'reserved',?,?)""",
+                (
+                    reservation_id, provider_id, model_id, estimated_input_tokens,
+                    max_output_tokens, estimated_cost, _utc_text(now), _utc_text(now),
+                ),
+            )
+        return reservation_id
+
+    def settle(
+        self,
+        reservation_id: str,
+        *,
+        actual_input_tokens: int,
+        actual_output_tokens: int,
+    ) -> None:
+        if (
+            type(actual_input_tokens) is not int or actual_input_tokens < 0
+            or type(actual_output_tokens) is not int or actual_output_tokens < 0
+        ):
+            raise ValueError("actual token counts must be non-negative integers")
+        with self._connect() as db:
+            row = db.execute(
+                """SELECT e.provider_id,e.status,l.input_price_per_million,
+                    l.output_price_per_million
+                FROM usage_events e LEFT JOIN usage_limits l
+                    ON l.provider_id=e.provider_id
+                WHERE e.reservation_id=?""",
+                (reservation_id,),
+            ).fetchone()
+            if row is None or row["status"] != "reserved":
+                raise LookupError("usage reservation is not active")
+            cost = None
+            if row["input_price_per_million"] is not None:
+                cost = (
+                    actual_input_tokens * row["input_price_per_million"]
+                    + actual_output_tokens * row["output_price_per_million"]
+                ) / 1_000_000
+            db.execute(
+                """UPDATE usage_events SET input_tokens=?,output_tokens=?,
+                    cost_usd=?,status='completed',updated_at=?
+                WHERE reservation_id=? AND status='reserved'""",
+                (
+                    actual_input_tokens, actual_output_tokens, cost,
+                    _utc_text(_now()), reservation_id,
+                ),
+            )
+
+    def release(self, reservation_id: str) -> None:
+        with self._connect() as db:
+            db.execute(
+                """UPDATE usage_events SET status='failed',updated_at=?
+                WHERE reservation_id=? AND status='reserved'""",
+                (_utc_text(_now()), reservation_id),
+            )
+
+    def summary(self, provider_id: str) -> dict[str, Any]:
+        provider_id = self._provider(provider_id)
+        now = _now()
+        month_start = datetime(now.year, now.month, 1, tzinfo=UTC)
+        with self._connect() as db:
+            limits = db.execute(
+                "SELECT * FROM usage_limits WHERE provider_id=?", (provider_id,)
+            ).fetchone()
+            usage = db.execute(
+                """SELECT COUNT(*) AS requests,
+                    COALESCE(SUM(input_tokens),0) AS input_tokens,
+                    COALESCE(SUM(output_tokens),0) AS output_tokens,
+                    COALESCE(SUM(cost_usd),0) AS cost_usd
+                FROM usage_events
+                WHERE provider_id=? AND created_at>=? AND status IN ('reserved','completed')""",
+                (provider_id, _utc_text(month_start)),
+            ).fetchone()
+        return {
+            "provider_id": provider_id,
+            "month": month_start.strftime("%Y-%m"),
+            "limits": dict(limits) if limits else {
+                "monthly_requests": self.DEFAULT_MONTHLY_REQUESTS,
+                "monthly_input_tokens": self.DEFAULT_MONTHLY_INPUT_TOKENS,
+                "monthly_output_tokens": self.DEFAULT_MONTHLY_OUTPUT_TOKENS,
+                "monthly_cost_usd": None,
+                "input_price_per_million": None,
+                "output_price_per_million": None,
+            },
+            "usage": {
+                "requests": int(usage["requests"]),
+                "input_tokens": int(usage["input_tokens"]),
+                "output_tokens": int(usage["output_tokens"]),
+                "cost_usd": usage["cost_usd"],
+            },
+        }
+
+
+class BudgetedProvider:
+    """Wrap a text provider with transactional quotas and token/cost accounting."""
+
+    def __init__(self, provider: Any, ledger: UsageLedger):
+        self._provider = provider
+        self._ledger = ledger
+        self.provider_id = provider.provider_id
+        self.model_id = provider.model_id
+        self.endpoint_url = provider.endpoint_url
+
+    def generate(self, request: Any) -> Any:
+        estimated_input = max(
+            1, (len(request.system_prompt) + len(request.user_prompt) + 3) // 4
+        )
+        reservation_id = self._ledger.reserve(
+            self.provider_id,
+            self.model_id,
+            estimated_input_tokens=estimated_input,
+            max_output_tokens=request.max_output_tokens,
+        )
+        try:
+            result = self._provider.generate(request)
+        except Exception:
+            self._ledger.release(reservation_id)
+            raise
+        actual_input = result.input_tokens
+        if actual_input is None:
+            actual_input = estimated_input
+        actual_output = result.output_tokens
+        if actual_output is None:
+            actual_output = max(1, (len(result.text) + 3) // 4)
+        self._ledger.settle(
+            reservation_id,
+            actual_input_tokens=actual_input,
+            actual_output_tokens=actual_output,
+        )
+        return result
+
 
 class APIKeyStore:
     """Store API credentials in the operating-system keyring, never in SQLite/files."""
