@@ -12,7 +12,10 @@ def make_client(database_path):
     response = client.post(
         "/api/auth/bootstrap",
         headers={"origin": "http://testserver"},
-        json={"email": "owner@example.test", "password": "correct horse battery staple"},
+        json={
+            "email": "owner@example.test",
+            "password": "correct horse battery staple",
+        },
     )
     assert response.status_code == 201
     return client
@@ -117,7 +120,10 @@ def test_api_requires_login_and_bootstrap_is_one_time(tmp_path):
     second = client.post(
         "/api/auth/bootstrap",
         headers={"origin": "http://testserver"},
-        json={"email": "attacker@example.test", "password": "correct horse battery staple"},
+        json={
+            "email": "attacker@example.test",
+            "password": "correct horse battery staple",
+        },
     )
     assert second.status_code == 409
     assert client.post(
@@ -129,13 +135,19 @@ def test_api_requires_login_and_bootstrap_is_one_time(tmp_path):
 def test_viewer_role_cannot_mutate_projects(tmp_path):
     client = make_client(tmp_path / "roles.sqlite")
     store = client.app.state.identity_store
-    viewer = store.create_account("viewer@example.test", "correct horse battery staple", role="editor")
-    store.set_account_role(client.get("/api/auth/me").json()["user_id"], viewer["user_id"], "viewer")
+    viewer = store.create_account(
+        "viewer@example.test", "correct horse battery staple", role="editor"
+    )
+    owner_id = client.get("/api/auth/me").json()["user_id"]
+    store.set_account_role(owner_id, viewer["user_id"], "viewer")
     other = client.__class__(client.app)
     login = other.post(
         "/api/auth/login",
         headers={"origin": "http://testserver"},
-        json={"email": "viewer@example.test", "password": "correct horse battery staple"},
+        json={
+            "email": "viewer@example.test",
+            "password": "correct horse battery staple",
+        },
     )
     assert login.status_code == 200
     denied = other.post(
@@ -145,7 +157,10 @@ def test_viewer_role_cannot_mutate_projects(tmp_path):
     )
     assert denied.status_code == 403
     assert other.get("/api/dashboard").status_code == 200
-    assert other.post("/api/auth/logout", headers={"origin": "http://testserver"}).status_code == 200
+    signed_out = other.post(
+        "/api/auth/logout", headers={"origin": "http://testserver"}
+    )
+    assert signed_out.status_code == 200
 
 
 
@@ -165,7 +180,10 @@ def test_https_public_origin_marks_session_cookie_secure(tmp_path, monkeypatch):
     from wanger_academy_engine.web import create_app
 
     monkeypatch.setenv("WANGER_PUBLIC_ORIGIN", "https://academy.example")
-    client = TestClient(create_app(tmp_path / "hosted.sqlite"), base_url="https://academy.example")
+    client = TestClient(
+        create_app(tmp_path / "hosted.sqlite"),
+        base_url="https://academy.example",
+    )
     response = client.post(
         "/api/auth/bootstrap",
         headers={"origin": "https://academy.example"},
