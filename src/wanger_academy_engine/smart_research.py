@@ -7,6 +7,7 @@ perform scientific verification or silently promote generated material.
 from __future__ import annotations
 
 import json
+import math
 import re
 import urllib.error
 import urllib.parse
@@ -137,11 +138,82 @@ class SearchHit:
     provider: str
     url: str | None = None
     pdf_url: str | None = None
+    publisher: str | None = None
     doi: str | None = None
     authors: tuple[str, ...] = ()
     publication_date: date | None = None
     source_type: SourceType = SourceType.OTHER
     cited_by_count: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class SourceQualityAssessment:
+    """Transparent metadata signals; not a certification of source credibility."""
+
+    score: int
+    signals: tuple[str, ...]
+    warnings: tuple[str, ...]
+
+
+_SOURCE_TYPE_WEIGHTS = {
+    SourceType.JOURNAL_ARTICLE: 25,
+    SourceType.CONFERENCE_PAPER: 20,
+    SourceType.BOOK: 20,
+    SourceType.BOOK_CHAPTER: 18,
+    SourceType.TECHNICAL_REPORT: 18,
+    SourceType.STANDARD: 20,
+    SourceType.THESIS: 12,
+    SourceType.DATASET: 10,
+    SourceType.WEBSITE: 3,
+    SourceType.OTHER: 0,
+}
+
+
+def assess_source_quality(hit: SearchHit) -> SourceQualityAssessment:
+    """Score metadata completeness and publication signals without claiming truth."""
+    if not isinstance(hit, SearchHit):
+        raise TypeError("hit must be a SearchHit")
+    score = 0
+    signals = []
+    warnings = []
+    if hit.doi:
+        score += 15
+        signals.append("DOI metadata present")
+    else:
+        warnings.append("No DOI metadata")
+    source_weight = _SOURCE_TYPE_WEIGHTS.get(hit.source_type, 0)
+    if source_weight:
+        score += source_weight
+        signals.append(f"Recognized source type: {hit.source_type.value}")
+    else:
+        warnings.append("Source type is unclassified")
+    if hit.cited_by_count is not None:
+        score += min(20, int(math.log10(hit.cited_by_count + 1) * 5))
+        signals.append(f"Citation metadata available: {hit.cited_by_count}")
+    else:
+        warnings.append("Citation metadata unavailable")
+    if hit.publication_date is not None:
+        score += 10
+        signals.append("Publication date present")
+    else:
+        warnings.append("Publication date missing")
+    if hit.authors:
+        score += 10
+        signals.append("Author metadata present")
+    else:
+        warnings.append("Author metadata missing")
+    if hit.publisher:
+        score += 10
+        signals.append("Publisher or venue metadata present")
+    else:
+        warnings.append("Publisher or venue metadata missing")
+    if hit.url:
+        score += 5
+        signals.append("Source landing page available")
+    if hit.pdf_url:
+        score += 5
+        signals.append("Open-access PDF link advertised")
+    return SourceQualityAssessment(min(score, 100), tuple(signals), tuple(warnings))
 
 
 class SearchProvider(Protocol):
@@ -260,6 +332,7 @@ def _normalise_hit(hit: SearchHit) -> SearchHit:
         provider=hit.provider,
         url=hit.url.strip() if hit.url else None,
         pdf_url=hit.pdf_url.strip() if hit.pdf_url else None,
+        publisher=hit.publisher.strip() if hit.publisher else None,
         doi=doi,
         authors=tuple(author.strip() for author in hit.authors if author.strip()),
         publication_date=hit.publication_date,
@@ -338,6 +411,7 @@ class CrossrefSearchProvider:
                         doi=item.get("DOI"),
                         url=item.get("URL"),
                         pdf_url=pdf_url,
+                        publisher=item.get("publisher"),
                         authors=tuple(authors),
                         publication_date=_date_from_parts(
                             item.get("published", {}).get("date-parts")
@@ -401,6 +475,14 @@ class OpenAlexSearchProvider:
             )
             if not isinstance(pdf_url, str) and isinstance(location, dict):
                 pdf_url = location.get("pdf_url")
+            venue = (
+                location.get("source")
+                if isinstance(location, dict)
+                else None
+            )
+            publisher = (
+                venue.get("display_name") if isinstance(venue, dict) else None
+            )
             results.append(
                 _normalise_hit(
                     SearchHit(
@@ -409,6 +491,7 @@ class OpenAlexSearchProvider:
                         doi=item.get("doi"),
                         url=source or item.get("id"),
                         pdf_url=pdf_url if isinstance(pdf_url, str) else None,
+                        publisher=publisher if isinstance(publisher, str) else None,
                         authors=tuple(authors),
                         publication_date=_date_from_iso(item.get("publication_date")),
                         cited_by_count=(
@@ -494,6 +577,7 @@ class SmartResearchService:
             unique.values(),
             key=lambda hit: (
                 -len(terms.intersection(_tokens(hit.title))),
+                -assess_source_quality(hit).score,
                 -(hit.cited_by_count or 0),
                 hit.title.casefold(),
                 hit.provider,
