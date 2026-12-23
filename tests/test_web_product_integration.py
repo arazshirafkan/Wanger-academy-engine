@@ -1,0 +1,224 @@
+import pytest
+
+
+def make_client(database_path):
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
+    from fastapi.testclient import TestClient
+
+    from wanger_academy_engine.web import create_app
+
+    client = TestClient(create_app(database_path))
+    response = client.post(
+        "/api/auth/bootstrap",
+        headers={"origin": "http://testserver"},
+        json={
+            "email": "owner@example.test",
+            "password": "correct horse battery staple",
+        },
+    )
+    assert response.status_code == 201
+    return client
+
+
+def create_project(client):
+    response = client.post(
+        "/api/projects",
+        headers={"origin": "http://testserver"},
+        json={"title": "Integrated documentary", "languages": ["en", "fa"]},
+    )
+    assert response.status_code == 201
+    return response.json()["id"]
+
+
+def test_project_workspace_exposes_real_domain_modules(tmp_path):
+    client = make_client(tmp_path / "workspace.sqlite")
+    project_id = create_project(client)
+
+    response = client.get(f"/api/projects/{project_id}/workspace")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["project"]["id"] == project_id
+    assert data["plans"] == []
+    assert data["documents"] == []
+    assert data["scripts"] == []
+    assert data["storyboards"] == []
+    assert data["assets"] == []
+    assert data["narration_tracks"] == []
+
+
+def test_document_editor_revision_quality_and_narration_flow(tmp_path):
+    client = make_client(tmp_path / "documents.sqlite")
+    project_id = create_project(client)
+
+    from wanger_academy_engine.citation_repositories import CitationRepository
+    from wanger_academy_engine.citation_services import CitationService
+    from wanger_academy_engine.claim_repositories import ClaimRepository
+    from wanger_academy_engine.repositories import ResearchSourceRepository
+
+    service = CitationService(
+        CitationRepository(tmp_path / "documents.sqlite"),
+        ClaimRepository(tmp_path / "documents.sqlite"),
+        ResearchSourceRepository(tmp_path / "documents.sqlite"),
+    )
+    document = service.create_document(
+        __import__("uuid").UUID(project_id),
+        "Bridge script",
+        language="en",
+    )
+    section = service.add_section(
+        document.document_id,
+        "introduction",
+        "Introduction",
+        position=0,
+        body="A bridge connects places and communities.",
+    )
+
+    loaded = client.get(f"/api/documents/{document.document_id}")
+    assert loaded.status_code == 200
+    assert loaded.json()["sections"][0]["id"] == str(section.section_id)
+
+    updated = client.patch(
+        f"/api/sections/{section.section_id}",
+        headers={"origin": "http://testserver"},
+        json={"body": "A bridge connects communities across physical barriers."},
+    )
+    assert updated.status_code == 200
+    assert "physical barriers" in updated.json()["body"]
+
+    revision = client.post(
+        f"/api/documents/{document.document_id}/revisions",
+        headers={"origin": "http://testserver"},
+        json={"change_note": "Web editor revision"},
+    )
+    assert revision.status_code == 201
+    revision_id = revision.json()["id"]
+
+    quality = client.get(f"/api/revisions/{revision_id}/quality")
+    assert quality.status_code == 200
+    assert quality.json()["word_count"] > 0
+
+    track = client.post(
+        f"/api/projects/{project_id}/narration",
+        headers={"origin": "http://testserver"},
+        json={"revision_id": revision_id, "words_per_minute": 120},
+    )
+    # A generic document is not a script draft. The API must preserve the
+    # domain rule instead of manufacturing a narration track.
+    assert track.status_code == 409
+
+
+def test_project_status_and_workspace_settings_are_live(tmp_path):
+    client = make_client(tmp_path / "settings.sqlite")
+    project_id = create_project(client)
+
+    changed = client.patch(
+        f"/api/projects/{project_id}",
+        headers={"origin": "http://testserver"},
+        json={"status": "on_hold"},
+    )
+    assert changed.status_code == 200
+    assert changed.json()["status"] == "on_hold"
+
+    settings = client.get("/api/settings")
+    assert settings.status_code == 200
+    assert settings.json()["account"]["role"] == "owner"
+    assert "encrypted_at_rest" in settings.json()["files"]
+    assert "jobs" in settings.json()
+
+
+def test_render_job_requires_manifest_inside_managed_storage(tmp_path):
+    client = make_client(tmp_path / "render.sqlite")
+
+    rejected = client.post(
+        "/api/render/jobs",
+        headers={"origin": "http://testserver"},
+        json={"manifest_path": "../outside.json"},
+    )
+    assert rejected.status_code == 400
+
+    client.app.state.file_store.put("renders/test.json", b'{"manifest_version":1}')
+    queued = client.post(
+        "/api/render/jobs",
+        headers={"origin": "http://testserver"},
+        json={
+            "manifest_path": "renders/test.json",
+            "idempotency_key": "test-render-job",
+        },
+    )
+    assert queued.status_code == 202
+    assert queued.json()["status"] == "queued"
+    counts = client.get("/api/render/jobs")
+    assert counts.status_code == 200
+    assert counts.json()["counts"]["queued"] == 1
+    assert counts.json()["jobs"][0]["status"] == "queued"
+    assert counts.json()["jobs"][0]["last_error"] is None
+
+
+def test_media_asset_registration_and_rights_review(tmp_path):
+    client = make_client(tmp_path / "assets.sqlite")
+    project_id = create_project(client)
+
+    created = client.post(
+        f"/api/projects/{project_id}/assets",
+        headers={"origin": "http://testserver"},
+        json={
+            "title": "Bridge reference image",
+            "asset_type": "image",
+            "source_uri": "https://example.test/bridge.jpg",
+            "creator": "Example creator",
+            "rights_holder": "Example rights holder",
+        },
+    )
+    assert created.status_code == 201
+    asset_id = created.json()["id"]
+
+    changed = client.patch(
+        f"/api/assets/{asset_id}/rights",
+        headers={"origin": "http://testserver"},
+        json={"status": "cleared", "note": "Permission confirmed by operator"},
+    )
+    assert changed.status_code == 200
+    assert changed.json()["rights_status"] == "cleared"
+
+    workspace = client.get(f"/api/projects/{project_id}/workspace").json()
+    assert workspace["assets"][0]["id"] == asset_id
+
+
+def test_uploaded_managed_file_can_become_a_render_asset(tmp_path):
+    client = make_client(tmp_path / "managed-media.sqlite")
+    project_id = create_project(client)
+
+    uploaded = client.put(
+        f"/api/files/projects/{project_id}/media/narration.mp3",
+        headers={"origin": "http://testserver"},
+        content=b"fake audio bytes for isolated integration coverage",
+    )
+    assert uploaded.status_code == 200
+    assert uploaded.json()["sha256"]
+
+    asset = client.post(
+        f"/api/projects/{project_id}/assets",
+        headers={"origin": "http://testserver"},
+        json={
+            "title": "Narration recording",
+            "asset_type": "audio",
+            "storage_path": f"projects/{project_id}/media/narration.mp3",
+            "rights_holder": "Workspace owner",
+        },
+    )
+    assert asset.status_code == 201
+    assert asset.json()["sha256"] == uploaded.json()["sha256"]
+
+
+def test_render_preview_is_confined_to_managed_mp4_files(tmp_path):
+    client = make_client(tmp_path / "preview.sqlite")
+    client.app.state.file_store.put("renders/preview.mp4", b"fake mp4 bytes")
+
+    preview = client.get("/api/render/preview/renders/preview.mp4")
+    assert preview.status_code == 200
+    assert preview.headers["content-type"] == "video/mp4"
+    assert preview.content == b"fake mp4 bytes"
+
+    rejected = client.get("/api/render/preview/../outside.mp4")
+    assert rejected.status_code in {400, 404}

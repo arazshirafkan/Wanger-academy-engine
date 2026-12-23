@@ -787,6 +787,21 @@ class JobQueue:
             ).fetchall()
         return {row["status"]: int(row["total"]) for row in rows}
 
+    def recent(self, limit: int = 50) -> tuple[dict[str, Any], ...]:
+        """Return bounded job metadata without exposing serialized payloads."""
+        if type(limit) is not int or not 1 <= limit <= 200:
+            raise ValueError("job history limit must be between 1 and 200")
+        with self._connect() as db:
+            rows = db.execute(
+                """
+                SELECT job_id, queue_name, status, priority, attempts,
+                       max_attempts, last_error, created_at, updated_at
+                FROM jobs ORDER BY created_at DESC LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+        return tuple(dict(row) for row in rows)
+
 
 @dataclass(frozen=True)
 class ResourceLimits:

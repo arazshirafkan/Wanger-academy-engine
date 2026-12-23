@@ -680,10 +680,10 @@ wanger-academy web
 
 Open http://127.0.0.1:8765 in a browser. The server binds to loopback only; non-loopback binding is intentionally rejected. The web interface uses the same local SQLite database as the CLI. The web extra is optional, so CLI-only installations do not need FastAPI or Uvicorn.
 
-Phase 12.5 is being delivered incrementally. The current web foundation includes the dashboard, project lifecycle, and research-source catalogue. Script, storyboard, media, publishing, and reporting screens are not yet represented as completed functionality.
+Phase 12.5 delivered the dashboard, project lifecycle, workflow views, and research-source catalogue. Phase 14 is connecting the existing document, script, storyboard, media, narration, research-intake, settings, and render-queue services to authenticated web workflows. Publishing and analytics UI are intentionally not advertised in the navigation until those workflows are fully integrated. See [Phase 14 specification](docs/superpowers/specs/2026-12-23-phase-14-web-workspace-integration.md).
 
 
-## Runtime infrastructure and user security (Phase 13)
+## Runtime infrastructure and user security (Phase 13, merged)
 
 Install the optional local web and security components:
 
