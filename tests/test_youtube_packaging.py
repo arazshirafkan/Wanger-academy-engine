@@ -21,7 +21,9 @@ def _render(path, video):
         "output_path": str(video),
     }
     manifest["manifest_sha256"] = hashlib.sha256(
-        json.dumps(manifest, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+        json.dumps(
+            manifest, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        ).encode()
     ).hexdigest()
     path.write_text(json.dumps(manifest), encoding="utf-8")
     return path
@@ -52,9 +54,11 @@ def test_builds_private_reviewable_package_with_hashes(tmp_path):
     assert release["visibility"] == "private"
     assert release["publication_status"] == "not_published"
     assert release["approval_required"] is True
-    assert manifest["files"]["video.mp4"]["sha256"] == hashlib.sha256(video.read_bytes()).hexdigest()
+    video_hash = hashlib.sha256(video.read_bytes()).hexdigest()
+    assert manifest["files"]["video.mp4"]["sha256"] == video_hash
     assert (output / "REVIEW.md").is_file()
-    assert (output / "description.txt").read_text(encoding="utf-8") == _metadata()["description"]
+    description = (output / "description.txt").read_text(encoding="utf-8")
+    assert description == _metadata()["description"]
 
 
 def test_rejects_tampered_render_manifest(tmp_path):
