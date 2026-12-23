@@ -14,7 +14,7 @@ from wanger_academy_engine.youtube_publishing import (
 )
 
 
-def make_package(tmp_path):
+def make_package(tmp_path, *, thumbnail_path=None, subtitle_path=None):
     video = tmp_path / "clip.mp4"
     video.write_bytes(b"\x00\x00\x00\x18ftypisomfake")
     render = {
@@ -36,6 +36,8 @@ def make_package(tmp_path):
         video,
         {"title": "Test", "description": "Test release", "language": "en"},
         tmp_path / "package",
+        thumbnail_path=thumbnail_path,
+        subtitle_path=subtitle_path,
     )
 
 
@@ -181,3 +183,33 @@ def test_schedule_rejects_non_private_visibility(tmp_path):
             visibility="public",
             schedule_at="2030-01-02T12:00:00+00:00",
         )
+
+
+def test_provider_finalizes_thumbnail_and_optional_caption_assets(tmp_path):
+    thumbnail = tmp_path / "thumbnail.jpg"
+    thumbnail.write_bytes(b"\xff\xd8\xfffake-jpeg")
+    subtitle = tmp_path / "captions.srt"
+    subtitle.write_text(
+        "1\\n00:00:00,000 --> 00:00:01,000\\nHello\\n",
+        encoding="utf-8",
+    )
+    package = make_package(
+        tmp_path, thumbnail_path=thumbnail, subtitle_path=subtitle
+    )
+
+    class AssetProvider(CompletedProvider):
+        def __init__(self):
+            super().__init__()
+            self.finalized = []
+
+        def finalize_assets(self, package, video_id, release):
+            self.finalized.append((video_id, sorted(release["files"])))
+
+    provider = AssetProvider()
+    state = start_upload(
+        package, tmp_path / "assets.db", provider, approved=True
+    )
+    assert state.status == "uploaded"
+    assert provider.finalized[0][0] == "video-123"
+    assert "thumbnail.jpg" in provider.finalized[0][1]
+    assert "subtitles.srt" in provider.finalized[0][1]
