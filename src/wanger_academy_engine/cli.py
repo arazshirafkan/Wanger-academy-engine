@@ -402,8 +402,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                         monthly_input_tokens=parsed_arguments.monthly_input_tokens,
                         monthly_output_tokens=parsed_arguments.monthly_output_tokens,
                         monthly_cost_usd=parsed_arguments.monthly_cost_usd,
-                        input_price_per_million=parsed_arguments.input_price_per_million,
-                        output_price_per_million=parsed_arguments.output_price_per_million,
+                        input_price_per_million=(
+                            parsed_arguments.input_price_per_million
+                        ),
+                        output_price_per_million=(
+                            parsed_arguments.output_price_per_million
+                        ),
                     )
                 summary = ledger.summary(parsed_arguments.provider)
             except (ValueError, InfrastructureError) as exc:
