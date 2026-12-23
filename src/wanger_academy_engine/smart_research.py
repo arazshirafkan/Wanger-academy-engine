@@ -212,7 +212,7 @@ def assess_source_quality(hit: SearchHit) -> SourceQualityAssessment:
         signals.append("Source landing page available")
     if hit.pdf_url:
         score += 5
-        signals.append("Open-access PDF link advertised")
+        signals.append("PDF URL advertised; access rights not verified")
     return SourceQualityAssessment(min(score, 100), tuple(signals), tuple(warnings))
 
 
