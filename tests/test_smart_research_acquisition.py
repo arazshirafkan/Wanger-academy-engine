@@ -3,7 +3,11 @@
 import socket
 
 import pytest
+from pypdf import PdfWriter
 
+from wanger_academy_engine.repositories import ResearchSourceRepository
+from wanger_academy_engine.research_intake_repositories import ResearchIntakeRepository
+from wanger_academy_engine.research_intake_services import ResearchIntakeService
 from wanger_academy_engine.smart_research_acquisition import (
     PDFDownloadError,
     download_open_access_pdf,
@@ -171,3 +175,30 @@ def test_download_rejects_non_pdf_body_even_when_content_type_claims_pdf():
             resolver=public_resolver,
             connection_factory=lambda host, address, timeout: connection,
         )
+
+
+
+def test_pdf_intake_preserves_download_url_and_provider_provenance(tmp_path):
+    pdf_path = tmp_path / "downloaded.pdf"
+    writer = PdfWriter()
+    writer.add_blank_page(width=72, height=72)
+    with pdf_path.open("wb") as stream:
+        writer.write(stream)
+
+    database = tmp_path / "research.sqlite3"
+    service = ResearchIntakeService(
+        ResearchSourceRepository(database),
+        ResearchIntakeRepository(database),
+        database,
+    )
+    url = "https://arxiv.org/pdf/2401.00001.pdf"
+    intake = service.import_pdf(
+        pdf_path,
+        title="Open access research paper",
+        url=url,
+        submitted_value=url,
+        provider="open_access_pdf",
+    )
+
+    assert intake.submitted_value == url
+    assert intake.provider == "open_access_pdf"
