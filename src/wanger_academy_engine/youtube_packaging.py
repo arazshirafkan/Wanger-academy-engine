@@ -40,8 +40,11 @@ def _canonical(value: Any) -> bytes:
 
 def _safe_regular_file(path: str | Path, *, limit: int) -> tuple[Path, str, int]:
     candidate = Path(path).expanduser()
-    if candidate.is_symlink():
-        raise ReleasePackageError(f"symlink inputs are not accepted: {candidate}")
+    absolute = candidate.absolute()
+    if any(part.is_symlink() for part in (absolute, *absolute.parents)):
+        raise ReleasePackageError(
+            f"symlink inputs or parent directories are not accepted: {candidate}"
+        )
     try:
         resolved = candidate.resolve(strict=True)
     except OSError as exc:
