@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
@@ -9,6 +10,7 @@ from pypdf import PdfWriter
 
 from wanger_academy_engine.repositories import ResearchSourceRepository
 from wanger_academy_engine.research_intake_repositories import ResearchIntakeRepository
+from wanger_academy_engine.research_intake_models import ResearchReviewStatus
 from wanger_academy_engine.research_intake_services import ResearchIntakeService
 from wanger_academy_engine.smart_research import (
     CandidateClaim,
@@ -129,9 +131,21 @@ def test_candidate_conflict_recommendation_persistence_and_review(tmp_path):
     assert candidate_ids == repeated_ids
     assert len(conflict_ids) == 1
     assert len(recommendation_ids) == 1
-    assert repository.review_candidate(
-        next(iter(candidate_ids.values())), "accept", note="Reviewed passage"
+    with pytest.raises(ValueError, match="source intake must be accepted"):
+        repository.review_candidate(
+            next(iter(candidate_ids.values())), "accept"
+        )
+    now = datetime.now(UTC)
+    intakes.review(
+        first_intake.intake_id, ResearchReviewStatus.ACCEPTED, now
     )
+    intakes.review(
+        second_intake.intake_id, ResearchReviewStatus.ACCEPTED, now
+    )
+    for candidate_id in candidate_ids.values():
+        assert repository.review_candidate(
+            candidate_id, "accept", note="Reviewed passage"
+        )
     assert repository.review_conflict(
         conflict_ids[0], "confirm", note="Independent source conflict"
     )
@@ -156,7 +170,7 @@ def test_candidate_conflict_recommendation_persistence_and_review(tmp_path):
         ).fetchone()[0]
 
     assert "accepted" in {row[0] for row in statuses}
-    assert event_count == 3
+    assert event_count == 4
     assert json.loads(stored_sources) == [str(first_intake.source_id)]
 
 
