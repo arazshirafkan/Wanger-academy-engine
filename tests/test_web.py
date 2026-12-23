@@ -234,3 +234,24 @@ def test_web_file_storage_can_encrypt_files_at_rest(tmp_path, monkeypatch):
     stored = client.app.state.file_store.root / "private.txt"
     assert stored.read_bytes() != b"confidential"
     assert client.get("/api/files/private.txt").content == b"confidential"
+
+
+
+def test_owner_can_configure_provider_usage_limits(tmp_path):
+    client = make_client(tmp_path / "usage.sqlite")
+    response = client.put(
+        "/api/admin/usage/openai-compatible",
+        headers={"origin": "http://testserver"},
+        json={
+            "monthly_requests": 20,
+            "monthly_input_tokens": 40000,
+            "monthly_output_tokens": 20000,
+            "monthly_cost_usd": 3.5,
+            "input_price_per_million": 2.0,
+            "output_price_per_million": 8.0,
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["limits"]["monthly_requests"] == 20
+    current = client.get("/api/admin/usage/openai-compatible")
+    assert current.json()["limits"]["monthly_cost_usd"] == 3.5
