@@ -41,6 +41,7 @@ def test_project_workspace_exposes_real_domain_modules(tmp_path):
     assert data["project"]["id"] == project_id
     assert data["plans"] == []
     assert data["documents"] == []
+    assert data["managed_documents"] == []
     assert data["scripts"] == []
     assert data["storyboards"] == []
     assert data["assets"] == []
