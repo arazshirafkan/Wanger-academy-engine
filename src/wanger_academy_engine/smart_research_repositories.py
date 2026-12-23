@@ -448,9 +448,12 @@ class SmartResearchRepository:
         with database_connection(self._database_path, immediate=True) as connection:
             row = connection.execute(
                 """
-                SELECT review_status, canonical_claim_id
-                FROM smart_research_candidates
-                WHERE candidate_id = ?
+                SELECT candidate.review_status, candidate.canonical_claim_id,
+                       intake.review_status
+                FROM smart_research_candidates AS candidate
+                JOIN research_intakes AS intake
+                  ON intake.intake_id = candidate.intake_id
+                WHERE candidate.candidate_id = ?
                 """,
                 (str(candidate_id),),
             ).fetchone()
@@ -458,6 +461,10 @@ class SmartResearchRepository:
                 raise LookupError(f"Candidate {candidate_id} was not found")
             if row[0] != "accepted":
                 raise ValueError("candidate must be accepted before promotion")
+            if row[2] != "accepted":
+                raise ValueError(
+                    "source intake must remain accepted before candidate promotion"
+                )
             if row[1] is not None:
                 return UUID(row[1])
             connection.execute(
