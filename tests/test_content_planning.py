@@ -131,6 +131,9 @@ def test_duplicate_chapter_positions_are_rejected(tmp_path):
 
 
 def test_v10_to_v12_migration_preserves_planning_data_and_adds_workflow(tmp_path):
+    path = tmp_path / "migration.sqlite3"
+    initialize_database(path)
+    with database_connection(path) as connection:
         for trigger in (
             "script_generation_review_reset_on_section_edit",
             "script_generation_review_reset_on_citation_insert",
@@ -144,9 +147,6 @@ def test_v10_to_v12_migration_preserves_planning_data_and_adds_workflow(tmp_path
             connection.execute(f"DROP TRIGGER IF EXISTS {trigger}")
         connection.execute("DROP TABLE IF EXISTS script_generation_sections")
         connection.execute("DROP TABLE IF EXISTS script_generations")
-    path = tmp_path / "migration.sqlite3"
-    initialize_database(path)
-    with database_connection(path) as connection:
         connection.execute("DROP TABLE plan_chapter_claims")
         connection.execute("DROP TABLE plan_chapters")
         connection.execute("DROP TABLE plan_learning_objectives")
