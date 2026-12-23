@@ -255,3 +255,70 @@ def test_owner_can_configure_provider_usage_limits(tmp_path):
     assert response.json()["limits"]["monthly_requests"] == 20
     current = client.get("/api/admin/usage/openai-compatible")
     assert current.json()["limits"]["monthly_cost_usd"] == 3.5
+
+
+def test_web_visual_graphic_generation_registers_pending_rights(tmp_path):
+    client = make_client(tmp_path / "visual-web.sqlite")
+    project = client.post(
+        "/api/projects",
+        headers={"origin": "http://testserver"},
+        json={"title": "Visual project"},
+    ).json()
+    response = client.post(
+        f"/api/projects/{project['id']}/visuals/generate-graphic",
+        headers={"origin": "http://testserver"},
+        json={
+            "graphic_type": "diagram",
+            "title": "Bridge load path",
+            "nodes": ["Deck", "Girders", "Piers"],
+            "connections": [[0, 1], [1, 2]],
+            "style_id": "technical",
+        },
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["rights_status"] == "pending"
+    assets = client.get(f"/api/projects/{project['id']}/workspace").json()["assets"]
+    assert any(item["id"] == response.json()["id"] for item in assets)
+
+
+def test_web_visual_graphic_generation_validates_payload(tmp_path):
+    client = make_client(tmp_path / "visual-invalid.sqlite")
+    project = client.post(
+        "/api/projects",
+        headers={"origin": "http://testserver"},
+        json={"title": "Visual project"},
+    ).json()
+    response = client.post(
+        f"/api/projects/{project['id']}/visuals/generate-graphic",
+        headers={"origin": "http://testserver"},
+        json={
+            "graphic_type": "diagram",
+            "title": "Invalid",
+            "nodes": [],
+            "connections": [],
+        },
+    )
+    assert response.status_code == 422
+
+
+def test_web_visual_image_generation_reports_unconfigured_provider(
+    tmp_path, monkeypatch
+):
+    client = make_client(tmp_path / "visual-image.sqlite")
+    project = client.post(
+        "/api/projects",
+        headers={"origin": "http://testserver"},
+        json={"title": "Visual project"},
+    ).json()
+    monkeypatch.delenv("WANGER_COMFYUI_WORKFLOW", raising=False)
+    response = client.post(
+        f"/api/projects/{project['id']}/visuals/generate-image",
+        headers={"origin": "http://testserver"},
+        json={
+            "title": "Bridge concept",
+            "category": "architecture",
+            "subject": "Pedestrian bridge",
+            "context": "Urban river crossing",
+        },
+    )
+    assert response.status_code == 503
