@@ -174,3 +174,39 @@ def test_https_public_origin_marks_session_cookie_secure(tmp_path, monkeypatch):
     assert response.status_code == 201
     assert "secure" in response.headers["set-cookie"].lower()
     assert client.get("/api/dashboard").status_code == 200
+
+
+
+def test_authenticated_file_storage_api_round_trip(tmp_path):
+    client = make_client(tmp_path / "files.sqlite")
+    uploaded = client.put(
+        "/api/files/projects/demo/brief.txt",
+        headers={"origin": "http://testserver"},
+        content=b"private project brief",
+    )
+    assert uploaded.status_code == 200
+    assert uploaded.json()["sha256"]
+    downloaded = client.get("/api/files/projects/demo/brief.txt")
+    assert downloaded.content == b"private project brief"
+    deleted = client.delete(
+        "/api/files/projects/demo/brief.txt",
+        headers={"origin": "http://testserver"},
+    )
+    assert deleted.status_code == 200
+    assert client.get("/api/files/projects/demo/brief.txt").status_code == 404
+
+
+def test_web_file_storage_can_encrypt_files_at_rest(tmp_path, monkeypatch):
+    cryptography = pytest.importorskip("cryptography.fernet")
+    key = cryptography.Fernet.generate_key().decode("ascii")
+    monkeypatch.setenv("WANGER_FILE_ENCRYPTION_KEY", key)
+    client = make_client(tmp_path / "encrypted-files.sqlite")
+    response = client.put(
+        "/api/files/private.txt",
+        headers={"origin": "http://testserver"},
+        content=b"confidential",
+    )
+    assert response.status_code == 200
+    stored = client.app.state.file_store.root / "private.txt"
+    assert stored.read_bytes() != b"confidential"
+    assert client.get("/api/files/private.txt").content == b"confidential"
