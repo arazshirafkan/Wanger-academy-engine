@@ -1,6 +1,6 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–16 implemented and merged to main  
+**Roadmap status:** Phases 0–16 merged to main; Phase 17 visual generation is under implementation  
 **Current schema:** v20  
 **Current implementation baseline:** main after Phase 16 audio generation  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
@@ -497,3 +497,26 @@ The default eSpeak NG adapter is fully offline and free to run; install the
 system executable and voice data. Generated audio rights require human review.
 CI uses fake TTS adapters and does not call external TTS services. Implementation
 is merged to `main` in PR #59.
+
+
+## Phase 17: Visual generation
+
+**Status: implementation in progress on feat/phase-17-visual-generation.**
+
+- Architecture and documentary image prompt construction with four named visual styles.
+- Local ComfyUI raster-image adapter using an operator-supplied API workflow.
+- Loopback-only ComfyUI access, bounded output retrieval, and PNG/JPEG validation.
+- Deterministic editable SVG generation for technical flow diagrams and fact-card infographics.
+- Existing project-scoped visual asset registry remains responsible for source,
+  creator, license, attribution, checksum, and human-reviewed rights status.
+- Generated content must remain rights-pending until a human reviews the model,
+  workflow, source, and intended use.
+
+The initial implementation deliberately does not fetch models, scrape stock
+photography, infer licenses, or call hosted image services. The ComfyUI adapter
+is provider-local and requires a separately installed local runtime and a
+compatible API workflow. Full web-workspace controls, managed-file persistence
+and automatic asset registration remain acceptance work before this phase can
+be called complete.
+
+Delivery details: [Visual Generation architecture](architecture/visual-generation.md).
