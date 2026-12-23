@@ -266,7 +266,6 @@ def test_review_rejects_invalid_decisions_and_empty_notes(tmp_path):
 
 def test_candidate_promotion_requires_source_intake_to_remain_accepted(tmp_path):
 
-
     database = tmp_path / "promotion-review-gate.sqlite3"
     sources = ResearchSourceRepository(database)
     intakes = ResearchIntakeRepository(database)
