@@ -2,7 +2,7 @@
 
 **Roadmap status:** Phases 0–17 implemented and merged to main  
 **Current schema:** v20  
-**Current implementation baseline:** main after Phase 16 audio generation  
+**Current implementation baseline:** main after Phase 17 visual generation  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
 
