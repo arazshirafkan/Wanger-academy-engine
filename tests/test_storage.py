@@ -622,7 +622,7 @@ def test_v2_migration_preserves_data_through_v7(
         ("restore", "2026-04-05T06:07:08+00:00"),
         ("archive", archived_at),
     ]
-    assert version == 15
+    assert version == 16
     assert "custom_project_title_idx" in index_names
     assert violations == []
 
@@ -698,7 +698,7 @@ def test_v1_migration_rolls_back_after_success_before_commit(
             assert "archived_at" in columns
             assert project == ("active", "2026-03-04T10:06:07+00:00")
             assert event_count == 1
-            assert version == 15
+            assert version == 16
             raise RuntimeError("forced failure after migration before commit")
 
     monkeypatch.setattr(storage, "database_connection", fail_before_commit)
@@ -836,7 +836,7 @@ def test_schema_v5_migrates_to_v12_and_preserves_existing_data(tmp_path: Path) -
         }
         violations = connection.execute("PRAGMA foreign_key_check").fetchall()
 
-    assert version == 15
+    assert version == 16
     assert project == ("Existing v5 project",)
     assert {
         "content_documents",
@@ -1334,7 +1334,7 @@ def test_schema_v6_migrates_to_v7_and_preserves_document_data(
         }
         violations = connection.execute("PRAGMA foreign_key_check").fetchall()
 
-    assert version == 15
+    assert version == 16
     assert section == ("intro", "Introduction", "")
     assert {
         "document_revisions",
@@ -1446,7 +1446,7 @@ def test_schema_v7_migrates_evidence_rows_to_deterministic_passages(
         ).fetchone()
         violations = connection.execute("PRAGMA foreign_key_check").fetchall()
 
-    assert version == 15
+    assert version == 16
     assert old_table is None
     namespace = uuid5(NAMESPACE_URL, "https://wanger-academy.invalid/schema/evidence")
     expected_id = str(
@@ -1683,7 +1683,7 @@ def _drop_v15_narration_schema(connection: sqlite3.Connection) -> None:
         connection.execute(f"DROP TABLE IF EXISTS {table}")
 
 
-def test_schema_v14_migrates_to_v15_without_losing_project_data(tmp_path: Path):
+def test_schema_v14_migrates_to_v16_without_losing_project_data(tmp_path: Path):
     database_path = tmp_path / "v14-to-v15.sqlite3"
     initialize_database(database_path)
     project = DocumentaryProject(title="Narration migration project")
@@ -1705,7 +1705,7 @@ def test_schema_v14_migrates_to_v15_without_losing_project_data(tmp_path: Path):
         stored_project = ProjectRepository(database_path).get_by_id(project.project_id)
         violations = connection.execute("PRAGMA foreign_key_check").fetchall()
 
-    assert version == 15
+    assert version == 16
     assert {
         "narration_tracks",
         "narration_segments",

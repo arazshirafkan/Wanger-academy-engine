@@ -5,7 +5,9 @@ production, quality review, and publishing workflows for bilingual engineering
 documentaries.
 
 The current release includes project and workflow management; a reusable
-research-source catalogue; claims and evidence passages; structured documents,
+research-source catalogue; bilingual scholarly discovery; guarded PDF acquisition;
+page-addressable claim/evidence extraction; contradiction review and source
+recommendations; claims and evidence passages; structured documents,
 citations, and bibliographies; immutable document revisions with historical
 evidence snapshots; deterministic offline revision export; controlled research
 intake; structured educational content planning; offline outline-derived script
@@ -451,3 +453,70 @@ pre-rendered animations; it does not generate media, add motion graphics,
 synthesize speech, download remote files, or publish to YouTube.
 
 See [Video Rendering architecture](docs/architecture/video-rendering.md).
+
+
+## Smart research discovery and candidate analysis
+
+Search public scholarly metadata providers and inspect provider-specific failures:
+
+~~~bash
+wanger-academy research smart search "seismic performance of reinforced concrete bridges" --limit 20
+wanger-academy research smart import-doi 10.1234/example.doi
+wanger-academy research smart fetch-pdf https://arxiv.org/pdf/2401.00001.pdf --title "Example paper" --doi 10.1234/example.doi --confirm-open-access
+~~~
+
+Analyse candidate claims from one or more already imported local PDFs, compare
+claims across distinct sources, preserve page boundaries, and check each stored
+SHA-256 digest:
+
+~~~bash
+wanger-academy research smart claims <intake-uuid-1> <intake-uuid-2> --query "reinforced concrete bridge seismic performance"
+wanger-academy research smart history
+wanger-academy research smart candidates --review-status pending
+wanger-academy research smart show-candidate <candidate-uuid>
+wanger-academy research smart conflicts --review-status pending
+wanger-academy research smart show-conflict <conflict-uuid>
+wanger-academy research smart recommendations --review-status pending
+wanger-academy research smart show-recommendation <recommendation-uuid>
+wanger-academy research smart review-candidate <candidate-uuid> --decision accept
+wanger-academy research smart promote-candidate <candidate-uuid>
+wanger-academy research smart review-conflict <conflict-uuid> --decision confirm
+wanger-academy research smart review-recommendation <recommendation-uuid> --decision accept
+~~~
+
+The first provider adapters use the public OpenAlex and Crossref APIs without
+credentials. Search preserves the original query and adds one conservative
+Persian-English civil-engineering lexicon variant when known terms are present;
+all variants are retained in search history. Search results are discovery
+candidates; use the DOI import command
+to add a selected DOI to the provenance-aware intake catalogue. Search runs,
+candidate claims, potential conflicts, and complementary-topic recommendations
+with their concrete scholarly results are persisted in SQLite with review
+history. A source intake must be
+accepted before its candidate claim can be accepted; both source intakes and
+candidate claims must be accepted before a potential contradiction can be
+confirmed. The PDF command requires an explicit user confirmation of open-access rights
+and accepts only direct HTTPS PDF URLs on a narrow repository allowlist. The
+downloader does not bypass paywalls or independently verify licensing. It
+rejects redirects, private/reserved DNS addresses, non-PDF responses, and
+oversized downloads. Search ranking is deterministic metadata triage. The displayed 0–100 source
+signal weights DOI, source type, citation metadata, publication date, authors,
+publisher/venue, and available URLs. It is a metadata-completeness heuristic,
+not a peer-review check or scientific quality certification. Claim extraction
+uses conservative Persian/English sentence cues with page-local source offsets;
+Persian/Arabic numerals and common Persian/English SI units are normalized for
+candidate comparison. It remains a sentence heuristic, not full semantic
+extraction. Potential cross-source contradictions are review leads, not verified
+conflicts. The current contradiction heuristic
+normalizes a limited set of common SI length, pressure, force, mass, and
+percentage units and checks interval overlap. It does not yet resolve
+population, date, time-scope, or domain-specific unit context. Distinct source
+IDs do not prove independent research provenance; shared datasets, authorship,
+and citation lineage are not yet modeled. Candidate analysis persists reviewable candidates, evidence provenance, and
+external source suggestions discovered by searching evidence-gap topic
+expansions. After the source intake and candidate are explicitly accepted, the promotion
+command creates or reuses a canonical claim and attaches its exact page/offset
+passage to the existing evidence catalogue. This records traceability; it does
+not certify scientific truth.
+
+See [Smart Research Engine design](docs/superpowers/specs/2026-12-23-smart-research-design.md).

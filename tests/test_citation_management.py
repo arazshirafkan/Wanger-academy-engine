@@ -41,7 +41,7 @@ def test_fresh_database_uses_schema_v13(tmp_path):
     database = tmp_path / "fresh.sqlite3"
     initialize_database(database)
     with sqlite3.connect(database) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 15
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 16
         tables = {
             row[0]
             for row in connection.execute(

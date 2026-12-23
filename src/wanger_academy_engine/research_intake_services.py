@@ -430,7 +430,13 @@ class ResearchIntakeService:
         url: str | None = None,
         publisher: str | None = None,
         language: str | None = None,
+        submitted_value: str | None = None,
+        provider: str = "pypdf",
     ) -> ResearchIntake:
+        if submitted_value is not None and not submitted_value.strip():
+            raise PDFIntakeError("Submitted PDF provenance value cannot be empty")
+        if not provider.strip():
+            raise PDFIntakeError("PDF intake provider cannot be empty")
         original = Path(path).expanduser()
         if not original.is_file():
             raise PDFIntakeError(f"PDF file does not exist: {original}")
@@ -523,8 +529,8 @@ class ResearchIntakeService:
                 source_id=source.source_id,
                 kind=ResearchIntakeKind.PDF,
                 input_key=key,
-                submitted_value=str(original),
-                provider="pypdf",
+                submitted_value=submitted_value or str(original),
+                provider=provider,
                 retrieved_at=datetime.now(UTC),
                 original_filename=original.name,
                 sha256=digest,
@@ -595,6 +601,37 @@ class ResearchIntakeService:
         self, intake_id: UUID, decision: ResearchReviewStatus
     ) -> ResearchIntake | None:
         return self._intakes.review(intake_id, decision, datetime.now(UTC))
+
+    def read_extracted_pages(self, intake_id: UUID) -> tuple[str, ...]:
+        """Re-extract page-separated text from the immutable stored PDF artifact."""
+        intake = self._intakes.get(intake_id)
+        if intake is None:
+            raise ResearchIntakeError(f"Research intake {intake_id} was not found")
+        if intake.kind is not ResearchIntakeKind.PDF or intake.file_path is None:
+            raise ResearchIntakeError("This intake is not a stored PDF")
+        path = self.artifact_directory / Path(intake.file_path).name
+        try:
+            payload = path.read_bytes()
+            if _sha256(payload) != intake.sha256:
+                raise PDFIntakeError("Stored PDF failed its SHA-256 integrity check")
+            reader = PdfReader(io.BytesIO(payload), strict=False)
+            if reader.is_encrypted or len(reader.pages) != intake.page_count:
+                raise PDFIntakeError("Stored PDF metadata no longer matches its intake")
+            pages = []
+            total_characters = 0
+            for page in reader.pages:
+                page_text = page.extract_text() or ""
+                total_characters += len(page_text)
+                if total_characters > MAX_EXTRACTED_CHARACTERS:
+                    raise PDFIntakeError(
+                        "Extracted PDF text exceeded the 10-million-character limit"
+                    )
+                pages.append(page_text)
+            return tuple(pages)
+        except ResearchIntakeError:
+            raise
+        except Exception as exc:
+            raise PDFIntakeError(f"Could not re-read stored PDF pages: {exc}") from exc
 
     def read_extracted_text(self, intake_id: UUID) -> str:
         intake = self._intakes.get(intake_id)

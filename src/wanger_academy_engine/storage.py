@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
 
-SCHEMA_VERSION = 15
+SCHEMA_VERSION = 16
 
 
 class UnsupportedSchemaVersionError(RuntimeError):
@@ -108,7 +108,7 @@ def database_connection(
 
 
 def initialize_database(database_path: str | Path | None = None) -> None:
-    """Create schema version 15 or atomically upgrade a supported older database.
+    """Create schema version 16 or atomically upgrade a supported older database.
 
     Raises:
         DatabaseMigrationError: A legacy database cannot be migrated safely.
@@ -170,6 +170,8 @@ def initialize_database(database_path: str | Path | None = None) -> None:
             connection.execute("PRAGMA user_version = 14")
             _migrate_v14_to_v15(connection)
             connection.execute("PRAGMA user_version = 15")
+            _migrate_v15_to_v16(connection)
+            connection.execute("PRAGMA user_version = 16")
             return
 
         if current_version == 1:
@@ -240,6 +242,11 @@ def initialize_database(database_path: str | Path | None = None) -> None:
         if current_version == 14:
             _migrate_v14_to_v15(connection)
             connection.execute("PRAGMA user_version = 15")
+            current_version = 15
+
+        if current_version == 15:
+            _migrate_v15_to_v16(connection)
+            connection.execute("PRAGMA user_version = 16")
 
 
 def _migrate_v2_to_v3(connection: sqlite3.Connection) -> None:
@@ -1813,14 +1820,14 @@ def _migrate_v14_to_v15(connection: sqlite3.Connection) -> None:
     """)
     for table in ("narration_events", "narration_pronunciation_events"):
         connection.execute(f"""
-            CREATE TRIGGER {table}_no_update
+            CREATE TRIGGER IF NOT EXISTS {table}_no_update
             BEFORE UPDATE ON {table}
             BEGIN
                 SELECT RAISE(ABORT, '{table} are append-only');
             END
         """)
         connection.execute(f"""
-            CREATE TRIGGER {table}_no_delete
+            CREATE TRIGGER IF NOT EXISTS {table}_no_delete
             BEFORE DELETE ON {table}
             BEGIN
                 SELECT RAISE(ABORT, '{table} are append-only');
@@ -1857,5 +1864,230 @@ def _migrate_v14_to_v15(connection: sqlite3.Connection) -> None:
     if violations:
         raise DatabaseMigrationError(
             "Foreign-key integrity check failed during schema v15 migration: "
+            f"{violations!r}"
+        )
+
+
+def _migrate_v15_to_v16(connection: sqlite3.Connection) -> None:
+    """Add persistent, provenance-linked smart-research run and review records."""
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS smart_research_runs (
+            run_id TEXT PRIMARY KEY,
+            query TEXT NOT NULL CHECK (length(trim(query)) > 0),
+            query_variants_json TEXT NOT NULL,
+            started_at TEXT NOT NULL,
+            completed_at TEXT NOT NULL,
+            result_count INTEGER NOT NULL CHECK (result_count >= 0),
+            provider_failures_json TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        )
+        """
+    )
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS smart_research_results (
+            result_id TEXT PRIMARY KEY,
+            run_id TEXT NOT NULL,
+            position INTEGER NOT NULL CHECK (position > 0),
+            provider TEXT NOT NULL,
+            title TEXT NOT NULL CHECK (length(trim(title)) > 0),
+            doi TEXT,
+            url TEXT,
+            pdf_url TEXT,
+            publisher TEXT,
+            authors_json TEXT NOT NULL,
+            publication_date TEXT,
+            quality_score INTEGER NOT NULL CHECK (
+                quality_score BETWEEN 0 AND 100
+            ),
+            quality_signals_json TEXT NOT NULL,
+            quality_warnings_json TEXT NOT NULL,
+            source_type TEXT NOT NULL,
+            cited_by_count INTEGER CHECK (
+                cited_by_count IS NULL OR cited_by_count >= 0
+            ),
+            source_id TEXT,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY (run_id)
+                REFERENCES smart_research_runs(run_id) ON DELETE CASCADE,
+            FOREIGN KEY (source_id)
+                REFERENCES research_sources(source_id) ON DELETE RESTRICT,
+            UNIQUE (run_id, position)
+        )
+        """
+    )
+    connection.execute(
+        """
+        CREATE INDEX IF NOT EXISTS idx_smart_research_results_doi
+        ON smart_research_results(doi)
+        """
+    )
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS smart_research_candidates (
+            candidate_id TEXT PRIMARY KEY,
+            intake_id TEXT NOT NULL,
+            source_id TEXT NOT NULL,
+            page_number INTEGER NOT NULL CHECK (page_number > 0),
+            start_offset INTEGER NOT NULL CHECK (start_offset >= 0),
+            end_offset INTEGER NOT NULL CHECK (end_offset > start_offset),
+            statement TEXT NOT NULL CHECK (length(trim(statement)) > 0),
+            extraction_method TEXT NOT NULL,
+            confidence_rationale TEXT NOT NULL,
+            review_status TEXT NOT NULL CHECK (
+                review_status IN ('pending', 'accepted', 'rejected')
+            ),
+            created_at TEXT NOT NULL,
+            reviewed_at TEXT,
+            canonical_claim_id TEXT,
+            promoted_at TEXT,
+            FOREIGN KEY (intake_id)
+                REFERENCES research_intakes(intake_id) ON DELETE CASCADE,
+            FOREIGN KEY (source_id)
+                REFERENCES research_sources(source_id) ON DELETE CASCADE,
+            FOREIGN KEY (canonical_claim_id)
+                REFERENCES claims(claim_id) ON DELETE SET NULL,
+            UNIQUE (intake_id, page_number, start_offset, end_offset)
+        )
+        """
+    )
+    connection.execute(
+        """
+        CREATE INDEX IF NOT EXISTS idx_smart_research_candidates_source
+        ON smart_research_candidates(source_id, page_number, candidate_id)
+        """
+    )
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS smart_research_conflicts (
+            conflict_id TEXT PRIMARY KEY,
+            first_candidate_id TEXT NOT NULL,
+            second_candidate_id TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            review_status TEXT NOT NULL CHECK (
+                review_status IN ('pending', 'confirmed', 'dismissed')
+            ),
+            created_at TEXT NOT NULL,
+            reviewed_at TEXT,
+            FOREIGN KEY (first_candidate_id)
+                REFERENCES smart_research_candidates(candidate_id)
+                ON DELETE CASCADE,
+            FOREIGN KEY (second_candidate_id)
+                REFERENCES smart_research_candidates(candidate_id)
+                ON DELETE CASCADE,
+            CHECK (first_candidate_id <> second_candidate_id),
+            UNIQUE (first_candidate_id, second_candidate_id)
+        )
+        """
+    )
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS smart_research_recommendations (
+            recommendation_id TEXT PRIMARY KEY,
+            analysis_id TEXT NOT NULL,
+            query TEXT NOT NULL CHECK (length(trim(query)) > 0),
+            term TEXT NOT NULL CHECK (length(trim(term)) > 0),
+            rationale TEXT NOT NULL,
+            evidence_sources_json TEXT NOT NULL,
+            evidence_pages_json TEXT NOT NULL,
+            suggested_sources_json TEXT NOT NULL,
+            review_status TEXT NOT NULL CHECK (
+                review_status IN ('pending', 'accepted', 'ignored')
+            ),
+            created_at TEXT NOT NULL,
+            reviewed_at TEXT,
+            UNIQUE (analysis_id, term)
+        )
+        """
+    )
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS smart_research_review_events (
+            event_id INTEGER PRIMARY KEY,
+            entity_type TEXT NOT NULL CHECK (
+                entity_type IN ('candidate', 'conflict', 'recommendation')
+            ),
+            entity_id TEXT NOT NULL,
+            decision TEXT NOT NULL,
+            note TEXT,
+            occurred_at TEXT NOT NULL
+        )
+        """
+    )
+    for table in ("smart_research_runs", "smart_research_results"):
+        connection.execute(
+            f"""
+            CREATE TRIGGER IF NOT EXISTS {table}_no_update
+            BEFORE UPDATE ON {table}
+            BEGIN
+                SELECT RAISE(ABORT, '{table} are immutable snapshots');
+            END
+            """
+        )
+        connection.execute(
+            f"""
+            CREATE TRIGGER IF NOT EXISTS {table}_no_delete
+            BEFORE DELETE ON {table}
+            BEGIN
+                SELECT RAISE(ABORT, '{table} are immutable snapshots');
+            END
+            """
+        )
+    connection.execute(
+        """
+        CREATE TRIGGER IF NOT EXISTS smart_research_candidates_content_immutable
+        BEFORE UPDATE OF intake_id, source_id, page_number, start_offset,
+                         end_offset, statement, extraction_method,
+                         confidence_rationale
+        ON smart_research_candidates
+        BEGIN
+            SELECT RAISE(ABORT, 'smart research candidate evidence is immutable');
+        END
+        """
+    )
+    connection.execute(
+        """
+        CREATE TRIGGER IF NOT EXISTS smart_research_conflicts_content_immutable
+        BEFORE UPDATE OF first_candidate_id, second_candidate_id, reason
+        ON smart_research_conflicts
+        BEGIN
+            SELECT RAISE(ABORT, 'smart research conflict content is immutable');
+        END
+        """
+    )
+    connection.execute(
+        """
+        CREATE TRIGGER IF NOT EXISTS smart_research_recommendations_content_immutable
+        BEFORE UPDATE OF query, term, rationale, evidence_sources_json,
+                         evidence_pages_json, suggested_sources_json
+        ON smart_research_recommendations
+        BEGIN
+            SELECT RAISE(ABORT, 'smart research recommendation content is immutable');
+        END
+        """
+    )
+    connection.execute(
+        """
+        CREATE TRIGGER IF NOT EXISTS smart_research_review_events_no_update
+        BEFORE UPDATE ON smart_research_review_events
+        BEGIN
+            SELECT RAISE(ABORT, 'smart research review events are append-only');
+        END
+        """
+    )
+    connection.execute(
+        """
+        CREATE TRIGGER IF NOT EXISTS smart_research_review_events_no_delete
+        BEFORE DELETE ON smart_research_review_events
+        BEGIN
+            SELECT RAISE(ABORT, 'smart research review events are append-only');
+        END
+        """
+    )
+    violations = connection.execute("PRAGMA foreign_key_check").fetchall()
+    if violations:
+        raise DatabaseMigrationError(
+            "Foreign-key integrity check failed during schema v16 migration: "
             f"{violations!r}"
         )

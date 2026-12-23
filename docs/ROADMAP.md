@@ -1,8 +1,8 @@
 # Wanger Academy Engine Roadmap
 
 **Roadmap status:** Phases 0–8 completed  
-**Current schema:** v15  
-**Current implementation baseline:** main after Phase 8 Video Rendering  
+**Current schema:** v16  
+**Current implementation baseline:** main after Phase 8 Video Rendering and Phase 1 Smart Research  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
 
@@ -27,6 +27,7 @@ The following capabilities are in the current main branch:
 | Archive history | Separate archive/restore state using `archived_at` and event history |
 | Research catalogue | Local source records, metadata, DOI normalization, search, project associations |
 | Research intake | Public Crossref/DataCite DOI metadata, URL reference registration, local PDF text extraction, SHA-256 provenance, human review |
+| Smart research | OpenAlex/Crossref discovery, bilingual query expansion, controlled PDF acquisition, page-addressable candidate evidence, contradiction review, source recommendations |
 | Content planning | Audience assumptions, scope boundaries, learning objectives, ordered chapters, claim links, duration and evidence-coverage report |
 | Claims | Reusable factual/technical claims and evidence relationships |
 | Evidence passages | Multiple individually identified passages per claim/source relationship |
@@ -54,20 +55,61 @@ The five project stages now have a local task workflow in main, including valida
 - Identified and closed obsolete or superseded pull requests after confirming
   their changes were already present in main.
 
-## 4. Phase 1: Research Intake
+## 4. Phase 1: Smart Research Engine
 
-**Status: completed**
+**Status: completed (Smart Research Engine v1).**
 
-- Added schema v10 provenance records with unique intake identity, provider, retrieval timestamp, source link, review state, and PDF artifact metadata.
-- Added public DOI metadata lookup through Crossref with DataCite fallback, local catalogue caching, bounded responses, timeout handling, and explicit provider errors.
-- Added URL reference registration without fetching arbitrary pages or scraping.
-- Added local PDF storage using SHA-256 content addressing and selectable-text extraction with pypdf.
-- Added file-size, page-count, extracted-text, encrypted-file, and PDF-header safeguards.
-- Added pending/accepted/rejected human metadata review and CLI commands to inspect intake provenance and read extracted text.
-- Kept abstracts, OCR, claim extraction, scientific verification, and arbitrary URL fetching out of scope.
-- Added architecture documentation, README examples, migration tests, provider tests, PDF tests, and CLI tests.
+The existing Research Intake implementation is the foundation, not the complete
+definition of this phase. Phase 1 expands it into a reproducible research
+workflow covering:
 
-The URL no-fetch boundary is intentional. General web-page fetching requires a separate SSRF, DNS, redirect, content-type, licensing, and resource-limit design.
+- Automated scholarly and academic discovery through replaceable public
+  providers, beginning with OpenAlex and Crossref.
+- Provider-isolated search, query variants, deterministic ranking, deduplication,
+  and persisted search provenance.
+- Permitted full-text acquisition with strict SSRF, redirect, DNS/IP, content
+  type, size, timeout, and licensing safeguards; no paywall circumvention.
+- Local PDF extraction with page-level provenance and immutable content hashes.
+- Candidate factual/technical claim extraction linked to exact source passages.
+- Potential contradiction detection for negation and numeric claims, including
+  normalization of common SI length, pressure, force, mass, and percentage
+  units plus overlapping numeric ranges. Date, population, and domain-scope
+  interpretation remain explicit limitations rather than inferred facts.
+- Complementary-source recommendations tied to identified evidence gaps.
+- Human review of imported sources, candidate claims, conflict flags, and
+  recommendations before downstream editorial use.
+
+Implemented in the Phase 1 release:
+
+- OpenAlex/Crossref discovery with Persian-English query expansion, provider
+  isolation, deterministic ranking, deduplication, and immutable search history.
+- Transparent metadata-completeness signals; these are not peer-review or
+  scientific-validity scores.
+- User-confirmed PDF acquisition from a strict host allowlist with HTTPS,
+  DNS/IP pinning, redirect denial, content-type, size, timeout, and header
+  safeguards. Licensing is not independently certified and paywalls are not
+  bypassed.
+- Persian/English candidate extraction with exact page offsets, extraction
+  version, and a rationale explaining the rule-based heuristic.
+- Cross-source polarity and normalized numeric-range conflict candidates,
+  including common SI/Persian units.
+- Evidence-gap recommendations with concrete scholarly source results.
+- Human review, candidate/conflict/recommendation inspection, and auditable
+  promotion into the existing canonical claim/evidence model.
+- Schema v16 migration, CLI, documentation, and regression/security tests.
+
+The current DOI metadata intake, URL registration without automatic fetching,
+local PDF extraction, SHA-256 provenance, and intake review remain in place and
+must be reused rather than duplicated. Existing claims/evidence/citation
+entities remain the downstream source of truth.
+
+This phase does not make automated scientific-verification claims. Extracted
+claims are candidates; conflict flags are review leads; source scores are
+transparent heuristics. OCR, figures, tables, equations, and engineering
+drawing extraction must remain explicitly unsupported until separately tested.
+
+Architecture and acceptance criteria:
+[Smart Research Engine design](superpowers/specs/2026-12-23-smart-research-design.md).
 
 ## 5. Phase 2: Content Planning
 
