@@ -120,7 +120,7 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
                 cited_by = hit.cited_by_count if hit.cited_by_count is not None else "-"
                 print(f"   Cited by: {cited_by}")
                 print(f"   URL: {hit.url or '-'}")
-                print(f"   Open-access PDF: {hit.pdf_url or '-'}")
+                print(f"   PDF URL (verify access and rights): {hit.pdf_url or '-'}")
                 assessment = assess_source_quality(hit)
                 print(f"   Metadata quality signal: {assessment.score}/100")
                 for signal in assessment.signals:
@@ -237,7 +237,7 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
                     submitted_value=arguments.url,
                     provider="open_access_pdf",
                 )
-            print("Open-access PDF imported with content-addressed provenance.")
+            print("PDF imported with content-addressed provenance.")
             print(f"Intake ID: {intake.intake_id}")
             print(f"Source ID: {intake.source_id}")
             print(f"SHA-256: {intake.sha256}")
