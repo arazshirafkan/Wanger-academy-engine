@@ -1,7 +1,7 @@
 # Wanger Academy Engine: Current Architecture and Capability Baseline
 
 **Baseline date:** 2026-12-23  
-**Default branch baseline:** `main` after Phase 12 AI-Assisted Script Generation  
+**Default branch baseline:** `main` after Phase 13 runtime infrastructure and user security  
 **Current database schema:** v19  
 **Runtime:** Python 3.11+, SQLite, `pypdf`, and `tzdata` for portable IANA timezone support
 
@@ -35,7 +35,7 @@ The engine should remain modular and provider-independent. AI, research retrieva
 | Video rendering | Canonical SHA-256 manifests and optional local FFmpeg rendering of existing images, diagrams, video clips, pre-rendered animations, one narration recording, and SRT subtitles to MP4 | No generated media, motion graphics/transitions, music/effects, remote downloads, or publishing |\n| YouTube release packaging | Phase 9 implemented on main via PR #49 | Offline packaging, guarded OAuth publishing, scheduling, thumbnails, captions, and safe reconciliation are available; live OAuth acceptance remains operator-opt-in |
 | YouTube analytics | Phases 10–11 implemented on main via PRs #50 and #51 | Immutable daily and audience snapshots, normalized CSV import, read-only Analytics API v2 per-video fetch, traffic-source categories, sampled retention curves, weighted summaries, comparisons, and cautious diagnostics; live OAuth acceptance remains operator-opt-in |
 | Editorial quality review | Deterministic, read-only checks over immutable revisions for evidence gaps, contradictions, traceability, repetition, supplied term variants, bilingual structure/claim parity, and approximate pacing | No truth verdict, source credibility score, semantic translation assessment, or automatic approval |
-| Quality automation | Ruff lint/format and pytest in GitHub Actions | No automated scientific fact-checking or grammar correction |
+| Local web workspace | Optional bilingual FastAPI application with dashboard, project lifecycle, workflow and research-source views; account bootstrap/login/logout, server-side workspace roles, managed file primitives, backup/restore, durable single-host job queue, render worker, resource limits, rotating logs, keyring-backed provider keys, and usage budgets | Script/storyboard/media/publishing/reporting screens remain incomplete; no production security certification or distributed multi-host execution |\n| Quality automation | Ruff lint/format and pytest in GitHub Actions | No automated scientific fact-checking or grammar correction |
 
 ### Revision export package
 
@@ -240,3 +240,14 @@ reviewed, merged, and the required CI matrix passes.
   and a complete security review. MFA, password recovery, project-level
   multi-tenancy, distributed queues, and automated encrypted off-site backup
   are not implemented.
+
+
+## 12.5 and 13. Web/runtime implementation status
+
+PR #53 (Phase 12.5) and PR #54 (Phase 13) are merged to `main` on 2026-12-23. The initial web dashboard, project lifecycle, workflow and research-source views are implemented. The web interface still contains placeholder destinations for script, storyboard, media, publishing, and reporting workflows; these are not represented as complete.
+
+Phase 13 provides a first runtime baseline: identity and sessions in a separate operational database, workspace roles, managed file APIs, SQLite backup/restore, a durable single-host job queue and render worker, resource limits, rotating logs, keyring-backed provider key handling, usage budgets, and explicit guarded remote binding. Its PR head passed the reported CI workflow before merge. This is not a production security certification. Restore drills, host-level controls, TLS/reverse-proxy validation, persistent keyring/secrets, monitoring, and security review remain deployment requirements.
+
+## 14. Phase 14 readiness
+
+The next implementation milestone is specified in [Phase 14 Web Workspace Integration](../superpowers/specs/2026-12-23-phase-14-web-workspace-integration.md). Its purpose is to connect every advertised workspace screen to real domain services, enforce route-level and project-level authorization, finish media/render/release/reporting workflows, and complete localization/accessibility/responsive acceptance. No broad rewrite or schema migration is assumed.
