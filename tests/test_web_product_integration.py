@@ -152,3 +152,33 @@ def test_render_job_requires_manifest_inside_managed_storage(tmp_path):
     counts = client.get("/api/render/jobs")
     assert counts.status_code == 200
     assert counts.json()["counts"]["queued"] == 1
+
+
+def test_media_asset_registration_and_rights_review(tmp_path):
+    client = make_client(tmp_path / "assets.sqlite")
+    project_id = create_project(client)
+
+    created = client.post(
+        f"/api/projects/{project_id}/assets",
+        headers={"origin": "http://testserver"},
+        json={
+            "title": "Bridge reference image",
+            "asset_type": "image",
+            "source_uri": "https://example.test/bridge.jpg",
+            "creator": "Example creator",
+            "rights_holder": "Example rights holder",
+        },
+    )
+    assert created.status_code == 201
+    asset_id = created.json()["id"]
+
+    changed = client.patch(
+        f"/api/assets/{asset_id}/rights",
+        headers={"origin": "http://testserver"},
+        json={"status": "cleared", "note": "Permission confirmed by operator"},
+    )
+    assert changed.status_code == 200
+    assert changed.json()["rights_status"] == "cleared"
+
+    workspace = client.get(f"/api/projects/{project_id}/workspace").json()
+    assert workspace["assets"][0]["id"] == asset_id
