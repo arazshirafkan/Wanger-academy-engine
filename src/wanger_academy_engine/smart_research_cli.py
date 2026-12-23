@@ -61,19 +61,25 @@ def add_smart_research_parser(commands: argparse._SubParsersAction) -> None:
         "review-candidate", help="accept or reject an extracted claim candidate"
     )
     candidate_review.add_argument("candidate_id", type=UUID)
-    candidate_review.add_argument("--decision", choices=("accept", "reject"), required=True)
+    candidate_review.add_argument(
+        "--decision", choices=("accept", "reject"), required=True
+    )
     candidate_review.add_argument("--note")
     conflict_review = actions.add_parser(
         "review-conflict", help="confirm or dismiss a potential contradiction"
     )
     conflict_review.add_argument("conflict_id", type=UUID)
-    conflict_review.add_argument("--decision", choices=("confirm", "dismiss"), required=True)
+    conflict_review.add_argument(
+        "--decision", choices=("confirm", "dismiss"), required=True
+    )
     conflict_review.add_argument("--note")
     recommendation_review = actions.add_parser(
         "review-recommendation", help="accept or ignore a complementary topic"
     )
     recommendation_review.add_argument("recommendation_id", type=UUID)
-    recommendation_review.add_argument("--decision", choices=("accept", "ignore"), required=True)
+    recommendation_review.add_argument(
+        "--decision", choices=("accept", "ignore"), required=True
+    )
     recommendation_review.add_argument("--note")
 
 
