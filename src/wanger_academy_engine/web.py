@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+import re
 from datetime import date
 from pathlib import Path
 from urllib.parse import urlparse
