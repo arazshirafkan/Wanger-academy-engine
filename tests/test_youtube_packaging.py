@@ -171,9 +171,7 @@ def test_directory_publish_never_replaces_existing_empty_destination(tmp_path):
     assert list(destination.iterdir()) == []
 
 
-def test_package_cleans_temporary_directory_if_destination_races(
-    tmp_path, monkeypatch
-):
+def test_package_cleans_temporary_directory_if_destination_races(tmp_path, monkeypatch):
     from wanger_academy_engine import youtube_packaging
 
     video = _video(tmp_path / "final.mp4")
