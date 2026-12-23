@@ -69,11 +69,11 @@ def validate_motion_timeline(
         camera = scene.get("camera_motion", "static")
         transition = scene.get("transition", "cut" if index == 0 else "fade")
         effect = scene.get("effect", "none")
-        if camera not in CAMERA_MOTIONS:
+        if not isinstance(camera, str) or camera not in CAMERA_MOTIONS:
             raise MotionTimelineError(f"unsupported camera motion: {camera!r}")
-        if transition not in TRANSITIONS:
+        if not isinstance(transition, str) or transition not in TRANSITIONS:
             raise MotionTimelineError(f"unsupported transition: {transition!r}")
-        if effect not in VISUAL_EFFECTS:
+        if not isinstance(effect, str) or effect not in VISUAL_EFFECTS:
             raise MotionTimelineError(f"unsupported visual effect: {effect!r}")
         transition_ms = _integer(
             scene.get("transition_ms", 0 if index == 0 else 500),
@@ -127,7 +127,7 @@ def validate_motion_timeline(
             if end_ms <= start_ms:
                 raise MotionTimelineError("construction end_ms must follow start_ms")
             color = element.get("color", "steel")
-            if color not in CONSTRUCTION_COLORS:
+            if not isinstance(color, str) or color not in CONSTRUCTION_COLORS:
                 raise MotionTimelineError(f"unsupported construction color: {color!r}")
             normalized_elements.append(
                 {
@@ -191,9 +191,14 @@ def build_motion_timeline(
         "pan_up": "pan_up",
         "pan_down": "pan_down",
     }
-    if camera_motion not in camera_aliases:
+    if not isinstance(camera_motion, str) or camera_motion not in camera_aliases:
         raise MotionTimelineError("unsupported default camera motion")
-    if transition not in TRANSITIONS or effect not in VISUAL_EFFECTS:
+    if (
+        not isinstance(transition, str)
+        or transition not in TRANSITIONS
+        or not isinstance(effect, str)
+        or effect not in VISUAL_EFFECTS
+    ):
         raise MotionTimelineError("unsupported default transition or effect")
     _integer(transition_ms, minimum=100, maximum=MAX_TRANSITION_MS, field="transition_ms")
     initialize_database(database_path)
