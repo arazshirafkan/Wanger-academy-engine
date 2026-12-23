@@ -27,6 +27,7 @@ The following capabilities are in the current main branch:
 | Archive history | Separate archive/restore state using `archived_at` and event history |
 | Research catalogue | Local source records, metadata, DOI normalization, search, project associations |
 | Research intake | Public Crossref/DataCite DOI metadata, URL reference registration, local PDF text extraction, SHA-256 provenance, human review |
+| Smart research | OpenAlex/Crossref discovery, bilingual query expansion, controlled PDF acquisition, page-addressable candidate evidence, contradiction review, source recommendations |
 | Content planning | Audience assumptions, scope boundaries, learning objectives, ordered chapters, claim links, duration and evidence-coverage report |
 | Claims | Reusable factual/technical claims and evidence relationships |
 | Evidence passages | Multiple individually identified passages per claim/source relationship |
