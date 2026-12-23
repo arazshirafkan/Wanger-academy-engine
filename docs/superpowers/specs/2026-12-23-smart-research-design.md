@@ -136,9 +136,9 @@ The current draft implements the first end-to-end slice:
   evidence-passage catalogue. Promotion reuses exact matching claims and is
   idempotent.
 
-Still incomplete: persisted review/listing UX for every record type; richer
-candidate extraction; unit-aware, population-aware and time-aware contradiction
-analysis; false-positive controls across technical contexts; independent-source
-and bilingual evidence-gap search; and deeper end-to-end coverage. The current
+Still incomplete: richer candidate extraction; unit-aware, population-aware
+and time-aware contradiction analysis; false-positive controls across technical
+contexts; independent-source/dependency analysis; broader bilingual terminology
+coverage beyond the initial curated lexicon; and deeper end-to-end coverage. The current
 sentence extraction and contradiction rules remain deterministic heuristics,
 not scientific verification.
