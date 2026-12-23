@@ -151,6 +151,8 @@ def test_render_job_requires_manifest_inside_managed_storage(tmp_path):
     counts = client.get("/api/render/jobs")
     assert counts.status_code == 200
     assert counts.json()["counts"]["queued"] == 1
+    assert counts.json()["jobs"][0]["status"] == "queued"
+    assert counts.json()["jobs"][0]["last_error"] is None
 
 
 def test_media_asset_registration_and_rights_review(tmp_path):
