@@ -77,7 +77,7 @@ def test_schema_v9_migrates_to_v12_without_losing_catalogue_data(tmp_path):
             "visual_assets",
         ):
             connection.execute(f"DROP TABLE IF EXISTS {table}")
-                for trigger in (
+        for trigger in (
             "script_generation_review_reset_on_section_edit",
             "script_generation_review_reset_on_citation_insert",
             "script_generation_review_reset_on_citation_update",
@@ -154,7 +154,7 @@ def test_schema_v9_to_v10_migration_rolls_back_on_failure(tmp_path, monkeypatch)
             "visual_assets",
         ):
             connection.execute(f"DROP TABLE IF EXISTS {table}")
-                for trigger in (
+        for trigger in (
             "script_generation_review_reset_on_section_edit",
             "script_generation_review_reset_on_citation_insert",
             "script_generation_review_reset_on_citation_update",

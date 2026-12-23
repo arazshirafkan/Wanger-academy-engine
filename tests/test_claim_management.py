@@ -170,7 +170,7 @@ def test_schema_v4_migrates_to_v12_and_preserves_existing_records(tmp_path):
             "visual_assets",
         ):
             connection.execute(f"DROP TABLE IF EXISTS {table}")
-                for trigger in (
+        for trigger in (
             "script_generation_review_reset_on_section_edit",
             "script_generation_review_reset_on_citation_insert",
             "script_generation_review_reset_on_citation_update",

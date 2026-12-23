@@ -173,7 +173,7 @@ def test_v10_to_v12_migration_preserves_planning_data_and_adds_workflow(tmp_path
             "visual_assets",
         ):
             connection.execute(f"DROP TABLE IF EXISTS {table}")
-                for trigger in (
+        for trigger in (
             "script_generation_review_reset_on_section_edit",
             "script_generation_review_reset_on_citation_insert",
             "script_generation_review_reset_on_citation_update",
