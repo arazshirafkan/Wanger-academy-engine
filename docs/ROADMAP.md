@@ -1,6 +1,6 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–13 merged to main; Phase 14 product integration is under implementation on a dedicated branch  
+**Roadmap status:** Phases 0–14 merged to main; Phase 15 document management is under implementation on a dedicated branch  
 **Current schema:** v19  
 **Current implementation baseline:** main after Phase 13 runtime infrastructure and user security  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
@@ -454,3 +454,23 @@ Delivery details: [Phase 14 specification](superpowers/specs/2026-12-23-phase-14
 The implementation branch now exposes service-backed project workspace APIs for content plans, documents, script drafts and lifecycle, immutable revisions, quality reports, storyboards/scenes/readiness, media asset registration and rights review, narration tracks/segments/timing/status/subtitle export, DOI metadata intake, settings, and managed render-job enqueue/status. The browser navigation no longer advertises the unfinished publishing and reports placeholders; it exposes narration, render, and settings instead.
 
 Automated integration tests have been added for project workspace aggregation, document editing/revisions/quality, domain-guarded narration creation, project status/settings, render queue confinement/idempotency, and media rights. These tests are not yet reported as passing; GitHub Actions must run on the implementation PR before any completion claim. Full browser-level acceptance and a real FFmpeg worker run remain separate gates.
+
+
+## 18. Phase 15: Document management
+
+**Status: implementation in progress; merge gated on CI.**
+
+- Project-scoped managed document uploads for PDF, image, text, Markdown, and DOCX.
+- Binary storage reuses the existing root-confined managed file store, including
+  optional encryption at rest.
+- Immutable binary versions with SHA-256 metadata and soft-delete history.
+- Inline PDF/image/text preview and project-scoped substring search over extracted
+  text and metadata.
+- Page-marked PDF extraction, UTF-8 text/Markdown extraction, and DOCX paragraph
+  extraction.
+- Optional image and scanned-PDF OCR through Tesseract, Pillow, and PyMuPDF.
+- Deterministic first-pass technical document indexing for disciplines,
+  dimensions/units, and scale strings. It is not a CAD interpreter or engineering
+  compliance checker.
+- Existing domain schema v19 remains unchanged; document metadata lives in a
+  dedicated sidecar SQLite catalogue.
