@@ -209,6 +209,39 @@ def test_recommendations_validate_inputs():
         recommend_complementary_topics("bridge", [], limit=0)
 
 
+def test_recommend_sources_searches_evidence_gaps_and_returns_concrete_sources():
+    class Provider:
+        name = "test"
+
+        def search(self, query, limit):
+            term = query.split()[-1]
+            return [
+                SearchHit(
+                    title=f"Independent study of {term}",
+                    provider=self.name,
+                    doi=f"10.1234/{term}",
+                )
+            ][:limit]
+
+    claims = extract_candidate_claims(
+        [
+            "Bridge foundations require geotechnical investigation and soil testing.",
+            "Geotechnical investigation measures soil settlement and bearing capacity.",
+        ],
+        source_id="paper-1",
+    )
+    service = SmartResearchService([Provider()])
+
+    recommendations = service.recommend_sources(
+        "bridge foundations", claims, limit=2, sources_per_topic=1
+    )
+
+    assert len(recommendations) == 2
+    assert all(item.suggested_sources for item in recommendations)
+    assert all(item.suggested_sources[0].provider == "test" for item in recommendations)
+    assert all(item.evidence_sources == ("paper-1",) for item in recommendations)
+
+
 def test_research_intake_can_recover_exact_pdf_page_boundaries(tmp_path):
     pdf_path = tmp_path / "two-pages.pdf"
     writer = PdfWriter()
