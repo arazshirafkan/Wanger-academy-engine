@@ -7,9 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-import random
 import sqlite3
-import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -171,7 +169,7 @@ class GoogleYouTubeProvider:
             keyring.set_password("wanger-academy-youtube", account_key, credentials.to_json())
         return credentials
 
-    def begin(self, package: Path, metadata: dict[str, Any], visibility: str) -> str:
+    def _request(self, package: Path, metadata: dict[str, Any], visibility: str):
         from googleapiclient.http import MediaFileUpload
         body = {"snippet": {
             "title": metadata["title"],
@@ -181,9 +179,30 @@ class GoogleYouTubeProvider:
             "defaultLanguage": metadata.get("language", "en"),
         }, "status": {"privacyStatus": visibility, "selfDeclaredMadeForKids": bool(metadata.get("made_for_kids", False))}}
         media = MediaFileUpload(str(package / "video.mp4"), chunksize=CHUNK_SIZE, resumable=True, mimetype="video/mp4")
-        request = self.client.videos().insert(part="snippet,status", body=body, media_body=media)
-        # googleapiclient's request object owns the resumable session URL.
-        response = request.next_chunk()
+        return self.client.videos().insert(part="snippet,status", body=body, media_body=media)
+
+    @staticmethod
+    def _session_key(digest: str) -> str:
+        return "session:" + digest
+
+    def save_session(self, digest: str, uri: str) -> None:
+        import keyring
+        keyring.set_password("wanger-academy-youtube", self._session_key(digest), uri)
+
+    def load_session(self, digest: str) -> str | None:
+        import keyring
+        return keyring.get_password("wanger-academy-youtube", self._session_key(digest))
+
+    def clear_session(self, digest: str) -> None:
+        import keyring
+        try:
+            keyring.delete_password("wanger-academy-youtube", self._session_key(digest))
+        except keyring.errors.PasswordDeleteError:
+            pass
+
+    def begin(self, package: Path, metadata: dict[str, Any], visibility: str) -> str:
+        request = self._request(package, metadata, visibility)
+        response, _ = request.next_chunk(num_retries=MAX_RETRIES)
         if response is not None:
             return "completed:" + response["id"]
         uri = getattr(request, "resumable_uri", None)
@@ -192,11 +211,18 @@ class GoogleYouTubeProvider:
         return uri
 
     def transfer(self, session_uri: str, package: Path, offset: int) -> tuple[int, str | None]:
-        # Session resumption is performed by the provider's dedicated resumable
-        # transport in a future API-client release; do not pretend a URI is enough.
-        raise PublishingError("resuming an existing Google session is not yet supported by this adapter")
+        # Reconstruct the resumable request and restore its server-issued session.
+        release = json.loads((package / "release.json").read_text(encoding="utf-8"))
+        request = self._request(package, release["metadata"], "private")
+        request.resumable_uri = session_uri
+        request.resumable_progress = offset
+        response, _ = request.next_chunk(num_retries=MAX_RETRIES)
+        progress = int(getattr(request, "resumable_progress", offset))
+        return progress, response.get("id") if response else None
 
     def reconcile(self, release_digest: str) -> str | None:
+        # YouTube has no idempotency key for videos.insert. Never guess based on
+        # title; keep the upload blocked until the operator reconciles manually.
         return None
 
 
@@ -247,16 +273,35 @@ def start_upload(package_path: str | Path, database_path: str | Path, provider: 
     if remote_id:
         store.update(digest, status="uploaded", video_id=remote_id)
         return store.get(digest)  # type: ignore[return-value]
-    if state.status in {"uploading", "needs_reconciliation"}:
-        raise PublishingError("previous upload outcome is ambiguous; provider reconciliation is required before retry")
+    load_session = getattr(provider, "load_session", None)
+    save_session = getattr(provider, "save_session", None)
+    clear_session = getattr(provider, "clear_session", None)
+    session = load_session(digest) if callable(load_session) else None
+    if state.status in {"uploading", "needs_reconciliation"} and not session:
+        raise PublishingError("previous upload outcome is ambiguous; manual YouTube Studio reconciliation is required before retry")
     store.update(digest, status="uploading")
     try:
-        session = provider.begin(package, release["metadata"], visibility)
-        if session.startswith("completed:"):
-            store.update(digest, status="uploaded", video_id=session.split(":", 1)[1], bytes_uploaded=(package / "video.mp4").stat().st_size)
-        else:
-            store.update(digest, status="needs_reconciliation", error="resumable session created; safe session persistence/resume adapter required")
-            raise PublishingError("upload session created but resumable transfer is not safely resumable with this provider adapter")
+        if not session:
+            session = provider.begin(package, release["metadata"], visibility)
+            if session.startswith("completed:"):
+                store.update(digest, status="uploaded", video_id=session.split(":", 1)[1], bytes_uploaded=(package / "video.mp4").stat().st_size)
+                return store.get(digest)  # type: ignore[return-value]
+            if callable(save_session):
+                save_session(digest, session)
+        video_size = (package / "video.mp4").stat().st_size
+        offset = state.bytes_uploaded
+        while offset < video_size:
+            offset, video_id = provider.transfer(session, package, offset)
+            store.update(digest, status="uploading", bytes_uploaded=offset)
+            if video_id:
+                store.update(digest, status="uploaded", video_id=video_id, bytes_uploaded=video_size)
+                if callable(clear_session):
+                    clear_session(digest)
+                return store.get(digest)  # type: ignore[return-value]
+            if offset <= state.bytes_uploaded:
+                raise PublishingError("resumable upload made no forward progress")
+            state = store.get(digest)  # type: ignore[assignment]
+        raise PublishingError("upload ended without a confirmed YouTube video ID")
     except Exception as exc:
         store.update(digest, status="needs_reconciliation", error=type(exc).__name__)
         raise
