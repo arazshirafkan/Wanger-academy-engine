@@ -1895,8 +1895,14 @@ def _migrate_v15_to_v16(connection: sqlite3.Connection) -> None:
             doi TEXT,
             url TEXT,
             pdf_url TEXT,
+            publisher TEXT,
             authors_json TEXT NOT NULL,
             publication_date TEXT,
+            quality_score INTEGER NOT NULL CHECK (
+                quality_score BETWEEN 0 AND 100
+            ),
+            quality_signals_json TEXT NOT NULL,
+            quality_warnings_json TEXT NOT NULL,
             source_type TEXT NOT NULL,
             cited_by_count INTEGER CHECK (
                 cited_by_count IS NULL OR cited_by_count >= 0
