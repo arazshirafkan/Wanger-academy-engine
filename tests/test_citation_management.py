@@ -37,7 +37,7 @@ def _setup(database):
     return project, source, claim, service
 
 
-def test_fresh_database_uses_schema_v17(tmp_path):
+def test_fresh_database_uses_schema_v18(tmp_path):
     database = tmp_path / "fresh.sqlite3"
     initialize_database(database)
     with sqlite3.connect(database) as connection:
