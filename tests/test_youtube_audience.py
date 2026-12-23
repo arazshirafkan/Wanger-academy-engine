@@ -176,7 +176,7 @@ def test_provider_uses_official_dimension_and_header_order(monkeypatch):
     assert rows == [[17, "YT_SEARCH", 9.5]]
     assert calls[0]["ids"] == "channel==UC123"
     assert calls[0]["dimensions"] == "insightTrafficSourceType"
-    assert calls[0]["metrics"] == "views,estimatedMinutesWatched,averageViewDuration"
+    assert calls[0]["metrics"] == "engagedViews,views,estimatedMinutesWatched"
     assert "filters" not in calls[0]
 
 
