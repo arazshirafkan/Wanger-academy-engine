@@ -485,8 +485,8 @@ Automated integration tests have been added for project workspace aggregation, d
 - Configurable speech speed and neutral/warm/energetic pitch presets.
 - WAV generation per narration segment, managed storage, track assembly, and
   authenticated playback.
-- Word-boundary-based subtitle cue alignment, explicitly marked as TTS-derived
-  until manually reviewed.
+- Subtitle cue alignment from measured WAV segment durations, explicitly marked
+  as TTS-derived until manually reviewed.
 - Regeneration of one selected segment while reusing the other generated
   segments and producing a new assembled track.
 - Generated audio is registered as a project audio asset with pending rights.
