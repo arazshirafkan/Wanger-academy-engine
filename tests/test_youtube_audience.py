@@ -40,7 +40,7 @@ def test_v17_database_migrates_to_v19_and_preserves_existing_data(tmp_path):
         connection.execute("DROP TABLE IF EXISTS youtube_audience_snapshots")
     initialize_database(database)
     with database_connection(database) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 19
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 20
         assert connection.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='youtube_audience_snapshots'"  # noqa: E501
         ).fetchone()
