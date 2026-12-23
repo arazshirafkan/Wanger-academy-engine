@@ -70,8 +70,16 @@ def add_analytics_parser(commands: argparse._SubParsersAction) -> None:
 
 
 def _authenticate(client_secrets: Path, account_key: str):
-    if client_secrets.is_symlink() or not client_secrets.is_file():
-        raise AnalyticsError("OAuth client secrets must be a regular non-symlink file")
+    if (
+        client_secrets.is_symlink()
+        or not client_secrets.is_file()
+        or client_secrets.stat().st_size > 1024 * 1024
+    ):
+        raise AnalyticsError(
+            "OAuth client secrets must be a regular file no larger than 1 MiB"
+        )
+    if not account_key or len(account_key) > 128:
+        raise AnalyticsError("account key must contain 1 to 128 characters")
     try:
         import keyring
         from google.oauth2.credentials import Credentials
@@ -79,7 +87,10 @@ def _authenticate(client_secrets: Path, account_key: str):
     except ImportError as exc:
         raise AnalyticsError("install the 'youtube' optional dependencies") from exc
     service = "wanger-academy-youtube-analytics"
-    token = keyring.get_password(service, account_key)
+    try:
+        token = keyring.get_password(service, account_key)
+    except Exception as exc:
+        raise AnalyticsError("OS keyring is unavailable for analytics credentials") from exc
     credentials = None
     if token:
         try:
@@ -89,8 +100,11 @@ def _authenticate(client_secrets: Path, account_key: str):
                 credentials = Credentials.from_authorized_user_info(
                     payload, ANALYTICS_SCOPES
                 )
-        except (AttributeError, ValueError, TypeError):
-            keyring.delete_password(service, account_key)
+        except (AttributeError, ValueError, TypeError, KeyError):
+            try:
+                keyring.delete_password(service, account_key)
+            except Exception:
+                pass
     if credentials and credentials.expired and credentials.refresh_token:
         from google.auth.transport.requests import Request
 
@@ -99,7 +113,12 @@ def _authenticate(client_secrets: Path, account_key: str):
         except Exception:
             credentials = None
         else:
-            keyring.set_password(service, account_key, credentials.to_json())
+            try:
+                keyring.set_password(service, account_key, credentials.to_json())
+            except Exception as exc:
+                raise AnalyticsError(
+                    "OS keyring could not store refreshed analytics credentials"
+                ) from exc
     if not credentials or not credentials.valid:
         try:
             flow = InstalledAppFlow.from_client_secrets_file(
@@ -116,7 +135,12 @@ def _authenticate(client_secrets: Path, account_key: str):
             raise AnalyticsError(
                 "Google OAuth failed; check the Desktop client and consent setup"
             ) from exc
-        keyring.set_password(service, account_key, credentials.to_json())
+        try:
+            keyring.set_password(service, account_key, credentials.to_json())
+        except Exception as exc:
+            raise AnalyticsError(
+                "OS keyring could not store analytics credentials"
+            ) from exc
     return credentials
 
 
