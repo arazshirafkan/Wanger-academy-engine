@@ -38,9 +38,7 @@ def test_crossref_provider_normalizes_scholarly_metadata():
             ]
         }
     }
-    provider = CrossrefSearchProvider(
-        http_get=lambda url: json.dumps(payload).encode()
-    )
+    provider = CrossrefSearchProvider(http_get=lambda url: json.dumps(payload).encode())
 
     results = provider.search("bridge loads", 10)
 
@@ -49,6 +47,7 @@ def test_crossref_provider_normalizes_scholarly_metadata():
     assert results[0].authors == ("Ada Lovelace",)
     assert results[0].publication_date.isoformat() == "2024-05-02"
 
+
 def test_openalex_provider_extracts_authorship_and_citation_count():
     payload = {
         "results": [
@@ -56,19 +55,13 @@ def test_openalex_provider_extracts_authorship_and_citation_count():
                 "title": "Concrete durability",
                 "doi": "https://doi.org/10.1234/concrete",
                 "publication_date": "2022-03-01",
-                "authorships": [
-                    {"author": {"display_name": "Research Group"}}
-                ],
-                "primary_location": {
-                    "landing_page_url": "https://example.org/paper"
-                },
+                "authorships": [{"author": {"display_name": "Research Group"}}],
+                "primary_location": {"landing_page_url": "https://example.org/paper"},
                 "cited_by_count": 12,
             }
         ]
     }
-    provider = OpenAlexSearchProvider(
-        http_get=lambda url: json.dumps(payload).encode()
-    )
+    provider = OpenAlexSearchProvider(http_get=lambda url: json.dumps(payload).encode())
 
     hit = provider.search("concrete", 5)[0]
 
@@ -76,6 +69,7 @@ def test_openalex_provider_extracts_authorship_and_citation_count():
     assert hit.authors == ("Research Group",)
     assert hit.cited_by_count == 12
     assert hit.publication_date.isoformat() == "2022-03-01"
+
 
 def test_search_isolates_provider_failure_and_deduplicates_by_doi():
     class Provider:
@@ -105,12 +99,14 @@ def test_search_isolates_provider_failure_and_deduplicates_by_doi():
     assert len(report.failures) == 1
     assert report.failures[0].provider == "offline"
 
+
 def test_search_validates_query_and_limit():
     service = SmartResearchService(providers=[])
     with pytest.raises(ValueError):
         service.search(" ")
     with pytest.raises(ValueError):
         service.search("bridge", limit=0)
+
 
 def test_candidate_extraction_preserves_exact_page_and_offsets():
     first = "The bridge has a measured maximum load capacity of 120 tons."
@@ -127,9 +123,11 @@ def test_candidate_extraction_preserves_exact_page_and_offsets():
     assert claims[0].evidence.end == len(first)
     assert claims[0].evidence.text == first
 
+
 def test_candidate_extraction_enforces_document_size_limit():
     with pytest.raises(ValueError, match="character limit"):
         extract_candidate_claims(["x" * 100], max_characters=10)
+
 
 def test_contradiction_detector_flags_polarity_and_numeric_conflicts():
     claims = extract_candidate_claims(
@@ -146,6 +144,7 @@ def test_contradiction_detector_flags_polarity_and_numeric_conflicts():
     assert any("numeric" in item.reason for item in conflicts)
     assert all(item.review_required for item in conflicts)
 
+
 def test_contradiction_detector_ignores_unrelated_claims():
     claims = (
         CandidateClaim(
@@ -159,6 +158,7 @@ def test_contradiction_detector_ignores_unrelated_claims():
     )
 
     assert detect_potential_contradictions(claims) == ()
+
 
 def test_recommendations_are_deterministic_and_include_page_rationale():
     claims = extract_candidate_claims(
@@ -177,11 +177,13 @@ def test_recommendations_are_deterministic_and_include_page_rationale():
     assert all(item.evidence_pages for item in recommendations)
     assert all(item.term not in {"bridge", "foundations"} for item in recommendations)
 
+
 def test_recommendations_validate_inputs():
     with pytest.raises(ValueError):
         recommend_complementary_topics("", [])
     with pytest.raises(ValueError):
         recommend_complementary_topics("bridge", [], limit=0)
+
 
 def test_research_intake_can_recover_exact_pdf_page_boundaries(tmp_path):
     pdf_path = tmp_path / "two-pages.pdf"
@@ -200,6 +202,7 @@ def test_research_intake_can_recover_exact_pdf_page_boundaries(tmp_path):
     intake = service.import_pdf(pdf_path)
 
     assert service.read_extracted_pages(intake.intake_id) == ("", "")
+
 
 def test_cross_source_mode_ignores_same_source_and_flags_independent_sources():
     first = CandidateClaim(
@@ -233,9 +236,12 @@ def test_cross_source_mode_ignores_same_source_and_flags_independent_sources():
         ),
     )
 
-    assert detect_potential_contradictions(
-        [first, same_source], require_distinct_sources=True
-    ) == ()
+    assert (
+        detect_potential_contradictions(
+            [first, same_source], require_distinct_sources=True
+        )
+        == ()
+    )
     assert detect_potential_contradictions(
         [first, other_source], require_distinct_sources=True
     )
