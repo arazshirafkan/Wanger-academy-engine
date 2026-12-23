@@ -379,8 +379,8 @@ def test_google_analytics_adapter_uses_response_header_order(monkeypatch):
             assert kwargs["metrics"] == ",".join(
                 __import__(
                     "wanger_academy_engine.youtube_analytics",
-                    fromlist=["METRICS"],
-                ).METRICS
+                    fromlist=["API_METRICS"],
+                ).API_METRICS
             )
             return FakeRequest()
 
