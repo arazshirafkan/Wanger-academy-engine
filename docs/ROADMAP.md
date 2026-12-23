@@ -1,8 +1,8 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–12 completed; Phase 12 is being implemented on the reviewed PR branch  
-**Current schema:** v19 (proposed in Phase 12)  
-**Current implementation baseline:** main after Phase 11 Audience and Traffic-Source Analytics; Phase 12 pending merge  
+**Roadmap status:** Phases 0–12 completed and merged to main via reviewed PR #52  
+**Current schema:** v19  
+**Current implementation baseline:** main after Phase 12 AI-Assisted Script Generation  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
 
@@ -330,7 +330,7 @@ experiments, and Reporting API bulk ingestion remain out of scope. See
 
 ## 15. Phase 12: AI-Assisted Script Generation
 
-**Status: implemented on the Phase 12 PR branch; release status depends on reviewed merge and full CI.**
+**Status: completed and merged to main via PR #52.**
 
 Schema v19 adds immutable generation provenance and per-section human review records. An optional OpenAI-compatible text provider can generate Persian or English documentary narration from a currently approved educational plan, the matching outline-derived script, linked claims, and supporting evidence passages. The prompt treats imported plan fields and source excerpts as untrusted reference data, does not treat claims as proof, and asks the model to mark evidence gaps rather than invent details.
 
