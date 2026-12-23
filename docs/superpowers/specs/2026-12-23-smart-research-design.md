@@ -110,3 +110,35 @@ The final command names may be refined during implementation, but must support:
 - Ruff lint/format and the full Ubuntu/Windows × Python 3.11/3.14 CI matrix pass.
 - Documentation and README match shipped behavior.
 - Changes are reviewed through a PR; no production upload, publishing, paid service, or secret is introduced.
+
+## Current implementation snapshot (work in progress)
+
+The current draft implements the first end-to-end slice:
+
+- OpenAlex and Crossref search adapters, including available open-access PDF links.
+- Search-run/result snapshots in schema v16, with immutable run and result records.
+- DOI metadata handoff to the existing intake service.
+- Direct PDF download from a strict repository host allowlist
+  (`arxiv.org`, `export.arxiv.org`, `europepmc.org`,
+  `pmc.ncbi.nlm.nih.gov`, `zenodo.org`, and `figshare.com`).
+- DNS resolution checks reject every non-global address and the HTTPS socket is
+  pinned to the selected validated IP. Redirects, non-PDF content, and
+  oversized responses are rejected. The CLI requires an explicit
+  `--confirm-open-access` acknowledgement.
+- Downloaded PDFs retain the original URL/provider provenance and reuse the
+  existing content-addressed PDF storage and page extraction.
+- Candidate claims retain intake/source IDs, page numbers, and page-local
+  character offsets. Candidate records, potential conflicts, and complementary
+  topic recommendations are persisted in SQLite.
+- Source intake review precedes candidate acceptance; both accepted sources and
+  accepted candidates are required before confirming a potential contradiction.
+- Accepted candidates can be explicitly promoted into the canonical claim and
+  evidence-passage catalogue. Promotion reuses exact matching claims and is
+  idempotent.
+
+Still incomplete: persisted review/listing UX for every record type; richer
+candidate extraction; unit-aware, population-aware and time-aware contradiction
+analysis; false-positive controls across technical contexts; independent-source
+and bilingual evidence-gap search; and deeper end-to-end coverage. The current
+sentence extraction and contradiction rules remain deterministic heuristics,
+not scientific verification.
