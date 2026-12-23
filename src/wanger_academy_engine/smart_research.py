@@ -402,7 +402,7 @@ def build_bilingual_query_variants(query: str) -> tuple[str, ...]:
         translations[persian.casefold()] = english
     alternatives = sorted(translations, key=len, reverse=True)
     pattern = re.compile(
-        r"(?<!\\w)(" + "|".join(re.escape(term) for term in alternatives) + r")(?!\\w)",
+        r"(?<!\w)(" + "|".join(re.escape(term) for term in alternatives) + r")(?!\w)",
         re.IGNORECASE,
     )
     translated = pattern.sub(
