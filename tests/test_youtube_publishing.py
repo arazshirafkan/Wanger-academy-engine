@@ -482,3 +482,75 @@ def test_start_upload_reconciles_exact_remote_result_before_duplicate_creation(
     state = start_upload(package, database, provider, approved=True)
     assert state.status == "uploaded"
     assert state.video_id == "already-created-video"
+
+
+
+def test_api_retry_does_not_retry_permission_denied(monkeypatch):
+    from wanger_academy_engine import youtube_publishing
+
+    class Response(dict):
+        status = 403
+
+    class PermissionError(Exception):
+        resp = Response({})
+        content = b'{"error":{"errors":[{"reason":"insufficientPermissions"}]}}'
+
+    calls = []
+
+    def operation():
+        calls.append(True)
+        raise PermissionError()
+
+    monkeypatch.setattr(youtube_publishing.time, "sleep", lambda _delay: None)
+    with pytest.raises(PermissionError):
+        youtube_publishing._api_retry(operation)
+    assert len(calls) == 1
+
+
+def test_authentication_refreshes_expired_keyring_token(monkeypatch):
+    pytest.importorskip("googleapiclient")
+    import keyring
+    from google.auth.transport import requests as auth_requests
+    from google.oauth2.credentials import Credentials
+
+    from wanger_academy_engine.youtube_publishing import (
+        GoogleYouTubeProvider,
+        SCOPE,
+    )
+
+    class FakeCredentials:
+        expired = True
+        refresh_token = "refresh-token"
+        valid = False
+
+        def refresh(self, request):
+            assert request is not None
+            self.valid = True
+
+        def to_json(self):
+            return "refreshed-token-json"
+
+    credentials = FakeCredentials()
+    stored = []
+
+    monkeypatch.setattr(
+        keyring,
+        "get_password",
+        lambda service, account: json.dumps({"scopes": SCOPE}),
+    )
+    monkeypatch.setattr(
+        keyring,
+        "set_password",
+        lambda service, account, value: stored.append((service, account, value)),
+    )
+    monkeypatch.setattr(
+        Credentials,
+        "from_authorized_user_info",
+        classmethod(lambda cls, payload, scopes: credentials),
+    )
+    monkeypatch.setattr(auth_requests, "Request", lambda: object())
+
+    result = GoogleYouTubeProvider.authenticate("unused-client-secrets.json")
+    assert result is credentials
+    assert credentials.valid is True
+    assert stored[0][2] == "refreshed-token-json"
