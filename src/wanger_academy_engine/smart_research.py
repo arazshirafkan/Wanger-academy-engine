@@ -189,6 +189,7 @@ _BILINGUAL_TERM_PAIRS = (
     ("seismic retrofit", "بهسازی لرزه ای"),
     ("seismic isolation", "جداسازی لرزه ای"),
     ("base isolation", "جداسازی پایه"),
+    ("shear walls", "دیوارهای برشی"),
     ("shear wall", "دیوار برشی"),
     ("moment frame", "قاب خمشی"),
     ("braced frame", "قاب مهاربندی شده"),
