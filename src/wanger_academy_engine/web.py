@@ -177,7 +177,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             expected = public_origin or f"{request.url.scheme}://{request.headers.get('host', '')}"
             if origin != expected:
                 return Response(status_code=403, content="Cross-origin mutation denied")
-        public_paths = {"/api/health", "/api/auth/bootstrap", "/api/auth/login"}
+        public_paths = {"/api/health", "/api/auth/bootstrap", "/api/auth/bootstrap/status", "/api/auth/login"}
         if request.url.path.startswith("/api/") and request.url.path not in public_paths:
             account = identity.resolve_session(request.cookies.get("wanger_session"))
             if account is None:
@@ -201,6 +201,10 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             samesite="strict", path="/", expires=expires,
         )
         return {"user_id": account["user_id"], "email": account["email"], "role": account["role"]}
+
+    @app.get("/api/auth/bootstrap/status")
+    def bootstrap_status():
+        return {"required": identity.account_count() == 0}
 
     @app.post("/api/auth/bootstrap", status_code=201)
     def bootstrap(payload: AuthCredentials, request: Request, response: Response):
