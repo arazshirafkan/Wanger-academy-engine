@@ -514,7 +514,9 @@ def _cleanup_temp_file(path: str | Path) -> None:
         except FileNotFoundError:
             return
         except PermissionError:
-            if os.name != "nt" or attempt == 9:
+            if os.name != "nt":
+                raise
+            if attempt == 9:
                 return
             time.sleep(0.1)
 
