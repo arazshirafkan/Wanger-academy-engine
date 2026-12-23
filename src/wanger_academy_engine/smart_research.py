@@ -475,14 +475,8 @@ class OpenAlexSearchProvider:
             )
             if not isinstance(pdf_url, str) and isinstance(location, dict):
                 pdf_url = location.get("pdf_url")
-            venue = (
-                location.get("source")
-                if isinstance(location, dict)
-                else None
-            )
-            publisher = (
-                venue.get("display_name") if isinstance(venue, dict) else None
-            )
+            venue = location.get("source") if isinstance(location, dict) else None
+            publisher = venue.get("display_name") if isinstance(venue, dict) else None
             results.append(
                 _normalise_hit(
                     SearchHit(
