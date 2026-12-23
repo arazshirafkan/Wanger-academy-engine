@@ -309,7 +309,9 @@
           (result.passed ? msg("بررسی‌ها موفق بود.", "Checks passed.") : msg("برخی بررسی‌ها ناموفق یا ناقص‌اند.", "Some checks failed or are incomplete.")) +
           '</p><ul>' + result.checks.map(item => '<li>' + (item.passed ? "✓ " : "⚠ ") + esc(item.code) + ': ' + esc(item.detail) + '</li>').join("") + '</ul>' +
           (result.limitations || []).map(item => '<p class="muted">' + esc(item) + '</p>').join("");
-        if (result.passed) {
+        const playable = result.checks.some(item => item.code === "non_empty" && item.passed) &&
+          result.checks.some(item => item.code === "mp4_signature" && item.passed);
+        if (playable) {
           const url = "/api/render/preview/" + lastOutput.split("/").map(encodeURIComponent).join("/");
           $("#studio-preview").innerHTML = '<h3>' + msg("پیش‌نمایش ویدئو", "Video preview") + '</h3><video controls preload="metadata" playsinline class="studio-video" src="' + url + '"></video>';
         }
