@@ -646,13 +646,17 @@ def execute_render_manifest(
                     str(source),
                 ]
             )
-        motion = motion_scenes[index] if motion_scenes else {
-            "camera_motion": "static",
-            "effect": "none",
-            "construction_elements": [],
-            "transition": "cut",
-            "transition_ms": 0,
-        }
+        motion = (
+            motion_scenes[index]
+            if motion_scenes
+            else {
+                "camera_motion": "static",
+                "effect": "none",
+                "construction_elements": [],
+                "transition": "cut",
+                "transition_ms": 0,
+            }
+        )
         chain = (
             f"[{index}:v:0]scale={width}:{height}:"
             f"force_original_aspect_ratio=decrease,"
@@ -661,8 +665,7 @@ def execute_render_manifest(
         effect_filters = {
             "grayscale": "hue=s=0",
             "sepia": (
-                "colorchannelmixer=.393:.769:.189:0:"
-                ".349:.686:.168:0:.272:.534:.131"
+                "colorchannelmixer=.393:.769:.189:0:.349:.686:.168:0:.272:.534:.131"
             ),
             "contrast": "eq=contrast=1.12:saturation=1.06",
             "vignette": "vignette=PI/5",
@@ -723,17 +726,17 @@ def execute_render_manifest(
     composed_label = "v0"
     composed_duration_ms = scenes[0]["duration_ms"]
     for index in range(1, len(scenes)):
-        motion = motion_scenes[index] if motion_scenes else {
-            "transition": "cut",
-            "transition_ms": 0,
-        }
+        motion = (
+            motion_scenes[index]
+            if motion_scenes
+            else {"transition": "cut", "transition_ms": 0}
+        )
         transition = motion["transition"]
         transition_ms = motion["transition_ms"]
         next_label = f"vjoin{index}"
         if transition == "cut":
             filters.append(
-                f"[{composed_label}][v{index}]"
-                f"concat=n=2:v=1:a=0[{next_label}]"
+                f"[{composed_label}][v{index}]concat=n=2:v=1:a=0[{next_label}]"
             )
         else:
             transition_seconds = transition_ms / 1000
