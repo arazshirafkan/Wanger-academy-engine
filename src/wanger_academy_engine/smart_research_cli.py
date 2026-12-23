@@ -60,11 +60,7 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
                 print(f"   DOI: {hit.doi or '-'}")
                 print(f"   Authors: {'; '.join(hit.authors) or '-'}")
                 print(f"   Published: {hit.publication_date or '-'}")
-                cited_by = (
-                    hit.cited_by_count
-                    if hit.cited_by_count is not None
-                    else "-"
-                )
+                cited_by = hit.cited_by_count if hit.cited_by_count is not None else "-"
                 print(f"   Cited by: {cited_by}")
                 print(f"   URL: {hit.url or '-'}")
             print(
@@ -76,9 +72,7 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
         if arguments.smart_command == "import-doi":
             sources = ResearchSourceRepository(arguments.database)
             intakes = ResearchIntakeRepository(arguments.database)
-            intake_service = ResearchIntakeService(
-                sources, intakes, arguments.database
-            )
+            intake_service = ResearchIntakeService(sources, intakes, arguments.database)
             intake = intake_service.import_doi(arguments.identifier)
             source = sources.get_source(intake.source_id)
             print("DOI imported into the research catalogue.")
