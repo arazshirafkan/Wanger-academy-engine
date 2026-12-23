@@ -268,6 +268,15 @@ def build_motion_timeline(
         override = overrides.get(str(row["scene_id"]), {})
         if not isinstance(override, dict):
             raise MotionTimelineError("scene settings must be objects")
+        allowed_settings = {
+            "camera_motion",
+            "transition",
+            "transition_ms",
+            "effect",
+            "construction_elements",
+        }
+        if set(override) - allowed_settings:
+            raise MotionTimelineError("scene settings contain an unknown field")
         scenes.append(
             {
                 "scene_id": str(row["scene_id"]),
