@@ -27,8 +27,6 @@ from wanger_academy_engine.youtube_analytics import (
 )
 
 
-
-
 def _drop_v17_analytics(connection):
     for table in (
         "youtube_analytics_daily_metrics",
