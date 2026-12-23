@@ -681,3 +681,48 @@ wanger-academy web
 Open http://127.0.0.1:8765 in a browser. The server binds to loopback only; non-loopback binding is intentionally rejected. The web interface uses the same local SQLite database as the CLI. The web extra is optional, so CLI-only installations do not need FastAPI or Uvicorn.
 
 Phase 12.5 is being delivered incrementally. The current web foundation includes the dashboard, project lifecycle, and research-source catalogue. Script, storyboard, media, publishing, and reporting screens are not yet represented as completed functionality.
+
+
+## Runtime infrastructure and user security (Phase 13)
+
+Install the optional local web and security components:
+
+~~~bash
+python -m pip install -e ".[web,security]"
+wanger-academy web
+~~~
+
+On first launch, create the workspace owner account in the browser. Later
+accounts are created by an owner/admin and receive editor access by default.
+Roles and session checks are enforced by the API, not only by the browser.
+
+Create and restore verified SQLite backups:
+
+~~~bash
+wanger-academy infra backup ./backups/wanger-academy.sqlite3
+wanger-academy infra restore ./backups/wanger-academy.sqlite3 --safety-backup ./backups/pre-restore.sqlite3
+~~~
+
+Restore requires a separate safety-backup path when the target database already
+exists. Stop the web application and workers before restoring. Backup files are
+not encrypted by the backup command; store them on encrypted volumes and retain
+protected off-site copies.
+
+Queue an existing render manifest and process it in a separate worker:
+
+~~~bash
+wanger-academy infra render-enqueue ./exports/bridge.render.json
+wanger-academy infra worker
+~~~
+
+The queue is durable but single-host SQLite, not a distributed multi-host queue.
+The operating system or hosting platform should supervise the worker process.
+
+Remote binding is disabled by default. To run behind a TLS-terminating reverse
+proxy, explicitly configure `WANGER_ALLOW_REMOTE=1` and
+`WANGER_PUBLIC_ORIGIN=https://your-domain.example`. Configure private persistent
+storage, network restrictions, a persistent OS keyring or protected environment
+secrets, and tested backup retention before exposing a hosted deployment.
+
+See [Phase 13 Runtime Infrastructure](docs/architecture/phase-13-infrastructure.md)
+for security boundaries, operational details, and remaining hardening work.
