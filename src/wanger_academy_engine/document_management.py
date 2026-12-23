@@ -105,7 +105,9 @@ class DocumentStore:
 
     @staticmethod
     def _safe_filename(filename: str) -> str:
-        value = Path(filename).name.strip()
+        if Path(filename).name != filename or "/" in filename or "\\" in filename:
+            raise DocumentError("Filename must not contain a directory path")
+        value = filename.strip()
         value = re.sub(r"[^\w.() -]", "_", value, flags=re.UNICODE)
         value = value.strip(" .")
         if not value or value in {".", ".."} or len(value) > 180:
@@ -500,7 +502,7 @@ class DocumentStore:
         limit = max(1, min(limit, 100))
         with self._connect() as db:
             rows = db.execute(
-                """SELECT d.document_id, d.title, d.filename, d.content_type,
+                """SELECT d.document_id AS id, d.document_id, d.title, d.filename, d.content_type,
                    d.updated_at, v.version, v.sha256, v.extraction_status,
                    substr(
                        v.extracted_text,
