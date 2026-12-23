@@ -33,16 +33,36 @@ async function renderMotion(c){
  const options='<option value="slow">Slow zoom</option><option value="static">Static</option><option value="zoom_out">Zoom out</option><option value="pan_left">Pan left</option><option value="pan_right">Pan right</option><option value="pan_up">Pan up</option><option value="pan_down">Pan down</option>';
  const transitions='<option value="fade">Fade</option><option value="wipeleft">Wipe left</option><option value="slideright">Slide right</option><option value="smoothleft">Smooth left</option><option value="circleopen">Circle open</option><option value="pixelize">Pixelize</option><option value="cut">Cut</option>';
  const effects='<option value="none">None</option><option value="grayscale">Grayscale</option><option value="sepia">Sepia</option><option value="contrast">Contrast</option><option value="vignette">Vignette</option>';
- c.innerHTML=panel(t("motion"),'<p class="muted">'+(fa?"حرکت دوربین، افکت، ترنزیشن و نمایش مرحله‌ای اجزای سازه را تنظیم کنید.":"Configure camera motion, effects, transitions and progressive structural overlays.")+'</p><form id="motion-form" class="motion-editor"><label>Storyboard<select name="storyboard_id">'+boards.map(x=>'<option value="'+x.id+'">'+esc(x.title)+'</option>').join("")+'</select></label><label>Camera<select name="camera_motion">'+options+'</select></label><label>Transition<select name="transition">'+transitions+'</select></label><label>Transition ms<input name="transition_ms" type="number" min="100" max="2000" value="500"></label><label>Effect<select name="effect">'+effects+'</select></label><label>Background music<select name="background_music_asset_id"><option value="">None</option>'+audios.map(x=>'<option value="'+x.id+'">'+esc(x.title)+'</option>').join("")+'</select></label><label class="construction">Per-scene settings JSON (optional)<textarea name="scene_settings" placeholder="{ &quot;SCENE_UUID&quot;: { &quot;camera_motion&quot;: &quot;pan_left&quot;, &quot;effect&quot;: &quot;sepia&quot;, &quot;construction_elements&quot;: [{&quot;x&quot;:0.1,&quot;y&quot;:0.7,&quot;width&quot;:0.8,&quot;height&quot;:0.05,&quot;start_ms&quot;:0,&quot;end_ms&quot;:1800,&quot;color&quot;:&quot;concrete&quot;}] }"></textarea></label><button class="primary">'+(fa?"ساخت تایم‌لاین":"Create motion timeline")+'</button></form><div id="motion-result"></div>');
- const form=$("#motion-form");
- form.onsubmit=async e=>{
-  e.preventDefault();
+ c.innerHTML=panel(t("motion"),'<p class="muted">'+(fa?"حرکت دوربین، افکت، ترنزیشن و نمایش مرحله‌ای اجزای سازه را برای هر صحنه تنظیم کنید.":"Edit camera movement, transitions, effects and progressive construction overlays scene by scene.")+'</p><form id="motion-form" class="motion-editor"><label>Storyboard<select name="storyboard_id">'+boards.map(x=>'<option value="'+x.id+'">'+esc(x.title)+'</option>').join("")+'</select></label><label>Default camera<select name="camera_motion">'+options+'</select></label><label>Default transition<select name="transition">'+transitions+'</select></label><label>Transition ms<input name="transition_ms" type="number" min="100" max="2000" value="500"></label><label>Default effect<select name="effect">'+effects+'</select></label><label>Background music<select name="background_music_asset_id"><option value="">None</option>'+audios.map(x=>'<option value="'+x.id+'">'+esc(x.title)+'</option>').join("")+'</select></label></form><div id="motion-scenes"></div><button id="motion-create" class="primary">'+(fa?"ساخت و ذخیره تایم‌لاین":"Create and save timeline")+'</button><div id="motion-result"></div>');
+ const form=$("#motion-form"),sceneHost=$("#motion-scenes");
+ async function loadScenes(){
   try{
-   const fd=new FormData(form);
-   const settings=JSON.parse(fd.get("scene_settings")||"{}");
-   const timeline=await api("/api/projects/"+projectId+"/motion-timelines",{method:"POST",body:JSON.stringify({storyboard_id:fd.get("storyboard_id"),camera_motion:fd.get("camera_motion"),transition:fd.get("transition"),transition_ms:Number(fd.get("transition_ms")),effect:fd.get("effect"),background_music_asset_id:fd.get("background_music_asset_id")||null,scene_settings:settings})});
+   const board=await api("/api/storyboards/"+form.elements.storyboard_id.value);
+   sceneHost.innerHTML=board.scenes.map(scene=>'<article class="motion-scene" data-motion-scene="'+scene.id+'"><h4>'+esc(scene.title)+' · '+esc(scene.key)+'</h4><small class="muted">'+esc(scene.id)+'</small><label>Camera<select class="scene-camera">'+options+'</select></label><label>Transition<select class="scene-transition">'+transitions+'</select></label><label>Effect<select class="scene-effect">'+effects+'</select></label><label class="construction">'+(fa?"اجزای سازه (JSON)":"Construction elements (JSON)")+'<textarea class="scene-construction" placeholder="[{&quot;x&quot;:0.1,&quot;y&quot;:0.7,&quot;width&quot;:0.8,&quot;height&quot;:0.05,&quot;start_ms&quot;:0,&quot;end_ms&quot;:1800,&quot;color&quot;:&quot;concrete&quot;}]">[]</textarea></label></article>').join("");
+   board.scenes.forEach((scene,index)=>{
+    const card=sceneHost.querySelector('[data-motion-scene="'+scene.id+'"]');
+    card.querySelector(".scene-camera").value=form.elements.camera_motion.value;
+    card.querySelector(".scene-transition").value=index===0?"cut":form.elements.transition.value;
+    card.querySelector(".scene-effect").value=form.elements.effect.value;
+   });
+  }catch(error){sceneHost.innerHTML='<p role="alert">'+esc(error.message)+'</p>'}
+ }
+ form.elements.storyboard_id.onchange=loadScenes;
+ await loadScenes();
+ $("#motion-create").onclick=async()=>{
+  try{
+   const settings={};
+   sceneHost.querySelectorAll("[data-motion-scene]").forEach(card=>{
+    settings[card.dataset.motionScene]={
+     camera_motion:card.querySelector(".scene-camera").value,
+     transition:card.querySelector(".scene-transition").value,
+     effect:card.querySelector(".scene-effect").value,
+     construction_elements:JSON.parse(card.querySelector(".scene-construction").value||"[]")
+    };
+   });
+   const timeline=await api("/api/projects/"+projectId+"/motion-timelines",{method:"POST",body:JSON.stringify({storyboard_id:form.elements.storyboard_id.value,camera_motion:form.elements.camera_motion.value,transition:form.elements.transition.value,transition_ms:Number(form.elements.transition_ms.value),effect:form.elements.effect.value,background_music_asset_id:form.elements.background_music_asset_id.value||null,scene_settings:settings})});
    selectedMotionTimeline=timeline.timeline_id;
-   $("#motion-result").innerHTML=panel(fa?"تایم‌لاین ذخیره شد":"Timeline saved",'<p class="motion-output">'+esc(timeline.timeline_id)+'</p><p>'+timeline.scenes.length+' scenes</p><form id="motion-render-form" class="motion-editor"><input type="hidden" name="storyboard_id" value="'+esc(timeline.storyboard_id)+'"><label>Narration<select name="narration_track_id">'+tracks.map(x=>'<option value="'+x.id+'">'+esc(x.title)+'</option>').join("")+'</select></label><label>Approved audio<select name="audio_asset_id">'+audios.map(x=>'<option value="'+x.id+'">'+esc(x.title)+'</option>').join("")+'</select></label><label>Output path<input name="output_path" value="renders/motion-output.mp4" required></label><button class="primary" '+(!tracks.length||!audios.length?"disabled":"")+'>'+(fa?"ساخت و افزودن به صف رندر":"Build manifest and queue render")+'</button></form>');
+   $("#motion-result").innerHTML=panel(fa?"تایم‌لاین ذخیره شد":"Timeline saved",'<p class="motion-output">'+esc(timeline.timeline_id)+'</p><p>'+timeline.scenes.length+' scenes</p><form id="motion-render-form" class="motion-editor"><input type="hidden" name="storyboard_id" value="'+esc(timeline.storyboard_id)+'"><label>Narration<select name="narration_track_id">'+tracks.map(x=>'<option value="'+x.id+'">'+esc(x.title)+'</option>').join("")+'</select></label><label>Approved audio<select name="audio_asset_id">'+audios.map(x=>'<option value="'+x.id+'">'+esc(x.title)+'</option>').join("")+'</select></label><label>Output path<input name="output_path" value="renders/motion-output.mp4" required></label><button class="primary" '+(!tracks.length||!audios.length?"disabled":"")+'>'+(fa?"ساخت Manifest و افزودن به صف رندر":"Build manifest and queue render")+'</button></form>');
    $("#motion-render-form").onsubmit=async event=>{
     event.preventDefault();
     const rf=new FormData(event.target);
