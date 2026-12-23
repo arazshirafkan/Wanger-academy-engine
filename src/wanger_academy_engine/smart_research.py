@@ -188,8 +188,9 @@ def assess_source_quality(hit: SearchHit) -> SourceQualityAssessment:
     else:
         warnings.append("Source type is unclassified")
     if hit.cited_by_count is not None:
-        score += min(20, int(math.log10(hit.cited_by_count + 1) * 5))
-        signals.append(f"Citation metadata available: {hit.cited_by_count}")
+        citations = max(0, hit.cited_by_count)
+        score += min(20, int(math.log10(citations + 1) * 5))
+        signals.append(f"Citation metadata available: {citations}")
     else:
         warnings.append("Citation metadata unavailable")
     if hit.publication_date is not None:
