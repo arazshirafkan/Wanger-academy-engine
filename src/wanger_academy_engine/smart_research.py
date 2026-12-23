@@ -330,8 +330,10 @@ class SmartResearchService:
         self,
         providers: Iterable[SearchProvider] | None = None,
     ) -> None:
-        self._providers = tuple(
-            providers or (OpenAlexSearchProvider(), CrossrefSearchProvider())
+        self._providers = (
+            tuple(providers)
+            if providers is not None
+            else (OpenAlexSearchProvider(), CrossrefSearchProvider())
         )
 
     def search(self, query: str, *, limit: int = 20) -> SearchReport:
