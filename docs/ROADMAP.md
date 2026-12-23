@@ -2,7 +2,7 @@
 
 **Roadmap status:** Phases 0–12 completed and merged to main via reviewed PR #52; Phase 12.5 and Phase 13 implementations are complete in open draft PRs #53 and #54, awaiting merge in order  
 **Current schema:** v19  
-**Current implementation baseline:** main after Phase 12 AI-Assisted Script Generation  
+**Current implementation baseline:** main after Phase 13 runtime infrastructure and user security  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
 
@@ -432,3 +432,18 @@ review of all edge cases, and documentation parity. This phase does not claim
 MFA, password recovery, fine-grained project tenancy, distributed multi-host
 queues, encrypted off-site backup automation, or production security
 certification. See [Phase 13 architecture](architecture/phase-13-infrastructure.md).
+
+
+## 17. Phase 14: Complete Web Workspace Integration
+
+**Status: specification prepared on `feat/phase-14-web-workspace-integration`; implementation not started.**
+
+Phase 12.5 delivered the initial bilingual web foundation: dashboard, project lifecycle, workflow views, research-source listing, and the optional local web server. It did not complete script editing, storyboard/media workflows, rendered-video preview, release/publishing management, or reports/analytics screens. Phase 13 added account/session security, workspace roles, managed-file primitives, backup/restore, a durable single-host job queue and render worker, resource controls, logging, provider key management, usage budgets, and guarded remote binding.
+
+Phase 14 completes the actual user-facing workspace by connecting every advertised screen to existing domain services and secure APIs. It includes a route/authentication audit, project-scoped authorization, script/editorial tools, storyboard/media management, render-job/video review, release/publishing/analytics, operations/account administration, full Persian/English localization, accessibility, responsive behavior, packaging, and operational documentation.
+
+No broad rewrite or schema migration is presumed. Existing CLI and domain services remain the source of truth. Every route must enforce server-side authorization; file operations must be root-confined and bounded; publishing must retain explicit confirmation and reconciliation safeguards. CI uses isolated SQLite fixtures and deterministic provider fakes. Live OAuth and external publishing remain opt-in.
+
+**Acceptance:** full pytest and Ruff checks; Ubuntu/Windows × Python 3.11/3.14 CI; route-level authorization and security regression coverage; real service-backed screens with no placeholders; Persian/English RTL/LTR and responsive/accessibility checks; documentation parity; and a clear separation between simulated and live integrations.
+
+Delivery details: [Phase 14 specification](superpowers/specs/2026-12-23-phase-14-web-workspace-integration.md).
