@@ -610,9 +610,10 @@ The API integration requests only `yt-analytics.readonly` and
 `youtube.readonly`; its OAuth token is stored in the OS keyring. It does not
 request upload or monetization permissions. The API fetch includes views,
 watch time, average view duration/percentage, likes, comments, shares, and
-subscriber changes. YouTube Studio impressions and impression CTR are not
-included in that standard API query; those fields remain available only when
-a normalized CSV source provides them. CSV imports and API fetches create
+subscriber changes. YouTube Studio thumbnail impressions and impression CTR are
+not included in that targeted query; the separate YouTube Reporting API bulk
+workflow is not implemented in this phase. Those metrics remain available
+when a normalized CSV source provides them. CSV imports and API fetches create
 immutable, SHA-256-addressed snapshots in SQLite. Re-importing a period creates
 a new snapshot rather than overwriting history. Missing metrics remain null;
 weighted averages and click-through rates are not calculated as unweighted
