@@ -1602,6 +1602,21 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         return {"counts": job_queue.counts(), "queue": "render", "jobs": jobs}
 
+
+    @app.get("/api/render/preview/{relative_path:path}")
+    def preview_rendered_video(relative_path: str):
+        try:
+            path = files._safe_path(relative_path)
+        except UnsafePathError as exc:
+            raise HTTPException(status_code=400, detail="Unsafe preview path") from exc
+        if not path.is_file() or path.suffix.lower() != ".mp4":
+            raise HTTPException(status_code=404, detail="Rendered video not found")
+        return FileResponse(
+            path,
+            media_type="video/mp4",
+            headers={"Content-Disposition": "inline"},
+        )
+
     @app.post("/api/render/jobs", status_code=202)
     def enqueue_render(payload: RenderEnqueue):
         candidate = Path(payload.manifest_path)
