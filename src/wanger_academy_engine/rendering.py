@@ -379,7 +379,10 @@ def build_render_manifest(
             )
         except MotionTimelineError as exc:
             raise RenderPlanningError(str(exc)) from exc
-        for scene, motion in zip(render_scenes, timeline["scenes"], strict=True):
+        composed_duration_ms = render_scenes[0]["duration_ms"]
+        for index, (scene, motion) in enumerate(
+            zip(render_scenes, timeline["scenes"], strict=True)
+        ):
             if any(
                 element["end_ms"] > scene["duration_ms"]
                 for element in motion["construction_elements"]
@@ -387,6 +390,15 @@ def build_render_manifest(
                 raise RenderPlanningError(
                     f"construction animation exceeds scene {scene['scene_key']!r}"
                 )
+            if index:
+                transition_ms = motion["transition_ms"]
+                if transition_ms and transition_ms >= min(
+                    composed_duration_ms, scene["duration_ms"]
+                ):
+                    raise RenderPlanningError(
+                        "transition duration must be shorter than adjacent scenes"
+                    )
+                composed_duration_ms += scene["duration_ms"] - transition_ms
             scene["motion"] = motion
         if timeline["background_music_asset_id"]:
             with database_connection(database_path) as db:
@@ -401,9 +413,12 @@ def build_render_manifest(
                 ).fetchone()
             if music_row is None:
                 raise RenderPlanningError("background music asset was not found")
-            manifest["background_music"] = _verified_asset(
-                music_row, expected_type="audio"
-            )
+            music_asset = _verified_asset(music_row, expected_type="audio")
+            if total_media_bytes + music_asset["size_bytes"] > MAX_TOTAL_MEDIA_BYTES:
+                raise RenderPlanningError(
+                    "combined render inputs exceed the eight-GiB limit"
+                )
+            manifest["background_music"] = music_asset
         manifest["motion_timeline"] = timeline
     manifest["manifest_sha256"] = hashlib.sha256(
         _canonical_json(manifest).encode("utf-8")
@@ -520,7 +535,10 @@ def _validate_manifest(manifest: dict[str, Any]) -> None:
             )
         except MotionTimelineError as exc:
             raise RenderExecutionError(str(exc)) from exc
-        for scene, motion in zip(scenes, timeline["scenes"], strict=True):
+        composed_duration_ms = scenes[0]["duration_ms"]
+        for index, (scene, motion) in enumerate(
+            zip(scenes, timeline["scenes"], strict=True)
+        ):
             if any(
                 element["end_ms"] > scene["duration_ms"]
                 for element in motion["construction_elements"]
@@ -528,6 +546,15 @@ def _validate_manifest(manifest: dict[str, Any]) -> None:
                 raise RenderExecutionError(
                     "construction animation exceeds its scene duration"
                 )
+            if index:
+                transition_ms = motion["transition_ms"]
+                if transition_ms and transition_ms >= min(
+                    composed_duration_ms, scene["duration_ms"]
+                ):
+                    raise RenderExecutionError(
+                        "transition duration exceeds adjacent scene timing"
+                    )
+                composed_duration_ms += scene["duration_ms"] - transition_ms
     audio = manifest.get("narration_audio")
     if not isinstance(audio, dict) or audio.get("asset_type") != "audio":
         raise RenderExecutionError("manifest narration audio is invalid")
@@ -665,7 +692,8 @@ def execute_render_manifest(
         effect_filters = {
             "grayscale": "hue=s=0",
             "sepia": (
-                "colorchannelmixer=.393:.769:.189:0:.349:.686:.168:0:.272:.534:.131"
+                "colorchannelmixer=rr=.393:rg=.769:rb=.189:"
+                "gr=.349:gg=.686:gb=.168:br=.272:bg=.534:bb=.131"
             ),
             "contrast": "eq=contrast=1.12:saturation=1.06",
             "vignette": "vignette=PI/5",
