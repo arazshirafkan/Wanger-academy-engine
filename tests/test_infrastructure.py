@@ -92,6 +92,7 @@ def test_database_backup_and_restore_are_integrity_checked(tmp_path: Path):
         db.execute("CREATE TABLE sample(value TEXT)")
         db.execute("INSERT INTO sample VALUES ('preserved')")
         db.execute("PRAGMA user_version=19")
+        db.commit()
     backup = tmp_path / "backups" / "snapshot.sqlite"
     metadata = DatabaseBackup.backup(source, backup)
     assert metadata["sha256"]
