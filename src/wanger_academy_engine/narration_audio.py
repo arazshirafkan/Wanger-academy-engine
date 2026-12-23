@@ -194,12 +194,10 @@ def synthesize_narration_track(
         )
         cursor = end
 
-    provider_id = next(
-        (
-            item["provider_id"]
-            for item in generated.values()
-        ),
-        previous[str(segments[0].segment_id)]["provider"],
+    provider_id = (
+        next(iter(generated.values()))["provider_id"]
+        if generated
+        else previous[str(segments[0].segment_id)]["provider"]
     )
     relative_path = (
         f"projects/{track.project_id}/narration/{track_id}/"
