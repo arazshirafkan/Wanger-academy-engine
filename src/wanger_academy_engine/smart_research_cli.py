@@ -240,9 +240,7 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
             if item is None:
                 print("Recommendation not found.", file=sys.stderr)
                 return 1
-            print(
-                f"Recommendation: {item['recommendation_id']} | "
-                f"{item['review_status']}"
+            print(f"Recommendation: {item['recommendation_id']} | {item['review_status']}")
             )
             print(f"Query: {item['query']}")
             print(f"Topic: {item['term']}")
@@ -250,15 +248,12 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
             print(f"Evidence sources: {', '.join(item['evidence_sources']) or '-'}")
             evidence_pages = ", ".join(map(str, item["evidence_pages"])) or "-"
             print(f"Evidence pages: {evidence_pages}")
-            for hit in item['suggested_sources']:
+            for hit in item["suggested_sources"]:
                 print(
                     f"- {hit['title']} [{hit['provider']}] | DOI: {hit['doi'] or '-'}"
                 )
                 print(f"  URL: {hit['url'] or '-'} | PDF: {hit['pdf_url'] or '-'}")
-                print(
-                    f"  Metadata quality signal: "
-                    f"{hit['quality']['score']}/100"
-                )
+                print(f"  Metadata quality signal: {hit['quality']['score']}/100")
             return 0
 
         if arguments.smart_command == "history":
