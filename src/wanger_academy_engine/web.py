@@ -1544,6 +1544,8 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         if (
             relative_output.is_absolute()
             or relative_output.suffix.lower() != ".mp4"
+            or "\\" in payload.output_path
+            or ":" in payload.output_path
             or any(part in {"", ".", ".."} for part in relative_output.parts)
         ):
             raise HTTPException(status_code=400, detail="Invalid managed MP4 output path")
