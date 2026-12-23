@@ -459,6 +459,7 @@ def test_analytics_cli_import_list_and_report(tmp_path, capsys):
     assert '"views": 44' in report_output
     assert "Returned data: 2026-05-01 to 2026-05-01" in report_output
 
+
 def test_google_analytics_adapter_paginates_without_truncating_long_ranges(
     monkeypatch,
 ):
@@ -533,7 +534,6 @@ def test_summary_detects_manual_analytics_database_tampering(tmp_path):
         summarize_report(database, report.report_id)
 
 
-
 def test_comparison_supports_channel_wide_snapshots(tmp_path):
     database = tmp_path / "channel-compare.db"
     earlier = save_report(
@@ -563,7 +563,6 @@ def test_comparison_supports_channel_wide_snapshots(tmp_path):
     result = compare_reports(database, earlier.report_id, later.report_id)
     assert result["deltas"]["views"]["earlier"] == 300
     assert result["deltas"]["views"]["later"] == 400
-
 
 
 def test_analytics_cli_rejects_noncanonical_dates(tmp_path):
