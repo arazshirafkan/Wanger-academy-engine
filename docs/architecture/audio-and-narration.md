@@ -103,32 +103,4 @@ runtime dependency is required.
 
 ## Phase 16: generated speech
 
-The narration domain remains provider-neutral. `SpeechSynthesisProvider`
-defines the adapter contract; the optional `EdgeTTSProvider` implementation
-discovers actual voices for the track language and returns MP3 audio plus
-word-boundary metadata. No provider API key is stored or required.
-
-The web workspace exposes voice discovery, full-track synthesis, playback,
-speed control, pitch presets, and per-segment regeneration. Generated segment
-files and the assembled track are stored through the configured managed file
-store. The generated track is registered as a project audio asset so the
-existing render-manifest workflow can consume it after rights review.
-
-TTS cue timing is recorded with the distinct `tts` provenance value. It is
-not treated as human-reviewed timing: render planning continues to require
-manual timing review. Schema v20 adds this provenance value through an
-in-place, data-preserving migration from v19.
-
-Operational boundaries:
-- Edge TTS is an online free-to-access endpoint, not an offline model or
-  guaranteed API. Voice discovery and synthesis require network access.
-- FFmpeg is required to concatenate independently generated segment audio.
-- Generated audio assets start with pending usage rights. Review the provider's
-  current terms and clear rights explicitly before rendering or publishing.
-- When encrypted file storage is enabled, browser playback decrypts through
-  the managed-file API. The existing FFmpeg renderer reads registered asset
-  paths directly and does not yet decrypt encrypted media inputs; encrypted
-  storage deployments must not assume generated assets are render-ready.
-- The tone presets adjust pitch only. They do not claim emotion-aware acting or
-  provider-specific expressive styles.
-- Live provider calls are not made in CI; tests use deterministic fake adapters.
+undefined
