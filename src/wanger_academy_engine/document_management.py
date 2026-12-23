@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import io
 import mimetypes
 import re
@@ -119,7 +118,8 @@ class DocumentStore:
                 """
                 SELECT d.*, v.version, v.storage_path,
                        v.filename AS version_filename,
-                       v.content_type AS version_content_type, v.size_bytes, v.sha256, v.extraction_status,
+                       v.content_type AS version_content_type,
+                       v.size_bytes, v.sha256, v.extraction_status,
                        length(v.extracted_text) AS text_length
                 FROM managed_documents d
                 JOIN managed_document_versions v ON v.document_id=d.document_id
@@ -169,14 +169,19 @@ class DocumentStore:
                     (document_id, project_id, title, filename, content_type,
                      current_version, created_at, updated_at)
                     VALUES (?, ?, ?, ?, ?, 1, ?, ?)""",
-                    (document_id, str(project_id), label, safe_name, media_type, now, now),
+                    (
+                        document_id, str(project_id), label, safe_name, media_type, now, now
+                    ),
                 )
                 db.execute(
                     """INSERT INTO managed_document_versions
                     (document_id, version, storage_path, filename, content_type,
                      size_bytes, sha256, created_at)
                     VALUES (?, 1, ?, ?, ?, ?, ?, ?)""",
-                    (document_id, path, safe_name, media_type, stored["size"], stored["sha256"], now),
+                    (
+                        document_id, path, safe_name, media_type,
+                        stored["size"], stored["sha256"], now
+                    ),
                 )
         except Exception:
             self.file_store.delete(path)
@@ -201,7 +206,10 @@ class DocumentStore:
         }:
             raise DocumentError("Unsupported document type")
         version = int(current["version"]) + 1
-        path = f"projects/{current['project_id']}/documents/{document_id}/v{version}-{safe_name}"
+        path = (
+            f"projects/{current['project_id']}/documents/"
+            f"{document_id}/v{version}-{safe_name}"
+        )
         stored = self.file_store.put(path, data)
         now = _now()
         try:
@@ -216,7 +224,8 @@ class DocumentStore:
                 )
                 db.execute(
                     """UPDATE managed_documents SET filename=?, content_type=?,
-                    current_version=?, updated_at=? WHERE document_id=? AND deleted_at IS NULL""",
+                    current_version=?, updated_at=? "
+                    "WHERE document_id=? AND deleted_at IS NULL""",
                     (safe_name, media_type, version, now, str(document_id)),
                 )
         except Exception:
@@ -256,7 +265,8 @@ class DocumentStore:
         self.get(document_id)
         with self._connect() as db:
             rows = db.execute(
-                """SELECT version, storage_path, filename, content_type, size_bytes, sha256,
+                """SELECT version, storage_path, filename, content_type,
+                   size_bytes, sha256,
                    extraction_status, length(extracted_text) AS text_length, created_at
                    FROM managed_document_versions WHERE document_id=?
                    ORDER BY version DESC""",
@@ -280,7 +290,8 @@ class DocumentStore:
         self.get(document_id)
         with self._connect() as db:
             db.execute(
-                "UPDATE managed_documents SET deleted_at=?, updated_at=? WHERE document_id=?",
+                "UPDATE managed_documents SET deleted_at=?, updated_at=? "
+                "WHERE document_id=?",
                 (_now(), _now(), str(document_id)),
             )
 
@@ -290,11 +301,14 @@ class DocumentStore:
         with self._connect() as db:
             db.execute(
                 """UPDATE managed_document_versions SET extraction_status=?,
-                extracted_text=?, extraction_error=? WHERE document_id=? AND version=?""",
+                extracted_text=?, extraction_error=? "
+                "WHERE document_id=? AND version=?""",
                 (status, text, error, str(document_id), version),
             )
 
-    def extract(self, document_id: UUID, version: int | None = None) -> dict[str, object]:
+    def extract(
+        self, document_id: UUID, version: int | None = None
+    ) -> dict[str, object]:
         item = self.get(document_id) if version is None else self._version_row(
             str(document_id), version
         )
@@ -332,18 +346,24 @@ class DocumentStore:
                 extracted = ""
                 pages = []
                 status = "ocr_required"
-            self._set_extraction(document_id, int(item["version"]), status, extracted, None)
+            self._set_extraction(
+                document_id, int(item["version"]), status, extracted, None
+            )
         except Exception as exc:
             self._set_extraction(
                 document_id, int(item["version"]), "failed", "", type(exc).__name__
             )
-            raise DocumentError(f"Text extraction failed: {type(exc).__name__}") from exc
+            raise DocumentError(
+                f"Text extraction failed: {type(exc).__name__}"
+            ) from exc
         return {
             "document_id": str(document_id), "version": int(item["version"]),
             "status": status, "text": extracted, "pages": pages,
         }
 
-    def ocr(self, document_id: UUID, version: int | None = None, language: str = "eng") -> dict[str, object]:
+    def ocr(
+        self, document_id: UUID, version: int | None = None, language: str = "eng"
+    ) -> dict[str, object]:
         item = self.get(document_id) if version is None else self._version_row(
             str(document_id), version
         )
@@ -353,7 +373,8 @@ class DocumentStore:
             from PIL import Image
         except ImportError as exc:
             raise DocumentError(
-                "OCR dependencies are optional. Install the ocr extra and the Tesseract binary."
+                "OCR dependencies are optional. Install the ocr extra and "
+                "the Tesseract binary."
             ) from exc
         try:
             if str(item["content_type"]) == "application/pdf":
@@ -368,15 +389,27 @@ class DocumentStore:
                 for index, page in enumerate(pdf):
                     pix = page.get_pixmap(matrix=fitz.Matrix(2, 2), alpha=False)
                     image = Image.open(io.BytesIO(pix.tobytes("png")))
-                    pages.append({"page": index + 1, "text": pytesseract.image_to_string(image, lang=language)})
+                    pages.append(
+                        {
+                            "page": index + 1,
+                            "text": pytesseract.image_to_string(image, lang=language),
+                        }
+                    )
             else:
                 image = Image.open(io.BytesIO(data))
-                pages = [{"page": 1, "text": pytesseract.image_to_string(image, lang=language)}]
+                pages = [
+                    {
+                        "page": 1,
+                        "text": pytesseract.image_to_string(image, lang=language),
+                    }
+                ]
             extracted = "\n\n".join(
                 f"[Page {page['page']}]\n{page['text']}" for page in pages
             ).strip()
             self._set_extraction(
-                document_id, int(item["version"]), "ocr_complete" if extracted else "empty",
+                document_id,
+                int(item["version"]),
+                "ocr_complete" if extracted else "empty",
                 extracted, None,
             )
         except DocumentError:
@@ -392,7 +425,9 @@ class DocumentStore:
             "text": extracted, "pages": pages, "language": language,
         }
 
-    def search(self, project_id: UUID, query: str, limit: int = 30) -> list[dict[str, object]]:
+    def search(
+        self, project_id: UUID, query: str, limit: int = 30
+    ) -> list[dict[str, object]]:
         term = query.strip()
         if not term:
             return []
@@ -401,7 +436,11 @@ class DocumentStore:
             rows = db.execute(
                 """SELECT d.document_id, d.title, d.filename, d.content_type,
                    d.updated_at, v.version, v.sha256, v.extraction_status,
-                   substr(v.extracted_text, max(1, instr(lower(v.extracted_text), lower(?))-120), 320)
+                   substr(
+                       v.extracted_text,
+                       max(1, instr(lower(v.extracted_text), lower(?)) - 120),
+                       320
+                   )
                      AS excerpt
                    FROM managed_documents d JOIN managed_document_versions v
                    ON v.document_id=d.document_id AND v.version=d.current_version
@@ -414,7 +453,9 @@ class DocumentStore:
             ).fetchall()
         return [dict(row) for row in rows]
 
-    def analyze_technical(self, document_id: UUID, version: int | None = None) -> dict[str, object]:
+    def analyze_technical(
+        self, document_id: UUID, version: int | None = None
+    ) -> dict[str, object]:
         extraction = self.extract(document_id, version)
         text = str(extraction["text"])
         dimension_pattern = re.compile(
@@ -426,8 +467,14 @@ class DocumentStore:
             for match in dimension_pattern.finditer(text)
         ]
         terms = {
-            "structural": ["beam", "column", "slab", "foundation", "rebar", "steel", "بتن", "ستون", "تیر", "فونداسیون", "آرماتور"],
-            "architectural": ["plan", "elevation", "section", "facade", "floor", "پلان", "نما", "مقطع", "طبقه"],
+            "structural": [
+                "beam", "column", "slab", "foundation", "rebar", "steel",
+                "بتن", "ستون", "تیر", "فونداسیون", "آرماتور",
+            ],
+            "architectural": [
+                "plan", "elevation", "section", "facade", "floor",
+                "پلان", "نما", "مقطع", "طبقه",
+            ],
             "mechanical": ["duct", "pipe", "hvac", "مکانیک", "لوله", "کانال"],
             "electrical": ["circuit", "conduit", "panel", "برق", "مدار", "تابلو"],
         }
@@ -436,17 +483,25 @@ class DocumentStore:
             name for name, vocabulary in terms.items()
             if any(word.lower() in lower for word in vocabulary)
         ]
-        scale_matches = re.findall(r"(?i)\bscale\s*[:=]?\s*(1\s*[:/]\s*\d+)\b|مقیاس\s*[:=]?\s*(1\s*[:/]\s*\d+)", text)
+        scale_pattern = (
+            r"(?i)\bscale\s*[:=]?\s*(1\s*[:/]\s*\d+)\b"
+            r"|مقیاس\s*[:=]?\s*(1\s*[:/]\s*\d+)"
+        )
+        scale_matches = re.findall(scale_pattern, text)
         return {
             "document_id": str(document_id),
             "version": extraction["version"],
             "text_length": len(text),
             "detected_disciplines": categories,
             "dimensions_and_units": dimensions[:500],
-            "scales": [next(value for value in match if value) for match in scale_matches],
+            "scales": [
+                next(value for value in match if value)
+                for match in scale_matches
+            ],
             "page_count": len(extraction["pages"]),
             "limitations": [
                 "This is rule-based text analysis, not a certified engineering review.",
-                "Geometry, symbols, load paths, code compliance and drawing scale are not validated.",
+                "Geometry, symbols, load paths, code compliance and drawing scale "
+                "are not validated.",
             ],
         }
