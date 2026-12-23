@@ -726,3 +726,16 @@ secrets, and tested backup retention before exposing a hosted deployment.
 
 See [Phase 13 Runtime Infrastructure](docs/architecture/phase-13-infrastructure.md)
 for security boundaries, operational details, and remaining hardening work.
+
+
+Manage AI provider keys without placing them in shell history or process arguments:
+
+~~~bash
+wanger-academy infra key set openai-compatible
+wanger-academy infra key status openai-compatible
+wanger-academy infra key delete openai-compatible
+~~~
+
+The set command reads the key without echoing it and stores it in the operating
+system keyring. Script generation checks the keyring first and retains
+WANGER_AI_API_KEY as an environment-variable override.
