@@ -25,14 +25,14 @@
     "vertical": [1080, 1920], "square": [1080, 1080]
   };
 
-  window.renderStudio = async function (host) {
+  window.renderStudio = async function (host, initialProject) {
     const projects = await api("/api/projects");
     if (!projects.length) {
       host.innerHTML = panel(msg("استودیوی تدوین", "Editing studio"),
         '<div class="empty">' + msg("ابتدا یک پروژه ایجاد کنید.", "Create a project first.") + '</div>');
       return;
     }
-    let projectId = window.selectedProject || projects[0].id;
+    let projectId = initialProject || projects[0].id;
     let board = null;
     let workspace = null;
     let timelines = [];
@@ -71,7 +71,7 @@
         '<label>' + msg("مسیر فایل خروجی", "Output path") + '<input id="studio-output" value="renders/studio-output.mp4" maxlength="500"></label>' +
         '<label>' + msg("ترک نریشن تأییدشده", "Approved narration") + '<select id="studio-track"></select></label>' +
         '<label>' + msg("فایل صوتی تأییدحقوق‌شده", "Rights-cleared audio") + '<select id="studio-audio"></select></label></div>' +
-        '<div class="studio-toolbar"><button id="studio-render" class="primary">' + msg("ساخت خروجی و افزودن به صف", "Build export and queue render") + '</button><button id="studio-jobs">' + msg("وضعیت صف", "Refresh queue") + '</button></div>' +
+        '<div class="studio-toolbar"><button id="studio-render" class="primary">' + msg("ساخت خروجی و افزودن به صف", "Build export and queue render") + '</button><button id="studio-jobs">' + msg("وضعیت صف", "Refresh queue") + '</button><button id="studio-quality-check">' + msg("بررسی کیفیت فایل", "Inspect output quality") + '</button></div>' +
         '<div id="studio-render-result"></div><div id="studio-jobs-list"></div><div id="studio-quality"></div><div id="studio-preview"></div>')
     ].join("");
 
@@ -279,9 +279,7 @@
       } finally { button.disabled = false; }
     };
 
-    const qualityButton = document.createElement("button");
-    qualityButton.textContent = msg("بررسی کیفیت فایل", "Inspect output quality");
-    qualityButton.onclick = async () => {
+    $("#studio-quality-check").onclick = async () => {
       if (!lastOutput) {
         alert(msg("ابتدا یک خروجی در همین نشست بسازید.", "Create an export in this studio session first."));
         return;
@@ -299,7 +297,6 @@
         }
       } catch (error) { $("#studio-quality").textContent = error.message; }
     };
-    $("#studio-quality").append(qualityButton);
     await loadProject();
   };
 })();
