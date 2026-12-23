@@ -125,9 +125,14 @@ class EspeakNGProvider:
             raise ValueError("speed must be between 0.75 and 1.25")
         if request.tone not in {"neutral", "warm", "energetic"}:
             raise ValueError("tone must be neutral, warm, or energetic")
-        if type(request.words_per_minute) is not int or not 60 <= request.words_per_minute <= 300:
+        if (
+            type(request.words_per_minute) is not int
+            or not 60 <= request.words_per_minute <= 300
+        ):
             raise ValueError("words per minute must be an integer from 60 to 300")
-        if request.voice not in {item["id"] for item in self.list_voices(request.language)}:
+        if request.voice not in {
+            item["id"] for item in self.list_voices(request.language)
+        }:
             raise ValueError("selected voice is not available for this language")
 
         speed = max(80, min(450, round(request.words_per_minute * request.speed)))
@@ -160,7 +165,9 @@ class EspeakNGProvider:
                     f"Local speech synthesis failed: {type(exc).__name__}"
                 ) from exc
             if completed.returncode != 0 or not os.path.isfile(output):
-                detail = (completed.stderr or "eSpeak NG did not create a WAV file")[-500:]
+                detail = (
+                    completed.stderr or "eSpeak NG did not create a WAV file"
+                )[-500:]
                 raise TTSSynthesisError(f"Local speech synthesis failed: {detail}")
             try:
                 with wave.open(output, "rb") as audio:
@@ -171,7 +178,9 @@ class EspeakNGProvider:
                     duration_ms = math.ceil(frame_count * 1000 / sample_rate)
                 audio_bytes = open(output, "rb").read()
             except (OSError, wave.Error, ValueError) as exc:
-                raise TTSSynthesisError("eSpeak NG produced an invalid WAV file.") from exc
+                raise TTSSynthesisError(
+                    "eSpeak NG produced an invalid WAV file."
+                ) from exc
 
         return SpeechSynthesisResult(
             provider_id=self.provider_id,
