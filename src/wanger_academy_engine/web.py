@@ -12,6 +12,21 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
+from wanger_academy_engine.citation_repositories import CitationRepository
+from wanger_academy_engine.citation_services import CitationService
+from wanger_academy_engine.claim_repositories import ClaimRepository
+from wanger_academy_engine.narration_models import NarrationStatus
+from wanger_academy_engine.narration_repositories import NarrationRepository
+from wanger_academy_engine.narration_services import NarrationService
+from wanger_academy_engine.planning_repositories import ContentPlanningRepository
+from wanger_academy_engine.quality_services import EditorialQualityService
+from wanger_academy_engine.script_models import ScriptDraftStatus
+from wanger_academy_engine.script_repositories import ScriptDevelopmentRepository
+from wanger_academy_engine.script_services import ScriptDevelopmentService
+from wanger_academy_engine.visual_models import VisualAssetType
+from wanger_academy_engine.visual_repositories import VisualRepository
+from wanger_academy_engine.visual_services import VisualPlanningService
+
 from wanger_academy_engine.infrastructure import (
     APIKeyStore,
     AuthenticationError,
@@ -122,6 +137,75 @@ class BlockerResolve(BaseModel):
     resolution_note: str = Field(min_length=1, max_length=1000)
 
 
+class SectionUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str | None = Field(default=None, min_length=1, max_length=300)
+    body: str | None = Field(default=None, max_length=200000)
+    position: int | None = Field(default=None, ge=0, le=10000)
+
+
+class ScriptCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    plan_id: UUID
+
+
+class ScriptStatusChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: ScriptDraftStatus
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class RevisionCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    change_note: str | None = Field(default=None, max_length=1000)
+
+
+class StoryboardCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    script_id: UUID
+    title: str = Field(min_length=1, max_length=300)
+
+
+class SceneCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    section_id: UUID
+    scene_key: str = Field(min_length=1, max_length=100)
+    title: str = Field(min_length=1, max_length=300)
+    visual_brief: str = Field(min_length=1, max_length=4000)
+    shot_type: str = Field(default="medium", min_length=1, max_length=100)
+    animation_brief: str | None = Field(default=None, max_length=4000)
+    narration_cue: str | None = Field(default=None, max_length=2000)
+    position: int = Field(default=0, ge=0, le=10000)
+
+
+class NarrationCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    revision_id: UUID
+    words_per_minute: int = Field(default=130, ge=30, le=300)
+
+
+class NarrationTimingUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    start_ms: int = Field(ge=0)
+    end_ms: int = Field(gt=0)
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class NarrationStatusChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: NarrationStatus
+    note: str | None = Field(default=None, max_length=1000)
+
+
 class ProjectUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -189,6 +273,20 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     projects = ProjectService(ProjectRepository(database_path))
     research = ResearchService(ResearchSourceRepository(database_path))
     workflow = WorkflowService(WorkflowRepository(database_path))
+    planning_repository = ContentPlanningRepository(database_path)
+    citation_repository = CitationRepository(database_path)
+    citation_service = CitationService(
+        citation_repository,
+        ClaimRepository(database_path),
+        ResearchSourceRepository(database_path),
+    )
+    script_service = ScriptDevelopmentService(
+        ScriptDevelopmentRepository(database_path), planning_repository
+    )
+    visual_repository = VisualRepository(database_path)
+    visual_service = VisualPlanningService(visual_repository)
+    narration_service = NarrationService(NarrationRepository(database_path))
+    quality_service = EditorialQualityService(citation_repository)
     domain_database = (
         Path(database_path) if database_path is not None else default_database_path()
     )
@@ -730,6 +828,481 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 offset=offset,
             )
         ]
+
+
+
+    # Product workspace APIs. These deliberately delegate all domain rules to
+    # the existing services; HTTP handlers only validate ownership and shape.
+    def _project_or_404(project_id: UUID):
+        project = projects.get_project(project_id)
+        if project is None:
+            raise HTTPException(status_code=404, detail="Project not found")
+        return project
+
+    def _document_or_404(document_id: UUID):
+        document = citation_service.get_document(document_id)
+        if document is None:
+            raise HTTPException(status_code=404, detail="Document not found")
+        return document
+
+    @app.get("/api/projects/{project_id}/workspace")
+    def project_workspace(project_id: UUID):
+        project = _project_or_404(project_id)
+        documents = citation_service.list_documents(project_id)
+        scripts = script_service.list_for_project(project_id)
+        assets = visual_service.list_assets(project_id)
+        tracks = narration_service.list_tracks(project_id)
+        plans = planning_repository.list_plans(project_id)
+        return {
+            "project": _project_json(
+                project, workflow.progress(project_id)["progress_percent"]
+            ),
+            "plans": [
+                {
+                    "id": str(item.plan_id),
+                    "title": item.title,
+                    "language": item.language,
+                    "status": item.status.value,
+                }
+                for item in plans
+            ],
+            "documents": [
+                {
+                    "id": str(item.document_id),
+                    "title": item.title,
+                    "language": item.language,
+                    "type": item.document_type.value,
+                    "updated_at": item.updated_at.isoformat(),
+                    "sections": len(citation_service.list_sections(item.document_id)),
+                }
+                for item in documents
+            ],
+            "scripts": [
+                {
+                    "id": str(item.script_id),
+                    "plan_id": str(item.plan_id),
+                    "document_id": str(item.document_id),
+                    "status": item.status.value,
+                    "updated_at": item.updated_at.isoformat(),
+                }
+                for item in scripts
+            ],
+            "storyboards": [
+                {
+                    "id": str(item.storyboard_id),
+                    "script_id": str(item.script_id),
+                    "title": item.title,
+                    "language": item.language,
+                    "status": item.status.value,
+                }
+                for script in scripts
+                for item in _storyboards_for_script(script.script_id)
+            ],
+            "assets": [
+                {
+                    "id": str(item.asset_id),
+                    "title": item.title,
+                    "type": item.asset_type.value,
+                    "rights_status": item.rights_status.value,
+                    "sha256": item.sha256,
+                }
+                for item in assets
+            ],
+            "narration_tracks": [
+                {
+                    "id": str(item.track_id),
+                    "revision_id": str(item.revision_id),
+                    "title": item.title,
+                    "language": item.language,
+                    "status": item.status.value,
+                }
+                for item in tracks
+            ],
+        }
+
+    def _storyboards_for_script(script_id: UUID):
+        return visual_repository.list_storyboards(script_id)
+
+    @app.get("/api/projects/{project_id}/documents")
+    def project_documents(project_id: UUID):
+        _project_or_404(project_id)
+        return [
+            {
+                "id": str(item.document_id),
+                "title": item.title,
+                "language": item.language,
+                "type": item.document_type.value,
+                "updated_at": item.updated_at.isoformat(),
+            }
+            for item in citation_service.list_documents(project_id)
+        ]
+
+    @app.get("/api/documents/{document_id}")
+    def get_document_workspace(document_id: UUID):
+        document = _document_or_404(document_id)
+        sections = citation_service.list_sections(document_id)
+        return {
+            "document": {
+                "id": str(document.document_id),
+                "project_id": str(document.project_id),
+                "title": document.title,
+                "language": document.language,
+                "type": document.document_type.value,
+            },
+            "sections": [
+                {
+                    "id": str(section.section_id),
+                    "key": section.section_key,
+                    "title": section.title,
+                    "body": section.body,
+                    "position": section.position,
+                    "citations": [
+                        {
+                            "id": str(citation.citation_id),
+                            "claim_id": str(citation.claim_id),
+                            "locator": citation.locator,
+                            "note": citation.note,
+                        }
+                        for citation in citation_service.list_citations(
+                            section.section_id
+                        )
+                    ],
+                }
+                for section in sections
+            ],
+            "revisions": [
+                {
+                    "id": str(item.revision_id),
+                    "number": item.revision_number,
+                    "created_at": item.created_at.isoformat(),
+                    "change_note": item.change_note,
+                }
+                for item in citation_service.list_revisions(document_id)
+            ],
+        }
+
+    @app.patch("/api/sections/{section_id}")
+    def update_document_section(section_id: UUID, payload: SectionUpdate):
+        section = citation_repository.get_section(section_id)
+        if section is None:
+            raise HTTPException(status_code=404, detail="Section not found")
+        _document_or_404(section.document_id)
+        try:
+            updated = citation_service.update_section(
+                section_id,
+                title=payload.title,
+                body=payload.body,
+                position=payload.position,
+            )
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {
+            "id": str(updated.section_id),
+            "title": updated.title,
+            "body": updated.body,
+            "position": updated.position,
+        }
+
+    @app.post("/api/documents/{document_id}/revisions", status_code=201)
+    def create_document_revision(document_id: UUID, payload: RevisionCreate):
+        _document_or_404(document_id)
+        try:
+            revision = citation_service.create_revision(
+                document_id, change_note=payload.change_note
+            )
+        except (TypeError, ValueError, LookupError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {
+            "id": str(revision.revision_id),
+            "number": revision.revision_number,
+            "created_at": revision.created_at.isoformat(),
+        }
+
+    @app.get("/api/revisions/{revision_id}/quality")
+    def revision_quality(revision_id: UUID):
+        revision = citation_service.get_revision(revision_id)
+        if revision is None:
+            raise HTTPException(status_code=404, detail="Revision not found")
+        try:
+            report = quality_service.review(revision_id)
+        except (ValueError, LookupError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {
+            "revision_id": str(report.revision_id),
+            "word_count": report.word_count,
+            "estimated_minutes": report.estimated_minutes,
+            "findings": [
+                {
+                    "code": item.code,
+                    "severity": item.severity,
+                    "message": item.message,
+                    "section_key": item.section_key,
+                }
+                for item in report.findings
+            ],
+        }
+
+    @app.get("/api/projects/{project_id}/scripts")
+    def project_scripts(project_id: UUID):
+        _project_or_404(project_id)
+        return [
+            {
+                "id": str(item.script_id),
+                "plan_id": str(item.plan_id),
+                "document_id": str(item.document_id),
+                "status": item.status.value,
+                "history": list(script_service.history(item.script_id)),
+            }
+            for item in script_service.list_for_project(project_id)
+        ]
+
+    @app.post("/api/projects/{project_id}/scripts", status_code=201)
+    def create_project_script(project_id: UUID, payload: ScriptCreate):
+        _project_or_404(project_id)
+        plan = next(
+            (
+                item
+                for item in planning_repository.list_plans(project_id)
+                if item.plan_id == payload.plan_id
+            ),
+            None,
+        )
+        if plan is None:
+            raise HTTPException(status_code=404, detail="Content plan not found")
+        try:
+            script = script_service.create_from_plan(payload.plan_id)
+        except (LookupError, TypeError, ValueError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {
+            "id": str(script.script_id),
+            "document_id": str(script.document_id),
+            "status": script.status.value,
+        }
+
+    @app.patch("/api/projects/{project_id}/scripts/{script_id}")
+    def change_project_script_status(
+        project_id: UUID, script_id: UUID, payload: ScriptStatusChange
+    ):
+        _project_or_404(project_id)
+        script = script_service.get(script_id)
+        if script is None or script not in script_service.list_for_project(project_id):
+            raise HTTPException(status_code=404, detail="Script not found")
+        try:
+            updated = script_service.set_status(
+                script_id, payload.status, note=payload.note
+            )
+        except (LookupError, TypeError, ValueError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"id": str(updated.script_id), "status": updated.status.value}
+
+    @app.get("/api/projects/{project_id}/storyboards")
+    def project_storyboards(project_id: UUID):
+        _project_or_404(project_id)
+        return [
+            {
+                "id": str(board.storyboard_id),
+                "script_id": str(board.script_id),
+                "title": board.title,
+                "language": board.language,
+                "status": board.status.value,
+            }
+            for script in script_service.list_for_project(project_id)
+            for board in visual_repository.list_storyboards(script.script_id)
+        ]
+
+    @app.post("/api/projects/{project_id}/storyboards", status_code=201)
+    def create_project_storyboard(project_id: UUID, payload: StoryboardCreate):
+        _project_or_404(project_id)
+        script = script_service.get(payload.script_id)
+        if script is None or script not in script_service.list_for_project(project_id):
+            raise HTTPException(status_code=404, detail="Script not found")
+        try:
+            board = visual_service.create_storyboard(payload.script_id, payload.title)
+        except (LookupError, TypeError, ValueError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"id": str(board.storyboard_id), "title": board.title}
+
+    @app.get("/api/storyboards/{storyboard_id}")
+    def get_storyboard_workspace(storyboard_id: UUID):
+        board = visual_service.get_storyboard(storyboard_id)
+        if board is None:
+            raise HTTPException(status_code=404, detail="Storyboard not found")
+        _project_or_404(board.project_id)
+        return {
+            "id": str(board.storyboard_id),
+            "project_id": str(board.project_id),
+            "title": board.title,
+            "status": board.status.value,
+            "scenes": [
+                {
+                    "id": str(scene.scene_id),
+                    "section_id": str(scene.section_id),
+                    "key": scene.scene_key,
+                    "title": scene.title,
+                    "visual_brief": scene.visual_brief,
+                    "shot_type": scene.shot_type,
+                    "animation_brief": scene.animation_brief,
+                    "narration_cue": scene.narration_cue,
+                    "position": scene.position,
+                }
+                for scene in visual_service.list_scenes(storyboard_id)
+            ],
+            "readiness": list(visual_service.readiness(storyboard_id)),
+        }
+
+    @app.post("/api/storyboards/{storyboard_id}/scenes", status_code=201)
+    def create_storyboard_scene(storyboard_id: UUID, payload: SceneCreate):
+        board = visual_service.get_storyboard(storyboard_id)
+        if board is None:
+            raise HTTPException(status_code=404, detail="Storyboard not found")
+        _project_or_404(board.project_id)
+        try:
+            scene = visual_service.add_scene(
+                storyboard_id,
+                payload.section_id,
+                scene_key=payload.scene_key,
+                title=payload.title,
+                visual_brief=payload.visual_brief,
+                shot_type=payload.shot_type,
+                animation_brief=payload.animation_brief,
+                narration_cue=payload.narration_cue,
+                position=payload.position,
+            )
+        except (LookupError, TypeError, ValueError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"id": str(scene.scene_id), "key": scene.scene_key}
+
+    @app.get("/api/projects/{project_id}/narration")
+    def project_narration(project_id: UUID):
+        _project_or_404(project_id)
+        return [
+            {
+                "id": str(track.track_id),
+                "revision_id": str(track.revision_id),
+                "title": track.title,
+                "language": track.language,
+                "status": track.status.value,
+                "segments": len(narration_service.list_segments(track.track_id)),
+                "readiness": [
+                    {
+                        "code": item.code,
+                        "severity": item.severity,
+                        "message": item.message,
+                    }
+                    for item in narration_service.readiness(track.track_id)
+                ],
+            }
+            for track in narration_service.list_tracks(project_id)
+        ]
+
+    @app.post("/api/projects/{project_id}/narration", status_code=201)
+    def create_project_narration(project_id: UUID, payload: NarrationCreate):
+        _project_or_404(project_id)
+        revision = citation_service.get_revision(payload.revision_id)
+        if revision is None:
+            raise HTTPException(status_code=404, detail="Revision not found")
+        document = _document_or_404(revision.document_id)
+        if document.project_id != project_id:
+            raise HTTPException(status_code=404, detail="Revision not found")
+        try:
+            track = narration_service.create_track(
+                payload.revision_id, words_per_minute=payload.words_per_minute
+            )
+        except (LookupError, TypeError, ValueError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"id": str(track.track_id), "status": track.status.value}
+
+    @app.get("/api/narration/{track_id}")
+    def get_narration_workspace(track_id: UUID):
+        track = narration_service.get_track(track_id)
+        if track is None:
+            raise HTTPException(status_code=404, detail="Narration track not found")
+        _project_or_404(track.project_id)
+        return {
+            "id": str(track.track_id),
+            "title": track.title,
+            "language": track.language,
+            "status": track.status.value,
+            "segments": [
+                {
+                    "id": str(item.segment_id),
+                    "section_key": item.section_key,
+                    "title": item.title,
+                    "text": item.text,
+                    "position": item.position,
+                    "start_ms": item.start_ms,
+                    "end_ms": item.end_ms,
+                    "timing_source": item.timing_source,
+                }
+                for item in narration_service.list_segments(track_id)
+            ],
+            "readiness": [
+                {
+                    "code": item.code,
+                    "severity": item.severity,
+                    "message": item.message,
+                }
+                for item in narration_service.readiness(track_id)
+            ],
+        }
+
+    @app.patch("/api/narration/{track_id}/segments/{segment_id}/timing")
+    def update_narration_timing(
+        track_id: UUID, segment_id: UUID, payload: NarrationTimingUpdate
+    ):
+        track = narration_service.get_track(track_id)
+        if track is None:
+            raise HTTPException(status_code=404, detail="Narration track not found")
+        _project_or_404(track.project_id)
+        segment = next(
+            (
+                item
+                for item in narration_service.list_segments(track_id)
+                if item.segment_id == segment_id
+            ),
+            None,
+        )
+        if segment is None:
+            raise HTTPException(status_code=404, detail="Narration segment not found")
+        try:
+            updated = narration_service.set_timing(
+                segment_id, payload.start_ms, payload.end_ms, note=payload.note
+            )
+        except (LookupError, TypeError, ValueError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"id": str(updated.segment_id), "start_ms": updated.start_ms, "end_ms": updated.end_ms}
+
+    @app.patch("/api/narration/{track_id}/status")
+    def update_narration_status(
+        track_id: UUID, payload: NarrationStatusChange
+    ):
+        track = narration_service.get_track(track_id)
+        if track is None:
+            raise HTTPException(status_code=404, detail="Narration track not found")
+        _project_or_404(track.project_id)
+        try:
+            updated = narration_service.set_status(
+                track_id, payload.status, note=payload.note
+            )
+        except (LookupError, TypeError, ValueError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"id": str(updated.track_id), "status": updated.status.value}
+
+    @app.get("/api/narration/{track_id}/subtitles")
+    def export_narration_subtitles(track_id: UUID, format: str = "srt"):
+        track = narration_service.get_track(track_id)
+        if track is None:
+            raise HTTPException(status_code=404, detail="Narration track not found")
+        _project_or_404(track.project_id)
+        if format not in {"srt", "vtt"}:
+            raise HTTPException(status_code=422, detail="format must be srt or vtt")
+        try:
+            content = narration_service.export_subtitles(
+                track_id, subtitle_format=format
+            )
+        except (LookupError, TypeError, ValueError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"format": format, "content": content}
 
     static_dir = Path(__file__).with_name("web_static")
     app.mount("/static", StaticFiles(directory=static_dir), name="static")
