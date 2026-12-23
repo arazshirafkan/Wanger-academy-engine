@@ -213,6 +213,7 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
                 f"characters {item['start_offset']}-{item['end_offset']}"
             )
             print(f"Extraction method: {item['extraction_method']}")
+            print(f"Confidence rationale: {item['confidence_rationale']}")
             print(f"Statement: {item['statement']}")
             print(f"Canonical claim: {item['canonical_claim_id'] or '-'}")
             return 0
