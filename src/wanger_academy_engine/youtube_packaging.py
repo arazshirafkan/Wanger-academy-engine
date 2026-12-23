@@ -4,6 +4,7 @@ This module deliberately does not upload or publish. It creates a reviewable,
 content-addressed release directory from a verified local render and editor
 metadata. Network publishing is a separate, approval-gated adapter.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -23,8 +24,21 @@ YOUTUBE_DESCRIPTION_LIMIT = 5000
 YOUTUBE_TAG_LIMIT = 500
 YOUTUBE_TAG_COUNT_LIMIT = 30
 YOUTUBE_CATEGORIES = {
-    "1", "2", "10", "15", "17", "19", "20", "22",
-    "23", "24", "25", "26", "27", "28", "29",
+    "1",
+    "2",
+    "10",
+    "15",
+    "17",
+    "19",
+    "20",
+    "22",
+    "23",
+    "24",
+    "25",
+    "26",
+    "27",
+    "28",
+    "29",
 }
 
 class ReleasePackageError(ValueError):
@@ -113,9 +127,8 @@ def _validate_metadata(metadata: dict[str, Any]) -> dict[str, Any]:
         raise ReleasePackageError("chapters must be a list")
     previous = -1
     for chapter in chapters:
-        if (
-            not isinstance(chapter, dict)
-            or not isinstance(chapter.get("start_seconds"), int)
+        if not isinstance(chapter, dict) or not isinstance(
+            chapter.get("start_seconds"), int
         ):
             raise ReleasePackageError(
                 "each chapter needs integer start_seconds and title"
@@ -213,9 +226,7 @@ def build_release_package(
             raise ReleasePackageError("subtitle must use .srt or .vtt extension")
         subtitle_name = "subtitles" + subtitle.suffix.lower()
         subtitle_type = (
-            "text/vtt"
-            if subtitle.suffix.lower() == ".vtt"
-            else "application/x-subrip"
+            "text/vtt" if subtitle.suffix.lower() == ".vtt" else "application/x-subrip"
         )
         files[subtitle_name] = {
             "source": subtitle,
@@ -244,11 +255,7 @@ def build_release_package(
             "language": render.get("language"),
         },
         "files": {
-            name: {
-                key: value
-                for key, value in info.items()
-                if key != "source"
-            }
+            name: {key: value for key, value in info.items() if key != "source"}
             for name, info in sorted(files.items())
         },
     }
@@ -277,9 +284,7 @@ def build_release_package(
             normalized["description"], encoding="utf-8", newline="\n"
         )
         review_text = "# Release review checklist\n\n" + "\n".join(checklist) + "\n"
-        (temp / "REVIEW.md").write_text(
-            review_text, encoding="utf-8", newline="\n"
-        )
+        (temp / "REVIEW.md").write_text(review_text, encoding="utf-8", newline="\n")
         # Atomic directory publication; rename never replaces an existing target.
         os.rename(temp, output)
     except FileExistsError as exc:
