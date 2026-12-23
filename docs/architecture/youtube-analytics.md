@@ -76,14 +76,15 @@ canonical serialization of the ordered imported data rows.
 
 The initial recommendation engine is deterministic and deliberately modest:
 
-- A CTR decrease of at least one percentage point with at least 100 later-period
-  impressions suggests reviewing title/thumbnail clarity and the audience
-  promise.
+- A CTR decrease of at least one percentage point with at least 100
+  impressions in both periods suggests reviewing title/thumbnail clarity and
+  the audience promise.
 - An average-view-percentage decrease of at least five points with at least
-  100 later-period views suggests inspecting the opening, pacing, and
+  100 views in both periods suggests inspecting the opening, pacing, and
   chapter-to-promise match.
-- A view decrease greater than 30% suggests checking impressions, traffic
-  sources, publication age, and seasonality before drawing conclusions.
+- A view decrease greater than 30% with at least 100 views in both periods
+  suggests checking impressions, traffic sources, publication age, and
+  seasonality before drawing conclusions.
 
 These are investigation prompts, not causal findings, scientific assessments,
 or automatic edits. Small samples and unavailable metrics do not trigger the
