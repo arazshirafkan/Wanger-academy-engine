@@ -482,6 +482,7 @@ def test_start_upload_reconciles_exact_remote_result_before_duplicate_creation(
     assert state.status == "uploaded"
     assert state.video_id == "already-created-video"
 
+
 def test_api_retry_does_not_retry_permission_denied(monkeypatch):
     from wanger_academy_engine import youtube_publishing
 
