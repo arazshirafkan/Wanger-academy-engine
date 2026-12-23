@@ -4,8 +4,8 @@ Reports are explicit, read-only API snapshots. They are stored independently
 from daily performance totals because their dimensions and aggregation rules
 are not interchangeable with per-video/day analytics.
 """
-# fmt: off
 from __future__ import annotations
+# fmt: off
 
 import hashlib
 import json
