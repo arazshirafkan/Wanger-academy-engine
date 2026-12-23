@@ -2103,7 +2103,7 @@ def _migrate_v15_to_v16(connection: sqlite3.Connection) -> None:
 def _migrate_v16_to_v17(connection: sqlite3.Connection) -> None:
     """Add immutable, provenance-linked YouTube analytics snapshots."""
     connection.execute("""
-        CREATE TABLE youtube_analytics_snapshots (
+        CREATE TABLE IF NOT EXISTS youtube_analytics_snapshots (
             report_id TEXT PRIMARY KEY,
             project_id TEXT,
             channel_id TEXT NOT NULL,
@@ -2130,15 +2130,15 @@ def _migrate_v16_to_v17(connection: sqlite3.Connection) -> None:
         )
     """)
     connection.execute("""
-        CREATE INDEX idx_youtube_analytics_project_period
+        CREATE INDEX IF NOT EXISTS idx_youtube_analytics_project_period
         ON youtube_analytics_snapshots(project_id, period_start, period_end)
     """)
     connection.execute("""
-        CREATE INDEX idx_youtube_analytics_video_period
+        CREATE INDEX IF NOT EXISTS idx_youtube_analytics_video_period
         ON youtube_analytics_snapshots(video_id, period_start, period_end)
     """)
     connection.execute("""
-        CREATE TABLE youtube_analytics_daily_metrics (
+        CREATE TABLE IF NOT EXISTS youtube_analytics_daily_metrics (
             row_id TEXT PRIMARY KEY,
             report_id TEXT NOT NULL,
             day TEXT NOT NULL,
@@ -2152,7 +2152,7 @@ def _migrate_v16_to_v17(connection: sqlite3.Connection) -> None:
         )
     """)
     connection.execute("""
-        CREATE INDEX idx_youtube_analytics_daily_video
+        CREATE INDEX IF NOT EXISTS idx_youtube_analytics_daily_video
         ON youtube_analytics_daily_metrics(video_id, day, report_id)
     """)
     for table in (
@@ -2160,14 +2160,14 @@ def _migrate_v16_to_v17(connection: sqlite3.Connection) -> None:
         "youtube_analytics_daily_metrics",
     ):
         connection.execute(f"""
-            CREATE TRIGGER {table}_no_update
+            CREATE TRIGGER IF NOT EXISTS {table}_no_update
             BEFORE UPDATE ON {table}
             BEGIN
                 SELECT RAISE(ABORT, '{table} are immutable snapshots');
             END
         """)
         connection.execute(f"""
-            CREATE TRIGGER {table}_no_delete
+            CREATE TRIGGER IF NOT EXISTS {table}_no_delete
             BEFORE DELETE ON {table}
             BEGIN
                 SELECT RAISE(ABORT, '{table} are immutable snapshots');
