@@ -27,6 +27,10 @@ def add_youtube_parser(commands: argparse._SubParsersAction) -> None:
     start.add_argument("--visibility", choices=("private", "unlisted", "public"), default="private")
     start.add_argument("--approve", action="store_true", help="explicitly approve this release and visibility")
     start.add_argument("--account-key", default="default", help="OS keyring account label")
+    start.add_argument(
+        "--schedule-at",
+        help="future RFC3339 publication time; upload remains private until then",
+    )
 
 
 def handle_youtube_command(args: argparse.Namespace) -> int:
@@ -40,7 +44,14 @@ def handle_youtube_command(args: argparse.Namespace) -> int:
                 raise ValueError("OAuth client secrets must be an existing regular, non-symlink file")
             credentials = GoogleYouTubeProvider.authenticate(str(args.client_secrets), args.account_key)
             provider = GoogleYouTubeProvider(credentials)
-            state = start_upload(args.package, args.state_db, provider, approved=True, visibility=args.visibility)
+            state = start_upload(
+                args.package,
+                args.state_db,
+                provider,
+                approved=True,
+                visibility=args.visibility,
+                schedule_at=args.schedule_at,
+            )
             print(f"Upload status: {state.status}")
             print(f"YouTube video ID: {state.video_id}")
             return 0 if state.status == "uploaded" else 2
