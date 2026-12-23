@@ -244,6 +244,15 @@ def test_candidate_conflict_recommendation_persistence_and_review(tmp_path):
         )
         == canonical_claim.claim_id
     )
+    with sqlite3.connect(database) as connection:
+        promotion_events = connection.execute(
+            """
+            SELECT COUNT(*) FROM smart_research_review_events
+            WHERE entity_id = ? AND decision = 'promote'
+            """,
+            (str(accepted_candidate_id),),
+        ).fetchone()[0]
+    assert promotion_events == 1
 
 
 def test_review_rejects_invalid_decisions_and_empty_notes(tmp_path):
