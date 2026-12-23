@@ -306,6 +306,17 @@ class IdentityStore:
         if role not in _ROLE_PERMISSIONS or role == "owner":
             raise ValueError("unsupported role or owner promotion")
         with self._connect() as db:
+            current = db.execute(
+                "SELECT role,active FROM accounts WHERE user_id=?", (user_id,)
+            ).fetchone()
+            if current is None:
+                raise LookupError("account not found")
+            if current["role"] == "owner" and current["active"]:
+                active_owners = db.execute(
+                    "SELECT COUNT(*) FROM accounts WHERE role='owner' AND active=1"
+                ).fetchone()[0]
+                if active_owners <= 1:
+                    raise ValueError("the last active owner cannot be demoted")
             cursor = db.execute("UPDATE accounts SET role=? WHERE user_id=?", (role, user_id))
             if cursor.rowcount != 1:
                 raise LookupError("account not found")
@@ -316,6 +327,17 @@ class IdentityStore:
             )
     def set_account_active(self, user_id: str, active: bool) -> None:
         with self._connect() as db:
+            current = db.execute(
+                "SELECT role,active FROM accounts WHERE user_id=?", (user_id,)
+            ).fetchone()
+            if current is None:
+                raise LookupError("account not found")
+            if not active and current["role"] == "owner" and current["active"]:
+                active_owners = db.execute(
+                    "SELECT COUNT(*) FROM accounts WHERE role='owner' AND active=1"
+                ).fetchone()[0]
+                if active_owners <= 1:
+                    raise ValueError("the last active owner cannot be disabled")
             cursor = db.execute(
                 "UPDATE accounts SET active=? WHERE user_id=?",
                 (int(active), user_id),
