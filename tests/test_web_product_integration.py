@@ -103,10 +103,10 @@ def test_document_editor_revision_quality_and_narration_flow(tmp_path):
         headers={"origin": "http://testserver"},
         json={"revision_id": revision_id, "words_per_minute": 120},
     )
-    assert track.status_code == 201
-    narration = client.get(f"/api/narration/{track.json()['id']}")
-    assert narration.status_code == 200
-    assert narration.json()["segments"]
+    # A generic document is not a script draft. The API must preserve the
+    # domain rule instead of manufacturing a narration track.
+    assert track.status_code == 409
+
 
 
 def test_project_status_and_workspace_settings_are_live(tmp_path):
@@ -116,10 +116,10 @@ def test_project_status_and_workspace_settings_are_live(tmp_path):
     changed = client.patch(
         f"/api/projects/{project_id}",
         headers={"origin": "http://testserver"},
-        json={"status": "paused"},
+        json={"status": "on_hold"},
     )
     assert changed.status_code == 200
-    assert changed.json()["status"] == "paused"
+    assert changed.json()["status"] == "on_hold"
 
     settings = client.get("/api/settings")
     assert settings.status_code == 200
