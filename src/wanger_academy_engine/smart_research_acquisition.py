@@ -32,7 +32,9 @@ class _PinnedHTTPSConnection(http.client.HTTPSConnection):
     """HTTPS connection pinned to a prevalidated public IP address."""
 
     def __init__(self, host: str, address: str, timeout: float) -> None:
-        super().__init__(host, port=443, timeout=timeout, context=ssl.create_default_context())
+        super().__init__(
+            host, port=443, timeout=timeout, context=ssl.create_default_context()
+        )
         self._address = address
 
     def connect(self) -> None:
@@ -53,15 +55,21 @@ def _public_ip_for_host(
     try:
         records = resolver(host, 443, type=socket.SOCK_STREAM)
     except OSError as exc:
-        raise PDFDownloadError(f"Could not resolve permitted repository host: {exc}") from exc
+        raise PDFDownloadError(
+            f"Could not resolve permitted repository host: {exc}"
+        ) from exc
     addresses = []
     for record in records:
         try:
             address = ipaddress.ip_address(record[4][0])
         except (IndexError, ValueError) as exc:
-            raise PDFDownloadError("Repository DNS returned an invalid address") from exc
+            raise PDFDownloadError(
+                "Repository DNS returned an invalid address"
+            ) from exc
         if not address.is_global:
-            raise PDFDownloadError("Repository host resolved to a non-public IP address")
+            raise PDFDownloadError(
+                "Repository host resolved to a non-public IP address"
+            )
         addresses.append(str(address))
     if not addresses:
         raise PDFDownloadError("Repository host did not resolve to a public IP address")
@@ -106,7 +114,8 @@ def download_open_access_pdf(
         or not parsed.path.lower().endswith(".pdf")
     ):
         raise PDFDownloadError(
-            "Only direct HTTPS PDF URLs on approved open-access repository hosts are allowed"
+            "Only direct HTTPS PDF URLs on approved open-access "
+            "repository hosts are allowed"
         )
 
     address = _public_ip_for_host(host, resolver or socket.getaddrinfo)
@@ -128,17 +137,22 @@ def download_open_access_pdf(
         response = connection.getresponse()
         if response.status != 200:
             raise PDFDownloadError(
-                f"Repository returned HTTP {response.status}; redirects are not followed"
+                f"Repository returned HTTP {response.status}; "
+                "redirects are not followed"
             )
         content_type = (response.getheader("Content-Type") or "").split(";", 1)[0]
         if content_type.strip().lower() != "application/pdf":
-            raise PDFDownloadError("Repository response is not an application/pdf document")
+            raise PDFDownloadError(
+                "Repository response is not an application/pdf document"
+            )
         content_length = response.getheader("Content-Length")
         if content_length is not None:
             try:
                 declared_size = int(content_length)
             except ValueError as exc:
-                raise PDFDownloadError("Repository returned an invalid Content-Length") from exc
+                raise PDFDownloadError(
+                    "Repository returned an invalid Content-Length"
+                ) from exc
             if declared_size < 1 or declared_size > max_bytes:
                 raise PDFDownloadError("PDF exceeds the configured download size limit")
         payload = bytearray()
@@ -148,9 +162,13 @@ def download_open_access_pdf(
                 break
             payload.extend(chunk)
             if len(payload) > max_bytes:
-                raise PDFDownloadError("PDF exceeded the configured download size limit")
+                raise PDFDownloadError(
+                    "PDF exceeded the configured download size limit"
+                )
         if not payload or b"%PDF-" not in payload[:1024]:
-            raise PDFDownloadError("Repository response does not contain a valid PDF header")
+            raise PDFDownloadError(
+                "Repository response does not contain a valid PDF header"
+            )
         return bytes(payload)
     except PDFDownloadError:
         raise
