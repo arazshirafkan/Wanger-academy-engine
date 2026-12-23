@@ -777,9 +777,7 @@ class ResourceLimits:
     def __post_init__(self) -> None:
         if not 1 <= self.max_parallel_jobs <= 64:
             raise ValueError("max_parallel_jobs must be between 1 and 64")
-        if min(
-            self.max_input_bytes, self.max_output_bytes, self.max_job_seconds
-        ) <= 0:
+        if min(self.max_input_bytes, self.max_output_bytes, self.max_job_seconds) <= 0:
             raise ValueError("resource limits must be positive")
 
 
