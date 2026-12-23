@@ -286,6 +286,7 @@ class GoogleYouTubeProvider:
 
     def _request(self, package: Path, metadata: dict[str, Any], visibility: str):
         from googleapiclient.http import MediaFileUpload
+
         body = {
             "snippet": {
                 "title": metadata["title"],
