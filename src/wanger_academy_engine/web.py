@@ -1693,14 +1693,31 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Narration audio not found")
         try:
             metadata = json.loads(asset.notes or "{}").get("wanger_tts", {})
-            if metadata.get("kind") != "track" or metadata.get("track_id") != str(track_id):
+            if (
+                metadata.get("kind") != "track"
+                or metadata.get("track_id") != str(track_id)
+            ):
                 raise HTTPException(status_code=404, detail="Narration audio not found")
-            relative = Path(asset.local_path).resolve().relative_to(files.root.resolve())
+            relative = (
+                Path(asset.local_path)
+                .resolve()
+                .relative_to(files.root.resolve())
+            )
             content = files.read(relative.as_posix())
+            if hashlib.sha256(content).hexdigest() != asset.sha256:
+                raise ValueError("Narration audio checksum verification failed")
         except HTTPException:
             raise
-        except (OSError, ValueError, TypeError, json.JSONDecodeError, UnsafePathError) as exc:
-            raise HTTPException(status_code=404, detail="Narration audio file not found") from exc
+        except (
+            OSError,
+            ValueError,
+            TypeError,
+            json.JSONDecodeError,
+            UnsafePathError,
+        ) as exc:
+            raise HTTPException(
+                status_code=404, detail="Narration audio file not found"
+            ) from exc
         return Response(
             content=content,
             media_type="audio/mpeg",
@@ -1720,9 +1737,13 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             str(segment_id)
         )
         if metadata is None:
-            raise HTTPException(status_code=404, detail="Narration segment audio not found")
+            raise HTTPException(
+                status_code=404, detail="Narration segment audio not found"
+            )
         try:
             content = files.read(metadata["path"])
+            if hashlib.sha256(content).hexdigest() != metadata.get("sha256"):
+                raise ValueError("Narration segment checksum verification failed")
         except (OSError, ValueError, UnsafePathError) as exc:
             raise HTTPException(
                 status_code=404, detail="Narration segment audio file not found"
