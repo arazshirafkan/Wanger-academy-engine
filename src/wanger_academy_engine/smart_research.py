@@ -143,8 +143,11 @@ def _date_from_parts(value: object) -> date | None:
         return None
     parts = value[0]
     try:
-        return date(int(parts[0]), int(parts[1]) if len(parts) > 1 else 1,
-                    int(parts[2]) if len(parts) > 2 else 1)
+        return date(
+            int(parts[0]),
+            int(parts[1]) if len(parts) > 1 else 1,
+            int(parts[2]) if len(parts) > 2 else 1,
+        )
     except (IndexError, TypeError, ValueError):
         return None
 
@@ -182,8 +185,11 @@ class CrossrefSearchProvider:
 
     def search(self, query: str, limit: int) -> list[SearchHit]:
         url = "https://api.crossref.org/works?" + urllib.parse.urlencode(
-            {"query": query, "rows": min(limit, 50), "select":
-             "DOI,title,author,publisher,published,URL,type"}
+            {
+                "query": query,
+                "rows": min(limit, 50),
+                "select": "DOI,title,author,publisher,published,URL,type",
+            }
         )
         try:
             payload = json.loads(self._http_get(url))
@@ -217,15 +223,23 @@ class CrossrefSearchProvider:
                 "proceedings-article": SourceType.CONFERENCE_PAPER,
                 "report": SourceType.TECHNICAL_REPORT,
             }.get(kind, SourceType.OTHER)
-            results.append(_normalise_hit(SearchHit(
-                title=title, provider=self.name, doi=item.get("DOI"),
-                url=item.get("URL"), authors=tuple(authors),
-                publication_date=_date_from_parts(
-                    item.get("published", {}).get("date-parts")
-                    if isinstance(item.get("published"), dict) else None
-                ),
-                source_type=source_type,
-            )))
+            results.append(
+                _normalise_hit(
+                    SearchHit(
+                        title=title,
+                        provider=self.name,
+                        doi=item.get("DOI"),
+                        url=item.get("URL"),
+                        authors=tuple(authors),
+                        publication_date=_date_from_parts(
+                            item.get("published", {}).get("date-parts")
+                            if isinstance(item.get("published"), dict)
+                            else None
+                        ),
+                        source_type=source_type,
+                    )
+                )
+            )
         return results[:limit]
 
 
@@ -239,9 +253,14 @@ class OpenAlexSearchProvider:
 
     def search(self, query: str, limit: int) -> list[SearchHit]:
         url = "https://api.openalex.org/works?" + urllib.parse.urlencode(
-            {"search": query, "per-page": min(limit, 50),
-             "select": "id,doi,title,publication_date,authorships,"
-                       "primary_location,cited_by_count,type"}
+            {
+                "search": query,
+                "per-page": min(limit, 50),
+                "select": (
+                    "id,doi,title,publication_date,authorships,"
+                    "primary_location,cited_by_count,type"
+                ),
+            }
         )
         try:
             payload = json.loads(self._http_get(url))
@@ -261,7 +280,11 @@ class OpenAlexSearchProvider:
                     if isinstance(authorship, dict)
                     else None
                 )
-                name = author.get("display_name") if isinstance(author, dict) else None
+                name = (
+                    author.get("display_name")
+                    if isinstance(author, dict)
+                    else None
+                )
                 if isinstance(name, str) and name.strip():
                     authors.append(name.strip())
             location = item.get("primary_location")
@@ -270,13 +293,23 @@ class OpenAlexSearchProvider:
                 if isinstance(location, dict)
                 else None
             )
-            results.append(_normalise_hit(SearchHit(
-                title=item["title"], provider=self.name, doi=item.get("doi"),
-                url=source or item.get("id"), authors=tuple(authors),
-                publication_date=_date_from_iso(item.get("publication_date")),
-                cited_by_count=item.get("cited_by_count")
-                if isinstance(item.get("cited_by_count"), int) else None,
-            )))
+            results.append(
+                _normalise_hit(
+                    SearchHit(
+                        title=item["title"],
+                        provider=self.name,
+                        doi=item.get("doi"),
+                        url=source or item.get("id"),
+                        authors=tuple(authors),
+                        publication_date=_date_from_iso(item.get("publication_date")),
+                        cited_by_count=(
+                            item.get("cited_by_count")
+                            if isinstance(item.get("cited_by_count"), int)
+                            else None
+                        ),
+                    )
+                )
+            )
         return results[:limit]
 
 
@@ -287,9 +320,9 @@ class SmartResearchService:
         self,
         providers: Iterable[SearchProvider] | None = None,
     ) -> None:
-        self._providers = tuple(providers or (
-            OpenAlexSearchProvider(), CrossrefSearchProvider()
-        ))
+        self._providers = tuple(
+            providers or (OpenAlexSearchProvider(), CrossrefSearchProvider())
+        )
 
     def search(self, query: str, *, limit: int = 20) -> SearchReport:
         if not isinstance(query, str) or not query.strip():
@@ -371,16 +404,20 @@ def extract_candidate_claims(
             if len(sentence) < 35 or len(sentence) > 1200:
                 continue
             lowered = sentence.casefold()
-            if not any(re.search(rf"\b{re.escape(cue)}\b", lowered)
-                       for cue in _CLAIM_CUES):
+            if not any(
+                re.search(rf"\b{re.escape(cue)}\b", lowered)
+                for cue in _CLAIM_CUES
+            ):
                 continue
             leading = len(match.group()) - len(match.group().lstrip())
             start = match.start() + leading
             end = start + len(sentence)
-            claims.append(CandidateClaim(
-                sentence,
-                CandidateEvidence(page_number, start, end, sentence, source_id),
-            ))
+            claims.append(
+                CandidateClaim(
+                    sentence,
+                    CandidateEvidence(page_number, start, end, sentence, source_id),
+                )
+            )
     return tuple(claims)
 
 
@@ -429,8 +466,9 @@ def detect_potential_contradictions(
                 reason = "similar statements have different explicit negation"
             elif first_numbers and second_numbers and first_numbers != second_numbers:
                 ratio = SequenceMatcher(
-                    None, " ".join(sorted(first_tokens)),
-                    " ".join(sorted(second_tokens))
+                    None,
+                    " ".join(sorted(first_tokens)),
+                    " ".join(sorted(second_tokens)),
                 ).ratio()
                 if ratio >= minimum_similarity:
                     reason = "similar statements contain different numeric values"
