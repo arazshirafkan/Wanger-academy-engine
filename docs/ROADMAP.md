@@ -1,7 +1,7 @@
 # Wanger Academy Engine Roadmap
 
 **Roadmap status:** Phases 0–14 merged to main; Phase 15 document management is under implementation on a dedicated branch  
-**Current schema:** v19  
+**Current schema:** v20  
 **Current implementation baseline:** main after Phase 13 runtime infrastructure and user security  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
