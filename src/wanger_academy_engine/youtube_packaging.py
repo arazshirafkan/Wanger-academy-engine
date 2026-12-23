@@ -17,6 +17,7 @@ from typing import Any
 MAX_VIDEO_BYTES = 8 * 1024 * 1024 * 1024
 MAX_IMAGE_BYTES = 20 * 1024 * 1024
 MAX_METADATA_BYTES = 2 * 1024 * 1024
+MAX_RENDER_MANIFEST_BYTES = 60 * 1024 * 1024
 YOUTUBE_TITLE_LIMIT = 100
 YOUTUBE_DESCRIPTION_LIMIT = 5000
 YOUTUBE_TAG_LIMIT = 500
@@ -52,7 +53,7 @@ def _safe_regular_file(path: str | Path, *, limit: int) -> tuple[Path, str, int]
 
 
 def _verify_render_manifest(path: str | Path) -> tuple[dict[str, Any], Path, str]:
-    manifest_path, digest, size = _safe_regular_file(path, limit=MAX_METADATA_BYTES)
+    manifest_path, digest, size = _safe_regular_file(path, limit=MAX_RENDER_MANIFEST_BYTES)
     try:
         data = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
