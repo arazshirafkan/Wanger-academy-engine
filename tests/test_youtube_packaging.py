@@ -7,6 +7,7 @@ import pytest
 
 from wanger_academy_engine.youtube_packaging import (
     ReleasePackageError,
+    _rename_no_replace,
     _validate_subtitle,
     build_release_package,
 )
@@ -154,3 +155,18 @@ def test_rejects_subtitle_with_invalid_timing(tmp_path):
     )
     with pytest.raises(ReleasePackageError, match="timings"):
         _validate_subtitle(subtitle)
+
+
+
+def test_directory_publish_never_replaces_existing_empty_destination(tmp_path):
+    source = tmp_path / "source"
+    destination = tmp_path / "destination"
+    source.mkdir()
+    destination.mkdir()
+
+    with pytest.raises(FileExistsError):
+        _rename_no_replace(source, destination)
+
+    assert source.is_dir()
+    assert destination.is_dir()
+    assert list(destination.iterdir()) == []
