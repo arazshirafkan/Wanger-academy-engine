@@ -1,6 +1,6 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–16 merged to main; Phase 17 visual generation is under implementation  
+**Roadmap status:** Phases 0–17 implemented and merged to main  
 **Current schema:** v20  
 **Current implementation baseline:** main after Phase 16 audio generation  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
@@ -501,7 +501,7 @@ is merged to `main` in PR #59.
 
 ## Phase 17: Visual generation
 
-**Status: implementation complete on feat/phase-17-visual-generation; PR #60 awaits final CI and merge.**
+**Status: complete and merged to `main` in PR #60.**
 
 - Architecture and documentary image prompt construction with four named visual styles.
 - Local ComfyUI raster-image adapter using an operator-supplied API workflow.
