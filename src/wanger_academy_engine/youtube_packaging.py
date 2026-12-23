@@ -1,0 +1,196 @@
+"""Deterministic, offline YouTube release packaging.
+
+This module deliberately does not upload or publish. It creates a reviewable,
+content-addressed release directory from a verified local render and editor
+metadata. Network publishing is a separate, approval-gated adapter.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import mimetypes
+import os
+import shutil
+import tempfile
+from pathlib import Path
+from typing import Any
+
+MAX_VIDEO_BYTES = 8 * 1024 * 1024 * 1024
+MAX_IMAGE_BYTES = 20 * 1024 * 1024
+MAX_METADATA_BYTES = 2 * 1024 * 1024
+YOUTUBE_TITLE_LIMIT = 100
+YOUTUBE_DESCRIPTION_LIMIT = 5000
+YOUTUBE_TAG_LIMIT = 500
+YOUTUBE_TAG_COUNT_LIMIT = 30
+YOUTUBE_CATEGORIES = {"1", "2", "10", "15", "17", "19", "20", "22", "23", "24", "25", "26", "27", "28", "29"}
+
+class ReleasePackageError(ValueError):
+    """Release inputs are invalid or cannot be packaged safely."""
+
+
+def _canonical(value: Any) -> bytes:
+    return (json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
+
+
+def _safe_regular_file(path: str | Path, *, limit: int) -> tuple[Path, str, int]:
+    candidate = Path(path).expanduser()
+    if candidate.is_symlink():
+        raise ReleasePackageError(f"symlink inputs are not accepted: {candidate}")
+    try:
+        resolved = candidate.resolve(strict=True)
+    except OSError as exc:
+        raise ReleasePackageError(f"input file does not exist: {candidate}") from exc
+    if not resolved.is_file():
+        raise ReleasePackageError(f"input is not a regular file: {candidate}")
+    size = resolved.stat().st_size
+    if size <= 0 or size > limit:
+        raise ReleasePackageError(f"input size is outside the allowed range: {candidate}")
+    digest = hashlib.sha256()
+    with resolved.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return resolved, digest.hexdigest(), size
+
+
+def _verify_render_manifest(path: str | Path) -> tuple[dict[str, Any], Path, str]:
+    manifest_path, digest, size = _safe_regular_file(path, limit=MAX_METADATA_BYTES)
+    try:
+        data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ReleasePackageError("render manifest is not valid UTF-8 JSON") from exc
+    if not isinstance(data, dict) or data.get("manifest_version") != 1:
+        raise ReleasePackageError("unsupported render manifest")
+    supplied = data.get("manifest_sha256")
+    unsigned = dict(data)
+    unsigned.pop("manifest_sha256", None)
+    expected = hashlib.sha256(_canonical(unsigned).rstrip(b"\n")).hexdigest()
+    if supplied != expected:
+        raise ReleasePackageError("render manifest SHA-256 verification failed")
+    return data, manifest_path, digest
+
+
+def _validate_metadata(metadata: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(metadata, dict):
+        raise ReleasePackageError("metadata must be a JSON object")
+    title = metadata.get("title")
+    description = metadata.get("description", "")
+    language = metadata.get("language")
+    category = str(metadata.get("category_id", "27"))
+    tags = metadata.get("tags", [])
+    if not isinstance(title, str) or not title.strip() or len(title) > YOUTUBE_TITLE_LIMIT:
+        raise ReleasePackageError("title must contain 1–100 characters")
+    if not isinstance(description, str) or len(description) > YOUTUBE_DESCRIPTION_LIMIT:
+        raise ReleasePackageError("description must not exceed 5,000 characters")
+    if language not in {"en", "fa"}:
+        raise ReleasePackageError("language must be 'en' or 'fa'")
+    if category not in YOUTUBE_CATEGORIES:
+        raise ReleasePackageError("category_id is not an accepted YouTube category")
+    if not isinstance(tags, list) or len(tags) > YOUTUBE_TAG_COUNT_LIMIT:
+        raise ReleasePackageError("tags must be a list of at most 30 strings")
+    if any(not isinstance(tag, str) or not tag.strip() for tag in tags):
+        raise ReleasePackageError("every tag must be a non-empty string")
+    if sum(len(tag) + 1 for tag in tags) > YOUTUBE_TAG_LIMIT:
+        raise ReleasePackageError("combined tag length exceeds 500 characters")
+    chapters = metadata.get("chapters", [])
+    if not isinstance(chapters, list):
+        raise ReleasePackageError("chapters must be a list")
+    previous = -1
+    for chapter in chapters:
+        if not isinstance(chapter, dict) or not isinstance(chapter.get("start_seconds"), int):
+            raise ReleasePackageError("each chapter needs integer start_seconds and title")
+        start = chapter["start_seconds"]
+        if start < 0 or start <= previous or not isinstance(chapter.get("title"), str) or not chapter["title"].strip():
+            raise ReleasePackageError("chapter times must increase and titles must be non-empty")
+        previous = start
+    normalized = dict(metadata)
+    normalized.update({"title": title.strip(), "description": description, "language": language, "category_id": category, "tags": tags, "chapters": chapters})
+    return normalized
+
+
+def build_release_package(
+    render_manifest_path: str | Path,
+    video_path: str | Path,
+    metadata: dict[str, Any],
+    output_directory: str | Path,
+    *,
+    thumbnail_path: str | Path | None = None,
+    subtitle_path: str | Path | None = None,
+) -> Path:
+    """Build a deterministic package in a new directory; never overwrite output."""
+    render, render_path, render_hash = _verify_render_manifest(render_manifest_path)
+    video, video_hash, video_size = _safe_regular_file(video_path, limit=MAX_VIDEO_BYTES)
+    if video.suffix.lower() != ".mp4":
+        raise ReleasePackageError("video must have an .mp4 extension")
+    with video.open("rb") as stream:
+        signature = stream.read(12)
+    if len(signature) < 12 or signature[4:8] != b"ftyp":
+        raise ReleasePackageError("video does not have an MP4 file signature")
+    if render.get("output_path") and Path(render["output_path"]).name != video.name:
+        raise ReleasePackageError("video does not match the output recorded in render manifest")
+    normalized = _validate_metadata(metadata)
+    files: dict[str, dict[str, Any]] = {
+        "video.mp4": {"source": video, "sha256": video_hash, "size_bytes": video_size, "media_type": "video/mp4"}
+    }
+    files["render-manifest.json"] = {"source": render_path, "sha256": render_hash, "size_bytes": render_path.stat().st_size, "media_type": "application/json"}
+    if thumbnail_path is not None:
+        thumb, digest, size = _safe_regular_file(thumbnail_path, limit=MAX_IMAGE_BYTES)
+        with thumb.open("rb") as stream:
+            head = stream.read(12)
+        media_type = "image/png" if head.startswith(b"\x89PNG\r\n\x1a\n") else "image/jpeg" if head.startswith(b"\xff\xd8\xff") else None
+        if media_type is None:
+            raise ReleasePackageError("thumbnail must be a PNG or JPEG image")
+        files["thumbnail" + (".png" if media_type == "image/png" else ".jpg")] = {"source": thumb, "sha256": digest, "size_bytes": size, "media_type": media_type}
+    if subtitle_path is not None:
+        subtitle, digest, size = _safe_regular_file(subtitle_path, limit=MAX_METADATA_BYTES)
+        if subtitle.suffix.lower() not in {".srt", ".vtt"}:
+            raise ReleasePackageError("subtitle must use .srt or .vtt extension")
+        files["subtitles" + subtitle.suffix.lower()] = {"source": subtitle, "sha256": digest, "size_bytes": size, "media_type": "text/vtt" if subtitle.suffix.lower() == ".vtt" else "application/x-subrip"}
+    output = Path(output_directory).expanduser()
+    parent = output.parent.resolve(strict=True)
+    output = parent / output.name
+    if output.exists() or output.is_symlink():
+        raise ReleasePackageError(f"release destination already exists: {output}")
+    release = {
+        "release_schema_version": 1,
+        "visibility": "private",
+        "publication_status": "not_published",
+        "approval_required": True,
+        "metadata": normalized,
+        "provenance": {
+            "render_manifest_sha256": render.get("manifest_sha256"),
+            "render_manifest_file_sha256": render_hash,
+            "project_id": render.get("project_id"),
+            "script_document_id": render.get("script_document_id"),
+            "script_revision_id": render.get("script_revision_id"),
+            "narration_track_id": render.get("narration_track_id"),
+            "language": render.get("language"),
+        },
+        "files": {name: {key: value for key, value in info.items() if key != "source"} for name, info in sorted(files.items())},
+    }
+    release_bytes = _canonical(release)
+    release_hash = hashlib.sha256(release_bytes.rstrip(b"\n")).hexdigest()
+    manifest = {"manifest_version": 1, "release_sha256": release_hash, "files": release["files"]}
+    checklist = [
+        "[ ] Confirm title, description, chapters, tags, language, and category.",
+        "[ ] Verify video, thumbnail, subtitles, and all usage rights.",
+        "[ ] Review factual claims and source attribution.",
+        "[ ] Confirm captions and thumbnail are correct.",
+        "[ ] Human operator explicitly approves the target channel and visibility.",
+        "[ ] Default visibility remains private until an explicit publishing action.",
+    ]
+    temp = Path(tempfile.mkdtemp(prefix=".wanger-release-", dir=parent))
+    try:
+        for name, info in files.items():
+            shutil.copyfile(info["source"], temp / name)
+        (temp / "release.json").write_bytes(release_bytes)
+        (temp / "manifest.json").write_bytes(_canonical(manifest))
+        (temp / "description.txt").write_text(normalized["description"], encoding="utf-8", newline="\n")
+        (temp / "REVIEW.md").write_text("# Release review checklist\n\n" + "\n".join(checklist) + "\n", encoding="utf-8", newline="\n")
+        # Atomic directory publication; rename fails rather than replacing an existing target.
+        os.rename(temp, output)
+    except FileExistsError as exc:
+        raise ReleasePackageError(f"release destination already exists: {output}") from exc
+    except Exception:
+        shutil.rmtree(temp, ignore_errors=True)
+        raise
+    return output
