@@ -524,7 +524,8 @@ def compare_reports(
         != (later.coverage_end - later.coverage_start).days
     ):
         coverage_warnings.append(
-            "returned data coverage durations differ; interpret period deltas cautiously"
+            "returned data coverage durations differ; interpret period deltas "
+            "cautiously"
         )
     return {
         "earlier_report": earlier_id,
