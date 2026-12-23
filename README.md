@@ -256,7 +256,7 @@ Architecture and product planning:
 - [Document revision and versioning](docs/architecture/document-revision-versioning.md)
 - [Revision evidence snapshots](docs/architecture/revision-evidence-snapshots.md)
 - [Revision export package](docs/architecture/revision-export-package.md)
-- [Video Rendering](docs/architecture/video-rendering.md)
+- [Video Rendering](docs/architecture/video-rendering.md)\n- [YouTube Packaging and Publishing design](docs/architecture/youtube-packaging-publishing.md)
 - [Development roadmap](docs/ROADMAP.md)
 
 ## Current limitations
