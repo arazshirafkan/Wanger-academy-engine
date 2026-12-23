@@ -163,11 +163,7 @@ def synthesize_narration_track(
     for segment, duration in zip(segments, ordered_durations, strict=True):
         end = cursor + duration
         key = str(segment.segment_id)
-        if (
-            key in generated
-            or segment.start_ms != cursor
-            or segment.end_ms != end
-        ):
+        if key in generated or segment.start_ms != cursor or segment.end_ms != end:
             narration.set_timing(
                 segment.segment_id,
                 cursor,
