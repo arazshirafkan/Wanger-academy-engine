@@ -312,13 +312,22 @@ def test_tts_generates_track_audio_and_regenerates_one_segment(tmp_path, monkeyp
     assert generated["duration_ms"] == 5100
     assert generated["rights_status"] == "pending"
     assert len(provider.requests) == 2
-    assert all(item.timing_source == "tts" for item in narration.list_segments(track.track_id))
+    assert all(
+        item.timing_source == "tts"
+        for item in narration.list_segments(track.track_id)
+    )
     assert any(
         item.code == "tts_timing_review" and item.severity == "blocker"
         for item in narration.readiness(track.track_id)
     )
-    assert files.read(latest_segment_audio(narration, track.track_id)[str(segments[0].segment_id)]["path"]).startswith(b"MP3:")
-    assert latest_track_audio(narration, visuals, track)["asset_id"] == generated["asset_id"]
+    first_audio = latest_segment_audio(narration, track.track_id)[
+        str(segments[0].segment_id)
+    ]
+    assert files.read(first_audio["path"]).startswith(b"MP3:")
+    assert (
+        latest_track_audio(narration, visuals, track)["asset_id"]
+        == generated["asset_id"]
+    )
     audio_asset = next(
         item for item in visuals.list_assets(project.project_id)
         if item.asset_id.hex == generated["asset_id"].replace("-", "")
@@ -341,7 +350,10 @@ def test_tts_generates_track_audio_and_regenerates_one_segment(tmp_path, monkeyp
     latest = latest_segment_audio(narration, track.track_id)
     assert latest[str(segments[0].segment_id)]["speed"] == 1.1
     assert latest[str(segments[1].segment_id)]["speed"] == 1.0
-    assert latest_track_audio(narration, visuals, track)["asset_id"] == regenerated["asset_id"]
+    assert (
+        latest_track_audio(narration, visuals, track)["asset_id"]
+        == regenerated["asset_id"]
+    )
 
 
 def test_tts_generation_requires_full_track_before_partial_regeneration(tmp_path):
