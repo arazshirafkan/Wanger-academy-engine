@@ -183,7 +183,8 @@ def test_recommendations_are_deterministic_and_include_page_rationale():
         [
             "Bridge foundations require geotechnical investigation and soil testing.",
             "Geotechnical investigation measures soil settlement and bearing capacity.",
-        ]
+        ],
+        source_id="paper-1",
     )
 
     recommendations = recommend_complementary_topics("bridge foundations", claims)
@@ -193,6 +194,7 @@ def test_recommendations_are_deterministic_and_include_page_rationale():
         "bridge foundations", claims
     )
     assert all(item.evidence_pages for item in recommendations)
+    assert all(item.evidence_sources == ("paper-1",) for item in recommendations)
     assert all(item.term not in {"bridge", "foundations"} for item in recommendations)
 
 
