@@ -4,6 +4,7 @@ The infrastructure database is deliberately separate from the documentary
 schema: identity, sessions, and jobs can evolve without rewriting domain data.
 Secrets are never written to either SQLite database.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -1271,11 +1272,7 @@ class UsageLedger:
                 WHERE provider_id=? AND created_at>=?""",
                 (provider_id, _utc_text(month_start)),
             ).fetchone()
-        known_cost = (
-            usage["cost_usd"]
-            if usage["priced_requests"] == usage["requests"]
-            else None
-        )
+        known_cost = usage["cost_usd"] if usage["priced_requests"] == usage["requests"] else None
         return {
             "provider_id": provider_id,
             "month": month_start.strftime("%Y-%m"),
