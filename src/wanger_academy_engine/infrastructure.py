@@ -7,7 +7,6 @@ Secrets are never written to either SQLite database.
 
 from __future__ import annotations
 
-from contextlib import closing
 import hashlib
 import hmac
 import json
@@ -20,6 +19,7 @@ import sqlite3
 import tempfile
 import threading
 import time
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from logging.handlers import RotatingFileHandler
