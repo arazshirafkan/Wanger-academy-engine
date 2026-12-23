@@ -1,7 +1,7 @@
 # Wanger Academy Engine Roadmap
 
 **Roadmap status:** Phases 0–8 completed  
-**Current schema:** v15  
+**Current schema:** v16  
 **Current implementation baseline:** main after Phase 8 Video Rendering  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
