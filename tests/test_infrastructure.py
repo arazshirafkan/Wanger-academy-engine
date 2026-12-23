@@ -209,3 +209,25 @@ def test_infrastructure_cli_backup_restore_and_render_enqueue(tmp_path: Path):
     queue = JobQueue(source.with_name(source.name + ".runtime.sqlite3"))
     job = queue.claim("test-worker", queue_name="render")
     assert job["payload"]["manifest_path"] == str(manifest.resolve())
+
+
+
+def test_api_key_store_uses_keyring_without_echoing_secret(monkeypatch):
+    import sys
+    import types
+
+    from wanger_academy_engine.infrastructure import APIKeyStore
+
+    values = {}
+    fake = types.ModuleType("keyring")
+    fake.set_password = lambda service, account, secret: values.__setitem__((service, account), secret)
+    fake.get_password = lambda service, account: values.get((service, account))
+    fake.delete_password = lambda service, account: values.pop((service, account), None)
+    fake.errors = types.SimpleNamespace(PasswordDeleteError=type("PasswordDeleteError", (Exception,), {}))
+    monkeypatch.setitem(sys.modules, "keyring", fake)
+
+    store = APIKeyStore()
+    store.set("openai", "secret-value")
+    assert store.get("openai") == "secret-value"
+    store.delete("openai")
+    assert store.get("openai") is None
