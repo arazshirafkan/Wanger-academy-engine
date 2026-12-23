@@ -275,7 +275,7 @@ class NarrationCreate(BaseModel):
 class NarrationAudioGenerate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    voice: str = Field(min_length=3, max_length=150)
+    voice: str = Field(min_length=1, max_length=150)
     speed: float = Field(default=1.0, ge=0.75, le=1.25)
     tone: str = Field(default="neutral", pattern="^(neutral|warm|energetic)$")
     segment_id: UUID | None = None
