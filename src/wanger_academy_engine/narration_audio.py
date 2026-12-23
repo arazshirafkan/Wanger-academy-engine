@@ -56,7 +56,9 @@ def _concat_wav(parts: list[bytes]) -> bytes:
                     )
                 frames.append(source.readframes(source.getnframes()))
         except (wave.Error, OSError) as exc:
-            raise TTSSynthesisError("A generated narration segment is not valid WAV.") from exc
+            raise TTSSynthesisError(
+                "A generated narration segment is not valid WAV."
+            ) from exc
     output = io.BytesIO()
     try:
         with wave.open(output, "wb") as destination:
