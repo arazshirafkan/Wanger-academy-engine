@@ -23,7 +23,7 @@ The initial account API is /api/auth/bootstrap, /api/auth/login, /api/auth/logou
 
 ### File storage
 
-FileStore confines relative paths to a configured root, rejects symlinks and path traversal, enforces size limits, writes atomically, and applies restrictive POSIX directory/file permissions. EncryptedFileStore adds authenticated Fernet encryption when the optional security extra is installed. Its encryption key must be supplied by the operator and stored outside the repository and file tree. Existing research/media workflows are not silently moved; callers must opt into the managed store and preserve their existing provenance records.
+FileStore confines relative paths to a configured root, rejects symlinks and path traversal, enforces size limits, writes atomically, and applies restrictive POSIX directory/file permissions. EncryptedFileStore adds authenticated Fernet encryption when the optional security extra is installed. Its encryption key must be supplied by the operator and stored outside the repository and file tree. The authenticated web API exposes PUT/GET/DELETE under /api/files/{relative_path}. Set WANGER_FILE_STORAGE_ROOT to choose a private storage root. Set WANGER_FILE_ENCRYPTION_KEY to a Fernet key (generated with cryptography.fernet.Fernet.generate_key()) to encrypt new managed files at rest. Existing research/media workflows are not silently moved; callers must opt into the managed store and preserve their existing provenance records.
 
 ### Backups and recovery
 
@@ -47,6 +47,33 @@ wanger-academy infra worker --once
 ~~~
 
 Workers are separate processes and should be supervised by the operating system or deployment platform. A single worker is suitable for local operation; hosted deployments should use a dedicated worker process and shared durable storage. The queue is SQLite-backed and is intended for a single host, not a distributed multi-host queue. Do not mount its database on an unreliable network filesystem.
+
+### Provider usage and cost limits
+
+AI script generation is wrapped by a transactional usage ledger. Each provider
+has monthly request, input-token, and output-token quotas. New provider profiles
+default to 100 requests, 200,000 estimated input tokens, and 100,000 output
+tokens per UTC month. Owners can override these limits. If the provider's
+per-million input/output prices are configured, the ledger also reserves and
+records estimated USD cost. Prices must be supplied for the provider/model
+profile being used; use a distinct provider ID when model prices differ.
+
+~~~bash
+wanger-academy infra budget set openai-compatible-gpt-model \
+  --monthly-requests 100 \
+  --monthly-input-tokens 200000 \
+  --monthly-output-tokens 100000 \
+  --monthly-cost-usd 10 \
+  --input-price-per-million 2.0 \
+  --output-price-per-million 8.0
+wanger-academy infra budget show openai-compatible-gpt-model
+~~~
+
+The ledger uses provider-reported token counts when available and conservative
+text estimates otherwise. Cost is therefore an estimate, not a billing
+statement; provider dashboards remain the source of truth. The wrapper enforces
+the configured quotas before requests and stops later requests when a monthly
+limit has been reached.
 
 ### Errors, resource limits, and secrets
 
