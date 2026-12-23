@@ -129,6 +129,7 @@ class ResearchRecommendation:
     reason: str
     evidence_pages: tuple[int, ...]
     evidence_sources: tuple[str, ...] = ()
+    suggested_sources: tuple[SearchHit, ...] = ()
 
 
 def _http_get(url: str) -> bytes:
@@ -401,6 +402,52 @@ class SmartResearchService:
             ),
         )
         return SearchReport(query.strip(), tuple(ranked[:limit]), tuple(failures))
+
+    def recommend_sources(
+        self,
+        query: str,
+        claims: Iterable[CandidateClaim],
+        *,
+        limit: int = 3,
+        sources_per_topic: int = 3,
+    ) -> tuple[ResearchRecommendation, ...]:
+        """Search evidence-gap topics and attach concrete scholarly suggestions."""
+        if type(limit) is not int or not 1 <= limit <= 5:
+            raise ValueError("limit must be between 1 and 5")
+        if type(sources_per_topic) is not int or not 1 <= sources_per_topic <= 5:
+            raise ValueError("sources_per_topic must be between 1 and 5")
+        topics = recommend_complementary_topics(query, claims, limit=limit)
+        seen: set[str] = set()
+        recommendations = []
+        for topic in topics:
+            report = self.search(
+                f"{query.strip()} {topic.term}", limit=sources_per_topic
+            )
+            selected = []
+            for hit in report.results:
+                key = (
+                    f"doi:{hit.doi}"
+                    if hit.doi
+                    else (
+                        f"url:{hit.url}"
+                        if hit.url
+                        else f"title:{hit.title.casefold()}"
+                    )
+                )
+                if key in seen:
+                    continue
+                seen.add(key)
+                selected.append(hit)
+            recommendations.append(
+                ResearchRecommendation(
+                    term=topic.term,
+                    reason=topic.reason,
+                    evidence_pages=topic.evidence_pages,
+                    evidence_sources=topic.evidence_sources,
+                    suggested_sources=tuple(selected),
+                )
+            )
+        return tuple(recommendations)
 
     @staticmethod
     def to_source(hit: SearchHit) -> ResearchSource:
