@@ -1,6 +1,6 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–12 completed and merged to main via reviewed PR #52; Phase 12.5 and Phase 13 in progress  
+**Roadmap status:** Phases 0–12 completed and merged to main via reviewed PR #52; Phase 12.5 and Phase 13 implementations are complete in open draft PRs #53 and #54, awaiting merge in order  
 **Current schema:** v19  
 **Current implementation baseline:** main after Phase 12 AI-Assisted Script Generation  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
