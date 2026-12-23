@@ -1,6 +1,6 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–8 completed  
+**Roadmap status:** Phases 0–8 completed; Phase 9 design approved and implementation in progress  
 **Current schema:** v16  
 **Current implementation baseline:** main after Phase 8 Video Rendering and Phase 1 Smart Research  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
@@ -263,9 +263,9 @@ See [Video Rendering](architecture/video-rendering.md).
 
 ## 12. Phase 9: YouTube Packaging and Publishing
 
-Prepare titles, descriptions, chapters, thumbnails, language metadata, and
-upload artifacts. Add upload/scheduling only after authentication, quotas,
-retry behavior, idempotency, and explicit human approval are designed.
+**Status: implementation in progress; design contract established.**
+
+The implementation contract is documented in [YouTube Packaging and Publishing](architecture/youtube-packaging-publishing.md). The phase must deliver a deterministic offline release package first, then an optional resumable YouTube Data API uploader with explicit human approval, private-by-default visibility, secret-safe credential handling, quota-aware retries, and duplicate prevention. A design document alone does not complete this phase.
 
 ## 13. Phase 10: Analytics and Improvement
 
@@ -289,9 +289,9 @@ without allowing engagement metrics to override factual quality.
 
 ## 15. Next priorities
 
-1. Design an explicit YouTube packaging boundary and review checklist for Phase 9.
-2. Define upload authentication, quota, retry, and idempotency contracts without adding credentials or production uploads.
-3. Keep publishing human-approved, optional, and independent from local rendering.
+1. Complete Phase 9 implementation and its offline package acceptance tests.
+2. Implement and test the optional resumable YouTube upload adapter and approval gates.
+3. Run a full end-to-end release-package acceptance test before marking Phase 9 complete.
 
 ## 16. Definition of done for future phases
 
