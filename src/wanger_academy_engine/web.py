@@ -1602,7 +1602,6 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         return {"counts": job_queue.counts(), "queue": "render", "jobs": jobs}
 
-
     @app.get("/api/render/preview/{relative_path:path}")
     def preview_rendered_video(relative_path: str):
         try:
