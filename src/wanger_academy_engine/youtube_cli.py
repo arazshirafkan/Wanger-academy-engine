@@ -9,6 +9,7 @@ from wanger_academy_engine.youtube_packaging import build_release_package
 from wanger_academy_engine.youtube_publishing import (
     GoogleYouTubeProvider,
     PublishingError,
+    get_upload_state,
     start_upload,
 )
 
@@ -55,11 +56,27 @@ def add_youtube_parser(commands: argparse._SubParsersAction) -> None:
         action="store_true",
         help="also upload subtitle tracks (requires broader YouTube permission)",
     )
+    status = upload_actions.add_parser(
+        "status", help="inspect local upload state without contacting YouTube"
+    )
+    status.add_argument("package", type=Path)
+    status.add_argument("--state-db", type=Path, required=True)
 
 
 def handle_youtube_command(args: argparse.Namespace) -> int:
     try:
         if args.youtube_command == "upload":
+            if args.upload_command == "status":
+                state = get_upload_state(args.package, args.state_db)
+                if state is None:
+                    print("Upload status: not started")
+                    return 0
+                print(f"Upload status: {state.status}")
+                print(f"YouTube video ID: {state.video_id}")
+                print(f"Bytes uploaded: {state.bytes_uploaded}")
+                print(f"Visibility: {state.visibility}")
+                print(f"Scheduled at: {state.scheduled_at}")
+                return 0
             if args.upload_command != "start":
                 return 2
             if not args.approve:
