@@ -1,0 +1,35 @@
+name: Format Phase 17 files
+
+on:
+  push:
+    branches:
+      - feat/phase-17-visual-generation
+
+permissions:
+  contents: write
+
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/phase-17-visual-generation
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Ruff
+        run: python -m pip install ruff
+      - name: Format Phase 17 Python files
+        run: |
+          ruff check --fix src/wanger_academy_engine/visual_generation.py tests/test_visual_generation.py
+          ruff format src/wanger_academy_engine/visual_generation.py tests/test_visual_generation.py
+      - name: Commit formatter output
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/wanger_academy_engine/visual_generation.py tests/test_visual_generation.py
+          if ! git diff --cached --quiet; then
+            git commit -m "style(visuals): apply Ruff formatting"
+            git push
+          fi
