@@ -1,4 +1,5 @@
 """Security and determinism tests for YouTube release packaging."""
+
 import hashlib
 import json
 
@@ -71,13 +72,16 @@ def test_rejects_tampered_render_manifest(tmp_path):
         build_release_package(render, video, _metadata(), tmp_path / "release")
 
 
-@pytest.mark.parametrize("change", [
-    {"title": "x" * 101},
-    {"language": "xx"},
-    {"category_id": "999"},
-    {"tags": ["x" * 501]},
-    {"chapters": [{"start_seconds": -1, "title": "Bad"}]},
-])
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"title": "x" * 101},
+        {"language": "xx"},
+        {"category_id": "999"},
+        {"tags": ["x" * 501]},
+        {"chapters": [{"start_seconds": -1, "title": "Bad"}]},
+    ],
+)
 def test_rejects_invalid_youtube_metadata(tmp_path, change):
     video = _video(tmp_path / "final.mp4")
     render = _render(tmp_path / "render.json", video)
