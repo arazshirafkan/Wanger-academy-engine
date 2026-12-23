@@ -579,9 +579,7 @@ def test_local_upload_status_reads_state_without_provider(tmp_path):
     database = tmp_path / "status.db"
     assert get_upload_state(package, database) is None
 
-    state = start_upload(
-        package, database, CompletedProvider(), approved=True
-    )
+    state = start_upload(package, database, CompletedProvider(), approved=True)
     stored = get_upload_state(package, database)
     assert stored is not None
     assert stored.status == state.status
