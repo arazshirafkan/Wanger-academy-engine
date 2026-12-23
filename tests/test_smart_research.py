@@ -535,7 +535,11 @@ def test_search_normalizes_invalid_citation_metadata_from_injected_provider():
 
         def search(self, query, limit):
             return [
-                SearchHit("A source with invalid citations", self.name, cited_by_count="many")
+                SearchHit(
+                    "A source with invalid citations",
+                    self.name,
+                    cited_by_count="many",
+                )
             ][:limit]
 
     report = SmartResearchService([Provider()]).search("bridge")
