@@ -501,3 +501,54 @@ def test_edge_tts_adapter_discovers_language_voices_and_returns_word_timing(
     assert result.duration_ms == 430
     assert result.word_boundaries[0].text == "سلام"
     assert calls["settings"] == ("سلام به وانگر", "fa-IR-DilaraNeural", "+15%", "-5Hz")
+
+
+
+def test_tts_web_api_lists_voices_generates_and_streams_audio(tmp_path, monkeypatch):
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
+    from fastapi.testclient import TestClient
+
+    from wanger_academy_engine import narration_audio
+    from wanger_academy_engine.web import create_app
+
+    database = tmp_path / "tts-web.sqlite3"
+    _, _, revision = _approved_script(database)
+    narration = NarrationService(NarrationRepository(database))
+    track = narration.create_track(revision.revision_id)
+    monkeypatch.setattr(
+        narration_audio, "_concat_mp3", lambda parts: b"".join(parts)
+    )
+    app = create_app(database)
+    app.state.tts_provider_factory = _FakeSpeechProvider
+    client = TestClient(app)
+    bootstrapped = client.post(
+        "/api/auth/bootstrap",
+        headers={"origin": "http://testserver"},
+        json={
+            "email": "tts-owner@example.test",
+            "password": "correct horse battery staple",
+        },
+    )
+    assert bootstrapped.status_code == 201
+
+    voices = client.get(f"/api/narration/{track.track_id}/voices")
+    assert voices.status_code == 200
+    assert voices.json()["voices"][0]["id"] == "fake-voice"
+
+    generated = client.post(
+        f"/api/narration/{track.track_id}/synthesize",
+        headers={"origin": "http://testserver"},
+        json={"voice": "fake-voice", "speed": 1.0, "tone": "neutral"},
+    )
+    assert generated.status_code == 200
+    result = generated.json()
+    assert result["rights_status"] == "pending"
+    assert client.get(result["audio_url"]).content.startswith(b"MP3:")
+    assert client.get(
+        f"/api/narration/{track.track_id}/segments/"
+        f"{narration.list_segments(track.track_id)[0].segment_id}/audio"
+    ).content.startswith(b"MP3:")
+    workspace = client.get(f"/api/narration/{track.track_id}")
+    assert workspace.status_code == 200
+    assert workspace.json()["audio"]["asset_id"] == result["asset_id"]
