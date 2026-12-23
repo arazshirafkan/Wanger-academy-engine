@@ -450,3 +450,35 @@ def test_google_provider_reconciles_exact_release_marker(monkeypatch):
     provider = GoogleYouTubeProvider(object())
     assert provider.reconcile(release_digest) == "video-123"
     assert provider.reconcile("b" * 64) is None
+
+
+
+def test_start_upload_reconciles_exact_remote_result_before_duplicate_creation(
+    tmp_path,
+):
+    package = make_package(tmp_path)
+
+    class ReconciledProvider(ChunkedProvider):
+        def __init__(self):
+            super().__init__()
+            self.interrupt = True
+
+        def transfer(self, session_uri, package, offset, visibility):
+            if self.interrupt:
+                self.interrupt = False
+                raise OSError("response lost after remote acceptance")
+            return (package / "video.mp4").stat().st_size, "unexpected-new-video"
+
+        def reconcile(self, release_digest):
+            return "already-created-video"
+
+    provider = ReconciledProvider()
+    database = tmp_path / "reconcile.db"
+    with pytest.raises(OSError):
+        start_upload(package, database, provider, approved=True)
+    provider.clear_session("unused")
+    provider.session = None
+
+    state = start_upload(package, database, provider, approved=True)
+    assert state.status == "uploaded"
+    assert state.video_id == "already-created-video"
