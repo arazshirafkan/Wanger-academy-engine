@@ -652,6 +652,14 @@ class ResourceGovernor:
             raise ValueError("job duration exceeds configured resource limit")
 
 
+class _SecureRotatingFileHandler(RotatingFileHandler):
+    def _open(self):
+        stream = super()._open()
+        if os.name == "posix":
+            os.chmod(self.baseFilename, 0o600)
+        return stream
+
+
 class _RedactionFilter(logging.Filter):
     _patterns = (
         (re.compile(r"(?i)(authorization\s*[:=]\s*bearer\s+)\S+"), r"\1[REDACTED]"),
@@ -671,11 +679,15 @@ def configure_logging(log_path: str | Path, *, level: int = logging.INFO) -> log
     """Configure rotating UTF-8 logs with best-effort secret redaction."""
     path = Path(log_path)
     path.parent.mkdir(parents=True, exist_ok=True)
+    if os.name == "posix":
+        os.chmod(path.parent, 0o700)
     logger = logging.getLogger("wanger_academy")
     logger.setLevel(level)
     logger.propagate = False
     if not logger.handlers:
-        handler = RotatingFileHandler(path, maxBytes=5_000_000, backupCount=5, encoding="utf-8")
+        handler = _SecureRotatingFileHandler(
+            path, maxBytes=5_000_000, backupCount=5, encoding="utf-8"
+        )
         handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
         handler.addFilter(_RedactionFilter())
         logger.addHandler(handler)
