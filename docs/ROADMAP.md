@@ -70,8 +70,10 @@ workflow covering:
   type, size, timeout, and licensing safeguards; no paywall circumvention.
 - Local PDF extraction with page-level provenance and immutable content hashes.
 - Candidate factual/technical claim extraction linked to exact source passages.
-- Potential contradiction detection with explicit false-positive controls for
-  differing units, dates, populations, and scopes.
+- Potential contradiction detection for negation and numeric claims, including
+  normalization of common SI length, pressure, force, mass, and percentage
+  units plus overlapping numeric ranges. Date, population, and domain-scope
+  interpretation remain explicit limitations rather than inferred facts.
 - Complementary-source recommendations tied to identified evidence gaps.
 - Human review of imported sources, candidate claims, conflict flags, and
   recommendations before downstream editorial use.
