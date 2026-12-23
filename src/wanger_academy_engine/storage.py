@@ -2110,6 +2110,8 @@ def _migrate_v16_to_v17(connection: sqlite3.Connection) -> None:
             video_id TEXT,
             period_start TEXT NOT NULL,
             period_end TEXT NOT NULL,
+            coverage_start TEXT NOT NULL,
+            coverage_end TEXT NOT NULL,
             source TEXT NOT NULL CHECK (
                 source IN ('csv_import', 'youtube_analytics_api')
             ),
@@ -2120,7 +2122,11 @@ def _migrate_v16_to_v17(connection: sqlite3.Connection) -> None:
             row_count INTEGER NOT NULL CHECK (row_count > 0),
             FOREIGN KEY (project_id)
                 REFERENCES projects(project_id) ON DELETE RESTRICT,
-            CHECK (period_start <= period_end)
+            CHECK (
+                period_start <= coverage_start
+                AND coverage_start <= coverage_end
+                AND coverage_end <= period_end
+            )
         )
     """)
     connection.execute("""
