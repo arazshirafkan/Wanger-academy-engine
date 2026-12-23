@@ -1,8 +1,7 @@
 # Phase 9: YouTube Packaging and Publishing
 
 ## Status
-Design baseline for implementation on `feat/phase-9-youtube-packaging-publishing`.
-This document is not evidence that the phase is implemented.
+Implementation reference for the Phase 9 branch. The current implementation is still under validation; see the pull request checks for acceptance status.
 
 ## Goal
 Turn an approved, rendered documentary into a complete, validated, reproducible YouTube release package. Optional YouTube upload and scheduling must be explicitly authorized, idempotent, resumable, and separated from package creation.
@@ -70,7 +69,8 @@ Exact syntax may be adjusted to match existing CLI conventions. Upload commands 
 - Implement resumable upload sessions, bounded chunk retries, exponential backoff with jitter, Retry-After handling, and explicit handling for quota/auth/permission errors.
 - Persist non-secret upload state: release/package digest, provider upload ID/session reference only if safe, bytes acknowledged, attempt history, last error category, and final video ID/URL.
 - Make start/resume idempotent. Never create a second upload when a prior upload may have succeeded; reconcile remote state before retrying ambiguous outcomes.
-- Upload defaults to private. Public visibility and scheduling require recorded human approval.
+- Upload defaults to private. Public visibility requires recorded per-release human approval.
+- Scheduling uses YouTube `status.publishAt`, requires private visibility and an explicit per-release approval, and must be in the future.
 - Do not automatically publish after upload unless the approval explicitly includes that exact visibility/schedule.
 - Respect YouTube API quota and terms; do not promise a free unlimited upload service.
 
@@ -104,3 +104,20 @@ Exact syntax may be adjusted to match existing CLI conventions. Upload commands 
 
 ## Definition of done
 The package workflow is complete, deterministic, secure, documented, and tested. The optional uploader has a tested adapter contract and safe resumable state machine. Live publishing remains opt-in and approval-gated. All changes are merged through a reviewed PR with green CI.
+
+
+## Current implementation notes
+
+- The CLI supports offline packaging and approval-gated `youtube upload start`.
+- Resumable session URLs are held in the OS keyring; acknowledged byte offsets are
+  persisted in SQLite after each chunk and restored when resuming.
+- YouTube's API does not provide an idempotency key for `videos.insert`.
+  If a process loses the session before a video ID is confirmed, the engine blocks
+  a second create attempt and requires operator reconciliation in YouTube Studio.
+- The scheduler maps a future timezone-aware timestamp to `status.publishAt`
+  while keeping `privacyStatus=private`. This depends on the channel/API project
+  being eligible for the requested YouTube Data API operation.
+- Thumbnail and subtitle assets are validated and included in the offline release
+  package. The current publishing adapter does not yet upload these auxiliary
+  assets; caption insertion requires the broader `youtube.force-ssl` OAuth
+  permission, so it must not be silently added to the least-privilege upload flow.
