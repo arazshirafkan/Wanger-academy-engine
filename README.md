@@ -600,6 +600,7 @@ import. Analytics collection is explicit; nothing is fetched in the background.
 wanger-academy --database ./data/wanger_academy.db analytics import ./exports/video.csv --channel-id UCxxxxxxxx --start-date 2026-01-01 --end-date 2026-01-31
 python -m pip install -e ".[youtube]"
 wanger-academy --database ./data/wanger_academy.db analytics fetch --video-id VIDEO_ID --start-date 2026-01-01 --end-date 2026-01-31 --client-secrets ./secrets/client_secret.json
+# Add --channel-id CHANNEL_ID if the Google account manages multiple channels
 wanger-academy --database ./data/wanger_academy.db analytics list
 wanger-academy --database ./data/wanger_academy.db analytics report REPORT_ID
 wanger-academy --database ./data/wanger_academy.db analytics compare EARLIER_REPORT_ID LATER_REPORT_ID
