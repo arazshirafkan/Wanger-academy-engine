@@ -92,7 +92,7 @@ def test_schema_v9_migrates_to_v12_without_losing_catalogue_data(tmp_path):
             (str(source.source_id),),
         ).fetchone()
         violations = connection.execute("PRAGMA foreign_key_check").fetchall()
-    assert version == SCHEMA_VERSION == 15
+    assert version == SCHEMA_VERSION == 16
     assert intake_table == ("research_intakes",)
     assert stored_source == ("Existing source",)
     assert violations == []
