@@ -1,11 +1,9 @@
 """Track-level TTS orchestration, managed audio storage, and subtitle alignment."""
 
-import hashlib
 import json
 import shutil
 import subprocess
 import tempfile
-from pathlib import Path
 from uuid import UUID, uuid4
 
 from wanger_academy_engine.narration_providers import (
@@ -107,10 +105,9 @@ def synthesize_narration_track(
     segments = narration.list_segments(track_id)
     if not segments:
         raise ValueError("Narration track has no segments")
-    selected = next(
-        (item for item in segments if item.segment_id == segment_id), None
-    ) if segment_id else None
-    if segment_id is not None and selected is None:
+    if segment_id is not None and not any(
+        item.segment_id == segment_id for item in segments
+    ):
         raise LookupError("Narration segment not found")
 
     previous = _latest_segment_audio(narration, track_id)
