@@ -444,7 +444,6 @@ def test_analytics_cli_import_list_and_report(tmp_path, capsys):
     assert main(["--database", str(database), "analytics", "report", report_id]) == 0
     assert '"views": 44' in capsys.readouterr().out
 
-
 def test_google_analytics_adapter_paginates_without_truncating_long_ranges(
     monkeypatch,
 ):
