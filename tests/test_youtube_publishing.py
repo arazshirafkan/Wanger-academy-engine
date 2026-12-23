@@ -430,7 +430,7 @@ def test_google_provider_reconciles_exact_release_marker(monkeypatch):
                     "items": [
                         {
                             "id": "video-123",
-                            "snippet": {"description": f"Title\\n{marker}"},
+                            "snippet": {"description": f"Title\n{marker}"},
                         }
                     ]
                 }
