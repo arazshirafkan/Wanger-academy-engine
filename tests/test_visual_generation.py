@@ -32,12 +32,16 @@ def test_build_architecture_and_documentary_prompts_with_style():
 def test_prompt_rejects_unknown_style_and_unsupported_ratio():
     with pytest.raises(ValueError, match="unknown visual style"):
         build_visual_prompt(
-            category="architecture", subject="Bridge", context="River",
+            category="architecture",
+            subject="Bridge",
+            context="River",
             style_id="unknown",
         )
     with pytest.raises(ValueError, match="aspect ratio"):
         build_visual_prompt(
-            category="documentary", subject="Bridge", context="River",
+            category="documentary",
+            subject="Bridge",
+            context="River",
             aspect_ratio="2:1",
         )
 
@@ -56,9 +60,7 @@ def test_technical_diagram_is_valid_escaped_svg():
 
 def test_diagram_rejects_invalid_edges_and_excess_nodes():
     with pytest.raises(ValueError, match="connection indexes"):
-        render_technical_diagram(
-            title="Bad", nodes=["A", "B"], connections=[(0, 2)]
-        )
+        render_technical_diagram(title="Bad", nodes=["A", "B"], connections=[(0, 2)])
     with pytest.raises(ValueError, match="between 1 and 12"):
         render_technical_diagram(title="Empty", nodes=[], connections=[])
 
