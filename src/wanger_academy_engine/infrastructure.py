@@ -1067,12 +1067,15 @@ class UsageLedger:
             input_price = limits["input_price_per_million"] if limits else None
             output_price = limits["output_price_per_million"] if limits else None
             estimated_cost = None
-            if cost_limit is not None:
+            if input_price is not None and output_price is not None:
                 estimated_cost = (
                     estimated_input_tokens * input_price
                     + max_output_tokens * output_price
                 ) / 1_000_000
-                if rows["cost_usd"] + estimated_cost > cost_limit:
+                if (
+                    cost_limit is not None
+                    and rows["cost_usd"] + estimated_cost > cost_limit
+                ):
                     raise BudgetExceededError("monthly provider cost limit reached")
             db.execute(
                 """INSERT INTO usage_events (
@@ -1147,11 +1150,17 @@ class UsageLedger:
                 """SELECT COUNT(*) AS requests,
                     COALESCE(SUM(input_tokens),0) AS input_tokens,
                     COALESCE(SUM(output_tokens),0) AS output_tokens,
-                    COALESCE(SUM(cost_usd),0) AS cost_usd
+                    COUNT(cost_usd) AS priced_requests,
+                    SUM(cost_usd) AS cost_usd
                 FROM usage_events
                 WHERE provider_id=? AND created_at>=? AND status IN ('reserved','completed')""",
                 (provider_id, _utc_text(month_start)),
             ).fetchone()
+        known_cost = (
+            usage["cost_usd"]
+            if usage["priced_requests"] == usage["requests"]
+            else None
+        )
         return {
             "provider_id": provider_id,
             "month": month_start.strftime("%Y-%m"),
@@ -1167,7 +1176,7 @@ class UsageLedger:
                 "requests": int(usage["requests"]),
                 "input_tokens": int(usage["input_tokens"]),
                 "output_tokens": int(usage["output_tokens"]),
-                "cost_usd": usage["cost_usd"],
+                "cost_usd": known_cost,
             },
         }
 
