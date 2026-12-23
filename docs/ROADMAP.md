@@ -421,7 +421,9 @@ include a mandatory safety backup when replacing an existing database.
 A durable single-host SQLite job queue provides idempotency, priorities, leases,
 bounded retries, and a worker loop. The first operational worker processes
 existing FFmpeg render manifests. Rotating logs include basic credential
-redaction, and resource controls cover concurrency and byte budgets. Remote
+redaction, and resource controls cover concurrency, byte, and job-duration
+budgets. AI script generation is wrapped by monthly request/token quotas and
+optional USD cost accounting using configured per-million-token prices. Remote
 binding remains disabled unless an explicit allow flag and HTTPS public origin
 are configured.
 
