@@ -36,7 +36,7 @@ def add_smart_research_parser(commands: argparse._SubParsersAction) -> None:
 
 
 def handle_smart_research_command(arguments: argparse.Namespace) -> int:
-    """Run smart research commands while keeping network and storage boundaries explicit."""
+    """Run smart research commands with explicit network and storage boundaries."""
     try:
         if arguments.smart_command == "search":
             report = SmartResearchService().search(
@@ -56,7 +56,12 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
                 print(f"   DOI: {hit.doi or '-'}")
                 print(f"   Authors: {'; '.join(hit.authors) or '-'}")
                 print(f"   Published: {hit.publication_date or '-'}")
-                print(f"   Cited by: {hit.cited_by_count if hit.cited_by_count is not None else '-'}")
+                cited_by = (
+                    hit.cited_by_count
+                    if hit.cited_by_count is not None
+                    else "-"
+                )
+                print(f"   Cited by: {cited_by}")
                 print(f"   URL: {hit.url or '-'}")
             print(
                 "\nSearch ranking is heuristic metadata triage, not a measure "
@@ -123,6 +128,12 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
             "claims or proven contradictions."
         )
         return 0
-    except (SmartResearchError, ResearchIntakeError, TypeError, ValueError, OSError) as exc:
+    except (
+        SmartResearchError,
+        ResearchIntakeError,
+        TypeError,
+        ValueError,
+        OSError,
+    ) as exc:
         print(f"Smart research error: {exc}", file=sys.stderr)
         return 2
