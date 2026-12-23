@@ -35,6 +35,7 @@ from wanger_academy_engine.narration_repositories import NarrationRepository
 from wanger_academy_engine.narration_services import NarrationService
 from wanger_academy_engine.planning_repositories import ContentPlanningRepository
 from wanger_academy_engine.quality_services import EditorialQualityService
+from wanger_academy_engine.rendering import RenderPlanningError, build_render_manifest, save_render_manifest
 from wanger_academy_engine.repositories import (
     ProjectRepository,
     ResearchSourceRepository,
@@ -167,6 +168,18 @@ class DOIImport(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     doi: str = Field(min_length=3, max_length=300)
+
+
+class RenderManifestCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    storyboard_id: UUID
+    narration_track_id: UUID
+    audio_asset_id: UUID
+    output_path: str = Field(min_length=1, max_length=500)
+    width: int = Field(default=1920, ge=640, le=3840)
+    height: int = Field(default=1080, ge=360, le=3840)
+    fps: int = Field(default=30, ge=1, le=60)
 
 
 class RenderEnqueue(BaseModel):
@@ -1450,6 +1463,76 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 "encrypted_at_rest": isinstance(files, EncryptedFileStore),
             },
             "jobs": job_queue.counts(),
+        }
+
+
+
+    @app.post("/api/projects/{project_id}/render-manifests", status_code=201)
+    def create_project_render_manifest(
+        project_id: UUID, payload: RenderManifestCreate
+    ):
+        _project_or_404(project_id)
+        board = visual_service.get_storyboard(payload.storyboard_id)
+        track = narration_service.get_track(payload.narration_track_id)
+        audio_asset = visual_repository.get_asset(payload.audio_asset_id)
+        if (
+            board is None
+            or track is None
+            or audio_asset is None
+            or board.project_id != project_id
+            or track.project_id != project_id
+            or audio_asset.project_id != project_id
+        ):
+            raise HTTPException(
+                status_code=404, detail="A render input was not found in this project"
+            )
+        relative_output = Path(payload.output_path)
+        if (
+            relative_output.is_absolute()
+            or relative_output.suffix.lower() != ".mp4"
+            or any(part in {"", ".", ".."} for part in relative_output.parts)
+        ):
+            raise HTTPException(status_code=400, detail="Invalid managed MP4 output path")
+        root = files.root.resolve(strict=True)
+        parent = root
+        try:
+            for part in relative_output.parts[:-1]:
+                parent = parent / part
+                if parent.is_symlink():
+                    raise ValueError("symbolic links are not allowed")
+                parent.mkdir(exist_ok=True)
+            parent = parent.resolve(strict=True)
+            parent.relative_to(root)
+            output_path = parent / relative_output.name
+            if output_path.exists():
+                raise FileExistsError("render output already exists")
+            manifest_directory = root / ".render-manifests"
+            if manifest_directory.is_symlink():
+                raise ValueError("manifest directory cannot be a symbolic link")
+            manifest_directory.mkdir(exist_ok=True)
+            manifest_path = manifest_directory / (str(UUID(int=__import__("uuid").uuid4().int)) + ".json")
+            manifest = build_render_manifest(
+                domain_database,
+                payload.storyboard_id,
+                payload.narration_track_id,
+                payload.audio_asset_id,
+                output_path,
+                width=payload.width,
+                height=payload.height,
+                fps=payload.fps,
+            )
+            save_render_manifest(manifest, manifest_path)
+            if os.name == "posix":
+                os.chmod(manifest_path, 0o600)
+        except FileExistsError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except (OSError, ValueError, RenderPlanningError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {
+            "manifest_path": manifest_path.relative_to(root).as_posix(),
+            "manifest_sha256": manifest["manifest_sha256"],
+            "output_path": str(output_path),
+            "duration_ms": manifest["duration_ms"],
         }
 
     @app.get("/api/render/jobs")
