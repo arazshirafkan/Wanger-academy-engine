@@ -357,7 +357,7 @@ def test_edit_after_ai_review_resets_script_and_invalidates_review(tmp_path):
 
 def test_v13_database_migrates_to_v19_and_preserves_existing_script_draft(tmp_path):
     database = tmp_path / "v13-to-v14.sqlite3"
-    draft, _, _, generations, _, _ = prepare(database)
+    draft, _, generations, _, _ = prepare(database)
     with database_connection(database) as connection:
         for trigger in (
             "script_generation_review_reset_on_section_edit",
