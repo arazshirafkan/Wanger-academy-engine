@@ -265,6 +265,7 @@ class GoogleYouTubeProvider:
                 keyring.delete_password("wanger-academy-youtube", account_key)
         if credentials and credentials.expired and credentials.refresh_token:
             from google.auth.transport.requests import Request
+
             credentials.refresh(Request())
             keyring.set_password(
                 "wanger-academy-youtube", account_key, credentials.to_json()
@@ -351,9 +352,7 @@ class GoogleYouTubeProvider:
         request = self._request(package, release["metadata"], visibility)
         request.resumable_uri = session_uri
         request.resumable_progress = offset
-        response, _ = _api_retry(
-            lambda: request.next_chunk(num_retries=0)
-        )
+        response, _ = _api_retry(lambda: request.next_chunk(num_retries=0))
         progress = int(getattr(request, "resumable_progress", offset))
         return progress, response.get("id") if response else None
 
