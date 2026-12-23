@@ -87,7 +87,14 @@ def test_search_isolates_provider_failure_and_deduplicates_by_doi():
         Provider("first", [SearchHit("Bridge design", "first", doi="10.1234/a")]),
         Provider(
             "second",
-            [SearchHit("Bridge design research", "second", doi="10.1234/a", cited_by_count=10)],
+            [
+                SearchHit(
+                    "Bridge design research",
+                    "second",
+                    doi="10.1234/a",
+                    cited_by_count=10,
+                )
+            ],
         ),
         Provider("offline", error=True),
     ]
