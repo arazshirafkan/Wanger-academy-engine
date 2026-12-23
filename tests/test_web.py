@@ -145,6 +145,7 @@ def test_viewer_role_cannot_mutate_projects(tmp_path):
     )
     assert denied.status_code == 403
     assert other.get("/api/dashboard").status_code == 200
+    assert other.post("/api/auth/logout", headers={"origin": "http://testserver"}).status_code == 200
 
 
 
