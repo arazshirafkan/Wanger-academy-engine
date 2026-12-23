@@ -121,6 +121,8 @@ class IdentityStore:
                 );
                 """
             )
+        if os.name == "posix":
+            os.chmod(self.path, 0o600)
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.path, timeout=15)
@@ -188,6 +190,8 @@ class IdentityStore:
                 locked_until = datetime.fromisoformat(row["locked_until"])
                 if locked_until > now:
                     raise AccountLockedError("account temporarily locked; try again later")
+                row = dict(row)
+                row["failed_attempts"] = 0
                 db.execute(
                     "UPDATE accounts SET failed_attempts=0, locked_until=NULL WHERE user_id=?",
                     (row["user_id"],),
@@ -573,6 +577,10 @@ class ResourceGovernor:
             raise ValueError("input exceeds configured resource limit")
         return size
 
+    def validate_output(self, size_bytes: int) -> None:
+        if type(size_bytes) is not int or not 0 <= size_bytes <= self.limits.max_output_bytes:
+            raise ValueError("output exceeds configured resource limit")
+
 
 class _RedactionFilter(logging.Filter):
     _patterns = (
@@ -605,6 +613,64 @@ def configure_logging(log_path: str | Path, *, level: int = logging.INFO) -> log
             os.chmod(path, 0o600)
     return logger
 
+
+class EncryptedFileStore(FileStore):
+    """FileStore variant that encrypts file bytes with Fernet before writing."""
+
+    def __init__(self, root: str | Path, key: bytes, *, max_file_bytes: int = 100 * 1024 * 1024):
+        try:
+            from cryptography.fernet import Fernet
+        except ImportError as exc:
+            raise InfrastructureError("encrypted file storage requires the security extra") from exc
+        self._fernet = Fernet(key)
+        super().__init__(root, max_file_bytes=max_file_bytes)
+
+    def put(self, relative_path: str | Path, data: bytes) -> dict[str, Any]:
+        if not isinstance(data, bytes) or len(data) > self.max_file_bytes:
+            raise ValueError("file data is invalid or exceeds configured storage size limit")
+        encrypted = self._fernet.encrypt(data)
+        stored = super().put(relative_path, encrypted)
+        return {"path": stored["path"], "size": len(data),
+                "sha256": hashlib.sha256(data).hexdigest(), "encrypted": True}
+
+    def read(self, relative_path: str | Path) -> bytes:
+        try:
+            return self._fernet.decrypt(super().read(relative_path))
+        except Exception as exc:
+            raise InfrastructureError("stored file authentication/decryption failed") from exc
+
+
+class JobWorker:
+    """Execute registered queue handlers in a dedicated worker process."""
+
+    def __init__(self, queue: JobQueue, handlers: dict[str, Any], *, worker_id: str | None = None):
+        self.queue = queue
+        self.handlers = dict(handlers)
+        self.worker_id = worker_id or f"worker-{uuid4()}"
+
+    def run_once(self, *, queue_name: str = "default", lease_seconds: int = 300) -> bool:
+        job = self.queue.claim(self.worker_id, queue_name=queue_name, lease_seconds=lease_seconds)
+        if job is None:
+            return False
+        handler = self.handlers.get(job["queue_name"])
+        if handler is None:
+            self.queue.fail(job["job_id"], self.worker_id, "no handler registered for queue")
+            return True
+        try:
+            handler(job["payload"])
+        except Exception as exc:
+            self.queue.fail(job["job_id"], self.worker_id, f"{type(exc).__name__}: {exc}")
+        else:
+            self.queue.complete(job["job_id"], self.worker_id)
+        return True
+
+    def run_forever(self, stop_event: threading.Event, *, queue_name: str = "default",
+                    idle_sleep_seconds: float = 1.0, lease_seconds: int = 300) -> None:
+        if not 0.05 <= idle_sleep_seconds <= 60:
+            raise ValueError("idle sleep must be between 0.05 and 60 seconds")
+        while not stop_event.is_set():
+            if not self.run_once(queue_name=queue_name, lease_seconds=lease_seconds):
+                stop_event.wait(idle_sleep_seconds)
 
 class APIKeyStore:
     """Store API credentials in the operating-system keyring, never in SQLite/files."""
