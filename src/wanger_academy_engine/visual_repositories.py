@@ -285,6 +285,43 @@ class VisualRepository:
             ).fetchone()
         return _scene(row) if row else None
 
+    def update_scene(self, scene_id: UUID, **changes) -> VisualScene:
+        """Update editable scene metadata without changing its script-section link."""
+        allowed = {
+            "scene_key",
+            "title",
+            "visual_brief",
+            "shot_type",
+            "animation_brief",
+            "narration_cue",
+            "position",
+        }
+        if not changes or set(changes) - allowed:
+            raise ValueError("provide supported scene fields to update")
+        values = {}
+        for key, value in changes.items():
+            if key == "position":
+                if type(value) is not int or value < 0:
+                    raise ValueError("position must be a non-negative integer")
+                values[key] = value
+            elif key in {"animation_brief", "narration_cue"}:
+                values[key] = _optional(value)
+            else:
+                values[key] = _required(value, key)
+        values["updated_at"] = _datetime_to_text(datetime.now(UTC))
+        with database_connection(self._database_path, immediate=True) as db:
+            exists = db.execute(
+                "SELECT 1 FROM visual_scenes WHERE scene_id=?", (str(scene_id),)
+            ).fetchone()
+            if exists is None:
+                raise MissingVisualRecordError(f"Scene {scene_id} was not found.")
+            assignments = ", ".join(f"{key}=?" for key in values)
+            db.execute(
+                f"UPDATE visual_scenes SET {assignments} WHERE scene_id=?",
+                (*values.values(), str(scene_id)),
+            )
+        return self.get_scene(scene_id)
+
     def list_scenes(self, storyboard_id: UUID) -> tuple[VisualScene, ...]:
         with database_connection(self._database_path) as db:
             db.row_factory = sqlite3.Row

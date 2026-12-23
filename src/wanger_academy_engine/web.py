@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 from datetime import date
 from pathlib import Path
@@ -345,6 +346,18 @@ class SceneCreate(BaseModel):
     animation_brief: str | None = Field(default=None, max_length=4000)
     narration_cue: str | None = Field(default=None, max_length=2000)
     position: int = Field(default=0, ge=0, le=10000)
+
+
+class SceneUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    scene_key: str | None = Field(default=None, min_length=1, max_length=100)
+    title: str | None = Field(default=None, min_length=1, max_length=300)
+    visual_brief: str | None = Field(default=None, min_length=1, max_length=4000)
+    shot_type: str | None = Field(default=None, min_length=1, max_length=100)
+    animation_brief: str | None = Field(default=None, max_length=4000)
+    narration_cue: str | None = Field(default=None, max_length=2000)
+    position: int | None = Field(default=None, ge=0, le=10000)
 
 
 class NarrationCreate(BaseModel):
@@ -1743,6 +1756,38 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return {"id": str(scene.scene_id), "key": scene.scene_key}
 
+    @app.patch("/api/storyboards/{storyboard_id}/scenes/{scene_id}")
+    def update_storyboard_scene(
+        storyboard_id: UUID, scene_id: UUID, payload: SceneUpdate
+    ):
+        board = visual_service.get_storyboard(storyboard_id)
+        if board is None:
+            raise HTTPException(status_code=404, detail="Storyboard not found")
+        _project_or_404(board.project_id)
+        scene = next(
+            (
+                item
+                for item in visual_service.list_scenes(storyboard_id)
+                if item.scene_id == scene_id
+            ),
+            None,
+        )
+        if scene is None:
+            raise HTTPException(status_code=404, detail="Scene not found")
+        changes = payload.model_dump(exclude_unset=True)
+        if not changes:
+            raise HTTPException(status_code=422, detail="No scene changes supplied")
+        try:
+            updated = visual_service.update_scene(scene_id, **changes)
+        except (LookupError, TypeError, ValueError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {
+            "id": str(updated.scene_id),
+            "key": updated.scene_key,
+            "title": updated.title,
+            "position": updated.position,
+        }
+
     @app.post("/api/projects/{project_id}/scenes/{scene_id}/assets", status_code=201)
     def attach_project_asset_to_scene(
         project_id: UUID, scene_id: UUID, payload: SceneAssetAttach
@@ -2130,6 +2175,48 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         return timeline
 
+    @app.get("/api/projects/{project_id}/motion-timelines")
+    def list_project_motion_timelines(project_id: UUID):
+        _project_or_404(project_id)
+        root = files.root.resolve(strict=True)
+        directory = root / ".motion-timelines"
+        if not directory.exists():
+            return {"timelines": []}
+        if directory.is_symlink():
+            raise HTTPException(status_code=400, detail="Invalid timeline directory")
+        try:
+            directory = directory.resolve(strict=True)
+            directory.relative_to(root)
+            items = []
+            candidates = sorted(directory.glob("*.json"), key=lambda item: item.name)
+            for candidate in candidates:
+                if candidate.is_symlink() or not candidate.is_file():
+                    continue
+                try:
+                    timeline = load_motion_timeline(candidate)
+                    board_id = UUID(timeline["storyboard_id"])
+                    board = visual_service.get_storyboard(board_id)
+                except (OSError, ValueError, MotionTimelineError):
+                    continue
+                if (
+                    board is not None
+                    and board.project_id == project_id
+                    and candidate.stem == timeline["timeline_id"]
+                ):
+                    items.append(
+                        {
+                            "id": timeline["timeline_id"],
+                            "storyboard_id": timeline["storyboard_id"],
+                            "schema_version": timeline["schema_version"],
+                            "scene_count": len(timeline["scenes"]),
+                        }
+                    )
+            return {"timelines": items}
+        except (OSError, ValueError) as exc:
+            raise HTTPException(
+                status_code=400, detail="Invalid timeline storage"
+            ) from exc
+
     @app.get("/api/projects/{project_id}/motion-timelines/{timeline_id}")
     def get_project_motion_timeline(project_id: UUID, timeline_id: UUID):
         _project_or_404(project_id)
@@ -2262,6 +2349,186 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             media_type="video/mp4",
             headers={"Content-Disposition": "inline"},
         )
+
+    @app.get("/api/render/quality/{relative_path:path}")
+    def inspect_render_quality(
+        relative_path: str, expected_duration_ms: int | None = None
+    ):
+        try:
+            path = files._safe_path(relative_path)
+        except UnsafePathError as exc:
+            raise HTTPException(
+                status_code=400, detail="Unsafe quality-check path"
+            ) from exc
+        if not path.is_file() or path.suffix.lower() != ".mp4":
+            raise HTTPException(status_code=404, detail="Rendered MP4 not found")
+        size = path.stat().st_size
+        with path.open("rb") as stream:
+            header = stream.read(16)
+        checks = [
+            {
+                "code": "non_empty",
+                "passed": size > 0,
+                "detail": f"{size} bytes",
+            },
+            {
+                "code": "mp4_signature",
+                "passed": b"ftyp" in header,
+                "detail": "ISO BMFF ftyp signature",
+            },
+        ]
+        if (
+            expected_duration_ms is not None
+            and not 1 <= expected_duration_ms <= 7_200_000
+        ):
+            raise HTTPException(status_code=422, detail="Invalid expected duration")
+        executable = shutil.which("ffprobe")
+        probe = None
+        if executable:
+            try:
+                result = subprocess.run(
+                    [
+                        executable,
+                        "-v",
+                        "error",
+                        "-show_entries",
+                        "format=duration:stream=codec_type,codec_name,width,height,avg_frame_rate",
+                        "-of",
+                        "json",
+                        str(path),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    timeout=15,
+                    check=False,
+                    shell=False,
+                )
+                if result.returncode == 0:
+                    probe = json.loads(result.stdout)
+                else:
+                    checks.append(
+                        {
+                            "code": "ffprobe",
+                            "passed": False,
+                            "detail": (
+                                result.stderr or "ffprobe could not inspect the file"
+                            )[-1000:],
+                        }
+                    )
+            except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
+                checks.append(
+                    {
+                        "code": "ffprobe",
+                        "passed": False,
+                        "detail": "Probe failed",
+                    }
+                )
+        else:
+            checks.append(
+                {
+                    "code": "ffprobe",
+                    "passed": False,
+                    "detail": (
+                        "ffprobe is not installed; metadata checks were skipped"
+                    ),
+                }
+            )
+        if probe is not None:
+            streams = probe.get("streams", [])
+            video = next(
+                (item for item in streams if item.get("codec_type") == "video"),
+                None,
+            )
+            audio = next(
+                (item for item in streams if item.get("codec_type") == "audio"),
+                None,
+            )
+            duration = float(probe.get("format", {}).get("duration") or 0)
+            checks.extend(
+                [
+                    {
+                        "code": "video_stream",
+                        "passed": video is not None,
+                        "detail": (
+                            video.get("codec_name") if video else "Missing video stream"
+                        ),
+                    },
+                    {
+                        "code": "audio_stream",
+                        "passed": audio is not None,
+                        "detail": (
+                            audio.get("codec_name") if audio else "Missing audio stream"
+                        ),
+                    },
+                    {
+                        "code": "duration",
+                        "passed": duration > 0,
+                        "detail": round(duration, 3),
+                    },
+                ]
+            )
+            if video is not None:
+                width, height = video.get("width"), video.get("height")
+                checks.append(
+                    {
+                        "code": "video_dimensions",
+                        "passed": (
+                            type(width) is int
+                            and type(height) is int
+                            and 640 <= width <= 3840
+                            and 360 <= height <= 3840
+                        ),
+                        "detail": f"{width}x{height}",
+                    }
+                )
+                frame_rate = video.get("avg_frame_rate", "0/0")
+                try:
+                    numerator, denominator = (
+                        int(value) for value in frame_rate.split("/", 1)
+                    )
+                    fps = numerator / denominator if denominator else 0
+                except (TypeError, ValueError, ZeroDivisionError):
+                    fps = 0
+                checks.append(
+                    {
+                        "code": "frame_rate",
+                        "passed": 1 <= fps <= 60,
+                        "detail": round(fps, 3),
+                    }
+                )
+            if audio is not None:
+                checks.append(
+                    {
+                        "code": "audio_codec",
+                        "passed": audio.get("codec_name") == "aac",
+                        "detail": audio.get("codec_name", "unknown"),
+                    }
+                )
+            if expected_duration_ms is not None:
+                delta_ms = abs(duration * 1000 - expected_duration_ms)
+                checks.append(
+                    {
+                        "code": "duration_alignment",
+                        "passed": delta_ms <= 1500,
+                        "detail": f"{round(delta_ms)} ms difference",
+                    }
+                )
+        failures = [item for item in checks if not item["passed"]]
+        limitations = (
+            []
+            if probe is not None
+            else [
+                "Install FFprobe to inspect codecs, streams, frame rate, and duration."
+            ]
+        )
+        return {
+            "path": relative_path,
+            "size_bytes": size,
+            "probe_available": probe is not None,
+            "passed": not failures,
+            "checks": checks,
+            "limitations": limitations,
+        }
 
     @app.post("/api/render/jobs", status_code=202)
     def enqueue_render(payload: RenderEnqueue):

@@ -30,6 +30,9 @@ class VisualPlanningService:
     def add_scene(self, storyboard_id: UUID, section_id: UUID, **values):
         return self._repository.add_scene(storyboard_id, section_id, **values)
 
+    def update_scene(self, scene_id: UUID, **changes):
+        return self._repository.update_scene(scene_id, **changes)
+
     def list_scenes(self, storyboard_id: UUID):
         return self._repository.list_scenes(storyboard_id)
 
