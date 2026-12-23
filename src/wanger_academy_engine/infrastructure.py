@@ -184,6 +184,11 @@ class IdentityStore:
                     (user_id, email, salt, _password_digest(password, salt),
                      assigned_role, _utc_text(_now())),
                 )
+                db.execute(
+                    "INSERT INTO account_events(target_user_id,event_type,occurred_at) "
+                    "VALUES (?,?,?)",
+                    (user_id, "account_created", _utc_text(_now())),
+                )
             except sqlite3.IntegrityError as exc:
                 raise ValueError("an account with this email already exists") from exc
         return {"user_id": user_id, "email": email, "role": assigned_role}
@@ -267,6 +272,14 @@ class IdentityStore:
         now = _now()
         expires = now + timedelta(seconds=ttl_seconds)
         with self._connect() as db:
+            db.execute(
+                "DELETE FROM sessions WHERE expires_at<? OR "
+                "(revoked_at IS NOT NULL AND revoked_at<?)",
+                (
+                    _utc_text(now - timedelta(days=30)),
+                    _utc_text(now - timedelta(days=30)),
+                ),
+            )
             user = db.execute(
                 "SELECT active FROM accounts WHERE user_id=?", (user_id,)
             ).fetchone()
