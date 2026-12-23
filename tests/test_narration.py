@@ -471,7 +471,9 @@ def test_espeak_adapter_discovers_local_voices_and_generates_measured_wav(
             stream.writeframes(b"\\x00\\x00" * 2205)
         return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
 
-    monkeypatch.setattr("wanger_academy_engine.narration_providers.subprocess.run", fake_run)
+    monkeypatch.setattr(
+        "wanger_academy_engine.narration_providers.subprocess.run", fake_run
+    )
     provider = EspeakNGProvider(binary="espeak-ng")
     voices = provider.list_voices("fa")
     assert [item["id"] for item in voices] == ["fa"]
@@ -508,7 +510,7 @@ def test_tts_web_api_lists_voices_generates_and_streams_audio(tmp_path, monkeypa
     narration = NarrationService(NarrationRepository(database))
     track = narration.create_track(revision.revision_id)
     monkeypatch.setattr(
-        narration_audio, "_concat_mp3", lambda parts: b"".join(parts)
+        narration_audio, "_concat_wav", lambda parts: b"".join(parts)
     )
     app = create_app(database)
     app.state.tts_provider_factory = _FakeSpeechProvider
