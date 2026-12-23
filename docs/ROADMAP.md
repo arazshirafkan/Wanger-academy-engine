@@ -265,7 +265,7 @@ See [Video Rendering](architecture/video-rendering.md).
 
 **Status: offline release packaging implemented on the Phase 9 branch; online publishing remains incomplete.**
 
-The offline package builder validates editor metadata, verifies render-manifest integrity and MP4 signatures, hashes release files, records script/render provenance, and emits a private-by-default review package with a human checklist. CLI and focused tests are included. OAuth, resumable upload, upload reconciliation/idempotency, scheduling, and live private-only integration tests remain outstanding; Phase 9 is not complete until those items and full CI/end-to-end acceptance pass.
+The offline package builder validates editor metadata, verifies render-manifest integrity and MP4 signatures, hashes release files, records script/render provenance, and emits a private-by-default review package with a human checklist. An optional Google OAuth uploader, OS-keyring credential/session storage, resumable chunk transfer, explicit approval CLI, and SQLite upload-state tracking are implemented on the feature branch. Automatic reconciliation of ambiguous uploads, timezone-aware scheduling, robust retry/quota contract coverage, live private-only integration, and full CI acceptance remain outstanding; Phase 9 is not complete until these items pass.
 
 ## 13. Phase 10: Analytics and Improvement
 
