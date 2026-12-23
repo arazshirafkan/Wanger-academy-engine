@@ -2,6 +2,7 @@
 
 import argparse
 import sys
+import threading
 from collections.abc import Sequence
 from dataclasses import replace
 from datetime import date
@@ -9,6 +10,8 @@ from pathlib import Path
 from uuid import UUID
 
 from wanger_academy_engine import __version__
+from wanger_academy_engine.infrastructure import DatabaseBackup, JobQueue, JobWorker
+from wanger_academy_engine.storage import default_database_path
 from wanger_academy_engine.citation_cli import (
     add_document_parser,
     handle_document_command,
@@ -98,6 +101,26 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     web_parser.add_argument("--host", default="127.0.0.1")
     web_parser.add_argument("--port", type=int, default=8765)
+
+    infra_parser = top_level_commands.add_parser(
+        "infra", help="manage backups and background workers"
+    )
+    infra_commands = infra_parser.add_subparsers(dest="infra_command", required=True)
+    backup_parser = infra_commands.add_parser("backup", help="create a consistent SQLite backup")
+    backup_parser.add_argument("destination", type=Path)
+    restore_parser = infra_commands.add_parser("restore", help="restore a verified SQLite backup")
+    restore_parser.add_argument("backup", type=Path)
+    restore_parser.add_argument(
+        "--safety-backup", type=Path,
+        help="required when the target database exists; preserves its pre-restore state",
+    )
+    enqueue_parser = infra_commands.add_parser("render-enqueue", help="queue a verified render manifest")
+    enqueue_parser.add_argument("manifest", type=Path)
+    enqueue_parser.add_argument("--priority", type=int, default=0)
+    enqueue_parser.add_argument("--idempotency-key")
+    worker_parser = infra_commands.add_parser("worker", help="run the render background worker")
+    worker_parser.add_argument("--once", action="store_true", help="process at most one ready job")
+    worker_parser.add_argument("--idle-sleep", type=float, default=1.0)
     project_parser = top_level_commands.add_parser(
         "project", help="manage documentary projects"
     )
@@ -301,6 +324,59 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     parser = _build_parser()
     parsed_arguments = parser.parse_args(arguments)
+    if parsed_arguments.command == "infra":
+        database = parsed_arguments.database or default_database_path()
+        runtime_database = database.with_name(database.name + ".runtime.sqlite3")
+        if parsed_arguments.infra_command == "backup":
+            result = DatabaseBackup.backup(database, parsed_arguments.destination)
+            print(f"Backup created: {result['path']}")
+            print(f"SHA-256: {result['sha256']}")
+            return 0
+        if parsed_arguments.infra_command == "restore":
+            result = DatabaseBackup.restore(
+                parsed_arguments.backup, database,
+                safety_backup_path=parsed_arguments.safety_backup,
+            )
+            print(f"Database restored: {result['path']}")
+            print(f"Schema version: {result['schema_version']}")
+            print(f"SHA-256: {result['sha256']}")
+            return 0
+        queue = JobQueue(runtime_database)
+        if parsed_arguments.infra_command == "render-enqueue":
+            manifest = parsed_arguments.manifest.expanduser().resolve()
+            if not manifest.is_file():
+                print("Render manifest was not found.", file=sys.stderr)
+                return 2
+            job_id = queue.enqueue(
+                "render", {"manifest_path": str(manifest), "timeout_seconds": 3600, "threads": 2},
+                priority=parsed_arguments.priority,
+                idempotency_key=parsed_arguments.idempotency_key,
+            )
+            print(f"Render job queued: {job_id}")
+            return 0
+        if parsed_arguments.infra_command == "worker":
+            from wanger_academy_engine.rendering import execute_render_manifest
+
+            def render_handler(payload):
+                execute_render_manifest(
+                    payload["manifest_path"],
+                    timeout_seconds=payload.get("timeout_seconds", 3600),
+                    threads=payload.get("threads", 2),
+                )
+
+            worker = JobWorker(queue, {"render": render_handler})
+            if parsed_arguments.once:
+                print("Processed a job." if worker.run_once(queue_name="render") else "No ready jobs.")
+                return 0
+            try:
+                worker.run_forever(
+                    threading.Event(), queue_name="render",
+                    idle_sleep_seconds=parsed_arguments.idle_sleep,
+                )
+            except KeyboardInterrupt:
+                print("Worker stopped.")
+            return 0
+
     if parsed_arguments.command == "web":
         from wanger_academy_engine.web import run_web_server
 
