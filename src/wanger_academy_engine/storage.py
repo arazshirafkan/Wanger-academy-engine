@@ -2010,7 +2010,7 @@ def _migrate_v15_to_v16(connection: sqlite3.Connection) -> None:
     for table in ("smart_research_runs", "smart_research_results"):
         connection.execute(
             f"""
-            CREATE TRIGGER {table}_no_update
+            CREATE TRIGGER IF NOT EXISTS {table}_no_update
             BEFORE UPDATE ON {table}
             BEGIN
                 SELECT RAISE(ABORT, '{table} are immutable snapshots');
@@ -2019,7 +2019,7 @@ def _migrate_v15_to_v16(connection: sqlite3.Connection) -> None:
         )
         connection.execute(
             f"""
-            CREATE TRIGGER {table}_no_delete
+            CREATE TRIGGER IF NOT EXISTS {table}_no_delete
             BEFORE DELETE ON {table}
             BEGIN
                 SELECT RAISE(ABORT, '{table} are immutable snapshots');
