@@ -56,7 +56,8 @@ default to 100 requests, 200,000 estimated input tokens, and 100,000 output
 tokens per UTC month. Owners can override these limits. If the provider's
 per-million input/output prices are configured, the ledger also reserves and
 records estimated USD cost. Prices must be supplied for the provider/model
-profile being used; use a distinct provider ID when model prices differ.
+profile being used; use the same provider ID for key storage, budget setup, and
+script execution, and use a distinct ID when model prices differ.
 
 ~~~bash
 wanger-academy infra budget set openai-compatible-gpt-model \
