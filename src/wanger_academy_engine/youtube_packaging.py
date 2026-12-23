@@ -43,7 +43,6 @@ YOUTUBE_CATEGORIES = {
 }
 
 
-
 class ReleasePackageError(ValueError):
     """Release inputs are invalid or cannot be packaged safely."""
 
@@ -159,7 +158,6 @@ def _validate_metadata(metadata: dict[str, Any]) -> dict[str, Any]:
         }
     )
     return normalized
-
 
 
 def _validate_subtitle(path: Path) -> None:
