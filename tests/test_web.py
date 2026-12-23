@@ -112,7 +112,10 @@ def test_api_requires_login_and_bootstrap_is_one_time(tmp_path):
     first = client.post(
         "/api/auth/bootstrap",
         headers={"origin": "http://testserver"},
-        json={"email": "owner@example.test", "password": "correct horse battery staple"},
+        json={
+            "email": "owner@example.test",
+            "password": "correct horse battery staple",
+        },
     )
     assert first.status_code == 201
     assert first.json()["role"] == "owner"
@@ -187,7 +190,10 @@ def test_https_public_origin_marks_session_cookie_secure(tmp_path, monkeypatch):
     response = client.post(
         "/api/auth/bootstrap",
         headers={"origin": "https://academy.example"},
-        json={"email": "owner@example.test", "password": "correct horse battery staple"},
+        json={
+            "email": "owner@example.test",
+            "password": "correct horse battery staple",
+        },
     )
     assert response.status_code == 201
     assert "secure" in response.headers["set-cookie"].lower()
