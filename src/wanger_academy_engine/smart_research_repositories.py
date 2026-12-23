@@ -237,6 +237,24 @@ class SmartResearchRepository:
     def review_candidate(
         self, candidate_id: UUID, decision: str, *, note: str | None = None
     ) -> bool:
+        if decision == "accept":
+            with database_connection(self._database_path) as connection:
+                row = connection.execute(
+                    """
+                    SELECT intake.review_status
+                    FROM smart_research_candidates AS candidate
+                    JOIN research_intakes AS intake
+                      ON intake.intake_id = candidate.intake_id
+                    WHERE candidate.candidate_id = ?
+                    """,
+                    (str(candidate_id),),
+                ).fetchone()
+            if row is None:
+                return False
+            if row[0] != "accepted":
+                raise ValueError(
+                    "source intake must be accepted before accepting its claim candidate"
+                )
         return self._review(
             "smart_research_candidates",
             "candidate",
@@ -250,6 +268,34 @@ class SmartResearchRepository:
     def review_conflict(
         self, conflict_id: UUID, decision: str, *, note: str | None = None
     ) -> bool:
+        if decision == "confirm":
+            with database_connection(self._database_path) as connection:
+                row = connection.execute(
+                    """
+                    SELECT first_candidate.review_status,
+                           second_candidate.review_status,
+                           first_intake.review_status,
+                           second_intake.review_status
+                    FROM smart_research_conflicts AS conflict
+                    JOIN smart_research_candidates AS first_candidate
+                      ON first_candidate.candidate_id = conflict.first_candidate_id
+                    JOIN smart_research_candidates AS second_candidate
+                      ON second_candidate.candidate_id = conflict.second_candidate_id
+                    JOIN research_intakes AS first_intake
+                      ON first_intake.intake_id = first_candidate.intake_id
+                    JOIN research_intakes AS second_intake
+                      ON second_intake.intake_id = second_candidate.intake_id
+                    WHERE conflict.conflict_id = ?
+                    """,
+                    (str(conflict_id),),
+                ).fetchone()
+            if row is None:
+                return False
+            if any(status != "accepted" for status in row):
+                raise ValueError(
+                    "both source intakes and claim candidates must be accepted "
+                    "before confirming a contradiction"
+                )
         return self._review(
             "smart_research_conflicts",
             "conflict",
