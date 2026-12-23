@@ -103,7 +103,16 @@ def _validate_metadata(metadata: dict[str, Any]) -> dict[str, Any]:
             raise ReleasePackageError("chapter times must increase and titles must be non-empty")
         previous = start
     normalized = dict(metadata)
-    normalized.update({"title": title.strip(), "description": description, "language": language, "category_id": category, "tags": tags, "chapters": chapters})
+    normalized.update(
+        {
+            "title": title.strip(),
+            "description": description,
+            "language": language,
+            "category_id": category,
+            "tags": tags,
+            "chapters": chapters,
+        }
+    )
     return normalized
 
 
@@ -131,20 +140,47 @@ def build_release_package(
     files: dict[str, dict[str, Any]] = {
         "video.mp4": {"source": video, "sha256": video_hash, "size_bytes": video_size, "media_type": "video/mp4"}
     }
-    files["render-manifest.json"] = {"source": render_path, "sha256": render_hash, "size_bytes": render_path.stat().st_size, "media_type": "application/json"}
+    files["render-manifest.json"] = {
+        "source": render_path,
+        "sha256": render_hash,
+        "size_bytes": render_path.stat().st_size,
+        "media_type": "application/json",
+    }
     if thumbnail_path is not None:
         thumb, digest, size = _safe_regular_file(thumbnail_path, limit=MAX_IMAGE_BYTES)
         with thumb.open("rb") as stream:
             head = stream.read(12)
-        media_type = "image/png" if head.startswith(b"\x89PNG\r\n\x1a\n") else "image/jpeg" if head.startswith(b"\xff\xd8\xff") else None
+        if head.startswith(b"\x89PNG\r\n\x1a\n"):
+            media_type = "image/png"
+        elif head.startswith(b"\xff\xd8\xff"):
+            media_type = "image/jpeg"
+        else:
+            media_type = None
         if media_type is None:
             raise ReleasePackageError("thumbnail must be a PNG or JPEG image")
-        files["thumbnail" + (".png" if media_type == "image/png" else ".jpg")] = {"source": thumb, "sha256": digest, "size_bytes": size, "media_type": media_type}
+        thumbnail_name = "thumbnail.png" if media_type == "image/png" else "thumbnail.jpg"
+        files[thumbnail_name] = {
+            "source": thumb,
+            "sha256": digest,
+            "size_bytes": size,
+            "media_type": media_type,
+        }
     if subtitle_path is not None:
         subtitle, digest, size = _safe_regular_file(subtitle_path, limit=MAX_METADATA_BYTES)
         if subtitle.suffix.lower() not in {".srt", ".vtt"}:
             raise ReleasePackageError("subtitle must use .srt or .vtt extension")
-        files["subtitles" + subtitle.suffix.lower()] = {"source": subtitle, "sha256": digest, "size_bytes": size, "media_type": "text/vtt" if subtitle.suffix.lower() == ".vtt" else "application/x-subrip"}
+        subtitle_name = "subtitles" + subtitle.suffix.lower()
+        subtitle_type = (
+            "text/vtt"
+            if subtitle.suffix.lower() == ".vtt"
+            else "application/x-subrip"
+        )
+        files[subtitle_name] = {
+            "source": subtitle,
+            "sha256": digest,
+            "size_bytes": size,
+            "media_type": subtitle_type,
+        }
     output = Path(output_directory).expanduser()
     parent = output.parent.resolve(strict=True)
     output = parent / output.name
@@ -165,7 +201,14 @@ def build_release_package(
             "narration_track_id": render.get("narration_track_id"),
             "language": render.get("language"),
         },
-        "files": {name: {key: value for key, value in info.items() if key != "source"} for name, info in sorted(files.items())},
+        "files": {
+            name: {
+                key: value
+                for key, value in info.items()
+                if key != "source"
+            }
+            for name, info in sorted(files.items())
+        },
     }
     release_bytes = _canonical(release)
     release_hash = hashlib.sha256(release_bytes.rstrip(b"\n")).hexdigest()
@@ -185,7 +228,10 @@ def build_release_package(
         (temp / "release.json").write_bytes(release_bytes)
         (temp / "manifest.json").write_bytes(_canonical(manifest))
         (temp / "description.txt").write_text(normalized["description"], encoding="utf-8", newline="\n")
-        (temp / "REVIEW.md").write_text("# Release review checklist\n\n" + "\n".join(checklist) + "\n", encoding="utf-8", newline="\n")
+        review_text = "# Release review checklist\n\n" + "\n".join(checklist) + "\n"
+        (temp / "REVIEW.md").write_text(
+            review_text, encoding="utf-8", newline="\n"
+        )
         # Atomic directory publication; rename fails rather than replacing an existing target.
         os.rename(temp, output)
     except FileExistsError as exc:
