@@ -477,7 +477,10 @@ wanger-academy research smart review-recommendation <recommendation-uuid> --deci
 ~~~
 
 The first provider adapters use the public OpenAlex and Crossref APIs without
-credentials. Search results are discovery candidates; use the DOI import command
+credentials. Search preserves the original query and adds one conservative
+Persian-English civil-engineering lexicon variant when known terms are present;
+all variants are retained in search history. Search results are discovery
+candidates; use the DOI import command
 to add a selected DOI to the provenance-aware intake catalogue. Search runs, candidate claims, potential conflicts, and complementary
 topics and the concrete scholarly results found for each evidence gap are
 persisted in SQLite with review history. A source intake must be
