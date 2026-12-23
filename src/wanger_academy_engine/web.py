@@ -722,10 +722,18 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Document version not found") from exc
         return Response(
             content=data,
-            media_type=str(metadata["content_type"]),
+            media_type=str(
+                metadata["version_content_type"]
+                if "version_content_type" in metadata.keys()
+                else metadata["content_type"]
+            ),
             headers={
                 "Content-Disposition": "inline; filename*=UTF-8''"
-                + str(metadata["filename"]).replace(" ", "%20"),
+                + str(
+                    metadata["version_filename"]
+                    if "version_filename" in metadata.keys()
+                    else metadata["filename"]
+                ).replace(" ", "%20"),
                 "X-Content-Type-Options": "nosniff",
                 "Cache-Control": "private, no-store",
             },
