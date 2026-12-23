@@ -15,9 +15,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from wanger_academy_engine.infrastructure import (
     APIKeyStore,
     AuthenticationError,
+    configure_logging,
     EncryptedFileStore,
     FileStore,
-    configure_logging,
     IdentityStore,
     InfrastructureError,
     PermissionDeniedError,
@@ -162,14 +162,26 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     public_origin = os.environ.get("WANGER_PUBLIC_ORIGIN", "").rstrip("/")
     if public_origin:
         parsed_origin = urlparse(public_origin)
-        if parsed_origin.scheme != "https" or not parsed_origin.hostname or parsed_origin.path:
-            raise ValueError("WANGER_PUBLIC_ORIGIN must be an HTTPS origin without a path")
-        app.add_middleware(TrustedHostMiddleware, allowed_hosts=[parsed_origin.hostname])
+        if (
+            parsed_origin.scheme != "https"
+            or not parsed_origin.hostname
+            or parsed_origin.path
+        ):
+            raise ValueError(
+                "WANGER_PUBLIC_ORIGIN must be an HTTPS origin without a path"
+            )
+        app.add_middleware(
+            TrustedHostMiddleware, allowed_hosts=[parsed_origin.hostname]
+        )
     projects = ProjectService(ProjectRepository(database_path))
     research = ResearchService(ResearchSourceRepository(database_path))
     workflow = WorkflowService(WorkflowRepository(database_path))
-    domain_database = Path(database_path) if database_path is not None else default_database_path()
-    identity = IdentityStore(domain_database.with_name(domain_database.name + ".identity.sqlite3"))
+    domain_database = (
+        Path(database_path) if database_path is not None else default_database_path()
+    )
+    identity = IdentityStore(
+        domain_database.with_name(domain_database.name + ".identity.sqlite3")
+    )
     api_keys = APIKeyStore()
     storage_root = Path(
         os.environ.get(
@@ -194,15 +206,27 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     async def protect_mutations_and_sessions(request: Request, call_next):
         if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
             origin = request.headers.get("origin")
-            expected = public_origin or f"{request.url.scheme}://{request.headers.get('host', '')}"
+            expected = public_origin or (
+                f"{request.url.scheme}://{request.headers.get('host', '')}"
+            )
             if origin != expected:
                 return Response(status_code=403, content="Cross-origin mutation denied")
-        public_paths = {"/api/health", "/api/auth/bootstrap", "/api/auth/bootstrap/status", "/api/auth/login"}
-        if request.url.path.startswith("/api/") and request.url.path not in public_paths:
+        public_paths = {
+            "/api/health",
+            "/api/auth/bootstrap",
+            "/api/auth/bootstrap/status",
+            "/api/auth/login",
+        }
+        if (
+            request.url.path.startswith("/api/")
+            and request.url.path not in public_paths
+        ):
             account = identity.resolve_session(request.cookies.get("wanger_session"))
             if account is None:
                 return Response(status_code=401, content="Authentication required")
-            permission = "read" if request.method in {"GET", "HEAD", "OPTIONS"} or request.url.path == "/api/auth/logout" else "write"
+            is_read = request.method in {"GET", "HEAD", "OPTIONS"}
+            is_logout = request.url.path == "/api/auth/logout"
+            permission = "read" if is_read or is_logout else "write"
             try:
                 identity.authorize(account, permission)
             except PermissionDeniedError:
@@ -223,13 +247,24 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     def health():
         return {"status": "ok", "mode": "local"}
 
-    def _issue_session(response: Response, account: dict[str, str], request: Request) -> dict[str, str]:
+    def _issue_session(
+        response: Response, account: dict[str, str], request: Request
+    ) -> dict[str, str]:
         token, expires = identity.create_session(account["user_id"])
         response.set_cookie(
-            "wanger_session", token, httponly=True, secure=(request.url.scheme == "https" or public_origin.startswith("https://")),
+            "wanger_session",
+            token,
+            httponly=True,
+            secure=(
+                request.url.scheme == "https" or public_origin.startswith("https://")
+            ),
             samesite="strict", path="/", expires=expires,
         )
-        return {"user_id": account["user_id"], "email": account["email"], "role": account["role"]}
+        return {
+            "user_id": account["user_id"],
+            "email": account["email"],
+            "role": account["role"],
+        }
 
     @app.get("/api/auth/bootstrap/status")
     def bootstrap_status():
@@ -238,7 +273,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     @app.post("/api/auth/bootstrap", status_code=201)
     def bootstrap(payload: AuthCredentials, request: Request, response: Response):
         if identity.account_count() != 0:
-            raise HTTPException(status_code=409, detail="Initial owner account already exists")
+            raise HTTPException(
+                status_code=409, detail="Initial owner account already exists"
+            )
         try:
             account = identity.create_account(payload.email, payload.password)
             return _issue_session(response, account, request)
@@ -251,14 +288,18 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             account = identity.authenticate(payload.email, payload.password)
             return _issue_session(response, account)
         except AuthenticationError as exc:
-            raise HTTPException(status_code=401, detail="Invalid credentials or temporarily locked") from exc
+            raise HTTPException(
+                status_code=401, detail="Invalid credentials or temporarily locked"
+            ) from exc
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @app.post("/api/auth/logout")
     def logout(request: Request, response: Response):
         identity.revoke_session(request.cookies.get("wanger_session"))
-        response.delete_cookie("wanger_session", path="/", httponly=True, samesite="strict")
+        response.delete_cookie(
+            "wanger_session", path="/", httponly=True, samesite="strict"
+        )
         return {"status": "signed_out"}
 
     @app.get("/api/auth/me")
@@ -285,7 +326,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         try:
             identity.authorize(actor, "manage_users")
             if actor["user_id"] == user_id:
-                raise HTTPException(status_code=409, detail="You cannot disable your own account")
+                raise HTTPException(
+                    status_code=409, detail="You cannot disable your own account"
+                )
             identity.set_account_active(user_id, False)
         except PermissionDeniedError as exc:
             raise HTTPException(status_code=403, detail="Permission denied") from exc
@@ -336,10 +379,14 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         except ValueError as exc:
             raise HTTPException(status_code=400, detail="Invalid Content-Length") from exc
         if content_length < 0 or content_length > files.max_file_bytes:
-            raise HTTPException(status_code=413, detail="File exceeds configured size limit")
+            raise HTTPException(
+                status_code=413, detail="File exceeds configured size limit"
+            )
         data = await request.body()
         if len(data) != content_length or len(data) > files.max_file_bytes:
-            raise HTTPException(status_code=413, detail="File size does not match allowed limits")
+            raise HTTPException(
+                status_code=413, detail="File size does not match allowed limits"
+            )
         try:
             return files.put(relative_path, data)
         except UnsafePathError as exc:
@@ -379,7 +426,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     def create_account(payload: AccountCreate, request: Request):
         try:
             identity.authorize(request.state.account, "manage_users")
-            return identity.create_account(payload.email, payload.password, role="editor")
+            return identity.create_account(
+                payload.email, payload.password, role="editor"
+            )
         except PermissionDeniedError as exc:
             raise HTTPException(status_code=403, detail="Permission denied") from exc
         except (TypeError, ValueError) as exc:
@@ -638,7 +687,10 @@ def run_web_server(
     """Start the optional local web server; remote binding is blocked."""
     if host not in {"127.0.0.1", "localhost", "::1"}:
         public_origin = os.environ.get("WANGER_PUBLIC_ORIGIN", "")
-        if os.environ.get("WANGER_ALLOW_REMOTE") != "1" or not public_origin.startswith("https://"):
+        if (
+            os.environ.get("WANGER_ALLOW_REMOTE") != "1"
+            or not public_origin.startswith("https://")
+        ):
             raise ValueError(
                 "Remote binding requires WANGER_ALLOW_REMOTE=1 and an HTTPS "
                 "WANGER_PUBLIC_ORIGIN behind a TLS-terminating reverse proxy."
