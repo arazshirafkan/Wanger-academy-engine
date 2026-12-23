@@ -108,6 +108,7 @@ def build_visual_prompt(
     prompt = (
         f"{kind}. Subject: {subject}. Context: {context}. "
         f"Visual direction: {style.visual_language}. "
+        f"Palette: {", ".join(style.palette)}. "
         f"Composition: {aspect_ratio}, no embedded captions or logos. "
         "Preserve engineering plausibility; do not invent dimensions, labels, or factual claims."
     )  # noqa: E501
@@ -129,8 +130,9 @@ class ComfyUIProvider:
     """Local ComfyUI adapter using a caller-supplied API workflow JSON.
 
     Configure WANGER_COMFYUI_URL (loopback only), WANGER_COMFYUI_WORKFLOW,
-    and WANGER_COMFYUI_PROMPT_NODE. The workflow needs inputs.text on the
-    selected node and at least one SaveImage output node.
+    and WANGER_COMFYUI_PROMPT_NODE. Optionally set
+    WANGER_COMFYUI_NEGATIVE_PROMPT_NODE. Selected nodes need inputs.text and
+    the workflow needs at least one SaveImage output node.
     """
 
     def __init__(
@@ -139,6 +141,7 @@ class ComfyUIProvider:
         base_url: str | None = None,
         workflow_path: str | Path | None = None,
         prompt_node_id: str | None = None,
+        negative_prompt_node_id: str | None = None,
         timeout: int = 180,
     ) -> None:
         self.base_url = (
@@ -149,6 +152,9 @@ class ComfyUIProvider:
         )
         self.prompt_node_id = prompt_node_id or os.environ.get(
             "WANGER_COMFYUI_PROMPT_NODE", ""
+        )
+        self.negative_prompt_node_id = negative_prompt_node_id or os.environ.get(
+            "WANGER_COMFYUI_NEGATIVE_PROMPT_NODE", ""
         )
         if type(timeout) is not int or not 1 <= timeout <= 900:
             raise ValueError("timeout must be an integer from 1 to 900 seconds")
@@ -168,10 +174,12 @@ class ComfyUIProvider:
             if not isinstance(node.get("inputs"), dict) or "text" not in node["inputs"]:
                 raise ValueError("prompt node must expose inputs.text")
             node["inputs"]["text"] = prompt.prompt
-            negative_node = workflow.get("negative")
-            if isinstance(negative_node, dict) and "text" in negative_node.get(
-                "inputs", {}
-            ):  # noqa: E501
+            if self.negative_prompt_node_id:
+                negative_node = workflow[self.negative_prompt_node_id]
+                if "text" not in negative_node.get("inputs", {}):
+                    raise ValueError(
+                        "negative prompt node must expose inputs.text"
+                    )
                 negative_node["inputs"]["text"] = prompt.negative_prompt
         except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
             raise VisualGenerationError(f"Invalid ComfyUI workflow: {exc}") from exc
