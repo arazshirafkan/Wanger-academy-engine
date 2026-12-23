@@ -1060,7 +1060,7 @@ class UsageLedger:
                     COALESCE(SUM(output_tokens),0) AS output_tokens,
                     COALESCE(SUM(cost_usd),0) AS cost_usd
                 FROM usage_events
-                WHERE provider_id=? AND created_at>=? AND status IN ('reserved','completed')""",
+                WHERE provider_id=? AND created_at>=?""",
                 (provider_id, _utc_text(month_start)),
             ).fetchone()
             if rows["requests"] + 1 > request_limit:
@@ -1154,12 +1154,13 @@ class UsageLedger:
             ).fetchone()
             usage = db.execute(
                 """SELECT COUNT(*) AS requests,
+                    SUM(CASE WHEN status='failed' THEN 1 ELSE 0 END) AS failed_requests,
                     COALESCE(SUM(input_tokens),0) AS input_tokens,
                     COALESCE(SUM(output_tokens),0) AS output_tokens,
                     COUNT(cost_usd) AS priced_requests,
                     SUM(cost_usd) AS cost_usd
                 FROM usage_events
-                WHERE provider_id=? AND created_at>=? AND status IN ('reserved','completed')""",
+                WHERE provider_id=? AND created_at>=?""",
                 (provider_id, _utc_text(month_start)),
             ).fetchone()
         known_cost = (
@@ -1180,6 +1181,7 @@ class UsageLedger:
             },
             "usage": {
                 "requests": int(usage["requests"]),
+                "failed_requests": int(usage["failed_requests"]),
                 "input_tokens": int(usage["input_tokens"]),
                 "output_tokens": int(usage["output_tokens"]),
                 "cost_usd": known_cost,
