@@ -52,6 +52,39 @@ _STOP_WORDS = frozenset(
     "a an and are as at be been by for from in into is it of on or that the "
     "their this to was were with without study results using based".split()
 )
+_BILINGUAL_TERM_PAIRS = (
+    ("reinforced concrete", "بتن مسلح"),
+    ("civil engineering", "مهندسی عمران"),
+    ("structural engineering", "مهندسی سازه"),
+    ("earthquake engineering", "مهندسی زلزله"),
+    ("bearing capacity", "ظرفیت باربری"),
+    ("soil testing", "آزمایش خاک"),
+    ("sustainable architecture", "معماری پایدار"),
+    ("architecture", "معماری"),
+    ("bridge", "پل"),
+    ("concrete", "بتن"),
+    ("steel", "فولاد"),
+    ("foundation", "پی"),
+    ("soil", "خاک"),
+    ("geotechnical", "ژئوتکنیک"),
+    ("seismic", "لرزه ای"),
+    ("earthquake", "زلزله"),
+    ("structural", "سازه ای"),
+    ("structure", "سازه"),
+    ("tunnel", "تونل"),
+    ("dam", "سد"),
+    ("wind", "باد"),
+    ("strength", "مقاومت"),
+    ("durability", "دوام"),
+    ("construction", "ساخت"),
+    ("sustainable", "پایدار"),
+    ("facade", "نما"),
+    ("design", "طراحی"),
+    ("building", "ساختمان"),
+    ("materials", "مصالح"),
+    ("crack", "ترک"),
+    ("settlement", "نشست"),
+)
 
 
 class SmartResearchError(RuntimeError):
@@ -96,6 +129,7 @@ class SearchReport:
     query: str
     results: tuple[SearchHit, ...]
     failures: tuple[ProviderFailure, ...]
+    query_variants: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -354,6 +388,31 @@ class OpenAlexSearchProvider:
         return results[:limit]
 
 
+def build_bilingual_query_variants(query: str) -> tuple[str, ...]:
+    """Return the original query and one conservative lexicon-based translation."""
+    if not isinstance(query, str) or not query.strip():
+        raise ValueError("query must be a non-empty string")
+    original = query.strip()
+    normalized = (
+        original.replace("ي", "ی").replace("ك", "ک").replace("\u200c", " ")
+    )
+    translations = {}
+    for english, persian in _BILINGUAL_TERM_PAIRS:
+        translations[english.casefold()] = persian
+        translations[persian.casefold()] = english
+    alternatives = sorted(translations, key=len, reverse=True)
+    pattern = re.compile(
+        r"(?<!\\w)(" + "|".join(re.escape(term) for term in alternatives) + r")(?!\\w)",
+        re.IGNORECASE,
+    )
+    translated = pattern.sub(
+        lambda match: translations[match.group(0).casefold()], normalized
+    )
+    if translated.casefold() == normalized.casefold():
+        return (original,)
+    return (original, translated)
+
+
 class SmartResearchService:
     """Coordinate public providers and deterministic candidate analysis."""
 
@@ -372,13 +431,19 @@ class SmartResearchService:
             raise ValueError("query must be a non-empty string")
         if type(limit) is not int or not 1 <= limit <= MAX_SEARCH_RESULTS:
             raise ValueError("limit must be between 1 and 50")
+        query_variants = build_bilingual_query_variants(query)
         results: list[SearchHit] = []
         failures: list[ProviderFailure] = []
         for provider in self._providers:
-            try:
-                results.extend(provider.search(query.strip(), limit))
-            except SearchProviderError as exc:
-                failures.append(ProviderFailure(provider.name, str(exc)))
+            for variant in query_variants:
+                try:
+                    results.extend(provider.search(variant, limit))
+                except SearchProviderError as exc:
+                    failures.append(
+                        ProviderFailure(
+                            provider.name, f"query {variant!r}: {exc}"
+                        )
+                    )
         unique: dict[str, SearchHit] = {}
         for hit in results:
             key = (
@@ -391,7 +456,7 @@ class SmartResearchService:
                 current.cited_by_count or 0
             ):
                 unique[key] = hit
-        terms = set(_tokens(query))
+        terms = set().union(*(_tokens(variant) for variant in query_variants))
         ranked = sorted(
             unique.values(),
             key=lambda hit: (
@@ -401,7 +466,12 @@ class SmartResearchService:
                 hit.provider,
             ),
         )
-        return SearchReport(query.strip(), tuple(ranked[:limit]), tuple(failures))
+        return SearchReport(
+            query.strip(),
+            tuple(ranked[:limit]),
+            tuple(failures),
+            query_variants,
+        )
 
     def recommend_sources(
         self,
