@@ -275,7 +275,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             secure=(
                 request.url.scheme == "https" or public_origin.startswith("https://")
             ),
-            samesite="strict", path="/", expires=expires,
+            samesite="strict",
+            path="/",
+            expires=expires,
         )
         return {
             "user_id": account["user_id"],
@@ -745,9 +747,8 @@ def run_web_server(
     """Start the optional local web server; remote binding is blocked."""
     if host not in {"127.0.0.1", "localhost", "::1"}:
         public_origin = os.environ.get("WANGER_PUBLIC_ORIGIN", "")
-        if (
-            os.environ.get("WANGER_ALLOW_REMOTE") != "1"
-            or not public_origin.startswith("https://")
+        if os.environ.get("WANGER_ALLOW_REMOTE") != "1" or not public_origin.startswith(
+            "https://"
         ):
             raise ValueError(
                 "Remote binding requires WANGER_ALLOW_REMOTE=1 and an HTTPS "
