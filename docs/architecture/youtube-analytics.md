@@ -67,8 +67,9 @@ canonical serialization of the ordered imported data rows.
 - Average view duration and average view percentage are weighted by views.
 - Impression click-through rate is weighted by impressions, not averaged as
   an unweighted mean of daily percentages.
-- Period comparisons require the same channel, same single video, same project
-  association, equal-length non-overlapping date windows, and existing reports.
+- Period comparisons require the same channel, same scope (same single video or
+  channel-wide aggregate), same project association, equal-length non-overlapping
+  date windows, and existing reports.
 - Comparisons show absolute and percentage changes. A zero baseline has no
   percentage change rather than an invented infinity.
 
