@@ -695,7 +695,8 @@ def execute_render_manifest(
             y_expr = "0"
         chain += (
             f",zoompan=z='{zoom}':x='{x_expr}':y='{y_expr}':"
-            f"d=1:s={width}x{height}:fps={fps},trim=duration={duration_seconds:.3f},"
+            f"d=1:s={width}x{height}:fps={fps},format=yuv420p,"
+            f"trim=duration={duration_seconds:.3f},"
             "setpts=PTS-STARTPTS"
         )
         for element in motion["construction_elements"]:
@@ -803,7 +804,7 @@ def execute_render_manifest(
             ) as stream:
                 stream.write(subtitle_bytes)
                 subtitle_file = stream.name
-            subtitle_index = audio_index + 1
+            subtitle_index = audio_index + 1 + (1 if music_index is not None else 0)
             input_args.extend(["-i", subtitle_file])
 
         command = [
