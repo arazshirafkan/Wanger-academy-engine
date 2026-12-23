@@ -71,8 +71,7 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
         if intake.kind.value != "pdf":
             print("Candidate extraction currently requires a PDF intake.", file=sys.stderr)
             return 2
-        text = intake_service.read_extracted_text(arguments.intake_id)
-        pages = text.split("\n\n")
+        pages = intake_service.read_extracted_pages(arguments.intake_id)
         candidates = extract_candidate_claims(pages)
         print(f"Candidate claims: {len(candidates)}")
         for index, claim in enumerate(candidates, start=1):
