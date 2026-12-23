@@ -99,6 +99,19 @@ def synthesize_narration_track(
         raise LookupError("Narration segment not found")
 
     previous = _latest_segment_audio(narration, track_id)
+    if segment_id is not None:
+        for key, metadata in previous.items():
+            if key == str(segment_id):
+                continue
+            if (
+                metadata.get("voice") != voice
+                or float(metadata.get("speed", 1.0)) != speed
+                or metadata.get("tone") != tone
+            ):
+                raise ValueError(
+                    "A partial regeneration must keep the existing voice, speed, "
+                    "and tone. Regenerate the full track to change these settings."
+                )
     generated: dict[str, dict] = {}
     ordered_audio: list[bytes] = []
     ordered_durations: list[int] = []
