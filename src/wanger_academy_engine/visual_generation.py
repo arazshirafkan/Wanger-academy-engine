@@ -51,7 +51,7 @@ VISUAL_STYLES = {
         "Architectural visualization",
         ("#263746", "#b8c6cc", "#f2eee5"),
         "professional architectural visualization, physically plausible materials, accurate scale, controlled daylight, clean composition",  # noqa: E501
-        "distorted perspective, impossible structure, malformed geometry, text, watermark",
+        "distorted perspective, impossible structure, malformed geometry, text, watermark",  # noqa: E501
     ),  # noqa: E501
     "technical": VisualStyle(
         "technical",
@@ -110,7 +110,7 @@ def build_visual_prompt(
         f"Visual direction: {style.visual_language}. "
         f"Palette: {', '.join(style.palette)}. "
         f"Composition: {aspect_ratio}, no embedded captions or logos. "
-        "Preserve engineering plausibility; do not invent dimensions, labels, or factual claims."
+        "Preserve engineering plausibility; do not invent dimensions, labels, or factual claims."  # noqa: E501
     )  # noqa: E501
     if language == "fa":
         prompt += (
@@ -286,14 +286,14 @@ def render_technical_diagram(
         x2, y2 = positions[end]
         parts.append(
             f'<path d="M{x1} {y1 + 28} L{x2} {y2 - 28}" '
-            f'stroke="{style.palette[1]}" stroke-width="4" fill="none" marker-end="url(#arrow)"/>'
+            f'stroke="{style.palette[1]}" stroke-width="4" fill="none" marker-end="url(#arrow)"/>'  # noqa: E501
         )  # noqa: E501
     for index, (x, y) in enumerate(positions):
         parts.append(
             f'<rect x="{x - 250}" y="{y - 30}" width="500" height="60" rx="14" '  # noqa: E501
             f'fill="{style.palette[2]}" stroke="{style.palette[0]}" stroke-width="3"/>'
             f'<text x="{x}" y="{y + 8}" text-anchor="middle" font-family="sans-serif" '
-            f'font-size="24" fill="{style.palette[0]}">{html.escape(clean_nodes[index])}</text>'
+            f'font-size="24" fill="{style.palette[0]}">{html.escape(clean_nodes[index])}</text>'  # noqa: E501
         )  # noqa: E501
     parts.append("</svg>")
     return "".join(parts)
