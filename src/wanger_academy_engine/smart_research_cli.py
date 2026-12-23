@@ -78,6 +78,7 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
                 cited_by = hit.cited_by_count if hit.cited_by_count is not None else "-"
                 print(f"   Cited by: {cited_by}")
                 print(f"   URL: {hit.url or '-'}")
+                print(f"   Open-access PDF: {hit.pdf_url or '-'}")
             print(
                 "\nSearch ranking is heuristic metadata triage, not a measure "
                 "of scientific validity."
