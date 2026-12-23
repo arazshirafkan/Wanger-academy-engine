@@ -262,9 +262,6 @@ def test_review_rejects_invalid_decisions_and_empty_notes(tmp_path):
         repository.review_candidate(uuid4(), "maybe")
     with pytest.raises(ValueError, match="review note cannot be empty"):
         repository.review_recommendation(uuid4(), "accept", note=" ")
-
-
-
 def test_candidate_promotion_requires_source_intake_to_remain_accepted(tmp_path):
     database = tmp_path / "promotion-review-gate.sqlite3"
     sources = ResearchSourceRepository(database)
@@ -277,8 +274,12 @@ def test_candidate_promotion_requires_source_intake_to_remain_accepted(tmp_path)
     candidate = CandidateClaim(
         statement,
         CandidateEvidence(
-            1, 0, len(statement), statement,
-            str(intake.source_id), str(intake.intake_id),
+            1,
+            0,
+            len(statement),
+            statement,
+            str(intake.source_id),
+            str(intake.intake_id),
         ),
     )
     candidate_id = next(iter(repository.save_candidate_claims([candidate]).values()))
