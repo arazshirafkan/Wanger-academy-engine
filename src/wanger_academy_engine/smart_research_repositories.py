@@ -234,6 +234,51 @@ class SmartResearchRepository:
                 saved.append(UUID(row[0]))
         return tuple(saved)
 
+    def get_candidate(self, candidate_id: UUID) -> dict | None:
+        if not isinstance(candidate_id, UUID):
+            raise TypeError("candidate_id must be a UUID")
+        with database_connection(self._database_path) as connection:
+            connection.row_factory = sqlite3.Row
+            row = connection.execute(
+                """
+                SELECT * FROM smart_research_candidates
+                WHERE candidate_id = ?
+                """,
+                (str(candidate_id),),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def mark_candidate_promoted(
+        self, candidate_id: UUID, claim_id: UUID
+    ) -> UUID:
+        if not isinstance(candidate_id, UUID) or not isinstance(claim_id, UUID):
+            raise TypeError("candidate_id and claim_id must be UUID values")
+        now = datetime.now(UTC).isoformat()
+        with database_connection(self._database_path, immediate=True) as connection:
+            row = connection.execute(
+                """
+                SELECT review_status, canonical_claim_id
+                FROM smart_research_candidates
+                WHERE candidate_id = ?
+                """,
+                (str(candidate_id),),
+            ).fetchone()
+            if row is None:
+                raise LookupError(f"Candidate {candidate_id} was not found")
+            if row[0] != "accepted":
+                raise ValueError("candidate must be accepted before promotion")
+            if row[1] is not None:
+                return UUID(row[1])
+            connection.execute(
+                """
+                UPDATE smart_research_candidates
+                SET canonical_claim_id = ?, promoted_at = ?
+                WHERE candidate_id = ?
+                """,
+                (str(claim_id), now, str(candidate_id)),
+            )
+        return claim_id
+
     def review_candidate(
         self, candidate_id: UUID, decision: str, *, note: str | None = None
     ) -> bool:
