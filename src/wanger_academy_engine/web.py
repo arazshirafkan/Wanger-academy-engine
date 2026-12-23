@@ -1765,8 +1765,11 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Storyboard not found")
         _project_or_404(board.project_id)
         scene = next(
-            (item for item in visual_service.list_scenes(storyboard_id)
-             if item.scene_id == scene_id),
+            (
+                item
+                for item in visual_service.list_scenes(storyboard_id)
+                if item.scene_id == scene_id
+            ),
             None,
         )
         if scene is None:
@@ -2185,9 +2188,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             directory = directory.resolve(strict=True)
             directory.relative_to(root)
             items = []
-            candidates = sorted(
-                directory.glob("*.json"), key=lambda item: item.name
-            )
+            candidates = sorted(directory.glob("*.json"), key=lambda item: item.name)
             for candidate in candidates:
                 if candidate.is_symlink() or not candidate.is_file():
                     continue
@@ -2380,9 +2381,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             expected_duration_ms is not None
             and not 1 <= expected_duration_ms <= 7_200_000
         ):
-            raise HTTPException(
-                status_code=422, detail="Invalid expected duration"
-            )
+            raise HTTPException(status_code=422, detail="Invalid expected duration")
         executable = shutil.which("ffprobe")
         probe = None
         if executable:
@@ -2437,19 +2436,11 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         if probe is not None:
             streams = probe.get("streams", [])
             video = next(
-                (
-                    item
-                    for item in streams
-                    if item.get("codec_type") == "video"
-                ),
+                (item for item in streams if item.get("codec_type") == "video"),
                 None,
             )
             audio = next(
-                (
-                    item
-                    for item in streams
-                    if item.get("codec_type") == "audio"
-                ),
+                (item for item in streams if item.get("codec_type") == "audio"),
                 None,
             )
             duration = float(probe.get("format", {}).get("duration") or 0)
@@ -2459,18 +2450,14 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                         "code": "video_stream",
                         "passed": video is not None,
                         "detail": (
-                            video.get("codec_name")
-                            if video
-                            else "Missing video stream"
+                            video.get("codec_name") if video else "Missing video stream"
                         ),
                     },
                     {
                         "code": "audio_stream",
                         "passed": audio is not None,
                         "detail": (
-                            audio.get("codec_name")
-                            if audio
-                            else "Missing audio stream"
+                            audio.get("codec_name") if audio else "Missing audio stream"
                         ),
                     },
                     {
