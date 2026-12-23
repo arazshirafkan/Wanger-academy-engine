@@ -9,7 +9,7 @@ import hashlib
 import json
 import sqlite3
 from dataclasses import dataclass
-from datetime import UTC, datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -63,8 +63,8 @@ def parse_schedule(value: str, timezone_name: str) -> str:
     second = local.replace(tzinfo=zone, fold=1)
     if first.utcoffset() != second.utcoffset():
         raise PublishingError("schedule falls in an ambiguous daylight-saving transition")
-    utc = first.astimezone(timezone.utc)
-    if utc <= datetime.now(timezone.utc):
+    utc = first.astimezone(UTC)
+    if utc <= datetime.now(UTC):
         raise PublishingError("scheduled publication must be in the future")
     return utc.isoformat()
 
