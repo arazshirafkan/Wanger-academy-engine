@@ -379,7 +379,6 @@ def test_google_provider_resumable_and_asset_calls_are_fakeable(tmp_path, monkey
     assert any(call[0] == "insert" for call in calls)
 
 
-
 def test_google_provider_reconciles_exact_release_marker(monkeypatch):
     pytest.importorskip("googleapiclient")
     from googleapiclient import discovery
@@ -416,11 +415,7 @@ def test_google_provider_reconciles_exact_release_marker(monkeypatch):
         def list(self, **kwargs):
             assert kwargs["playlistId"] == "uploads-1"
             return FakeRequest(
-                {
-                    "items": [
-                        {"contentDetails": {"videoId": "video-123"}}
-                    ]
-                }
+                {"items": [{"contentDetails": {"videoId": "video-123"}}]}
             )
 
     class Videos:
@@ -450,7 +445,6 @@ def test_google_provider_reconciles_exact_release_marker(monkeypatch):
     provider = GoogleYouTubeProvider(object())
     assert provider.reconcile(release_digest) == "video-123"
     assert provider.reconcile("b" * 64) is None
-
 
 
 def test_start_upload_reconciles_exact_remote_result_before_duplicate_creation(
@@ -487,8 +481,6 @@ def test_start_upload_reconciles_exact_remote_result_before_duplicate_creation(
     state = start_upload(package, database, provider, approved=True)
     assert state.status == "uploaded"
     assert state.video_id == "already-created-video"
-
-
 
 def test_api_retry_does_not_retry_permission_denied(monkeypatch):
     from wanger_academy_engine import youtube_publishing
