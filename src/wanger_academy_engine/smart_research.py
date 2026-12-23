@@ -441,9 +441,7 @@ class SmartResearchService:
                     results.extend(provider.search(variant, limit))
                 except SearchProviderError as exc:
                     failures.append(
-                        ProviderFailure(
-                            provider.name, f"query {variant!r}: {exc}"
-                        )
+                        ProviderFailure(provider.name, f"query {variant!r}: {exc}")
                     )
         unique: dict[str, SearchHit] = {}
         for hit in results:
