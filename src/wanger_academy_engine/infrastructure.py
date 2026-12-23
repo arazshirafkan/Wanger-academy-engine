@@ -972,11 +972,15 @@ class UsageLedger:
             ("output_price_per_million", output_price_per_million),
         ):
             if value is not None and (
-                isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or value < 0
             ):
                 raise ValueError(f"{name} must be a non-negative number or None")
         if (input_price_per_million is None) != (output_price_per_million is None):
-            raise ValueError("input and output token prices must be configured together")
+            raise ValueError(
+                "input and output token prices must be configured together"
+            )
         if monthly_cost_usd is not None and (
             input_price_per_million is None or output_price_per_million is None
         ):
@@ -1247,7 +1251,9 @@ class APIKeyStore:
         try:
             return keyring.get_password(self.service_name, provider)
         except keyring.errors.KeyringError as exc:
-            raise InfrastructureError("the operating-system keyring is unavailable") from exc
+            raise InfrastructureError(
+                "the operating-system keyring is unavailable"
+            ) from exc
 
     def delete(self, provider: str) -> None:
         provider = self._provider_name(provider)
