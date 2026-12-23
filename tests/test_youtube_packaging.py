@@ -102,3 +102,20 @@ def test_rejects_symlink_video(tmp_path):
     render = _render(tmp_path / "render.json", video)
     with pytest.raises(ReleasePackageError, match="symlink"):
         build_release_package(render, link, _metadata(), tmp_path / "release")
+
+
+def test_rejects_symlinked_parent_directory(tmp_path):
+    real_dir = tmp_path / "real"
+    real_dir.mkdir()
+    video = _video(real_dir / "final.mp4")
+    render = _render(real_dir / "render.json", video)
+    linked_dir = tmp_path / "linked"
+    linked_dir.symlink_to(real_dir, target_is_directory=True)
+
+    with pytest.raises(ReleasePackageError, match="symlink"):
+        build_release_package(
+            linked_dir / "render.json",
+            linked_dir / "final.mp4",
+            _metadata(),
+            real_dir / "release",
+        )
