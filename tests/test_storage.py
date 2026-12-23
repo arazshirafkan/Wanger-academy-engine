@@ -20,6 +20,18 @@ from wanger_academy_engine.storage import (
 )
 
 
+
+
+def _drop_v17_analytics_schema(connection: sqlite3.Connection) -> None:
+    for table in (
+        "youtube_analytics_daily_metrics",
+        "youtube_analytics_snapshots",
+    ):
+        connection.execute(f"DROP TRIGGER IF EXISTS {table}_no_update")
+        connection.execute(f"DROP TRIGGER IF EXISTS {table}_no_delete")
+        connection.execute(f"DROP TABLE IF EXISTS {table}")
+
+
 def _create_v1_database(database_path: Path) -> None:
     """Create the exact pre-migration schema for upgrade tests."""
     with sqlite3.connect(database_path) as connection:
@@ -109,6 +121,7 @@ def _create_v1_database(database_path: Path) -> None:
             "visual_assets",
         ):
             connection.execute(f"DROP TABLE IF EXISTS {table}")
+        _drop_v17_analytics_schema(connection)
         connection.execute("PRAGMA user_version = 1")
 
 
@@ -168,6 +181,7 @@ def _create_v2_database(database_path: Path) -> None:
             "visual_assets",
         ):
             connection.execute(f"DROP TABLE IF EXISTS {table}")
+        _drop_v17_analytics_schema(connection)
         connection.execute("PRAGMA user_version = 2")
 
 
@@ -818,6 +832,7 @@ def test_schema_v5_migrates_to_v12_and_preserves_existing_data(tmp_path: Path) -
             "visual_assets",
         ):
             connection.execute(f"DROP TABLE IF EXISTS {table}")
+        _drop_v17_analytics_schema(connection)
         connection.execute("PRAGMA user_version = 5")
 
     initialize_database(database_path)
@@ -918,6 +933,7 @@ def test_schema_v6_to_v7_failure_rolls_back_all_ddl(tmp_path, monkeypatch):
             "visual_assets",
         ):
             connection.execute(f"DROP TABLE IF EXISTS {table}")
+        _drop_v17_analytics_schema(connection)
         connection.execute("PRAGMA user_version = 6")
 
     original_migration = storage._migrate_v6_to_v7
@@ -1314,6 +1330,7 @@ def test_schema_v6_migrates_to_v7_and_preserves_document_data(
             "visual_assets",
         ):
             connection.execute(f"DROP TABLE IF EXISTS {table}")
+        _drop_v17_analytics_schema(connection)
         connection.execute("PRAGMA user_version = 6")
 
     initialize_database(database_path)
@@ -1429,6 +1446,7 @@ def test_schema_v7_migrates_evidence_rows_to_deterministic_passages(
             "visual_assets",
         ):
             connection.execute(f"DROP TABLE IF EXISTS {table}")
+        _drop_v17_analytics_schema(connection)
         connection.execute("PRAGMA user_version = 7")
 
     initialize_database(database_path)
@@ -1542,6 +1560,7 @@ def test_schema_v7_to_v8_failure_rolls_back_table_and_version(
             "visual_assets",
         ):
             connection.execute(f"DROP TABLE IF EXISTS {table}")
+        _drop_v17_analytics_schema(connection)
         connection.execute("PRAGMA user_version = 7")
 
     original = storage._migrate_v7_to_v8
@@ -1621,6 +1640,7 @@ def test_schema_v8_to_v9_failure_rolls_back_snapshot_ddl(
             "visual_assets",
         ):
             connection.execute(f"DROP TABLE IF EXISTS {table}")
+        _drop_v17_analytics_schema(connection)
         connection.execute("PRAGMA user_version = 8")
 
     original = storage._migrate_v8_to_v9
@@ -1690,6 +1710,7 @@ def test_schema_v14_migrates_to_v17_without_losing_project_data(tmp_path: Path):
     ProjectRepository(database_path).save(project)
     with database_connection(database_path) as connection:
         _drop_v15_narration_schema(connection)
+        _drop_v17_analytics_schema(connection)
         connection.execute("PRAGMA user_version = 14")
 
     initialize_database(database_path)
@@ -1725,6 +1746,7 @@ def test_schema_v14_to_v15_migration_rolls_back_on_failure(
     initialize_database(database_path)
     with database_connection(database_path) as connection:
         _drop_v15_narration_schema(connection)
+        _drop_v17_analytics_schema(connection)
         connection.execute("PRAGMA user_version = 14")
 
     def fail_migration(connection: sqlite3.Connection) -> None:
