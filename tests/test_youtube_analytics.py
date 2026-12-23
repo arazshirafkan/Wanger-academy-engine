@@ -27,6 +27,18 @@ from wanger_academy_engine.youtube_analytics import (
 )
 
 
+
+
+def _drop_v17_analytics(connection):
+    for table in (
+        "youtube_analytics_daily_metrics",
+        "youtube_analytics_snapshots",
+    ):
+        connection.execute(f"DROP TRIGGER IF EXISTS {table}_no_update")
+        connection.execute(f"DROP TRIGGER IF EXISTS {table}_no_delete")
+        connection.execute(f"DROP TABLE IF EXISTS {table}")
+
+
 def _write_csv(path: Path, rows: list[dict[str, str]]) -> Path:
     fields = [
         "date",
@@ -317,6 +329,7 @@ def test_v16_to_v17_migration_rolls_back_atomically(tmp_path, monkeypatch):
     database = tmp_path / "rollback.db"
     initialize_database(database)
     with database_connection(database) as connection:
+        _drop_v17_analytics(connection)
         connection.execute("PRAGMA user_version=16")
 
     original = storage._migrate_v16_to_v17
