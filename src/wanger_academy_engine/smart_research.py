@@ -80,7 +80,9 @@ _MEASUREMENT_UNITS = {
 _MEASUREMENT_PATTERN = re.compile(
     r"(?<![\w.])(?P<start>-?\d+(?:,\d{3})*(?:\.\d+)?)"
     r"(?:\s*(?:-|–|—|to)\s*(?P<end>-?\d+(?:,\d{3})*(?:\.\d+)?))?"
-    r"\s*(?P<unit>kN/m(?:2|²)|N/m(?:2|²)|tonnes?|tons?|MPa|GPa|kPa|Pa|"
+    r"\s*(?P<unit>میلی متر|سانتی متر|کیلوپاسکال|مگاپاسکال|گیگاپاسکال|"
+    r"کیلونیوتن|مگانیوتن|کیلوگرم|کیلومتر|پاسکال|نیوتن|درصد|گرم|متر|تن|"
+    r"kN/m(?:2|²)|N/m(?:2|²)|tonnes?|tons?|MPa|GPa|kPa|Pa|"
     r"MN|kN|N|km|cm|mm|kg|g|m|t|%)?(?!\w)",
     re.IGNORECASE,
 )
