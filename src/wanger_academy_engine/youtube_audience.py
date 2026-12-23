@@ -192,6 +192,8 @@ def save_audience_report(
     initialize_database(database_path)
     start, end = _period(start_date, end_date)
     channel_id = _identifier(channel_id, "channel ID")
+    if kind not in {"traffic_sources", "retention"}:
+        raise AudienceAnalyticsError("kind must be traffic_sources or retention")
     if kind == "retention" and not video_id:
         raise AudienceAnalyticsError("retention reports require a video ID")
     if video_id:
