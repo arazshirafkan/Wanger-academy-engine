@@ -458,6 +458,12 @@ def test_start_upload_reconciles_exact_remote_result_before_duplicate_creation(
 ):
     package = make_package(tmp_path)
 
+    class Response:
+        status = 410
+
+    class SessionExpiredError(Exception):
+        resp = Response()
+
     class ReconciledProvider(ChunkedProvider):
         def __init__(self):
             super().__init__()
@@ -466,7 +472,7 @@ def test_start_upload_reconciles_exact_remote_result_before_duplicate_creation(
         def transfer(self, session_uri, package, offset, visibility):
             if self.interrupt:
                 self.interrupt = False
-                raise OSError("response lost after remote acceptance")
+                raise SessionExpiredError("resumable session expired")
             return (package / "video.mp4").stat().st_size, "unexpected-new-video"
 
         def reconcile(self, release_digest):
@@ -474,10 +480,9 @@ def test_start_upload_reconciles_exact_remote_result_before_duplicate_creation(
 
     provider = ReconciledProvider()
     database = tmp_path / "reconcile.db"
-    with pytest.raises(OSError):
+    with pytest.raises(SessionExpiredError):
         start_upload(package, database, provider, approved=True)
-    provider.clear_session("unused")
-    provider.session = None
+    assert provider.session is None
 
     state = start_upload(package, database, provider, approved=True)
     assert state.status == "uploaded"
