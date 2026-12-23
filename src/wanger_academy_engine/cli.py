@@ -23,6 +23,7 @@ from wanger_academy_engine.infrastructure import (
     InfrastructureError,
     ResourceGovernor,
     ResourceLimits,
+    UsageLedger,
 )
 from wanger_academy_engine.models import ProjectStatus, SourceRelevance, SourceType
 from wanger_academy_engine.narration_cli import (
@@ -155,6 +156,22 @@ def _build_parser() -> argparse.ArgumentParser:
         "status", help="check whether a provider key exists"
     )
     key_status.add_argument("provider")
+    budget_parser = infra_commands.add_parser(
+        "budget", help="configure monthly AI provider usage and cost limits"
+    )
+    budget_commands = budget_parser.add_subparsers(
+        dest="budget_command", required=True
+    )
+    budget_set = budget_commands.add_parser("set", help="set monthly provider limits")
+    budget_set.add_argument("provider")
+    budget_set.add_argument("--monthly-requests", type=int, default=100)
+    budget_set.add_argument("--monthly-input-tokens", type=int, default=200000)
+    budget_set.add_argument("--monthly-output-tokens", type=int, default=100000)
+    budget_set.add_argument("--monthly-cost-usd", type=float)
+    budget_set.add_argument("--input-price-per-million", type=float)
+    budget_set.add_argument("--output-price-per-million", type=float)
+    budget_show = budget_commands.add_parser("show", help="show current month usage")
+    budget_show.add_argument("provider")
     project_parser = top_level_commands.add_parser(
         "project", help="manage documentary projects"
     )
@@ -374,6 +391,28 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"Database restored: {result['path']}")
             print(f"Schema version: {result['schema_version']}")
             print(f"SHA-256: {result['sha256']}")
+            return 0
+        if parsed_arguments.infra_command == "budget":
+            ledger = UsageLedger(runtime_database)
+            try:
+                if parsed_arguments.budget_command == "set":
+                    ledger.set_limits(
+                        parsed_arguments.provider,
+                        monthly_requests=parsed_arguments.monthly_requests,
+                        monthly_input_tokens=parsed_arguments.monthly_input_tokens,
+                        monthly_output_tokens=parsed_arguments.monthly_output_tokens,
+                        monthly_cost_usd=parsed_arguments.monthly_cost_usd,
+                        input_price_per_million=parsed_arguments.input_price_per_million,
+                        output_price_per_million=parsed_arguments.output_price_per_million,
+                    )
+                summary = ledger.summary(parsed_arguments.provider)
+            except (ValueError, InfrastructureError) as exc:
+                print(f"Usage budget operation failed: {exc}", file=sys.stderr)
+                return 1
+            print(f"Provider: {summary['provider_id']}")
+            print(f"Month: {summary['month']}")
+            print(f"Limits: {summary['limits']}")
+            print(f"Usage: {summary['usage']}")
             return 0
         if parsed_arguments.infra_command == "key":
             from getpass import getpass
