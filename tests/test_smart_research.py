@@ -517,3 +517,29 @@ def test_bilingual_query_expansion_covers_structural_and_geotechnical_terms():
         "liquefaction and pile foundation",
         "روانگرایی and پی شمعی",
     )
+
+
+@pytest.mark.parametrize("citation_count", [-1, 1.5, True, "many"])
+def test_source_quality_rejects_invalid_citation_counts(citation_count):
+    assessment = assess_source_quality(
+        SearchHit("A source", "test", cited_by_count=citation_count)
+    )
+
+    assert "Citation metadata is invalid" in assessment.warnings
+    assert not any("Citation metadata available" in item for item in assessment.signals)
+
+
+def test_search_normalizes_invalid_citation_metadata_from_injected_provider():
+    class Provider:
+        name = "test"
+
+        def search(self, query, limit):
+            return [
+                SearchHit("A source with invalid citations", self.name, cited_by_count="many")
+            ][:limit]
+
+    report = SmartResearchService([Provider()]).search("bridge")
+
+    assert len(report.results) == 1
+    assert report.results[0].cited_by_count is None
+    assert report.failures == ()
