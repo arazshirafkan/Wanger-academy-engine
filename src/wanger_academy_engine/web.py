@@ -1,4 +1,5 @@
 """Optional local web application for Wanger Academy Engine."""
+
 from datetime import date
 from pathlib import Path
 from uuid import UUID
@@ -7,7 +8,17 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
+
 from wanger_academy_engine.models import DocumentaryProject, ProjectStatus, StageType
+from wanger_academy_engine.repositories import (
+    ProjectRepository,
+    ResearchSourceRepository,
+)
+from wanger_academy_engine.services import (
+    ProjectNotFoundError,
+    ProjectService,
+    ResearchService,
+)
 from wanger_academy_engine.workflow import (
     TaskPriority,
     TaskStatus,
@@ -15,12 +26,11 @@ from wanger_academy_engine.workflow import (
     WorkflowRepository,
     WorkflowService,
 )
-from wanger_academy_engine.repositories import ProjectRepository, ResearchSourceRepository
-from wanger_academy_engine.services import ProjectNotFoundError, ProjectService, ResearchService
 
 
 class ProjectCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
     title: str = Field(min_length=1, max_length=200)
     summary: str | None = Field(default=None, max_length=2000)
     topic: str | None = Field(default=None, max_length=500)
@@ -31,6 +41,7 @@ class ProjectCreate(BaseModel):
 
 class TaskCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
     stage_type: StageType
     title: str = Field(min_length=1, max_length=200)
     description: str | None = Field(default=None, max_length=2000)
@@ -40,23 +51,27 @@ class TaskCreate(BaseModel):
 
 class TaskStatusUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
     status: TaskStatus
     note: str | None = Field(default=None, max_length=1000)
 
 
 class BlockerCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
     stage_type: StageType
     description: str = Field(min_length=1, max_length=1000)
 
 
 class BlockerResolve(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
     resolution_note: str = Field(min_length=1, max_length=1000)
 
 
 class ProjectUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
     title: str | None = Field(default=None, min_length=1, max_length=200)
     summary: str | None = Field(default=None, max_length=2000)
     topic: str | None = Field(default=None, max_length=500)
@@ -66,22 +81,43 @@ class ProjectUpdate(BaseModel):
     status: ProjectStatus | None = None
 
 
-def _project_json(project: DocumentaryProject, progress_percent: int = 0) -> dict[str, object]:
+def _project_json(
+    project: DocumentaryProject, progress_percent: int = 0
+) -> dict[str, object]:
     completed = sum(stage.status.value == "complete" for stage in project.stages)
     return {
-        "id": str(project.project_id), "title": project.title,
-        "summary": project.summary, "topic": project.topic, "audience": project.audience,
-        "languages": sorted(project.languages), "status": project.status.value,
-        "target_release_date": project.target_release_date.isoformat() if project.target_release_date else None,
+        "id": str(project.project_id),
+        "title": project.title,
+        "summary": project.summary,
+        "topic": project.topic,
+        "audience": project.audience,
+        "languages": sorted(project.languages),
+        "status": project.status.value,
+        "target_release_date": (
+            project.target_release_date.isoformat()
+            if project.target_release_date
+            else None
+        ),
         "archived": project.archived_at is not None,
-        "created_at": project.created_at.isoformat(), "updated_at": project.updated_at.isoformat(),
-        "stage_completion_percent": round(completed / len(project.stages) * 100) if project.stages else 0,
+        "created_at": project.created_at.isoformat(),
+        "updated_at": project.updated_at.isoformat(),
+        "stage_completion_percent": (
+            round(completed / len(project.stages) * 100) if project.stages else 0
+        ),
         "progress": progress_percent,
-        "stages": [{"type": s.stage_type.value, "status": s.status.value, "notes": s.notes} for s in project.stages],
+        "stages": [
+            {
+                "type": stage.stage_type.value,
+                "status": stage.status.value,
+                "notes": stage.notes,
+            }
+            for stage in project.stages
+        ],
     }
 
 
 def create_app(database_path: str | Path | None = None) -> FastAPI:
+    """Create an app instance; isolated database paths make tests deterministic."""
     app = FastAPI(title="Wanger Academy", docs_url=None, redoc_url=None)
     projects = ProjectService(ProjectRepository(database_path))
     research = ResearchService(ResearchSourceRepository(database_path))
@@ -93,7 +129,10 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             origin = request.headers.get("origin")
             expected = f"{request.url.scheme}://{request.headers.get('host', '')}"
             if origin != expected:
-                return Response(status_code=403, content="Cross-origin mutation denied")
+                return Response(
+                    status_code=403,
+                    content="Cross-origin mutation denied",
+                )
         return await call_next(request)
 
     @app.get("/api/health")
@@ -104,23 +143,49 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     def dashboard():
         active = projects.list_projects(archived=False)
         archived = projects.list_projects(archived=True)
+        progress_values = [
+            workflow.progress(item.project_id)["progress_percent"]
+            for item in active
+        ]
         return {
-            "active_projects": len(active), "archived_projects": len(archived),
-            "completed_projects": sum(item.status is ProjectStatus.COMPLETED for item in active),
-            "average_progress": round(sum(workflow.progress(item.project_id)["progress_percent"] for item in active) / len(active)) if active else 0,
-            "recent_projects": [_project_json(item, workflow.progress(item.project_id)["progress_percent"]) for item in active[:5]],
+            "active_projects": len(active),
+            "archived_projects": len(archived),
+            "completed_projects": sum(
+                item.status is ProjectStatus.COMPLETED for item in active
+            ),
+            "average_progress": (
+                round(sum(progress_values) / len(progress_values))
+                if progress_values
+                else 0
+            ),
+            "recent_projects": [
+                _project_json(
+                    item,
+                    workflow.progress(item.project_id)["progress_percent"],
+                )
+                for item in active[:5]
+            ],
         }
 
     @app.get("/api/projects")
     def list_projects(archived: bool = False):
-        return [_project_json(item, workflow.progress(item.project_id)["progress_percent"]) for item in projects.list_projects(archived=archived)]
+        return [
+            _project_json(
+                item,
+                workflow.progress(item.project_id)["progress_percent"],
+            )
+            for item in projects.list_projects(archived=archived)
+        ]
 
     @app.post("/api/projects", status_code=201)
     def create_project(payload: ProjectCreate):
         try:
             item = projects.create_project(
-                payload.title.strip(), summary=payload.summary, topic=payload.topic,
-                audience=payload.audience, languages=frozenset(payload.languages),
+                payload.title.strip(),
+                summary=payload.summary,
+                topic=payload.topic,
+                audience=payload.audience,
+                languages=frozenset(payload.languages),
                 target_release_date=payload.target_release_date,
             )
         except (TypeError, ValueError) as exc:
@@ -132,11 +197,13 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         item = projects.get_project(project_id)
         if item is None:
             raise HTTPException(status_code=404, detail="Project not found")
-        return _project_json(item, workflow.progress(project_id)["progress_percent"])
+        progress = workflow.progress(project_id)["progress_percent"]
+        return _project_json(item, progress)
 
     @app.patch("/api/projects/{project_id}")
     def update_project(project_id: UUID, payload: ProjectUpdate):
         from dataclasses import replace
+
         item = projects.get_project(project_id)
         if item is None:
             raise HTTPException(status_code=404, detail="Project not found")
@@ -149,21 +216,26 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except ProjectNotFoundError as exc:
             raise HTTPException(status_code=404, detail="Project not found") from exc
-        return _project_json(updated, workflow.progress(project_id)["progress_percent"])
+        progress = workflow.progress(project_id)["progress_percent"]
+        return _project_json(updated, progress)
 
     @app.post("/api/projects/{project_id}/archive")
     def archive_project(project_id: UUID):
         try:
-            return _project_json(projects.archive_project(project_id), workflow.progress(project_id)["progress_percent"])
+            item = projects.archive_project(project_id)
         except ProjectNotFoundError as exc:
             raise HTTPException(status_code=404, detail="Project not found") from exc
+        progress = workflow.progress(project_id)["progress_percent"]
+        return _project_json(item, progress)
 
     @app.post("/api/projects/{project_id}/restore")
     def restore_project(project_id: UUID):
         try:
-            return _project_json(projects.unarchive_project(project_id), workflow.progress(project_id)["progress_percent"])
+            item = projects.unarchive_project(project_id)
         except ProjectNotFoundError as exc:
             raise HTTPException(status_code=404, detail="Project not found") from exc
+        progress = workflow.progress(project_id)["progress_percent"]
+        return _project_json(item, progress)
 
     @app.get("/api/projects/{project_id}/workflow")
     def get_workflow(project_id: UUID):
@@ -175,25 +247,79 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         events = workflow.events(project_id)
         return {
             "progress": progress,
-            "tasks": [{"id": str(t.task_id), "stage_type": t.stage_type.value, "title": t.title, "description": t.description, "status": t.status.value, "priority": t.priority.value, "due_date": t.due_date.isoformat() if t.due_date else None, "dependencies": [str(x) for x in t.dependencies], "unresolved_blockers": t.unresolved_blockers} for t in tasks],
-            "blockers": [{"id": str(b.blocker_id), "stage_type": b.stage_type.value, "description": b.description, "task_id": str(b.task_id) if b.task_id else None, "resolved": b.resolved_at is not None, "resolution_note": b.resolution_note} for b in blockers],
-            "events": [{"id": e.event_id, "entity_type": e.entity_type, "event_type": e.event_type, "from_state": e.from_state, "to_state": e.to_state, "note": e.note, "occurred_at": e.occurred_at.isoformat()} for e in events],
+            "tasks": [
+                {
+                    "id": str(task.task_id),
+                    "stage_type": task.stage_type.value,
+                    "title": task.title,
+                    "description": task.description,
+                    "status": task.status.value,
+                    "priority": task.priority.value,
+                    "due_date": (
+                        task.due_date.isoformat() if task.due_date else None
+                    ),
+                    "dependencies": [str(item) for item in task.dependencies],
+                    "unresolved_blockers": task.unresolved_blockers,
+                }
+                for task in tasks
+            ],
+            "blockers": [
+                {
+                    "id": str(blocker.blocker_id),
+                    "stage_type": blocker.stage_type.value,
+                    "description": blocker.description,
+                    "task_id": (
+                        str(blocker.task_id) if blocker.task_id else None
+                    ),
+                    "resolved": blocker.resolved_at is not None,
+                    "resolution_note": blocker.resolution_note,
+                }
+                for blocker in blockers
+            ],
+            "events": [
+                {
+                    "id": event.event_id,
+                    "entity_type": event.entity_type,
+                    "event_type": event.event_type,
+                    "from_state": event.from_state,
+                    "to_state": event.to_state,
+                    "note": event.note,
+                    "occurred_at": event.occurred_at.isoformat(),
+                }
+                for event in events
+            ],
         }
 
     @app.post("/api/projects/{project_id}/tasks", status_code=201)
     def create_task(project_id: UUID, payload: TaskCreate):
         try:
-            task = workflow.create_task(project_id, payload.stage_type, payload.title, description=payload.description, priority=payload.priority, due_date=payload.due_date)
+            task = workflow.create_task(
+                project_id,
+                payload.stage_type,
+                payload.title,
+                description=payload.description,
+                priority=payload.priority,
+                due_date=payload.due_date,
+            )
         except WorkflowNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except (RuntimeError, TypeError, ValueError) as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
-        return {"id": str(task.task_id), "title": task.title, "stage_type": task.stage_type.value, "status": task.status.value}
+        return {
+            "id": str(task.task_id),
+            "title": task.title,
+            "stage_type": task.stage_type.value,
+            "status": task.status.value,
+        }
 
     @app.patch("/api/tasks/{task_id}")
     def update_task(task_id: UUID, payload: TaskStatusUpdate):
         try:
-            task = workflow.set_task_status(task_id, payload.status, payload.note)
+            task = workflow.set_task_status(
+                task_id,
+                payload.status,
+                payload.note,
+            )
         except WorkflowNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except (RuntimeError, TypeError, ValueError) as exc:
@@ -203,32 +329,57 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     @app.post("/api/projects/{project_id}/blockers", status_code=201)
     def create_blocker(project_id: UUID, payload: BlockerCreate):
         try:
-            blocker = workflow.add_blocker(project_id, payload.stage_type, payload.description)
+            blocker = workflow.add_blocker(
+                project_id,
+                payload.stage_type,
+                payload.description,
+            )
         except WorkflowNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except (RuntimeError, TypeError, ValueError) as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
-        return {"id": str(blocker.blocker_id), "description": blocker.description}
+        return {
+            "id": str(blocker.blocker_id),
+            "description": blocker.description,
+        }
 
     @app.post("/api/blockers/{blocker_id}/resolve")
     def resolve_blocker(blocker_id: UUID, payload: BlockerResolve):
         try:
-            blocker = workflow.resolve_blocker(blocker_id, payload.resolution_note)
+            blocker = workflow.resolve_blocker(
+                blocker_id,
+                payload.resolution_note,
+            )
         except WorkflowNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except (RuntimeError, TypeError, ValueError) as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
-        return {"id": str(blocker.blocker_id), "resolved": blocker.resolved_at is not None}
+        return {
+            "id": str(blocker.blocker_id),
+            "resolved": blocker.resolved_at is not None,
+        }
 
     @app.get("/api/research/sources")
     def list_research_sources(query: str = "", limit: int = 50, offset: int = 0):
         if not 1 <= limit <= 100 or offset < 0:
             raise HTTPException(status_code=422, detail="Invalid pagination")
-        return [{
-            "id": str(item.source_id), "title": item.title, "type": item.source_type.value,
-            "authors": list(item.authors), "publisher": item.publisher, "doi": item.doi,
-            "url": item.url, "language": item.language,
-        } for item in research.search_sources(query, limit=limit, offset=offset)]
+        return [
+            {
+                "id": str(item.source_id),
+                "title": item.title,
+                "type": item.source_type.value,
+                "authors": list(item.authors),
+                "publisher": item.publisher,
+                "doi": item.doi,
+                "url": item.url,
+                "language": item.language,
+            }
+            for item in research.search_sources(
+                query,
+                limit=limit,
+                offset=offset,
+            )
+        ]
 
     static_dir = Path(__file__).with_name("web_static")
     app.mount("/static", StaticFiles(directory=static_dir), name="static")
@@ -240,11 +391,17 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     return app
 
 
-def run_web_server(*, host: str, port: int, database_path: str | Path | None = None) -> int:
+def run_web_server(
+    *, host: str, port: int, database_path: str | Path | None = None
+) -> int:
+    """Start the optional local web server; remote binding is blocked."""
     if host not in {"127.0.0.1", "localhost", "::1"}:
-        raise ValueError("The web interface only binds to loopback addresses in this release.")
+        raise ValueError(
+            "The web interface only binds to loopback addresses in this release."
+        )
     if not 1 <= port <= 65535:
         raise ValueError("port must be between 1 and 65535")
     import uvicorn
+
     uvicorn.run(create_app(database_path), host=host, port=port, log_level="info")
     return 0
