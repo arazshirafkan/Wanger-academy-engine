@@ -216,7 +216,9 @@ class GoogleYouTubeProvider:
         progress = int(getattr(request, "resumable_progress", 0))
         return uri, progress
 
-    def transfer(\n        self, session_uri: str, package: Path, offset: int, visibility: str\n    ) -> tuple[int, str | None]:
+    def transfer(
+        self, session_uri: str, package: Path, offset: int, visibility: str
+    ) -> tuple[int, str | None]:
         # Reconstruct the resumable request and restore its server-issued session.
         release = json.loads((package / "release.json").read_text(encoding="utf-8"))
         request = self._request(package, release["metadata"], visibility)
