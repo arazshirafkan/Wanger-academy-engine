@@ -20,9 +20,9 @@ from wanger_academy_engine.infrastructure import (
     DatabaseBackup,
     JobQueue,
     JobWorker,
+    InfrastructureError,
     ResourceGovernor,
     ResourceLimits,
-    InfrastructureError,
 )
 from wanger_academy_engine.models import ProjectStatus, SourceRelevance, SourceType
 from wanger_academy_engine.narration_cli import (
@@ -383,7 +383,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 if parsed_arguments.key_command == "set":
                     secret = getpass("API key (input hidden): ")
                     secrets_store.set(parsed_arguments.provider, secret)
-                    print(f"API key saved in OS keyring for {parsed_arguments.provider}.")
+                    print(
+                        f"API key saved in OS keyring for {parsed_arguments.provider}."
+                    )
                 elif parsed_arguments.key_command == "delete":
                     secrets_store.delete(parsed_arguments.provider)
                     print(f"API key deleted for {parsed_arguments.provider}.")
