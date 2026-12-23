@@ -227,8 +227,8 @@ class DocumentStore:
                 )
                 db.execute(
                     """UPDATE managed_documents SET filename=?, content_type=?,
-                    current_version=?, updated_at=? "
-                    "WHERE document_id=? AND deleted_at IS NULL""",
+                    current_version=?, updated_at=?
+                    WHERE document_id=? AND deleted_at IS NULL""",
                     (safe_name, media_type, version, now, str(document_id)),
                 )
         except Exception:
@@ -304,8 +304,8 @@ class DocumentStore:
         with self._connect() as db:
             db.execute(
                 """UPDATE managed_document_versions SET extraction_status=?,
-                extracted_text=?, extraction_error=? "
-                "WHERE document_id=? AND version=?""",
+                extracted_text=?, extraction_error=?
+                WHERE document_id=? AND version=?""",
                 (status, text, error, str(document_id), version),
             )
 
@@ -381,7 +381,12 @@ class DocumentStore:
                 "the Tesseract binary."
             ) from exc
         try:
-            if str(item["content_type"]) == "application/pdf":
+            media_type = (
+                str(item["version_content_type"])
+                if "version_content_type" in item.keys()
+                else str(item["content_type"])
+            )
+            if media_type == "application/pdf":
                 try:
                     import fitz
                 except ImportError as exc:
@@ -460,8 +465,19 @@ class DocumentStore:
     def analyze_technical(
         self, document_id: UUID, version: int | None = None
     ) -> dict[str, object]:
-        extraction = self.extract(document_id, version)
-        text = str(extraction["text"])
+        item = self.get(document_id) if version is None else self._version_row(
+            str(document_id), version
+        )
+        with self._connect() as db:
+            row = db.execute(
+                """SELECT extracted_text FROM managed_document_versions
+                WHERE document_id=? AND version=?""",
+                (str(document_id), int(item["version"])),
+            ).fetchone()
+        extracted_text = row["extracted_text"] if row is not None else ""
+        if not extracted_text:
+            extracted_text = self.extract(document_id, version)["text"]
+        text = str(extracted_text)
         dimension_pattern = re.compile(
             r"(?<!\w)(\d+(?:[.,]\d+)?)\s*(mm|cm|m|km|MPa|kPa|Pa|GPa|kg|kN|N|°|%)(?!\w)",
             re.IGNORECASE,
