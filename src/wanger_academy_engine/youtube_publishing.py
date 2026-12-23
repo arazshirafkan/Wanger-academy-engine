@@ -591,7 +591,8 @@ def start_upload(
             if marker not in description:
                 if len(description) + len(marker) + 2 > 5000:
                     raise PublishingError(
-                        "description leaves no room for the release reconciliation marker"
+                        "description leaves no room for the release "
+                        "reconciliation marker"
                     )
                 upload_metadata["description"] = description + "\n\n" + marker
             if schedule_at:
