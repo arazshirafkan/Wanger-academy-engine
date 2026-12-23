@@ -62,6 +62,17 @@ Both tables have append-only update/delete guards. The project reference uses
 rows retain null for fields that were unavailable. The digest covers a
 canonical serialization of the ordered imported data rows.
 
+A normalized CSV can use this header (leave unavailable metric cells empty):
+
+```csv
+date,video_id,video_title,views,estimated_minutes_watched,average_view_duration,average_view_percentage,likes,comments,shares,subscribers_gained,subscribers_lost,impressions,impression_click_through_rate
+2026-01-01,VIDEO_ID,Example title,120,60,30,42.5,8,2,1,3,0,2400,4.2
+```
+
+All rows must be daily rows, unique by date/video ID, and inside the explicitly
+supplied report period. The values for watch time are minutes, average duration
+is seconds, and percentage fields use 0–100 percent units.
+
 ## Analysis
 
 - Summaries add count/time metrics only when the metric is present in every row.
