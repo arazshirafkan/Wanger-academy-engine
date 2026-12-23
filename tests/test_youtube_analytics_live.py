@@ -20,7 +20,8 @@ def test_live_youtube_analytics_read_only_fetch():
     end_value = os.environ.get("WANGER_YOUTUBE_ANALYTICS_END_DATE")
     if not all((client_secrets, video_id, channel_id, start_value, end_value)):
         pytest.fail(
-            "live Analytics test requires client secrets, channel ID, video ID, and dates"
+            "live Analytics test requires client secrets, channel ID, video ID, "
+            "and dates"
         )
     path = Path(client_secrets)
     if path.is_symlink() or not path.is_file():
