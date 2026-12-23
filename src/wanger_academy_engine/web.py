@@ -586,25 +586,32 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     @app.put("/api/files/{relative_path:path}")
     async def upload_managed_file(relative_path: str, request: Request):
         raw_length = request.headers.get("content-length")
-        if raw_length is None:
-            raise HTTPException(status_code=411, detail="Content-Length is required")
-        try:
-            content_length = int(raw_length)
-        except ValueError as exc:
+        if raw_length is not None:
+            try:
+                content_length = int(raw_length)
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=400, detail="Invalid Content-Length"
+                ) from exc
+            if content_length < 0 or content_length > files.max_file_bytes:
+                raise HTTPException(
+                    status_code=413, detail="File exceeds configured size limit"
+                )
+        else:
+            content_length = None
+        chunks = bytearray()
+        async for chunk in request.stream():
+            chunks.extend(chunk)
+            if len(chunks) > files.max_file_bytes:
+                raise HTTPException(
+                    status_code=413, detail="File exceeds configured size limit"
+                )
+        if content_length is not None and len(chunks) != content_length:
             raise HTTPException(
-                status_code=400, detail="Invalid Content-Length"
-            ) from exc
-        if content_length < 0 or content_length > files.max_file_bytes:
-            raise HTTPException(
-                status_code=413, detail="File exceeds configured size limit"
+                status_code=400, detail="File size does not match Content-Length"
             )
-        data = await request.body()
-        if len(data) != content_length or len(data) > files.max_file_bytes:
-            raise HTTPException(
-                status_code=413, detail="File size does not match allowed limits"
-            )
         try:
-            return files.put(relative_path, data)
+            return files.put(relative_path, bytes(chunks))
         except UnsafePathError as exc:
             raise HTTPException(status_code=400, detail="Unsafe file path") from exc
         except ValueError as exc:
