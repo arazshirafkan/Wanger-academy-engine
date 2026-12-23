@@ -177,9 +177,7 @@ class ComfyUIProvider:
             if self.negative_prompt_node_id:
                 negative_node = workflow[self.negative_prompt_node_id]
                 if "text" not in negative_node.get("inputs", {}):
-                    raise ValueError(
-                        "negative prompt node must expose inputs.text"
-                    )
+                    raise ValueError("negative prompt node must expose inputs.text")
                 negative_node["inputs"]["text"] = prompt.negative_prompt
         except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
             raise VisualGenerationError(f"Invalid ComfyUI workflow: {exc}") from exc
@@ -367,7 +365,6 @@ def _validate_loopback_url(value: str) -> None:
         raise ValueError("ComfyUI URL must resolve to localhost or a loopback IP")
 
 
-
 def persist_generated_asset(
     *,
     files,
@@ -400,9 +397,7 @@ def persist_generated_asset(
         extension = "svg"
     else:
         raise ValueError("generated assets must be images or diagrams")
-    relative_path = (
-        f"projects/{project_id}/visuals/{uuid.uuid4()}.{extension}"
-    )
+    relative_path = f"projects/{project_id}/visuals/{uuid.uuid4()}.{extension}"
     stored = files.put(relative_path, content)
     try:
         return visual_service.register_asset(

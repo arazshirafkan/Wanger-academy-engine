@@ -3,20 +3,19 @@ import pytest
 from wanger_academy_engine.infrastructure import FileStore
 from wanger_academy_engine.repositories import ProjectRepository
 from wanger_academy_engine.services import ProjectService
-from wanger_academy_engine.visual_models import RightsStatus, VisualAssetType
-from wanger_academy_engine.visual_repositories import VisualRepository
-from wanger_academy_engine.visual_services import VisualPlanningService
-
 from wanger_academy_engine.visual_generation import (
     VISUAL_STYLES,
     ComfyUIProvider,
     VisualGenerationError,
     build_visual_prompt,
-    render_infographic,
-    render_technical_diagram,
     persist_generated_asset,
     register_generated_svg,
+    render_infographic,
+    render_technical_diagram,
 )
+from wanger_academy_engine.visual_models import RightsStatus, VisualAssetType
+from wanger_academy_engine.visual_repositories import VisualRepository
+from wanger_academy_engine.visual_services import VisualPlanningService
 
 
 def test_build_architecture_and_documentary_prompts_with_style():
@@ -104,7 +103,6 @@ def test_comfyui_refuses_non_loopback_and_requires_workflow(tmp_path):
             workflow_path=tmp_path / "missing.json",
             prompt_node_id="1",
         )
-
 
 
 def test_generated_image_is_persisted_and_registered_pending_rights(tmp_path):
