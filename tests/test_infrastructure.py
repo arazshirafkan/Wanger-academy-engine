@@ -158,7 +158,6 @@ def test_logging_redacts_secret_values(tmp_path: Path):
     assert "secret-value" not in path.read_text(encoding="utf-8")
 
 
-
 def test_encrypted_file_store_round_trip(tmp_path: Path):
     cryptography = pytest.importorskip("cryptography.fernet")
     from wanger_academy_engine.infrastructure import EncryptedFileStore
@@ -185,7 +184,6 @@ def test_job_worker_executes_registered_handler(tmp_path: Path):
     assert worker.run_once(queue_name="index") is True
     assert seen == ["doc-1"]
     assert queue.counts()["done"] == 1
-
 
 
 def test_infrastructure_cli_backup_restore_and_render_enqueue(tmp_path: Path):
@@ -241,7 +239,6 @@ def test_infrastructure_cli_backup_restore_and_render_enqueue(tmp_path: Path):
     assert job["payload"]["manifest_path"] == str(manifest.resolve())
 
 
-
 def test_api_key_store_uses_keyring_without_echoing_secret(monkeypatch):
     import sys
     import types
@@ -267,7 +264,6 @@ def test_api_key_store_uses_keyring_without_echoing_secret(monkeypatch):
     assert store.get("openai") is None
 
 
-
 def test_last_active_owner_cannot_be_demoted_or_disabled(tmp_path: Path):
     store = IdentityStore(tmp_path / "identity.sqlite")
     owner = store.create_account("owner@example.test", "correct horse battery staple")
@@ -277,7 +273,6 @@ def test_last_active_owner_cannot_be_demoted_or_disabled(tmp_path: Path):
         store.set_account_active(owner["user_id"], False)
     account = store.authenticate("owner@example.test", "correct horse battery staple")
     assert account["role"] == "owner"
-
 
 
 def test_usage_ledger_enforces_monthly_quotas_and_tracks_cost(tmp_path: Path):
@@ -341,7 +336,6 @@ def test_budgeted_provider_releases_failed_reservations(tmp_path: Path):
     assert summary["usage"]["failed_requests"] == 1
     assert summary["usage"]["input_tokens"] == 7
     assert summary["usage"]["output_tokens"] == 3
-
 
 
 def test_usage_budget_cli_sets_and_displays_provider_limits(tmp_path: Path):
