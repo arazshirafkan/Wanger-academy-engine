@@ -84,6 +84,8 @@ class EspeakNGProvider:
                 [self._executable(), f"--voices={language}"],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=15,
                 check=False,
             )
@@ -154,9 +156,8 @@ class EspeakNGProvider:
                         output,
                         "--stdin",
                     ],
-                    input=request.text,
+                    input=request.text.encode("utf-8"),
                     capture_output=True,
-                    text=True,
                     timeout=120,
                     check=False,
                 )
@@ -165,8 +166,13 @@ class EspeakNGProvider:
                     f"Local speech synthesis failed: {type(exc).__name__}"
                 ) from exc
             if completed.returncode != 0 or not os.path.isfile(output):
+                stderr = (
+                    completed.stderr.decode("utf-8", errors="replace")
+                    if completed.stderr
+                    else ""
+                )
                 detail = (
-                    completed.stderr or "eSpeak NG did not create a WAV file"
+                    stderr or "eSpeak NG did not create a WAV file"
                 )[-500:]
                 raise TTSSynthesisError(f"Local speech synthesis failed: {detail}")
             try:
