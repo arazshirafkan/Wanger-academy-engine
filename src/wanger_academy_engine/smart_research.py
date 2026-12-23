@@ -435,6 +435,8 @@ def _date_from_iso(value: object) -> date | None:
 
 
 def _normalise_hit(hit: SearchHit) -> SearchHit:
+    if not isinstance(hit, SearchHit):
+        raise TypeError("provider results must be SearchHit values")
     doi = normalize_doi(hit.doi) if hit.doi else None
     return SearchHit(
         title=hit.title.strip(),
@@ -660,9 +662,17 @@ class SmartResearchService:
             provider_errors = []
             for variant in query_variants:
                 try:
-                    results.extend(provider.search(variant, limit))
+                    provider_hits = provider.search(variant, limit)
                 except SearchProviderError as exc:
                     provider_errors.append(f"query {variant!r}: {exc}")
+                    continue
+                for hit in provider_hits:
+                    try:
+                        results.append(_normalise_hit(hit))
+                    except (AttributeError, TypeError, ValueError) as exc:
+                        provider_errors.append(
+                            f"query {variant!r}: invalid result: {exc}"
+                        )
             if provider_errors:
                 failures.append(
                     ProviderFailure(provider.name, "; ".join(provider_errors))
