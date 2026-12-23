@@ -118,7 +118,9 @@ def _number(value: Any, metric: str) -> int | float | None:
     return number
 
 
-def _normalize_rows(rows: list[AnalyticsRow], start: date, end: date) -> list[AnalyticsRow]:
+def _normalize_rows(
+    rows: list[AnalyticsRow], start: date, end: date
+) -> list[AnalyticsRow]:
     if not rows:
         raise AnalyticsError("analytics report contains no daily rows")
     seen: set[tuple[date, str]] = set()
@@ -367,7 +369,6 @@ def summarize_report(
             sum(present) if len(present) == len(values) else None
         )
     views = totals["views"]
-    watch_minutes = totals["estimatedMinutesWatched"]
     impressions = totals["impressions"]
     # Averages and rates are weighted; summing daily percentages is invalid.
     if views and all(item.get("averageViewDuration") is not None for item in values):
@@ -451,7 +452,8 @@ def improvement_recommendations(
     old_views, new_views = earlier.get("views"), later.get("views")
     old_ctr = earlier.get("impressionClickThroughRate")
     new_ctr = later.get("impressionClickThroughRate")
-    old_impressions, new_impressions = earlier.get("impressions"), later.get("impressions")
+    old_impressions = earlier.get("impressions")
+    new_impressions = later.get("impressions")
     old_retention = earlier.get("averageViewPercentage")
     new_retention = later.get("averageViewPercentage")
     if (
@@ -463,8 +465,9 @@ def improvement_recommendations(
         and new_ctr <= old_ctr - 1.0
     ):
         advice.append(
-            "Impression CTR fell by at least 1 percentage point; review title/thumbnail "
-            "clarity and audience promise. This is a diagnostic, not proof of cause."
+            "Impression CTR fell by at least 1 percentage point; review "
+            "title/thumbnail clarity and audience promise. This is a diagnostic, "
+            "not proof of cause."
         )
     if (
         old_retention is not None
