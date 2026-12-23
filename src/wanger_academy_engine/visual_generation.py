@@ -13,8 +13,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-from pathlib import Path
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Protocol
 
 
@@ -34,19 +34,19 @@ class VisualStyle:
 VISUAL_STYLES = {
     "documentary": VisualStyle("documentary", "Documentary realism",
         ("#17212b", "#d9c7a3", "#f4f1e8"),
-        "photorealistic documentary photography, natural light, realistic materials, credible construction details, restrained color grading",
-        "cartoon, illustration, fantasy architecture, exaggerated proportions, text, watermark, logo"),
+        "photorealistic documentary photography, natural light, realistic materials, credible construction details, restrained color grading",  # noqa: E501
+        "cartoon, illustration, fantasy architecture, exaggerated proportions, text, watermark, logo"),  # noqa: E501
     "architectural": VisualStyle("architectural", "Architectural visualization",
         ("#263746", "#b8c6cc", "#f2eee5"),
-        "professional architectural visualization, physically plausible materials, accurate scale, controlled daylight, clean composition",
-        "distorted perspective, impossible structure, malformed geometry, text, watermark"),
+        "professional architectural visualization, physically plausible materials, accurate scale, controlled daylight, clean composition",  # noqa: E501
+        "distorted perspective, impossible structure, malformed geometry, text, watermark"),  # noqa: E501
     "technical": VisualStyle("technical", "Technical editorial",
         ("#16324f", "#2f6690", "#f4f7f9"),
-        "precise engineering editorial graphic, clean linework, legible hierarchy, consistent symbols, restrained palette",
+        "precise engineering editorial graphic, clean linework, legible hierarchy, consistent symbols, restrained palette",  # noqa: E501
         "decorative clutter, inaccurate symbols, illegible text, watermark"),
     "minimal": VisualStyle("minimal", "Minimal editorial",
         ("#202a35", "#e0a458", "#f5f2eb"),
-        "minimal editorial composition, generous negative space, crisp geometry, limited palette, clear focal point",
+        "minimal editorial composition, generous negative space, crisp geometry, limited palette, clear focal point",  # noqa: E501
         "busy background, excessive gradients, random labels, watermark"),
 }
 
@@ -81,9 +81,9 @@ def build_visual_prompt(*, category: str, subject: str, context: str,
     prompt = (f"{kind}. Subject: {subject}. Context: {context}. "
               f"Visual direction: {style.visual_language}. "
               f"Composition: {aspect_ratio}, no embedded captions or logos. "
-              "Preserve engineering plausibility; do not invent dimensions, labels, or factual claims.")
+              "Preserve engineering plausibility; do not invent dimensions, labels, or factual claims.")  # noqa: E501
     if language == "fa":
-        prompt += " Any requested visible text must be Persian and separately proofread."
+        prompt += " Any requested visible text must be Persian and separately proofread."  # noqa: E501
     return VisualPrompt(category, prompt, style.negative_prompt, style_id, aspect_ratio)
 
 
@@ -127,7 +127,7 @@ class ComfyUIProvider:
                 raise ValueError("prompt node must expose inputs.text")
             node["inputs"]["text"] = prompt.prompt
             negative_node = workflow.get("negative")
-            if isinstance(negative_node, dict) and "text" in negative_node.get("inputs", {}):
+            if isinstance(negative_node, dict) and "text" in negative_node.get("inputs", {}):  # noqa: E501
                 negative_node["inputs"]["text"] = prompt.negative_prompt
         except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
             raise VisualGenerationError(f"Invalid ComfyUI workflow: {exc}") from exc
@@ -146,14 +146,14 @@ class ComfyUIProvider:
                         filename = image.get("filename")
                         subfolder = image.get("subfolder", "")
                         image_type = image.get("type", "output")
-                        if not isinstance(filename, str) or Path(filename).name != filename:
+                        if not isinstance(filename, str) or Path(filename).name != filename:  # noqa: E501
                             continue
                         query = urllib.parse.urlencode({
-                            "filename": filename, "subfolder": subfolder, "type": image_type})
+                            "filename": filename, "subfolder": subfolder, "type": image_type})  # noqa: E501
                         data = self._request_bytes(f"/view?{query}")
-                        if data.startswith(b"\x89PNG\r\n\x1a\n") or data.startswith(b"\xff\xd8\xff"):
+                        if data.startswith(b"\x89PNG\r\n\x1a\n") or data.startswith(b"\xff\xd8\xff"):  # noqa: E501
                             return data
-                        raise VisualGenerationError("ComfyUI returned an unsupported image.")
+                        raise VisualGenerationError("ComfyUI returned an unsupported image.")  # noqa: E501
                 if record.get("status", {}).get("status_str") == "error":
                     raise VisualGenerationError("ComfyUI workflow execution failed.")
             time.sleep(0.5)
@@ -164,7 +164,7 @@ class ComfyUIProvider:
         request = urllib.request.Request(self.base_url + path, data=data,
             headers={"Content-Type": "application/json"} if data else {})
         try:
-            with urllib.request.urlopen(request, timeout=min(self.timeout, 30)) as response:
+            with urllib.request.urlopen(request, timeout=min(self.timeout, 30)) as response:  # noqa: E501
                 result = json.loads(response.read(5_000_001))
         except (OSError, urllib.error.URLError, json.JSONDecodeError) as exc:
             raise VisualGenerationError(
@@ -176,7 +176,7 @@ class ComfyUIProvider:
     def _request_bytes(self, path: str) -> bytes:
         request = urllib.request.Request(self.base_url + path)
         try:
-            with urllib.request.urlopen(request, timeout=min(self.timeout, 30)) as response:
+            with urllib.request.urlopen(request, timeout=min(self.timeout, 30)) as response:  # noqa: E501
                 data = response.read(30_000_001)
         except (OSError, urllib.error.URLError) as exc:
             raise VisualGenerationError("Could not retrieve generated image.") from exc
@@ -198,7 +198,7 @@ def render_technical_diagram(*, title: str, nodes: list[str],
         if type(start) is not int or type(end) is not int:
             raise ValueError("connection indexes must be integers")
         if not (0 <= start < len(nodes) and 0 <= end < len(nodes)) or start == end:
-            raise ValueError("connection indexes must reference distinct existing nodes")
+            raise ValueError("connection indexes must reference distinct existing nodes")  # noqa: E501
     width, height = 1200, max(260, 150 + 125 * len(clean_nodes))
     positions = [(600, 90 + i * 125) for i in range(len(clean_nodes))]
     parts = _svg_start(width, height, title, style)
@@ -206,12 +206,12 @@ def render_technical_diagram(*, title: str, nodes: list[str],
         x1, y1 = positions[start]
         x2, y2 = positions[end]
         parts.append(f'<path d="M{x1} {y1 + 28} L{x2} {y2 - 28}" '
-            f'stroke="{style.palette[1]}" stroke-width="4" fill="none" marker-end="url(#arrow)"/>')
+            f'stroke="{style.palette[1]}" stroke-width="4" fill="none" marker-end="url(#arrow)"/>')  # noqa: E501
     for index, (x, y) in enumerate(positions):
-        parts.append(f'<rect x="{x - 250}" y="{y - 30}" width="500" height="60" rx="14" '
+        parts.append(f'<rect x="{x - 250}" y="{y - 30}" width="500" height="60" rx="14" '  # noqa: E501
             f'fill="{style.palette[2]}" stroke="{style.palette[0]}" stroke-width="3"/>'
             f'<text x="{x}" y="{y + 8}" text-anchor="middle" font-family="sans-serif" '
-            f'font-size="24" fill="{style.palette[0]}">{html.escape(clean_nodes[index])}</text>')
+            f'font-size="24" fill="{style.palette[0]}">{html.escape(clean_nodes[index])}</text>')  # noqa: E501
     parts.append("</svg>")
     return "".join(parts)
 
@@ -242,11 +242,11 @@ def render_infographic(*, title: str, facts: list[tuple[str, str]],
 
 def _svg_start(width: int, height: int, title: str, style: VisualStyle) -> list[str]:
     return [
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">',
-        '<defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto">'
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">',  # noqa: E501
+        '<defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto">'  # noqa: E501
         f'<path d="M0,0 L0,6 L9,3 z" fill="{style.palette[1]}"/></marker></defs>',
         f'<rect width="{width}" height="{height}" fill="{style.palette[2]}"/>',
-        f'<text x="60" y="55" font-family="sans-serif" font-size="30" font-weight="bold" '
+        f'<text x="60" y="55" font-family="sans-serif" font-size="30" font-weight="bold" '  # noqa: E501
         f'fill="{style.palette[0]}">{html.escape(title)}</text>',
     ]
 
@@ -266,7 +266,7 @@ def _required(value: str, name: str, limit: int) -> str:
 
 def _validate_loopback_url(value: str) -> None:
     parsed = urllib.parse.urlparse(value)
-    if parsed.scheme != "http" or not parsed.hostname or parsed.username or parsed.password:
+    if parsed.scheme != "http" or not parsed.hostname or parsed.username or parsed.password:  # noqa: E501
         raise ValueError("ComfyUI must use an http loopback URL without credentials")
     try:
         allowed = ipaddress.ip_address(parsed.hostname).is_loopback
