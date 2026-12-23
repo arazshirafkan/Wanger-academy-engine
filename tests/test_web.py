@@ -100,7 +100,6 @@ def test_workflow_tasks_are_exposed_through_domain_service(tmp_path):
     assert workflow["progress"]["total_tasks"] == 1
 
 
-
 def test_api_requires_login_and_bootstrap_is_one_time(tmp_path):
     pytest.importorskip("fastapi")
     pytest.importorskip("httpx")
@@ -130,9 +129,12 @@ def test_api_requires_login_and_bootstrap_is_one_time(tmp_path):
         },
     )
     assert second.status_code == 409
-    assert client.post(
-        "/api/auth/logout", headers={"origin": "http://testserver"}
-    ).status_code == 200
+    assert (
+        client.post(
+            "/api/auth/logout", headers={"origin": "http://testserver"}
+        ).status_code
+        == 200
+    )
     assert client.get("/api/dashboard").status_code == 401
 
 
@@ -161,11 +163,8 @@ def test_viewer_role_cannot_mutate_projects(tmp_path):
     )
     assert denied.status_code == 403
     assert other.get("/api/dashboard").status_code == 200
-    signed_out = other.post(
-        "/api/auth/logout", headers={"origin": "http://testserver"}
-    )
+    signed_out = other.post("/api/auth/logout", headers={"origin": "http://testserver"})
     assert signed_out.status_code == 200
-
 
 
 def test_remote_server_binding_is_disabled_without_explicit_https(monkeypatch):
@@ -202,7 +201,6 @@ def test_https_public_origin_marks_session_cookie_secure(tmp_path, monkeypatch):
     assert client.get("/api/dashboard").status_code == 200
 
 
-
 def test_authenticated_file_storage_api_round_trip(tmp_path):
     client = make_client(tmp_path / "files.sqlite")
     uploaded = client.put(
@@ -236,7 +234,6 @@ def test_web_file_storage_can_encrypt_files_at_rest(tmp_path, monkeypatch):
     stored = client.app.state.file_store.root / "private.txt"
     assert stored.read_bytes() != b"confidential"
     assert client.get("/api/files/private.txt").content == b"confidential"
-
 
 
 def test_owner_can_configure_provider_usage_limits(tmp_path):
