@@ -1,8 +1,8 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–8 completed; Phase 9 implementation is on PR #49 and awaiting final CI/review  
+**Roadmap status:** Phases 0–9 completed; Phase 9 merged to main via PR #49  
 **Current schema:** v16  
-**Current implementation baseline:** main after Phase 8 Video Rendering and Phase 1 Smart Research  
+**Current implementation baseline:** main after Phase 9 YouTube Packaging and Publishing  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
 
@@ -263,9 +263,9 @@ See [Video Rendering](architecture/video-rendering.md).
 
 ## 12. Phase 9: YouTube Packaging and Publishing
 
-**Status: implementation complete on the Phase 9 branch; PR #49 is awaiting final CI/review and merge.**
+**Status: implemented and merged to main via PR #49.**
 
-The offline package builder validates metadata, render-manifest integrity, MP4 signatures, and UTF-8 SRT/WebVTT cue structure; it hashes release assets, records provenance, and emits a private-by-default review package. The optional Google OAuth uploader uses OS-keyring token/session storage, SQLite upload state, resumable chunks, explicit approval, bounded quota-aware retries, exact release-marker reconciliation, private-only timezone-aware scheduling, custom thumbnails, and opt-in caption upload. Fake Google API/provider tests cover the integration contracts. An opt-in private-only live smoke test is available but has not been run because it requires the operator's Google OAuth client and channel. If automatic reconciliation cannot verify one exact marker in the 500 most recent uploads, duplicate creation is blocked and manual review is required.
+The offline package builder validates metadata, render-manifest integrity, MP4 signatures, and UTF-8 SRT/WebVTT cue structure; it hashes release assets, records provenance, and emits a private-by-default review package. The optional Google OAuth uploader uses OS-keyring token/session storage, SQLite upload state, resumable chunks, explicit approval, bounded quota-aware retries, exact release-marker reconciliation, private-only timezone-aware scheduling, custom thumbnails, and opt-in caption upload. The Linux/Windows × Python 3.11/3.14 CI matrix passes Ruff and 495 tests (one opt-in live test skipped). An opt-in private-only live smoke test is available but has not been run because it requires the operator's Google OAuth client and channel. If automatic reconciliation cannot verify one exact marker in the 500 most recent uploads, duplicate creation is blocked and manual review is required.
 
 ## 13. Phase 10: Analytics and Improvement
 
@@ -289,9 +289,9 @@ without allowing engagement metrics to override factual quality.
 
 ## 15. Next priorities
 
-1. Complete PR #49 review, confirm the full Linux/Windows and Python 3.11/3.14 CI matrix, and merge Phase 9.
-2. Run the opt-in private-only live smoke test after the operator configures Google OAuth and approves the test upload.
-3. Begin Phase 10 only after the Phase 9 release is merged and its external acceptance boundary is documented.
+1. Begin Phase 10: analytics and improvement, preserving factual quality as the priority.
+2. Run the opt-in private-only live smoke test after the operator configures Google OAuth and explicitly approves the test upload.
+3. Keep the 500-upload reconciliation window and manual fallback visible in operator documentation.
 
 ## 16. Definition of done for future phases
 
