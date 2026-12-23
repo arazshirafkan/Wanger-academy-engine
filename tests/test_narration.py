@@ -1,6 +1,8 @@
 """Tests for revision-bound narration, pronunciation review, and subtitles."""
 
+import io
 import sqlite3
+import wave
 
 import pytest
 
@@ -15,6 +17,7 @@ from wanger_academy_engine.narration_models import (
     PronunciationReviewStatus,
 )
 from wanger_academy_engine.narration_audio import (
+    _concat_wav,
     latest_segment_audio,
     latest_track_audio,
     synthesize_narration_track,
@@ -23,6 +26,7 @@ from wanger_academy_engine.narration_providers import (
     EspeakNGProvider,
     SpeechSynthesisRequest,
     SpeechSynthesisResult,
+    TTSSynthesisError,
 )
 from wanger_academy_engine.narration_repositories import NarrationRepository
 from wanger_academy_engine.narration_services import NarrationService
@@ -559,3 +563,26 @@ def test_tts_web_api_lists_voices_generates_and_streams_audio(tmp_path, monkeypa
     workspace = client.get(f"/api/narration/{track.track_id}")
     assert workspace.status_code == 200
     assert workspace.json()["audio"]["asset_id"] == result["asset_id"]
+
+
+
+def _wav_bytes(frame_count, sample_rate=22050):
+    output = io.BytesIO()
+    with wave.open(output, "wb") as stream:
+        stream.setnchannels(1)
+        stream.setsampwidth(2)
+        stream.setframerate(sample_rate)
+        stream.writeframes(b"\\x00\\x00" * frame_count)
+    return output.getvalue()
+
+
+def test_wav_segments_are_joined_without_reencoding():
+    combined = _concat_wav([_wav_bytes(1000), _wav_bytes(2000)])
+    with wave.open(io.BytesIO(combined), "rb") as stream:
+        assert stream.getnframes() == 3000
+        assert stream.getframerate() == 22050
+
+
+def test_wav_assembly_rejects_incompatible_segment_formats():
+    with pytest.raises(TTSSynthesisError, match="incompatible audio formats"):
+        _concat_wav([_wav_bytes(1000), _wav_bytes(1000, sample_rate=16000)])
