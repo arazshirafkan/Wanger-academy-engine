@@ -488,8 +488,10 @@ accepted before its candidate claim can be accepted; both source intakes and
 candidate claims must be accepted before a potential contradiction can be
 confirmed. The PDF command requires an explicit open-access confirmation and accepts only direct HTTPS PDF
 URLs on a narrow repository allowlist. It rejects redirects, private/reserved DNS
-addresses, non-PDF responses, and oversized downloads. Search ranking is
-deterministic metadata triage, not a scientific quality score. Claim extraction
+addresses, non-PDF responses, and oversized downloads. Search ranking is deterministic metadata triage. The displayed 0–100 source
+signal weights DOI, source type, citation metadata, publication date, authors,
+publisher/venue, and available URLs. It is a metadata-completeness heuristic,
+not a peer-review check or scientific quality certification. Claim extraction
 is a conservative sentence heuristic; potential cross-source contradictions
 are review leads, not verified conflicts. The current contradiction heuristic
 normalizes a limited set of common SI length, pressure, force, mass, and
