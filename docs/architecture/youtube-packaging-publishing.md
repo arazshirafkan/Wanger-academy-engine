@@ -117,7 +117,10 @@ The package workflow is complete, deterministic, secure, documented, and tested.
 - The scheduler maps a future timezone-aware timestamp to `status.publishAt`
   while keeping `privacyStatus=private`. This depends on the channel/API project
   being eligible for the requested YouTube Data API operation.
-- Thumbnail and subtitle assets are validated and included in the offline release
-  package. The current publishing adapter does not yet upload these auxiliary
-  assets; caption insertion requires the broader `youtube.force-ssl` OAuth
-  permission, so it must not be silently added to the least-privilege upload flow.
+- Thumbnail assets are uploaded after the video ID is confirmed using the
+  least-privilege `youtube.upload` scope.
+- Subtitle tracks are uploaded only when the operator supplies
+  `--upload-captions`. This explicitly requests the broader
+  `youtube.force-ssl` OAuth scope and may require a new consent grant. Caption
+  reconciliation uses a deterministic track name derived from the subtitle
+  content hash, so a retry can detect an already-created track.
