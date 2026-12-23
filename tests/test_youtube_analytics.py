@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import csv
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -444,3 +444,57 @@ def test_analytics_cli_import_list_and_report(tmp_path, capsys):
     assert report_id in capsys.readouterr().out
     assert main(["--database", str(database), "analytics", "report", report_id]) == 0
     assert '"views": 44' in capsys.readouterr().out
+
+
+
+def test_google_analytics_adapter_paginates_without_truncating_long_ranges(
+    monkeypatch,
+):
+    import sys
+    import types
+
+    start = date(2026, 1, 1)
+    calls = []
+
+    class FakeRequest:
+        def __init__(self, offset):
+            self.offset = offset
+
+        def execute(self):
+            count = 200 if self.offset == 1 else 1
+            rows = [
+                [(start + timedelta(days=self.offset - 1 + index)).isoformat(), 1]
+                for index in range(count)
+            ]
+            return {
+                "columnHeaders": [
+                    {"name": "day"},
+                    {"name": "views"},
+                ],
+                "rows": rows,
+            }
+
+    class FakeReports:
+        def query(self, **kwargs):
+            calls.append(kwargs["startIndex"])
+            return FakeRequest(kwargs["startIndex"])
+
+    class FakeClient:
+        def reports(self):
+            return FakeReports()
+
+    discovery = types.ModuleType("googleapiclient.discovery")
+    discovery.build = lambda *args, **kwargs: FakeClient()
+    package = types.ModuleType("googleapiclient")
+    package.__path__ = []
+    package.discovery = discovery
+    monkeypatch.setitem(sys.modules, "googleapiclient", package)
+    monkeypatch.setitem(sys.modules, "googleapiclient.discovery", discovery)
+
+    provider = GoogleAnalyticsProvider(object())
+    rows = provider.daily_video_report(
+        "video-paged", start, start + timedelta(days=200)
+    )
+    assert calls == [1, 201]
+    assert len(rows) == 201
+    assert rows[-1].day == start + timedelta(days=200)
