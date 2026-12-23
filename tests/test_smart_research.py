@@ -468,3 +468,21 @@ def test_schema_v15_migration_adds_smart_research_tables_and_preserves_data(
     assert "smart_research_review_events" in tables
     assert violations == []
     assert ProjectRepository(database).get_by_id(project.project_id) == project
+
+
+def test_persian_candidate_extraction_preserves_page_offsets_and_punctuation():
+    first = "ظرفیت باربری پی برابر با ۱۲۰ تن است؛ این مقدار اندازه‌گیری شده است؟"
+    claims = extract_candidate_claims([first])
+    assert claims
+    assert claims[0].text == first.split("؛", 1)[0]
+    assert claims[0].evidence.page == 1
+    assert first[claims[0].evidence.start:claims[0].evidence.end] == claims[0].text
+
+
+def test_persian_negation_is_detected_in_candidate_conflicts():
+    claims = extract_candidate_claims([
+        "ظرفیت باربری پی برابر با ۱۰۰ تن است.",
+        "ظرفیت باربری پی برابر با ۱۰۰ تن نیست.",
+    ])
+    conflicts = detect_potential_contradictions(claims)
+    assert any("negation" in conflict.reason for conflict in conflicts)
