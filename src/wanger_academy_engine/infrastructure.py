@@ -156,7 +156,9 @@ class IdentityStore:
         with self._connect() as db:
             return int(db.execute("SELECT COUNT(*) FROM accounts").fetchone()[0])
 
-    def create_account(self, email: str, password: str, *, role: str | None = None) -> dict[str, str]:
+    def create_account(
+        self, email: str, password: str, *, role: str | None = None
+    ) -> dict[str, str]:
         email = self._normalize_email(email)
         self._validate_password(password)
         with self._connect() as db:
@@ -169,7 +171,9 @@ class IdentityStore:
             if count == 0 and assigned_role != "owner":
                 raise ValueError("the first account must be the owner")
             if count and assigned_role == "owner":
-                raise ValueError("an additional owner must be promoted by an existing owner")
+                raise ValueError(
+                    "an additional owner must be promoted by an existing owner"
+                )
             salt = secrets.token_bytes(16)
             user_id = str(uuid4())
             try:
@@ -190,10 +194,14 @@ class IdentityStore:
         failure: AuthenticationError | None = None
         account: dict[str, str] | None = None
         with self._connect() as db:
-            row = db.execute("SELECT * FROM accounts WHERE email=?", (email,)).fetchone()
+            row = db.execute(
+                "SELECT * FROM accounts WHERE email=?", (email,)
+            ).fetchone()
             if row is None:
                 # Perform a dummy scrypt to reduce account-enumeration timing differences.
-                _password_digest(password if isinstance(password, str) else "", b"\\0" * 16)
+                _password_digest(
+                    password if isinstance(password, str) else "", bytes(16)
+                )
                 failure = AuthenticationError("invalid email or password")
             elif not row["active"]:
                 failure = AuthenticationError("invalid email or password")
@@ -250,19 +258,29 @@ class IdentityStore:
             raise AuthenticationError("invalid email or password")
         return account
 
-    def create_session(self, user_id: str, *, ttl_seconds: int = 43200) -> tuple[str, datetime]:
+    def create_session(
+        self, user_id: str, *, ttl_seconds: int = 43200
+    ) -> tuple[str, datetime]:
         if not 60 <= ttl_seconds <= 2_592_000:
             raise ValueError("session lifetime must be between 60 seconds and 30 days")
         token = secrets.token_urlsafe(32)
         now = _now()
         expires = now + timedelta(seconds=ttl_seconds)
         with self._connect() as db:
-            user = db.execute("SELECT active FROM accounts WHERE user_id=?", (user_id,)).fetchone()
+            user = db.execute(
+                "SELECT active FROM accounts WHERE user_id=?", (user_id,)
+            ).fetchone()
             if user is None or not user["active"]:
                 raise AuthenticationError("account is unavailable")
             db.execute(
-                "INSERT INTO sessions(token_hash,user_id,created_at,expires_at) VALUES (?,?,?,?)",
-                (hashlib.sha256(token.encode()).hexdigest(), user_id, _utc_text(now), _utc_text(expires)),
+                "INSERT INTO sessions(token_hash,user_id,created_at,expires_at) "
+                "VALUES (?,?,?,?)",
+                (
+                    hashlib.sha256(token.encode()).hexdigest(),
+                    user_id,
+                    _utc_text(now),
+                    _utc_text(expires),
+                ),
             )
         return token, expires
 
@@ -286,19 +304,25 @@ class IdentityStore:
             return
         with self._connect() as db:
             db.execute(
-                "UPDATE sessions SET revoked_at=? WHERE token_hash=? AND revoked_at IS NULL",
+                "UPDATE sessions SET revoked_at=? WHERE token_hash=? "
+                "AND revoked_at IS NULL",
                 (_utc_text(_now()), hashlib.sha256(token.encode()).hexdigest()),
             )
 
     def list_accounts(self) -> list[dict[str, str]]:
         with self._connect() as db:
             rows = db.execute(
-                "SELECT user_id,email,role,active,created_at FROM accounts ORDER BY created_at,email"
+                "SELECT user_id,email,role,active,created_at FROM accounts "
+                "ORDER BY created_at,email"
             ).fetchall()
         return [
-            {"user_id": row["user_id"], "email": row["email"],
-             "role": row["role"], "active": "true" if row["active"] else "false",
-             "created_at": row["created_at"]}
+            {
+                "user_id": row["user_id"],
+                "email": row["email"],
+                "role": row["role"],
+                "active": "true" if row["active"] else "false",
+                "created_at": row["created_at"],
+            }
             for row in rows
         ]
 
@@ -317,14 +341,23 @@ class IdentityStore:
                 ).fetchone()[0]
                 if active_owners <= 1:
                     raise ValueError("the last active owner cannot be demoted")
-            cursor = db.execute("UPDATE accounts SET role=? WHERE user_id=?", (role, user_id))
+            cursor = db.execute(
+                "UPDATE accounts SET role=? WHERE user_id=?", (role, user_id)
+            )
             if cursor.rowcount != 1:
                 raise LookupError("account not found")
             db.execute(
-                "INSERT INTO account_events(actor_user_id,target_user_id,event_type,occurred_at,details_json) VALUES (?,?,?,?,?)",
-                (actor_user_id, user_id, "role_changed", _utc_text(_now()),
-                 json.dumps({"role": role}, sort_keys=True)),
+                "INSERT INTO account_events(actor_user_id,target_user_id,event_type,"
+                "occurred_at,details_json) VALUES (?,?,?,?,?)",
+                (
+                    actor_user_id,
+                    user_id,
+                    "role_changed",
+                    _utc_text(_now()),
+                    json.dumps({"role": role}, sort_keys=True),
+                ),
             )
+
     def set_account_active(self, user_id: str, active: bool) -> None:
         with self._connect() as db:
             current = db.execute(
@@ -345,8 +378,13 @@ class IdentityStore:
             if cursor.rowcount != 1:
                 raise LookupError("account not found")
             db.execute(
-                "INSERT INTO account_events(target_user_id,event_type,occurred_at) VALUES (?,?,?)",
-                (user_id, "account_enabled" if active else "account_disabled", _utc_text(_now())),
+                "INSERT INTO account_events(target_user_id,event_type,occurred_at) "
+                "VALUES (?,?,?)",
+                (
+                    user_id,
+                    "account_enabled" if active else "account_disabled",
+                    _utc_text(_now()),
+                ),
             )
             if not active:
                 db.execute(
@@ -366,21 +404,29 @@ class FileStore:
     def __init__(self, root: str | Path, *, max_file_bytes: int = 100 * 1024 * 1024):
         self.root = Path(root).expanduser().resolve()
         self.root.mkdir(parents=True, exist_ok=True)
+        if type(max_file_bytes) is not int or max_file_bytes <= 0:
+            raise ValueError("max_file_bytes must be a positive integer")
         self.max_file_bytes = max_file_bytes
         if os.name == "posix":
             os.chmod(self.root, 0o700)
 
     def _safe_path(self, relative_path: str | Path) -> Path:
         candidate = Path(relative_path)
-        if candidate.is_absolute() or any(part in {"..", ""} for part in candidate.parts):
-            raise UnsafePathError("file path must be relative and cannot traverse directories")
+        if candidate.is_absolute() or any(
+            part in {"..", ""} for part in candidate.parts
+        ):
+            raise UnsafePathError(
+                "file path must be relative and cannot traverse directories"
+            )
         target = self.root.joinpath(candidate)
         # Reject symlinks in every existing component, including the final file.
         current = self.root
         for part in candidate.parts:
             current = current / part
             if current.is_symlink():
-                raise UnsafePathError("symbolic links are not allowed in managed storage")
+                raise UnsafePathError(
+                    "symbolic links are not allowed in managed storage"
+                )
         resolved = target.resolve()
         if resolved != self.root and self.root not in resolved.parents:
             raise UnsafePathError("file path escapes the configured storage root")
@@ -448,7 +494,9 @@ class DatabaseBackup:
                 src.backup(dst)
                 result = dst.execute("PRAGMA integrity_check").fetchone()[0]
                 if result != "ok":
-                    raise InfrastructureError(f"backup integrity check failed: {result}")
+                    raise InfrastructureError(
+                        f"backup integrity check failed: {result}"
+                    )
             os.link(temp_name, target)
             os.unlink(temp_name)
         finally:
@@ -467,12 +515,16 @@ class DatabaseBackup:
         with sqlite3.connect(backup) as check:
             result = check.execute("PRAGMA integrity_check").fetchone()[0]
             if result != "ok":
-                raise InfrastructureError(f"restore rejected: integrity check returned {result}")
+                raise InfrastructureError(
+                    f"restore rejected: integrity check returned {result}"
+                )
             version = int(check.execute("PRAGMA user_version").fetchone()[0])
         target.parent.mkdir(parents=True, exist_ok=True)
         if target.exists():
             if safety_backup_path is None:
-                raise FileExistsError("existing restore target requires --safety-backup")
+                raise FileExistsError(
+                    "existing restore target requires --safety-backup"
+                )
             DatabaseBackup.backup(target, safety_backup_path)
         fd, temp_name = tempfile.mkstemp(prefix=".wanger-restore-", dir=target.parent)
         os.close(fd)
@@ -480,7 +532,9 @@ class DatabaseBackup:
             with sqlite3.connect(backup) as src, sqlite3.connect(temp_name) as dst:
                 src.backup(dst)
                 if dst.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
-                    raise InfrastructureError("restored database failed integrity check")
+                    raise InfrastructureError(
+                        "restored database failed integrity check"
+                    )
             os.replace(temp_name, target)
         finally:
             if os.path.exists(temp_name):
@@ -505,7 +559,10 @@ class JobQueue:
                 lease_until REAL, worker_id TEXT, idempotency_key TEXT UNIQUE,
                 last_error TEXT, created_at REAL NOT NULL, updated_at REAL NOT NULL)"""
             )
-            db.execute("CREATE INDEX IF NOT EXISTS idx_jobs_ready ON jobs(status,queue_name,priority,available_at)")
+            db.execute(
+                "CREATE INDEX IF NOT EXISTS idx_jobs_ready "
+                "ON jobs(status,queue_name,priority,available_at)"
+            )
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.path, timeout=15)
@@ -524,12 +581,17 @@ class JobQueue:
             raise ValueError("invalid retry or priority limit")
         if not 0 <= delay_seconds <= 31_536_000:
             raise ValueError("invalid job delay")
-        encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        encoded = json.dumps(
+            payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        )
         now = time.time()
         job_id = str(uuid4())
         with self._connect() as db:
             if idempotency_key:
-                existing = db.execute("SELECT job_id FROM jobs WHERE idempotency_key=?", (idempotency_key,)).fetchone()
+                existing = db.execute(
+                    "SELECT job_id FROM jobs WHERE idempotency_key=?",
+                    (idempotency_key,),
+                ).fetchone()
                 if existing:
                     return str(existing["job_id"])
             db.execute(
@@ -580,8 +642,11 @@ class JobQueue:
         safe_error = re.sub(r"(?i)(api[_-]?key|token|password|secret)\s*[:=]\s*\S+",
                             r"\1=[REDACTED]", str(error))[:1000]
         with self._connect() as db:
-            row = db.execute("SELECT attempts,max_attempts FROM jobs WHERE job_id=? AND status='running' AND worker_id=?",
-                             (job_id, worker_id)).fetchone()
+            row = db.execute(
+                "SELECT attempts,max_attempts FROM jobs "
+                "WHERE job_id=? AND status='running' AND worker_id=?",
+                (job_id, worker_id),
+            ).fetchone()
             if row is None:
                 raise QueueConflictError("job is not leased to this worker")
             terminal = int(row["attempts"]) >= int(row["max_attempts"])
@@ -593,7 +658,9 @@ class JobQueue:
                  safe_error, time.time(), job_id),
             )
 
-    def _finish(self, job_id: str, worker_id: str, status: str, error: str | None) -> None:
+    def _finish(
+        self, job_id: str, worker_id: str, status: str, error: str | None
+    ) -> None:
         with self._connect() as db:
             cursor = db.execute(
                 """UPDATE jobs SET status=?,worker_id=NULL,lease_until=NULL,
@@ -605,7 +672,9 @@ class JobQueue:
 
     def counts(self) -> dict[str, int]:
         with self._connect() as db:
-            rows = db.execute("SELECT status,COUNT(*) AS total FROM jobs GROUP BY status").fetchall()
+            rows = db.execute(
+                "SELECT status,COUNT(*) AS total FROM jobs GROUP BY status"
+            ).fetchall()
         return {row["status"]: int(row["total"]) for row in rows}
 
 
@@ -644,7 +713,10 @@ class ResourceGovernor:
         return size
 
     def validate_output(self, size_bytes: int) -> None:
-        if type(size_bytes) is not int or not 0 <= size_bytes <= self.limits.max_output_bytes:
+        if (
+            type(size_bytes) is not int
+            or not 0 <= size_bytes <= self.limits.max_output_bytes
+        ):
             raise ValueError("output exceeds configured resource limit")
 
     def validate_duration(self, seconds: int) -> None:
@@ -691,7 +763,9 @@ def configure_logging(
         handler = _SecureRotatingFileHandler(
             path, maxBytes=5_000_000, backupCount=5, encoding="utf-8"
         )
-        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
+        handler.setFormatter(
+            logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s")
+        )
         handler.addFilter(_RedactionFilter())
         logger.addHandler(handler)
         if os.name == "posix":
@@ -702,19 +776,30 @@ def configure_logging(
 class EncryptedFileStore(FileStore):
     """FileStore variant that encrypts file bytes with Fernet before writing."""
 
-    def __init__(self, root: str | Path, key: bytes, *, max_file_bytes: int = 100 * 1024 * 1024):
+    def __init__(
+        self,
+        root: str | Path,
+        key: bytes,
+        *,
+        max_file_bytes: int = 100 * 1024 * 1024,
+    ):
         try:
             from cryptography.fernet import Fernet, InvalidToken
         except ImportError as exc:
-            raise InfrastructureError("encrypted file storage requires the security extra") from exc
+            raise InfrastructureError(
+                "encrypted file storage requires the security extra"
+            ) from exc
         self._fernet = Fernet(key)
         self._invalid_token_error = InvalidToken
         self._max_plaintext_bytes = max_file_bytes
-        super().__init__(root, max_file_bytes=max_file_bytes + max_file_bytes // 2 + 1024)
+        encrypted_limit = max_file_bytes + max_file_bytes // 2 + 1024
+        super().__init__(root, max_file_bytes=encrypted_limit)
 
     def put(self, relative_path: str | Path, data: bytes) -> dict[str, Any]:
         if not isinstance(data, bytes) or len(data) > self._max_plaintext_bytes:
-            raise ValueError("file data is invalid or exceeds configured storage size limit")
+            raise ValueError(
+                "file data is invalid or exceeds configured storage size limit"
+            )
         encrypted = self._fernet.encrypt(data)
         stored = super().put(relative_path, encrypted)
         return {"path": stored["path"], "size": len(data),
@@ -724,32 +809,50 @@ class EncryptedFileStore(FileStore):
         try:
             plaintext = self._fernet.decrypt(super().read(relative_path))
         except self._invalid_token_error as exc:
-            raise InfrastructureError("stored file authentication/decryption failed") from exc
+            raise InfrastructureError(
+                "stored file authentication/decryption failed"
+            ) from exc
         if len(plaintext) > self._max_plaintext_bytes:
-            raise InfrastructureError("decrypted file exceeds configured storage size limit")
+            raise InfrastructureError(
+                "decrypted file exceeds configured storage size limit"
+            )
         return plaintext
 
 
 class JobWorker:
     """Execute registered queue handlers in a dedicated worker process."""
 
-    def __init__(self, queue: JobQueue, handlers: dict[str, Any], *, worker_id: str | None = None):
+    def __init__(
+        self,
+        queue: JobQueue,
+        handlers: dict[str, Any],
+        *,
+        worker_id: str | None = None,
+    ):
         self.queue = queue
         self.handlers = dict(handlers)
         self.worker_id = worker_id or f"worker-{uuid4()}"
 
-    def run_once(self, *, queue_name: str = "default", lease_seconds: int = 300) -> bool:
-        job = self.queue.claim(self.worker_id, queue_name=queue_name, lease_seconds=lease_seconds)
+    def run_once(
+        self, *, queue_name: str = "default", lease_seconds: int = 300
+    ) -> bool:
+        job = self.queue.claim(
+            self.worker_id, queue_name=queue_name, lease_seconds=lease_seconds
+        )
         if job is None:
             return False
         handler = self.handlers.get(job["queue_name"])
         if handler is None:
-            self.queue.fail(job["job_id"], self.worker_id, "no handler registered for queue")
+            self.queue.fail(
+                job["job_id"], self.worker_id, "no handler registered for queue"
+            )
             return True
         try:
             handler(job["payload"])
         except Exception as exc:
-            self.queue.fail(job["job_id"], self.worker_id, f"{type(exc).__name__}: {exc}")
+            self.queue.fail(
+                job["job_id"], self.worker_id, f"{type(exc).__name__}: {exc}"
+            )
         else:
             self.queue.complete(job["job_id"], self.worker_id)
         return True
@@ -786,7 +889,9 @@ class APIKeyStore:
         try:
             import keyring
         except ImportError as exc:
-            raise InfrastructureError("API-key storage requires the optional 'keyring' package") from exc
+            raise InfrastructureError(
+                "API-key storage requires the optional 'keyring' package"
+            ) from exc
         return keyring.get_password(self.service_name, provider)
 
     def delete(self, provider: str) -> None:
