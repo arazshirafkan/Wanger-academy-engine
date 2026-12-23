@@ -1,8 +1,8 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–17 merged to main; Phase 18 motion graphics implemented on a feature branch  
+**Roadmap status:** Phases 0–18 implemented and merged to main  
 **Current schema:** v20  
-**Current implementation baseline:** main after Phase 17 visual generation; Phase 18 is the active development branch  
+**Current implementation baseline:** main after Phase 18 motion graphics  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
 
@@ -528,7 +528,7 @@ Delivery details: [Visual Generation architecture](architecture/visual-generatio
 
 ## Phase 18: Motion graphics and animation
 
-**Status: implementation in progress on `feat/phase-18-motion-graphics`; PR and CI verification pending.**
+**Status: complete and merged to `main` in PR #61.**
 
 - Versioned, project/storyboard-scoped motion timelines with strict allowlists.
 - Camera movement: static, zoom in/out, and four-direction pan.
