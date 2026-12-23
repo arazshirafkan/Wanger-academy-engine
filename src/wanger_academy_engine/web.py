@@ -44,8 +44,8 @@ from wanger_academy_engine.narration_audio import (
 from wanger_academy_engine.narration_models import NarrationStatus
 from wanger_academy_engine.narration_providers import (
     EspeakNGProvider,
-    TTSUnavailableError,
     TTSSynthesisError,
+    TTSUnavailableError,
 )
 from wanger_academy_engine.narration_repositories import NarrationRepository
 from wanger_academy_engine.narration_services import NarrationService
