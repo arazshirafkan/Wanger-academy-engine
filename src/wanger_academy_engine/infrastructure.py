@@ -735,7 +735,12 @@ class _SecureRotatingFileHandler(RotatingFileHandler):
 class _RedactionFilter(logging.Filter):
     _patterns = (
         (re.compile(r"(?i)(authorization\s*[:=]\s*bearer\s+)\S+"), r"\1[REDACTED]"),
-        (re.compile(r"(?i)((?:api[_-]?key|access[_-]?token|password|secret)\s*[:=]\s*)\S+"), r"\1[REDACTED]"),
+        (
+            re.compile(
+                r"(?i)((?:api[_-]?key|access[_-]?token|password|secret)\\s*[:=]\\s*)\\S+"
+            ),
+            r"\\1[REDACTED]",
+        ),
     )
 
     def filter(self, record: logging.LogRecord) -> bool:
@@ -880,7 +885,9 @@ class APIKeyStore:
             import keyring
         except ImportError as exc:
             raise InfrastructureError(
-                "API-key storage requires the optional 'keyring' package; "
+            raise InfrastructureError(
+                "API-key storage requires the optional keyring package"
+            ) from exc
                 "install the security extra or use an environment variable."
             ) from exc
         keyring.set_password(self.service_name, provider, api_key)
@@ -890,7 +897,9 @@ class APIKeyStore:
             import keyring
         except ImportError as exc:
             raise InfrastructureError(
-                "API-key storage requires the optional 'keyring' package"
+            raise InfrastructureError(
+                "API-key storage requires the optional keyring package"
+            ) from exc
             ) from exc
         return keyring.get_password(self.service_name, provider)
 
@@ -899,7 +908,9 @@ class APIKeyStore:
             import keyring
         except ImportError as exc:
             raise InfrastructureError(
+            raise InfrastructureError(
                 "API-key storage requires the optional keyring package"
+            ) from exc
             ) from exc
         try:
             keyring.delete_password(self.service_name, provider)
