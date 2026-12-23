@@ -15,7 +15,8 @@ the existing storyboard, project-scoped asset registry, and rights-review gate.
   waits for a saved image, validates PNG/JPEG signatures, and caps returned
   image size at 30 MB.
 - Technical flow diagrams and fact-card infographics can be rendered as
-  deterministic SVG using the Python standard library. SVG text is escaped.
+  deterministic SVG using the Python standard library. The authenticated Media
+  workspace exposes forms and API endpoints for both graphic types. SVG text is escaped.
 - The existing visual asset registry remains the source of truth for creator,
   rights holder, source URI, license, attribution, SHA-256, and human-reviewed
   rights status. New generated assets must be registered there and start with
@@ -41,8 +42,11 @@ in the API workflow. Both selected nodes must expose inputs.text. The positive
 prompt node receives the complete generated prompt. Workflows with a different
 graph shape need a small adapter mapping.
 
-The Python API includes ComfyUIProvider.generate(VisualPrompt) and
- generate_and_register_image(...). Generated raster bytes are written through
+The authenticated web API exposes POST /api/projects/{project_id}/visuals/generate-image
+and POST /api/projects/{project_id}/visuals/generate-graphic. The Media workspace
+contains the corresponding generation forms. The Python API also includes
+ComfyUIProvider.generate(VisualPrompt) and generate_and_register_image(...).
+Generated raster bytes are written through
 the existing root-confined FileStore, hashed with SHA-256, and registered as a
 project-scoped image asset with creator/model, license, attribution, and pending
 rights state. Use register_generated_svg(...) for locally generated diagrams
