@@ -757,6 +757,10 @@ wanger-academy infra budget set openai-compatible-gpt-model \
 wanger-academy infra budget show openai-compatible-gpt-model
 ~~~
 
+Use the same provider ID for key storage, budget configuration, and script
+execution. For example, configure the profile above, store its key with
+`wanger-academy infra key set openai-compatible-gpt-model`, then pass
+`--provider-id openai-compatible-gpt-model` to `wanger-academy script generate`.
 Use a distinct provider ID when model prices differ. The ledger records
 provider-reported token counts when available and estimates otherwise; its USD
 figure is not a billing statement.
