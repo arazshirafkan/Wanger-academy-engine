@@ -138,12 +138,12 @@ class SearchHit:
     provider: str
     url: str | None = None
     pdf_url: str | None = None
-    publisher: str | None = None
     doi: str | None = None
     authors: tuple[str, ...] = ()
     publication_date: date | None = None
     source_type: SourceType = SourceType.OTHER
     cited_by_count: int | None = None
+    publisher: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
