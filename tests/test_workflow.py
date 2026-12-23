@@ -32,7 +32,7 @@ def setup_workflow(path):
     return project, repository, WorkflowService(repository)
 
 
-def test_fresh_schema_is_v12_and_creates_workflow_tables(tmp_path):
+def test_fresh_schema_is_v17_and_creates_workflow_tables(tmp_path):
     path = tmp_path / "fresh.sqlite3"
     initialize_database(path)
     with sqlite3.connect(path) as connection:
@@ -43,7 +43,7 @@ def test_fresh_schema_is_v12_and_creates_workflow_tables(tmp_path):
                 "SELECT name FROM sqlite_master WHERE type = 'table'"
             )
         }
-    assert version == SCHEMA_VERSION == 16
+    assert version == SCHEMA_VERSION == 17
     assert {
         "workflow_tasks",
         "workflow_task_dependencies",
@@ -111,7 +111,7 @@ def test_v11_migration_preserves_project_and_adds_workflow_tables(tmp_path):
     with sqlite3.connect(path) as connection:
         version = connection.execute("PRAGMA user_version").fetchone()[0]
         violations = connection.execute("PRAGMA foreign_key_check").fetchall()
-    assert version == 16
+    assert version == 17
     assert stored == project
     assert stored_plan == plan
     assert violations == []
