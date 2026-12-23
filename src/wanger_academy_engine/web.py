@@ -74,6 +74,15 @@ from wanger_academy_engine.storage import default_database_path
 from wanger_academy_engine.visual_models import RightsStatus, VisualAssetType
 from wanger_academy_engine.visual_repositories import VisualRepository
 from wanger_academy_engine.visual_services import VisualPlanningService
+from wanger_academy_engine.visual_generation import (
+    ComfyUIProvider,
+    VisualGenerationError,
+    build_visual_prompt,
+    generate_and_register_image,
+    register_generated_svg,
+    render_infographic,
+    render_technical_diagram,
+)
 from wanger_academy_engine.workflow import (
     TaskPriority,
     TaskStatus,
@@ -190,6 +199,29 @@ class AssetRightsUpdate(BaseModel):
 
     status: RightsStatus
     note: str | None = Field(default=None, max_length=1000)
+
+
+class VisualImageGenerate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(min_length=1, max_length=300)
+    category: str = Field(pattern="^(architecture|documentary)$")
+    subject: str = Field(min_length=1, max_length=500)
+    context: str = Field(min_length=1, max_length=2000)
+    style_id: str = Field(default="documentary", pattern="^(documentary|architectural|technical|minimal)$")
+    language: str = Field(default="en", pattern="^(fa|en)$")
+    aspect_ratio: str = Field(default="16:9", pattern="^(16:9|4:3|1:1|9:16|3:2)$")
+
+
+class VisualGraphicGenerate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    graphic_type: str = Field(pattern="^(diagram|infographic)$")
+    title: str = Field(min_length=1, max_length=160)
+    nodes: list[str] = Field(default_factory=list, max_length=12)
+    connections: list[tuple[int, int]] = Field(default_factory=list, max_length=24)
+    facts: list[tuple[str, str]] = Field(default_factory=list, max_length=8)
+    style_id: str = Field(default="technical", pattern="^(documentary|architectural|technical|minimal)$")
 
 
 class DOIImport(BaseModel):
