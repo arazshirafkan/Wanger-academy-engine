@@ -254,6 +254,10 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
                     f"- {hit['title']} [{hit['provider']}] | DOI: {hit['doi'] or '-'}"
                 )
                 print(f"  URL: {hit['url'] or '-'} | PDF: {hit['pdf_url'] or '-'}")
+                print(
+                    f"  Metadata quality signal: "
+                    f"{hit['quality']['score']}/100"
+                )
             return 0
 
         if arguments.smart_command == "history":
