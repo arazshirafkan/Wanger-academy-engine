@@ -205,9 +205,9 @@ class SmartResearchRepository:
                     """
                     INSERT INTO smart_research_recommendations (
                         recommendation_id, analysis_id, query, term, rationale,
-                        evidence_sources_json, evidence_pages_json, review_status,
-                        created_at, reviewed_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, NULL)
+                        evidence_sources_json, evidence_pages_json,
+                        suggested_sources_json, review_status, created_at, reviewed_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, NULL)
                     ON CONFLICT(analysis_id, term) DO NOTHING
                     """,
                     (
@@ -218,6 +218,28 @@ class SmartResearchRepository:
                         item.reason,
                         json.dumps(item.evidence_sources, ensure_ascii=False),
                         json.dumps(item.evidence_pages),
+                        json.dumps(
+                            [
+                                {
+                                    "provider": hit.provider,
+                                    "title": hit.title,
+                                    "doi": hit.doi,
+                                    "url": hit.url,
+                                    "pdf_url": hit.pdf_url,
+                                    "authors": hit.authors,
+                                    "publication_date": (
+                                        hit.publication_date.isoformat()
+                                        if hit.publication_date
+                                        else None
+                                    ),
+                                    "source_type": hit.source_type.value,
+                                    "cited_by_count": hit.cited_by_count,
+                                }
+                                for hit in item.suggested_sources
+                            ],
+                            ensure_ascii=False,
+                            sort_keys=True,
+                        ),
                         now,
                     ),
                 )
