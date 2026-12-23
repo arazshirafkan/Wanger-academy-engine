@@ -1722,10 +1722,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                     metadata = json.loads(str(event["note"]))
                 except (TypeError, json.JSONDecodeError):
                     continue
-                if (
-                    metadata.get("track_id") == str(track_id)
-                    and metadata.get("asset_id") == str(asset_id)
-                ):
+                if metadata.get("track_id") == str(track_id) and metadata.get(
+                    "asset_id"
+                ) == str(asset_id):
                     belongs_to_track = True
                     break
             if not belongs_to_track:
