@@ -171,7 +171,11 @@ def _validate_subtitle(path: Path) -> None:
     if is_vtt:
         if not lines or not lines[0].startswith("WEBVTT"):
             raise ReleasePackageError("WebVTT subtitle must start with WEBVTT")
-        lines = lines[1:]
+        header_end = next(
+            (index for index, line in enumerate(lines[1:], start=1) if not line.strip()),
+            len(lines),
+        )
+        lines = lines[header_end + 1 :]
     blocks = re.split(r"\n\s*\n", "\n".join(lines).strip())
     timestamp = re.compile(r"^(?:(\d{2}):)?(\d{2}):(\d{2})[,.](\d{3})$")
 
