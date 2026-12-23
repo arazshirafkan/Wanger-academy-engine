@@ -1,11 +1,14 @@
 """Optional local web application for Wanger Academy Engine."""
 
 from datetime import date
+import os
+from urllib.parse import urlparse
 from pathlib import Path
 from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -139,6 +142,12 @@ def _project_json(
 def create_app(database_path: str | Path | None = None) -> FastAPI:
     """Create an app instance; isolated database paths make tests deterministic."""
     app = FastAPI(title="Wanger Academy", docs_url=None, redoc_url=None)
+    public_origin = os.environ.get("WANGER_PUBLIC_ORIGIN", "").rstrip("/")
+    if public_origin:
+        parsed_origin = urlparse(public_origin)
+        if parsed_origin.scheme != "https" or not parsed_origin.hostname or parsed_origin.path:
+            raise ValueError("WANGER_PUBLIC_ORIGIN must be an HTTPS origin without a path")
+        app.add_middleware(TrustedHostMiddleware, allowed_hosts=[parsed_origin.hostname])
     projects = ProjectService(ProjectRepository(database_path))
     research = ResearchService(ResearchSourceRepository(database_path))
     workflow = WorkflowService(WorkflowRepository(database_path))
@@ -150,7 +159,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     async def protect_mutations_and_sessions(request: Request, call_next):
         if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
             origin = request.headers.get("origin")
-            expected = f"{request.url.scheme}://{request.headers.get('host', '')}"
+            expected = public_origin or f"{request.url.scheme}://{request.headers.get('host', '')}"
             if origin != expected:
                 return Response(status_code=403, content="Cross-origin mutation denied")
         public_paths = {"/api/health", "/api/auth/bootstrap", "/api/auth/login"}
@@ -173,7 +182,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     def _issue_session(response: Response, account: dict[str, str], request: Request) -> dict[str, str]:
         token, expires = identity.create_session(account["user_id"])
         response.set_cookie(
-            "wanger_session", token, httponly=True, secure=request.url.scheme == "https",
+            "wanger_session", token, httponly=True, secure=(request.url.scheme == "https" or public_origin.startswith("https://")),
             samesite="strict", path="/", expires=expires,
         )
         return {"user_id": account["user_id"], "email": account["email"], "role": account["role"]}
@@ -478,9 +487,12 @@ def run_web_server(
 ) -> int:
     """Start the optional local web server; remote binding is blocked."""
     if host not in {"127.0.0.1", "localhost", "::1"}:
-        raise ValueError(
-            "The web interface only binds to loopback addresses in this release."
-        )
+        public_origin = os.environ.get("WANGER_PUBLIC_ORIGIN", "")
+        if os.environ.get("WANGER_ALLOW_REMOTE") != "1" or not public_origin.startswith("https://"):
+            raise ValueError(
+                "Remote binding requires WANGER_ALLOW_REMOTE=1 and an HTTPS "
+                "WANGER_PUBLIC_ORIGIN behind a TLS-terminating reverse proxy."
+            )
     if not 1 <= port <= 65535:
         raise ValueError("port must be between 1 and 65535")
     import uvicorn
