@@ -198,8 +198,26 @@ def test_candidate_conflict_recommendation_persistence_and_review(tmp_path):
     suggested_sources = json.loads(stored_sources[1])
     assert suggested_sources[0]["doi"] == "10.1234/geotech"
 
+    listed_candidates = repository.list_candidates(review_status="accepted")
+    listed_conflicts = repository.list_conflicts(review_status="confirmed")
+    listed_recommendations = repository.list_recommendations(
+        review_status="accepted"
+    )
+    assert len(listed_candidates) == 2
+    assert len(listed_conflicts) == 1
+    assert len(listed_recommendations) == 1
+    assert listed_recommendations[0]["suggested_source_count"] == 1
+
     accepted_candidate_id = next(iter(candidate_ids.values()))
     candidate = repository.get_candidate(accepted_candidate_id)
+    assert candidate["source_title"] == "Bridge source one"
+    assert candidate["intake_review_status"] == "accepted"
+    conflict = repository.get_conflict(conflict_ids[0])
+    assert conflict is not None
+    assert conflict["first_statement"]
+    recommendation = repository.get_recommendation(recommendation_ids[0])
+    assert recommendation is not None
+    assert recommendation["evidence_sources"] == [str(first_intake.source_id)]
     claim_service = ClaimService(ClaimRepository(database))
     canonical_claim = claim_service.create_claim(candidate["statement"])
     location = (
