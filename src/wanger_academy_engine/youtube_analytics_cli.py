@@ -205,7 +205,12 @@ def handle_analytics_command(args: argparse.Namespace) -> int:
             return 0
         if args.analytics_command == "fetch":
             credentials = _authenticate(args.client_secrets, args.account_key)
-            from googleapiclient.discovery import build
+            try:
+                from googleapiclient.discovery import build
+            except ImportError as exc:
+                raise AnalyticsError(
+                    "install the 'youtube' optional dependencies"
+                ) from exc
 
             youtube = build(
                 "youtube", "v3", credentials=credentials, cache_discovery=False
