@@ -36,3 +36,30 @@ def test_invalid_and_missing_project(tmp_path):
     assert invalid.status_code == 422
     missing = client.get("/api/projects/00000000-0000-0000-0000-000000000000")
     assert missing.status_code == 404
+
+
+
+def test_workflow_tasks_are_exposed_through_domain_service(tmp_path):
+    client = make_client(tmp_path / "workflow.sqlite")
+    created = client.post(
+        "/api/projects",
+        headers={"origin": "http://testserver"},
+        json={"title": "Workflow project"},
+    )
+    project_id = created.json()["id"]
+    task = client.post(
+        f"/api/projects/{project_id}/tasks",
+        headers={"origin": "http://testserver"},
+        json={"stage_type": "research", "title": "Review sources", "priority": "high"},
+    )
+    assert task.status_code == 201
+    task_id = task.json()["id"]
+    changed = client.patch(
+        f"/api/tasks/{task_id}",
+        headers={"origin": "http://testserver"},
+        json={"status": "in_progress", "note": "Started from web UI"},
+    )
+    assert changed.status_code == 200
+    workflow = client.get(f"/api/projects/{project_id}/workflow").json()
+    assert workflow["tasks"][0]["status"] == "in_progress"
+    assert workflow["progress"]["total_tasks"] == 1

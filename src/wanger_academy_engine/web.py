@@ -7,10 +7,14 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
-from wanger_academy_engine.models import StageStatus, StageType
-from wanger_academy_engine.workflow import TaskPriority, TaskStatus, WorkflowNotFoundError, WorkflowService, WorkflowRepository
-
-from wanger_academy_engine.models import DocumentaryProject, ProjectStatus
+from wanger_academy_engine.models import DocumentaryProject, ProjectStatus, StageType
+from wanger_academy_engine.workflow import (
+    TaskPriority,
+    TaskStatus,
+    WorkflowNotFoundError,
+    WorkflowRepository,
+    WorkflowService,
+)
 from wanger_academy_engine.repositories import ProjectRepository, ResearchSourceRepository
 from wanger_academy_engine.services import ProjectNotFoundError, ProjectService, ResearchService
 
@@ -103,7 +107,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         return {
             "active_projects": len(active), "archived_projects": len(archived),
             "completed_projects": sum(item.status is ProjectStatus.COMPLETED for item in active),
-            "average_progress": round(sum(_project_json(item)["progress"] for item in active) / len(active)) if active else 0,
+            "average_progress": round(sum(workflow.progress(item.project_id)["progress_percent"] for item in active) / len(active)) if active else 0,
             "recent_projects": [_project_json(item, workflow.progress(item.project_id)["progress_percent"]) for item in active[:5]],
         }
 
