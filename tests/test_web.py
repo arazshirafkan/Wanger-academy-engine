@@ -56,9 +56,7 @@ def test_invalid_and_missing_project(tmp_path):
         json={"title": " "},
     )
     assert invalid.status_code == 422
-    missing = client.get(
-        "/api/projects/00000000-0000-0000-0000-000000000000"
-    )
+    missing = client.get("/api/projects/00000000-0000-0000-0000-000000000000")
     assert missing.status_code == 404
 
 

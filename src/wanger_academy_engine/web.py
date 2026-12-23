@@ -144,8 +144,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         active = projects.list_projects(archived=False)
         archived = projects.list_projects(archived=True)
         progress_values = [
-            workflow.progress(item.project_id)["progress_percent"]
-            for item in active
+            workflow.progress(item.project_id)["progress_percent"] for item in active
         ]
         return {
             "active_projects": len(active),
@@ -255,9 +254,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                     "description": task.description,
                     "status": task.status.value,
                     "priority": task.priority.value,
-                    "due_date": (
-                        task.due_date.isoformat() if task.due_date else None
-                    ),
+                    "due_date": (task.due_date.isoformat() if task.due_date else None),
                     "dependencies": [str(item) for item in task.dependencies],
                     "unresolved_blockers": task.unresolved_blockers,
                 }
@@ -268,9 +265,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                     "id": str(blocker.blocker_id),
                     "stage_type": blocker.stage_type.value,
                     "description": blocker.description,
-                    "task_id": (
-                        str(blocker.task_id) if blocker.task_id else None
-                    ),
+                    "task_id": (str(blocker.task_id) if blocker.task_id else None),
                     "resolved": blocker.resolved_at is not None,
                     "resolution_note": blocker.resolution_note,
                 }
