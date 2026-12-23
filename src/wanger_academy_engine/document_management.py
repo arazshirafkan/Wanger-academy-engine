@@ -232,10 +232,14 @@ class DocumentStore:
             .lower()
         )
         if media_type not in {
-            "application/pdf", "image/png", "image/jpeg", "image/webp",
-            "image/tiff", "text/plain", "text/markdown",
-            "application/vnd.openxmlformats-officedocument."
-                "wordprocessingml.document",
+            "application/pdf",
+            "image/png",
+            "image/jpeg",
+            "image/webp",
+            "image/tiff",
+            "text/plain",
+            "text/markdown",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         }:
             raise DocumentError("Unsupported document type")
         version = int(current["version"]) + 1
@@ -252,8 +256,16 @@ class DocumentStore:
                     (document_id, version, storage_path, filename, content_type,
                      size_bytes, sha256, created_at)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-                    (str(document_id), version, path, safe_name, media_type,
-                     stored["size"], stored["sha256"], now),
+                    (
+                        str(document_id),
+                        version,
+                        path,
+                        safe_name,
+                        media_type,
+                        stored["size"],
+                        stored["sha256"],
+                        now,
+                    ),
                 )
                 db.execute(
                     """UPDATE managed_documents SET filename=?, content_type=?,
@@ -308,8 +320,10 @@ class DocumentStore:
         return [dict(row) for row in rows]
 
     def read_version(self, document_id: UUID, version: int | None = None) -> bytes:
-        item = self.get(document_id) if version is None else self._version_row(
-            str(document_id), version
+        item = (
+            self.get(document_id)
+            if version is None
+            else self._version_row(str(document_id), version)
         )
         return self.file_store.read(str(item["storage_path"]))
 
@@ -391,8 +405,11 @@ class DocumentStore:
                 f"Text extraction failed: {type(exc).__name__}"
             ) from exc
         return {
-            "document_id": str(document_id), "version": int(item["version"]),
-            "status": status, "text": extracted, "pages": pages,
+            "document_id": str(document_id),
+            "version": int(item["version"]),
+            "status": status,
+            "text": extracted,
+            "pages": pages,
         }
 
     def ocr(
@@ -449,7 +466,8 @@ class DocumentStore:
                 document_id,
                 int(item["version"]),
                 "ocr_complete" if extracted else "empty",
-                extracted, None,
+                extracted,
+                None,
             )
         except DocumentError:
             raise
@@ -459,9 +477,12 @@ class DocumentStore:
             )
             raise DocumentError(f"OCR failed: {type(exc).__name__}") from exc
         return {
-            "document_id": str(document_id), "version": int(item["version"]),
+            "document_id": str(document_id),
+            "version": int(item["version"]),
             "status": "ocr_complete" if extracted else "empty",
-            "text": extracted, "pages": pages, "language": language,
+            "text": extracted,
+            "pages": pages,
+            "language": language,
         }
 
     def search(
@@ -487,8 +508,14 @@ class DocumentStore:
                      AND (lower(d.title) LIKE ? OR lower(d.filename) LIKE ?
                           OR lower(v.extracted_text) LIKE ?)
                    ORDER BY d.updated_at DESC LIMIT ?""",
-                (term, str(project_id), f"%{term.lower()}%", f"%{term.lower()}%",
-                 f"%{term.lower()}%", limit),
+                (
+                    term,
+                    str(project_id),
+                    f"%{term.lower()}%",
+                    f"%{term.lower()}%",
+                    f"%{term.lower()}%",
+                    limit,
+                ),
             ).fetchall()
         return [dict(row) for row in rows]
 
@@ -518,19 +545,36 @@ class DocumentStore:
         ]
         terms = {
             "structural": [
-                "beam", "column", "slab", "foundation", "rebar", "steel",
-                "بتن", "ستون", "تیر", "فونداسیون", "آرماتور",
+                "beam",
+                "column",
+                "slab",
+                "foundation",
+                "rebar",
+                "steel",
+                "بتن",
+                "ستون",
+                "تیر",
+                "فونداسیون",
+                "آرماتور",
             ],
             "architectural": [
-                "plan", "elevation", "section", "facade", "floor",
-                "پلان", "نما", "مقطع", "طبقه",
+                "plan",
+                "elevation",
+                "section",
+                "facade",
+                "floor",
+                "پلان",
+                "نما",
+                "مقطع",
+                "طبقه",
             ],
             "mechanical": ["duct", "pipe", "hvac", "مکانیک", "لوله", "کانال"],
             "electrical": ["circuit", "conduit", "panel", "برق", "مدار", "تابلو"],
         }
         lower = text.lower()
         categories = [
-            name for name, vocabulary in terms.items()
+            name
+            for name, vocabulary in terms.items()
             if any(word.lower() in lower for word in vocabulary)
         ]
         scale_pattern = (
@@ -545,8 +589,7 @@ class DocumentStore:
             "detected_disciplines": categories,
             "dimensions_and_units": dimensions[:500],
             "scales": [
-                next(value for value in match if value)
-                for match in scale_matches
+                next(value for value in match if value) for match in scale_matches
             ],
             "page_count": max(1, text.count("[Page ")) if text else 0,
             "limitations": [
