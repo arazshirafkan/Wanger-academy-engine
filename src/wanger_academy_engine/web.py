@@ -16,6 +16,8 @@ from wanger_academy_engine.models import DocumentaryProject, ProjectStatus, Stag
 from wanger_academy_engine.infrastructure import (
     AuthenticationError,
     IdentityStore,
+    APIKeyStore,
+    InfrastructureError,
     PermissionDeniedError,
 )
 from wanger_academy_engine.repositories import (
@@ -42,6 +44,18 @@ class AuthCredentials(BaseModel):
 
     email: str = Field(min_length=3, max_length=254)
     password: str = Field(min_length=12, max_length=1024)
+
+
+class APIKeyInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    api_key: str = Field(min_length=1, max_length=4096)
+
+
+class AccountRoleUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role: str = Field(pattern="^(admin|editor|viewer)$")
 
 
 class AccountCreate(BaseModel):
@@ -153,6 +167,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     workflow = WorkflowService(WorkflowRepository(database_path))
     domain_database = Path(database_path) if database_path is not None else default_database_path()
     identity = IdentityStore(domain_database.with_name(domain_database.name + ".identity.sqlite3"))
+    api_keys = APIKeyStore()
     app.state.identity_store = identity
 
     @app.middleware("http")
@@ -216,6 +231,67 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     @app.get("/api/auth/me")
     def current_account(request: Request):
         return request.state.account
+
+    @app.patch("/api/admin/users/{user_id}/role")
+    def update_account_role(user_id: str, payload: AccountRoleUpdate, request: Request):
+        actor = request.state.account
+        try:
+            identity.authorize(actor, "manage_users")
+            if payload.role == "admin" and actor["role"] != "owner":
+                raise PermissionDeniedError("only the owner can grant admin access")
+            identity.set_account_role(actor["user_id"], user_id, payload.role)
+        except PermissionDeniedError as exc:
+            raise HTTPException(status_code=403, detail="Permission denied") from exc
+        except (LookupError, ValueError) as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return {"user_id": user_id, "role": payload.role}
+
+    @app.post("/api/admin/users/{user_id}/disable")
+    def disable_account(user_id: str, request: Request):
+        actor = request.state.account
+        try:
+            identity.authorize(actor, "manage_users")
+            if actor["user_id"] == user_id:
+                raise HTTPException(status_code=409, detail="You cannot disable your own account")
+            identity.set_account_active(user_id, False)
+        except PermissionDeniedError as exc:
+            raise HTTPException(status_code=403, detail="Permission denied") from exc
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return {"user_id": user_id, "active": False}
+
+    @app.get("/api/admin/api-keys/{provider}")
+    def api_key_status(provider: str, request: Request):
+        try:
+            identity.authorize(request.state.account, "manage_secrets")
+            configured = api_keys.get(provider) is not None
+        except PermissionDeniedError as exc:
+            raise HTTPException(status_code=403, detail="Permission denied") from exc
+        except InfrastructureError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return {"provider": provider, "configured": configured}
+
+    @app.put("/api/admin/api-keys/{provider}")
+    def set_api_key(provider: str, payload: APIKeyInput, request: Request):
+        try:
+            identity.authorize(request.state.account, "manage_secrets")
+            api_keys.set(provider, payload.api_key)
+        except PermissionDeniedError as exc:
+            raise HTTPException(status_code=403, detail="Permission denied") from exc
+        except (InfrastructureError, ValueError) as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return {"provider": provider, "configured": True}
+
+    @app.delete("/api/admin/api-keys/{provider}")
+    def delete_api_key(provider: str, request: Request):
+        try:
+            identity.authorize(request.state.account, "manage_secrets")
+            api_keys.delete(provider)
+        except PermissionDeniedError as exc:
+            raise HTTPException(status_code=403, detail="Permission denied") from exc
+        except InfrastructureError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return {"provider": provider, "configured": False}
 
     @app.get("/api/admin/users")
     def list_accounts(request: Request):
