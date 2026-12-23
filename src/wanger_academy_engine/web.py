@@ -1230,6 +1230,78 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             ],
         }
 
+    @app.post("/api/projects/{project_id}/visuals/generate-image", status_code=201)
+    def generate_project_visual_image(project_id: UUID, payload: VisualImageGenerate):
+        _project_or_404(project_id)
+        try:
+            prompt = build_visual_prompt(
+                category=payload.category,
+                subject=payload.subject,
+                context=payload.context,
+                style_id=payload.style_id,
+                language=payload.language,
+                aspect_ratio=payload.aspect_ratio,
+            )
+            provider = ComfyUIProvider()
+            asset = generate_and_register_image(
+                provider=provider,
+                files=files,
+                visual_service=visual_service,
+                project_id=project_id,
+                title=payload.title,
+                prompt=prompt,
+                creator="ComfyUI local workflow",
+                notes=f"Generated locally; style={payload.style_id}; rights pending human review.",
+            )
+        except VisualGenerationError as exc:
+            status = 503 if "WANGER_COMFYUI" in str(exc) or "ComfyUI request failed" in str(exc) else 422
+            raise HTTPException(status_code=status, detail=str(exc)) from exc
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {
+            "id": str(asset.asset_id),
+            "title": asset.title,
+            "type": asset.asset_type.value,
+            "sha256": asset.sha256,
+            "rights_status": asset.rights_status.value,
+        }
+
+    @app.post("/api/projects/{project_id}/visuals/generate-graphic", status_code=201)
+    def generate_project_visual_graphic(project_id: UUID, payload: VisualGraphicGenerate):
+        _project_or_404(project_id)
+        try:
+            if payload.graphic_type == "diagram":
+                svg = render_technical_diagram(
+                    title=payload.title,
+                    nodes=payload.nodes,
+                    connections=payload.connections,
+                    style_id=payload.style_id,
+                )
+            else:
+                svg = render_infographic(
+                    title=payload.title,
+                    facts=payload.facts,
+                    style_id=payload.style_id,
+                )
+            asset = register_generated_svg(
+                files=files,
+                visual_service=visual_service,
+                project_id=project_id,
+                title=payload.title,
+                svg=svg,
+                creator="Wanger Academy Engine SVG generator",
+                notes=f"Original editable SVG; {payload.graphic_type}; factual content requires editorial review.",
+            )
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {
+            "id": str(asset.asset_id),
+            "title": asset.title,
+            "type": asset.asset_type.value,
+            "sha256": asset.sha256,
+            "rights_status": asset.rights_status.value,
+        }
+
     @app.post("/api/projects/{project_id}/assets", status_code=201)
     def register_project_asset(project_id: UUID, payload: AssetCreate):
         _project_or_404(project_id)
