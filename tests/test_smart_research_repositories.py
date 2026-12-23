@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from uuid import uuid4
 
 import pytest
 from pypdf import PdfWriter
@@ -137,9 +138,7 @@ def test_candidate_conflict_recommendation_persistence_and_review(tmp_path):
     assert repository.review_recommendation(
         recommendation_ids[0], "accept"
     )
-    assert not repository.review_candidate(
-        next(iter(candidate_ids.values())), "reject"
-    ) is False
+    assert not repository.review_candidate(uuid4(), "accept")
     with sqlite3.connect(database) as connection:
         statuses = connection.execute(
             "SELECT review_status FROM smart_research_candidates ORDER BY candidate_id"
@@ -166,9 +165,9 @@ def test_review_rejects_invalid_decisions_and_empty_notes(tmp_path):
 
     with pytest.raises(ValueError, match="decision must be one of"):
         repository.review_candidate(
-            __import__("uuid").uuid4(), "maybe"
+            uuid4(), "maybe"
         )
     with pytest.raises(ValueError, match="review note cannot be empty"):
         repository.review_candidate(
-            __import__("uuid").uuid4(), "accept", note=" "
+            uuid4(), "accept", note=" "
         )
