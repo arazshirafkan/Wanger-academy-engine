@@ -481,14 +481,17 @@ credentials. Search preserves the original query and adds one conservative
 Persian-English civil-engineering lexicon variant when known terms are present;
 all variants are retained in search history. Search results are discovery
 candidates; use the DOI import command
-to add a selected DOI to the provenance-aware intake catalogue. Search runs, candidate claims, potential conflicts, and complementary
-topics and the concrete scholarly results found for each evidence gap are
-persisted in SQLite with review history. A source intake must be
+to add a selected DOI to the provenance-aware intake catalogue. Search runs,
+candidate claims, potential conflicts, and complementary-topic recommendations
+with their concrete scholarly results are persisted in SQLite with review
+history. A source intake must be
 accepted before its candidate claim can be accepted; both source intakes and
 candidate claims must be accepted before a potential contradiction can be
-confirmed. The PDF command requires an explicit open-access confirmation and accepts only direct HTTPS PDF
-URLs on a narrow repository allowlist. It rejects redirects, private/reserved DNS
-addresses, non-PDF responses, and oversized downloads. Search ranking is deterministic metadata triage. The displayed 0–100 source
+confirmed. The PDF command requires an explicit user confirmation of open-access rights
+and accepts only direct HTTPS PDF URLs on a narrow repository allowlist. The
+downloader does not bypass paywalls or independently verify licensing. It
+rejects redirects, private/reserved DNS addresses, non-PDF responses, and
+oversized downloads. Search ranking is deterministic metadata triage. The displayed 0–100 source
 signal weights DOI, source type, citation metadata, publication date, authors,
 publisher/venue, and available URLs. It is a metadata-completeness heuristic,
 not a peer-review check or scientific quality certification. Claim extraction
@@ -498,8 +501,7 @@ normalizes a limited set of common SI length, pressure, force, mass, and
 percentage units and checks interval overlap. It does not yet resolve
 population, date, time-scope, or domain-specific unit context. Candidate analysis persists reviewable candidates, evidence provenance, and
 external source suggestions discovered by searching evidence-gap topic
-expansions.
-After the source intake and candidate are explicitly accepted, the promotion
+expansions. After the source intake and candidate are explicitly accepted, the promotion
 command creates or reuses a canonical claim and attaches its exact page/offset
 passage to the existing evidence catalogue. This records traceability; it does
 not certify scientific truth.
