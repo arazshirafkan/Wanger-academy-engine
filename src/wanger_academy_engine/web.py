@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from wanger_academy_engine.infrastructure import (
     APIKeyStore,
     AuthenticationError,
+    configure_logging,
     IdentityStore,
     InfrastructureError,
     PermissionDeniedError,
@@ -168,6 +169,10 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     identity = IdentityStore(domain_database.with_name(domain_database.name + ".identity.sqlite3"))
     api_keys = APIKeyStore()
     app.state.identity_store = identity
+    logger = configure_logging(
+        domain_database.with_name(domain_database.name + ".logs") / "web.log",
+        logger_name="wanger_academy.web." + str(domain_database.resolve()),
+    )
 
     @app.middleware("http")
     async def protect_mutations_and_sessions(request: Request, call_next):
@@ -187,7 +192,16 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             except PermissionDeniedError:
                 return Response(status_code=403, content="Permission denied")
             request.state.account = account
-        return await call_next(request)
+        try:
+            return await call_next(request)
+        except Exception as exc:
+            logger.error(
+                "Unhandled request failure method=%s path=%s error_type=%s",
+                request.method,
+                request.url.path,
+                type(exc).__name__,
+            )
+            raise
 
     @app.get("/api/health")
     def health():
