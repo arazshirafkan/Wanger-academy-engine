@@ -40,10 +40,6 @@ from wanger_academy_engine.research_intake_cli import (
     add_research_intake_parser,
     handle_research_intake_command,
 )
-from wanger_academy_engine.smart_research_cli import (
-    add_smart_research_parser,
-    handle_smart_research_command,
-)
 from wanger_academy_engine.script_cli import (
     add_script_parser,
     handle_script_command,
@@ -52,6 +48,10 @@ from wanger_academy_engine.services import (
     ProjectNotFoundError,
     ProjectService,
     ResearchService,
+)
+from wanger_academy_engine.smart_research_cli import (
+    add_smart_research_parser,
+    handle_smart_research_command,
 )
 from wanger_academy_engine.visual_cli import add_visual_parser, handle_visual_command
 from wanger_academy_engine.workflow_cli import (
