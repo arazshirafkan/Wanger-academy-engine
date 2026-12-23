@@ -328,9 +328,13 @@ class SmartResearchRepository:
             SELECT conflict.*,
                    first_candidate.statement AS first_statement,
                    first_candidate.page_number AS first_page,
+                   first_candidate.start_offset AS first_start,
+                   first_candidate.end_offset AS first_end,
                    first_source.title AS first_source_title,
                    second_candidate.statement AS second_statement,
                    second_candidate.page_number AS second_page,
+                   second_candidate.start_offset AS second_start,
+                   second_candidate.end_offset AS second_end,
                    second_source.title AS second_source_title
             FROM smart_research_conflicts AS conflict
             JOIN smart_research_candidates AS first_candidate
