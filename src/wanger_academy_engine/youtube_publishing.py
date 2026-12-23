@@ -165,8 +165,8 @@ class GoogleYouTubeProvider:
         scopes = [*SCOPE, CAPTIONS_SCOPE] if include_captions else SCOPE
         try:
             import keyring
-            from google_auth_oauthlib.flow import InstalledAppFlow
             from google.oauth2.credentials import Credentials
+            from google_auth_oauthlib.flow import InstalledAppFlow
         except ImportError as exc:
             raise PublishingError("install the 'youtube' optional dependencies first") from exc
         token = keyring.get_password("wanger-academy-youtube", account_key)
