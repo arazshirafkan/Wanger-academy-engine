@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
 
-SCHEMA_VERSION = 16
+SCHEMA_VERSION = 17
 
 
 class UnsupportedSchemaVersionError(RuntimeError):
@@ -108,7 +108,7 @@ def database_connection(
 
 
 def initialize_database(database_path: str | Path | None = None) -> None:
-    """Create schema version 16 or atomically upgrade a supported older database.
+    """Create schema version 17 or atomically upgrade a supported older database.
 
     Raises:
         DatabaseMigrationError: A legacy database cannot be migrated safely.
@@ -172,6 +172,8 @@ def initialize_database(database_path: str | Path | None = None) -> None:
             connection.execute("PRAGMA user_version = 15")
             _migrate_v15_to_v16(connection)
             connection.execute("PRAGMA user_version = 16")
+            _migrate_v16_to_v17(connection)
+            connection.execute("PRAGMA user_version = 17")
             return
 
         if current_version == 1:
@@ -247,6 +249,11 @@ def initialize_database(database_path: str | Path | None = None) -> None:
         if current_version == 15:
             _migrate_v15_to_v16(connection)
             connection.execute("PRAGMA user_version = 16")
+            current_version = 16
+
+        if current_version == 16:
+            _migrate_v16_to_v17(connection)
+            connection.execute("PRAGMA user_version = 17")
 
 
 def _migrate_v2_to_v3(connection: sqlite3.Connection) -> None:
@@ -2089,5 +2096,86 @@ def _migrate_v15_to_v16(connection: sqlite3.Connection) -> None:
     if violations:
         raise DatabaseMigrationError(
             "Foreign-key integrity check failed during schema v16 migration: "
+            f"{violations!r}"
+        )
+
+
+def _migrate_v16_to_v17(connection: sqlite3.Connection) -> None:
+    """Add immutable, provenance-linked YouTube analytics snapshots."""
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS youtube_analytics_snapshots (
+            report_id TEXT PRIMARY KEY,
+            project_id TEXT,
+            channel_id TEXT NOT NULL,
+            video_id TEXT,
+            period_start TEXT NOT NULL,
+            period_end TEXT NOT NULL,
+            coverage_start TEXT NOT NULL,
+            coverage_end TEXT NOT NULL,
+            source TEXT NOT NULL CHECK (
+                source IN ('csv_import', 'youtube_analytics_api')
+            ),
+            fetched_at TEXT NOT NULL,
+            data_sha256 TEXT NOT NULL CHECK (
+                length(data_sha256) = 64
+            ),
+            row_count INTEGER NOT NULL CHECK (row_count > 0),
+            FOREIGN KEY (project_id)
+                REFERENCES projects(project_id) ON DELETE RESTRICT,
+            CHECK (
+                period_start <= coverage_start
+                AND coverage_start <= coverage_end
+                AND coverage_end <= period_end
+            )
+        )
+    """)
+    connection.execute("""
+        CREATE INDEX IF NOT EXISTS idx_youtube_analytics_project_period
+        ON youtube_analytics_snapshots(project_id, period_start, period_end)
+    """)
+    connection.execute("""
+        CREATE INDEX IF NOT EXISTS idx_youtube_analytics_video_period
+        ON youtube_analytics_snapshots(video_id, period_start, period_end)
+    """)
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS youtube_analytics_daily_metrics (
+            row_id TEXT PRIMARY KEY,
+            report_id TEXT NOT NULL,
+            day TEXT NOT NULL,
+            video_id TEXT NOT NULL,
+            video_title TEXT,
+            metrics_json TEXT NOT NULL,
+            FOREIGN KEY (report_id)
+                REFERENCES youtube_analytics_snapshots(report_id)
+                ON DELETE CASCADE,
+            UNIQUE (report_id, day, video_id)
+        )
+    """)
+    connection.execute("""
+        CREATE INDEX IF NOT EXISTS idx_youtube_analytics_daily_video
+        ON youtube_analytics_daily_metrics(video_id, day, report_id)
+    """)
+    for table in (
+        "youtube_analytics_snapshots",
+        "youtube_analytics_daily_metrics",
+    ):
+        connection.execute(f"""
+            CREATE TRIGGER IF NOT EXISTS {table}_no_update
+            BEFORE UPDATE ON {table}
+            BEGIN
+                SELECT RAISE(ABORT, '{table} are immutable snapshots');
+            END
+        """)
+        connection.execute(f"""
+            CREATE TRIGGER IF NOT EXISTS {table}_no_delete
+            BEFORE DELETE ON {table}
+            BEGIN
+                SELECT RAISE(ABORT, '{table} are immutable snapshots');
+            END
+        """)
+    violations = connection.execute("PRAGMA foreign_key_check").fetchall()
+    if violations:
+        raise DatabaseMigrationError(
+            "Foreign-key integrity check failed during schema v17 migration: "
             f"{violations!r}"
         )

@@ -1,8 +1,8 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–9 completed; Phase 9 merged to main via PR #49  
-**Current schema:** v16  
-**Current implementation baseline:** main after Phase 9 YouTube Packaging and Publishing  
+**Roadmap status:** Phases 0–9 completed; Phase 10 implementation is on its feature branch pending CI and review  
+**Current schema:** v17 (Phase 10 branch; main remains v16 until merge)  
+**Current implementation baseline:** main after Phase 9 YouTube Packaging and Publishing; Phase 10 is not yet in main  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
 
@@ -269,9 +269,40 @@ The offline package builder validates metadata, render-manifest integrity, MP4 s
 
 ## 13. Phase 10: Analytics and Improvement
 
-Collect permitted channel/video metrics such as impressions, click-through
-rate, retention, and audience response. Use them to improve future planning
-without allowing engagement metrics to override factual quality.
+**Status: implementation on `feat/phase-10-analytics-improvement`; acceptance pending CI and reviewed merge.**
+
+The first analytics release adds two explicit ingestion paths: UTF-8 CSV import
+from YouTube Studio/API exports and optional read-only YouTube Analytics API v2
+fetch for one video over a bounded date range. OAuth requests only
+`yt-analytics.readonly` and `youtube.readonly`; no upload, channel-management,
+or monetization scope is requested.
+
+Schema v17 stores immutable channel/video/date-range snapshots and daily metric
+rows with a canonical SHA-256 digest. Missing metrics remain null. Imports
+never overwrite older snapshots. Reports include views, watch time, average
+view duration/percentage, likes, comments, shares, subscribers gained/lost,
+impressions, and impression CTR when available. Summaries use view-weighted
+averages and impression-weighted CTR; partial metric coverage is not shown as a
+complete total.
+
+Period comparison requires equal-length, non-overlapping windows for the same
+channel and same scope (same single video or channel-wide aggregate), with the
+same project association. Deterministic
+diagnostics identify possible title/thumbnail clarity, opening/pacing, or
+distribution issues using conservative sample thresholds. They are prompts for
+human investigation, not causal findings or automatic changes. Factual
+accuracy, evidence standards, rights clearance, and editorial approval remain
+hard constraints and cannot be traded for engagement.
+
+The initial API adapter is per-video and daily. Channel dashboards,
+traffic-source/geography/demographic breakdowns, audience-retention curves,
+revenue, experiments/A-B testing, automated scheduling, and automatic
+content edits remain outside scope. YouTube Analytics data is delayed and
+daily boundaries use Pacific time. API credentials are stored in the OS
+keyring; CI uses a fake API client. An opt-in read-only live smoke test is
+available for an operator-configured Google account; it performs no writes.
+
+See [YouTube Analytics architecture](architecture/youtube-analytics.md).
 
 ## 14. Cross-cutting architecture rules
 
@@ -289,9 +320,9 @@ without allowing engagement metrics to override factual quality.
 
 ## 15. Next priorities
 
-1. Begin Phase 10: analytics and improvement, preserving factual quality as the priority.
-2. Run the opt-in private-only live smoke test after the operator configures Google OAuth and explicitly approves the test upload.
-3. Keep the 500-upload reconciliation window and manual fallback visible in operator documentation.
+1. Complete Phase 10 review, full Ubuntu/Windows × Python 3.11/3.14 CI, and merge only after all checks pass.
+2. Run a read-only analytics fetch after the operator configures Google OAuth and enables YouTube Analytics API access.
+3. Continue to Phase 11 only with factual quality, evidence provenance, and human editorial control preserved.
 
 ## 16. Definition of done for future phases
 

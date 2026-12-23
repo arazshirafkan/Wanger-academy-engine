@@ -227,3 +227,11 @@ __marimo__/
 # Local project data and generated media
 /data/
 /output/
+
+
+# Private analytics exports and OAuth client credentials
+/secrets/
+/exports/
+client_secret*.json
+oauth-client*.json
+token.json

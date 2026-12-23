@@ -180,7 +180,7 @@ def test_v10_to_v12_migration_preserves_planning_data_and_adds_workflow(tmp_path
         )
     initialize_database(path)
     with database_connection(path) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 16
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 17
         assert (
             connection.execute(
                 "SELECT title FROM projects WHERE project_id = 'legacy-project'"

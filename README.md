@@ -587,3 +587,50 @@ pytest -m not slow tests/test_youtube_live.py
 
 On PowerShell, set the same environment variables with $env:NAME = "value"
 before running pytest. The normal CI suite leaves this live test skipped.
+
+
+## YouTube analytics and improvement
+
+Import a normalized UTF-8 daily CSV (include `date`, `video_id`, and
+recognized metric columns), or fetch one video's daily report with read-only
+OAuth. Raw YouTube Studio exports may need column/date normalization before
+import. Analytics collection is explicit; nothing is fetched in the background.
+
+~~~bash
+wanger-academy --database ./data/wanger_academy.db analytics import ./exports/video.csv --channel-id UCxxxxxxxx --start-date 2026-01-01 --end-date 2026-01-31
+python -m pip install -e ".[youtube]"
+wanger-academy --database ./data/wanger_academy.db analytics fetch --video-id VIDEO_ID --start-date 2026-01-01 --end-date 2026-01-31 --client-secrets ./secrets/client_secret.json
+# Add --channel-id CHANNEL_ID if the Google account manages multiple channels
+wanger-academy --database ./data/wanger_academy.db analytics list
+wanger-academy --database ./data/wanger_academy.db analytics report REPORT_ID
+wanger-academy --database ./data/wanger_academy.db analytics compare EARLIER_REPORT_ID LATER_REPORT_ID
+~~~
+
+The API integration requests only `yt-analytics.readonly` and
+`youtube.readonly`; its OAuth token is stored in the OS keyring. It does not
+request upload or monetization permissions. The API fetch includes views,
+watch time, average view duration/percentage, likes, comments, shares, and
+subscriber changes. YouTube Studio thumbnail impressions and impression CTR are
+not included in that targeted query; the separate YouTube Reporting API bulk
+workflow is not implemented in this phase. Those metrics remain available
+when a normalized CSV source provides them. CSV imports and API fetches create
+immutable, SHA-256-addressed snapshots in SQLite. Re-importing a period creates
+a new snapshot rather than overwriting history. Missing metrics remain null;
+weighted averages and click-through rates are not calculated as unweighted
+daily means.
+
+Comparison requires equal-length, non-overlapping periods for the same channel,
+same single video, and same project association. The deterministic diagnostics
+suggest what to inspect when CTR, average view percentage, or views fall. They
+are not causal explanations and never modify titles, thumbnails, scripts, or
+publishing settings. Evidence quality, technical accuracy, rights clearance,
+and human editorial approval remain non-negotiable.
+
+YouTube Analytics reporting is delayed and day boundaries follow Pacific time.
+The report displays both the requested date range and the actual dates returned
+by YouTube, so missing recent days are not mistaken for zero activity. The
+initial API adapter fetches one video's daily report; it is not a full
+channel dashboard. Traffic-source, geography, demographic, audience-retention
+curve, revenue, and A/B test reports are outside this release.
+
+See [YouTube Analytics architecture](docs/architecture/youtube-analytics.md).

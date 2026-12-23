@@ -247,7 +247,7 @@ def test_v13_to_v15_migration_preserves_existing_project(tmp_path):
         connection.execute("PRAGMA user_version=13")
     initialize_database(db)
     with database_connection(db) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 16
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 17
         title = connection.execute(
             "SELECT title FROM projects WHERE project_id='keep'"
         ).fetchone()[0]

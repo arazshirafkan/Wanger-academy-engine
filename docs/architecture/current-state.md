@@ -1,8 +1,8 @@
 # Wanger Academy Engine: Current Architecture and Capability Baseline
 
 **Baseline date:** 2026-12-23  
-**Default branch baseline:** `main` after Phase 8 Video Rendering  
-**Current database schema:** v15  
+**Default branch baseline:** `main` after Phase 9 YouTube Packaging and Publishing  
+**Current database schema:** v17 on the Phase 10 branch; v16 on `main` until merge  
 **Runtime:** Python 3.11+, SQLite, `pypdf`, and `tzdata` for portable IANA timezone support
 
 This document is the authoritative snapshot of what exists in the repository. It distinguishes implemented behavior from planned product capabilities. A design document, open pull request, or roadmap item is not an implemented feature.
@@ -55,6 +55,7 @@ Milestone 11 is implemented on `main` by PRs #25 and #27. The format is version 
 - `quality_models.py`, `quality_services.py`, `quality_cli.py`: deterministic editorial review over immutable revisions, evidence traceability, repetition, editor-supplied term variants, bilingual structure comparison, and pacing estimates.
 - `narration_models.py`, `narration_repositories.py`, `narration_services.py`, `narration_cli.py`, `narration_providers.py`: immutable narration snapshots, pronunciation review, subtitle timing/export, and an optional speech-synthesis adapter contract.
 - `rendering.py`, `render_cli.py`: validated render-manifest creation, source hashing, resource-bounded local FFmpeg execution, and CLI commands.
+- `youtube_analytics.py`, `youtube_analytics_cli.py`: explicit CSV/API ingestion, immutable analytics snapshots, weighted summaries, period comparison, and cautious diagnostics (Phase 10 branch only).
 - `revision_export.py`: deterministic serialization, checksums, staging, and safe package publication.
 - `cli.py` and `__main__.py`: command-line entry point and project/research commands.
 - `tests/`: domain, repository, service, migration, CLI, revision, and export regression coverage.
@@ -63,9 +64,10 @@ The current layering is adequate for the next milestones. Do not perform a broad
 
 ## 4. Persistence and compatibility
 
-- Current schema version: **15**.
+- Current schema version: **17 on the Phase 10 branch; 16 on main until Phase 10 is merged**.
 - Migration v13 → v14 adds visual asset, storyboard, scene, scene-asset, scene-claim, and rights audit tables without rewriting existing records.
 - Migration v14 → v15 adds narration tracks, segments, pronunciation snapshots, and append-only narration events without rewriting existing records.
+- Migration v16 → v17 adds immutable YouTube analytics snapshots and daily metric rows; it does not rewrite existing project, research, evidence, document, or revision records.
 - Phase 8 adds no schema migration; render manifests are standalone canonical JSON files.
 - Migration v12 → v13 adds script draft/plan/document associations and append-only lifecycle events without rewriting existing records.
 - Migration v10 → v11 adds content plans, learning objectives, ordered chapters, and chapter-to-claim relationships without rewriting existing records.
