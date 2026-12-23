@@ -470,9 +470,9 @@ def test_espeak_adapter_discovers_local_voices_and_generates_measured_wav(
                 args,
                 0,
                 stdout=(
-                    "Pty Language Age/Gender VoiceName File Other Languages\\n"
-                    " 5 fa M Persian fa\\n"
-                    " 5 en-us F English_US en-us\\n"
+                    "Pty Language Age/Gender VoiceName File Other Languages\n"
+                    " 5 fa M Persian fa\n"
+                    " 5 en-us F English_US en-us\n"
                 ),
                 stderr="",
             )
@@ -483,7 +483,7 @@ def test_espeak_adapter_discovers_local_voices_and_generates_measured_wav(
             stream.setnchannels(1)
             stream.setsampwidth(2)
             stream.setframerate(22050)
-            stream.writeframes(b"\\x00\\x00" * 2205)
+            stream.writeframes(b"\x00\x00" * 2205)
         return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
 
     monkeypatch.setattr(
@@ -573,7 +573,7 @@ def _wav_bytes(frame_count, sample_rate=22050):
         stream.setnchannels(1)
         stream.setsampwidth(2)
         stream.setframerate(sample_rate)
-        stream.writeframes(b"\\x00\\x00" * frame_count)
+        stream.writeframes(b"\x00\x00" * frame_count)
     return output.getvalue()
 
 
