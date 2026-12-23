@@ -82,14 +82,21 @@ def validate_motion_timeline(
             field="transition_ms",
         )
         if index == 0 and (transition != "cut" or transition_ms != 0):
-            raise MotionTimelineError("the first scene must start with a zero-duration cut")
+            raise MotionTimelineError(
+                "the first scene must start with a zero-duration cut"
+            )
         if transition == "cut" and transition_ms != 0:
             raise MotionTimelineError("cut transitions must have zero duration")
         if transition != "cut" and transition_ms < 100:
             raise MotionTimelineError("animated transitions must last at least 100 ms")
         elements = scene.get("construction_elements", [])
-        if not isinstance(elements, list) or len(elements) > MAX_CONSTRUCTION_ELEMENTS_PER_SCENE:
-            raise MotionTimelineError("each scene supports at most 20 construction elements")
+        if (
+            not isinstance(elements, list)
+            or len(elements) > MAX_CONSTRUCTION_ELEMENTS_PER_SCENE
+        ):
+            raise MotionTimelineError(
+                "each scene supports at most 20 construction elements"
+            )
         normalized_elements = []
         for element in elements:
             if not isinstance(element, dict):
@@ -103,7 +110,10 @@ def validate_motion_timeline(
                     "construction elements need numeric x, y, width, and height"
                 ) from exc
             if (
-                not all(value == value and abs(value) != float("inf") for value in (x, y, width, height))
+                not all(
+                    value == value and abs(value) != float("inf")
+                    for value in (x, y, width, height)
+                )
                 or x < 0
                 or y < 0
                 or width <= 0
@@ -150,7 +160,10 @@ def validate_motion_timeline(
                 "construction_elements": normalized_elements,
             }
         )
-    if expected_scene_ids is not None and [x["scene_id"] for x in normalized] != expected_scene_ids:
+    if (
+        expected_scene_ids is not None
+        and [x["scene_id"] for x in normalized] != expected_scene_ids
+    ):
         raise MotionTimelineError(
             "motion timeline scene order must exactly match the storyboard render order"
         )
@@ -159,7 +172,9 @@ def validate_motion_timeline(
         try:
             music_asset_id = str(UUID(str(music_asset_id)))
         except (TypeError, ValueError) as exc:
-            raise MotionTimelineError("background music asset ID must be a UUID") from exc
+            raise MotionTimelineError(
+                "background music asset ID must be a UUID"
+            ) from exc
     return {
         "schema_version": 1,
         "timeline_id": timeline_id,
@@ -180,7 +195,7 @@ def build_motion_timeline(
     scene_settings: dict[str, dict[str, Any]] | None = None,
     background_music_asset_id: UUID | None = None,
 ) -> dict[str, Any]:
-    """Build an ordered timeline from a storyboard and editor-supplied motion choices."""
+    """Build an ordered timeline from a storyboard and editor motion choices."""
     camera_aliases = {
         "slow": "zoom_in",
         "static": "static",
@@ -200,7 +215,12 @@ def build_motion_timeline(
         or effect not in VISUAL_EFFECTS
     ):
         raise MotionTimelineError("unsupported default transition or effect")
-    _integer(transition_ms, minimum=100, maximum=MAX_TRANSITION_MS, field="transition_ms")
+    _integer(
+        transition_ms,
+        minimum=100,
+        maximum=MAX_TRANSITION_MS,
+        field="transition_ms",
+    )
     initialize_database(database_path)
     with database_connection(database_path) as db:
         db.row_factory = sqlite3.Row
