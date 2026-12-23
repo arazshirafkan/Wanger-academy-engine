@@ -110,7 +110,12 @@ def test_retention_snapshot_reports_sampled_segments_without_causal_claims(tmp_p
             [[0.2, 0.5]],
             "kind",
         ),
-        ("retention", ["elapsedVideoTimeRatio", "audienceWatchRatio"], [[1.1, 0.5]], "between 0 and 1"),
+        (
+            "retention",
+            ["elapsedVideoTimeRatio", "audienceWatchRatio"],
+            [[1.1, 0.5]],
+            "between 0 and 1",
+        ),
         (
             "retention",
             ["elapsedVideoTimeRatio", "relativeRetentionPerformance"],
