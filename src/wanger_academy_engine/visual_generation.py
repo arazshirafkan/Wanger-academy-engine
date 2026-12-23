@@ -202,14 +202,26 @@ class ComfyUIProvider:
                         filename = image.get("filename")
                         subfolder = image.get("subfolder", "")
                         image_type = image.get("type", "output")
+                        safe_subfolder = (
+                            subfolder.replace("\\", "/")
+                            if isinstance(subfolder, str)
+                            else None
+                        )
                         if (
                             not isinstance(filename, str)
                             or Path(filename).name != filename
-                            or not isinstance(subfolder, str)
-                            or any(part in {".", ".."} for part in Path(subfolder).parts)
+                            or safe_subfolder is None
+                            or safe_subfolder.startswith("/")
+                            or any(
+                                part in {"", ".", ".."}
+                                for part in safe_subfolder.split("/")
+                                if safe_subfolder
+                            )
+                            or not isinstance(image_type, str)
                             or image_type not in {"output", "temp", "input"}
-                        ):  # noqa: E501
+                        ):
                             continue
+                        subfolder = safe_subfolder
                         query = urllib.parse.urlencode(
                             {
                                 "filename": filename,
