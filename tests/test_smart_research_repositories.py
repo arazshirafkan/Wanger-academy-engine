@@ -1,0 +1,174 @@
+"""Persistence and review tests for smart research records."""
+
+import json
+import sqlite3
+
+import pytest
+from pypdf import PdfWriter
+
+from wanger_academy_engine.repositories import ResearchSourceRepository
+from wanger_academy_engine.research_intake_repositories import ResearchIntakeRepository
+from wanger_academy_engine.research_intake_services import ResearchIntakeService
+from wanger_academy_engine.smart_research import (
+    CandidateClaim,
+    CandidateEvidence,
+    PotentialContradiction,
+    ResearchRecommendation,
+    SearchHit,
+    SearchReport,
+)
+from wanger_academy_engine.smart_research_repositories import SmartResearchRepository
+
+
+def _make_pdf(path, page_count):
+    writer = PdfWriter()
+    for _ in range(page_count):
+        writer.add_blank_page(width=72, height=72)
+    with path.open("wb") as stream:
+        writer.write(stream)
+
+
+def test_search_runs_are_persisted_as_immutable_history(tmp_path):
+    database = tmp_path / "search-history.sqlite3"
+    repository = SmartResearchRepository(database)
+    report = SearchReport(
+        "bridge engineering",
+        (
+            SearchHit(
+                "Bridge engineering research",
+                "openalex",
+                doi="10.1234/bridge",
+                pdf_url="https://arxiv.org/pdf/2401.00001.pdf",
+                cited_by_count=17,
+            ),
+        ),
+        (),
+    )
+
+    run_id = repository.save_search_report(report)
+    runs = repository.list_search_runs()
+
+    assert len(runs) == 1
+    assert runs[0]["run_id"] == str(run_id)
+    assert runs[0]["query"] == "bridge engineering"
+    assert runs[0]["result_count"] == 1
+    with sqlite3.connect(database) as connection:
+        result = connection.execute(
+            """
+            SELECT provider, doi, pdf_url, cited_by_count
+            FROM smart_research_results WHERE run_id = ?
+            """,
+            (str(run_id),),
+        ).fetchone()
+        assert result == (
+            "openalex",
+            "10.1234/bridge",
+            "https://arxiv.org/pdf/2401.00001.pdf",
+            17,
+        )
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                "UPDATE smart_research_runs SET query = 'changed' WHERE run_id = ?",
+                (str(run_id),),
+            )
+
+
+def test_candidate_conflict_recommendation_persistence_and_review(tmp_path):
+    database = tmp_path / "candidate-review.sqlite3"
+    sources = ResearchSourceRepository(database)
+    intakes = ResearchIntakeRepository(database)
+    intake_service = ResearchIntakeService(sources, intakes, database)
+    first_pdf = tmp_path / "first.pdf"
+    second_pdf = tmp_path / "second.pdf"
+    _make_pdf(first_pdf, 1)
+    _make_pdf(second_pdf, 2)
+    first_intake = intake_service.import_pdf(
+        first_pdf, title="Bridge source one", url="https://example.org/one.pdf"
+    )
+    second_intake = intake_service.import_pdf(
+        second_pdf, title="Bridge source two", url="https://example.org/two.pdf"
+    )
+    first = CandidateClaim(
+        "The bridge has a maximum load capacity of 100 tons.",
+        CandidateEvidence(
+            1, 0, 55, "The bridge has a maximum load capacity of 100 tons.",
+            str(first_intake.source_id), str(first_intake.intake_id)
+        ),
+    )
+    second = CandidateClaim(
+        "The bridge does not have a maximum load capacity of 100 tons.",
+        CandidateEvidence(
+            1, 0, 63, "The bridge does not have a maximum load capacity of 100 tons.",
+            str(second_intake.source_id), str(second_intake.intake_id)
+        ),
+    )
+    repository = SmartResearchRepository(database)
+
+    candidate_ids = repository.save_candidate_claims([first, second])
+    repeated_ids = repository.save_candidate_claims([first, second])
+    conflicts = (
+        PotentialContradiction(
+            first, second, "similar statements have different explicit negation"
+        ),
+    )
+    conflict_ids = repository.save_conflicts(conflicts, candidate_ids)
+    recommendations = (
+        ResearchRecommendation(
+            "geotechnical investigation",
+            "appears in evidence but not in the query",
+            (1,),
+            (str(first_intake.source_id),),
+        ),
+    )
+    recommendation_ids = repository.save_recommendations(
+        "bridge foundations", recommendations
+    )
+
+    assert len(candidate_ids) == 2
+    assert candidate_ids == repeated_ids
+    assert len(conflict_ids) == 1
+    assert len(recommendation_ids) == 1
+    assert repository.review_candidate(
+        next(iter(candidate_ids.values())), "accept", note="Reviewed passage"
+    )
+    assert repository.review_conflict(
+        conflict_ids[0], "confirm", note="Independent source conflict"
+    )
+    assert repository.review_recommendation(
+        recommendation_ids[0], "accept"
+    )
+    assert not repository.review_candidate(
+        next(iter(candidate_ids.values())), "reject"
+    ) is False
+    with sqlite3.connect(database) as connection:
+        statuses = connection.execute(
+            "SELECT review_status FROM smart_research_candidates ORDER BY candidate_id"
+        ).fetchall()
+        event_count = connection.execute(
+            "SELECT COUNT(*) FROM smart_research_review_events"
+        ).fetchone()[0]
+        stored_sources = connection.execute(
+            """
+            SELECT evidence_sources_json
+            FROM smart_research_recommendations
+            WHERE recommendation_id = ?
+            """,
+            (str(recommendation_ids[0]),),
+        ).fetchone()[0]
+
+    assert "accepted" in {row[0] for row in statuses}
+    assert event_count == 3
+    assert json.loads(stored_sources) == [str(first_intake.source_id)]
+
+
+def test_review_rejects_invalid_decisions_and_empty_notes(tmp_path):
+    repository = SmartResearchRepository(tmp_path / "invalid-review.sqlite3")
+
+    with pytest.raises(ValueError, match="decision must be one of"):
+        repository.review_candidate(
+            __import__("uuid").uuid4(), "maybe"
+        )
+    with pytest.raises(ValueError, match="review note cannot be empty"):
+        repository.review_candidate(
+            __import__("uuid").uuid4(), "accept", note=" "
+        )
