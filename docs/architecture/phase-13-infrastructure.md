@@ -70,10 +70,11 @@ wanger-academy infra budget show openai-compatible-gpt-model
 ~~~
 
 The ledger uses provider-reported token counts when available and approximate
-text estimates otherwise. Cost is therefore an estimate, not a billing
-statement; provider dashboards remain the source of truth. The wrapper enforces
-the configured quotas before requests and stops later requests when a monthly
-limit has been reached.
+text estimates otherwise. Failed provider attempts count against the monthly
+request limit; their token estimates are released from token quotas. Cost is
+therefore an estimate, not a billing statement; provider dashboards remain the
+source of truth. The wrapper enforces configured quotas before requests and
+stops later requests when a monthly limit has been reached.
 
 ### Errors, resource limits, and secrets
 
