@@ -461,17 +461,18 @@ Search public scholarly metadata providers and inspect provider-specific failure
 wanger-academy research smart search "seismic performance of reinforced concrete bridges" --limit 20
 ~~~
 
-Analyse candidate claims from an already imported local PDF while preserving the
-original PDF's page boundaries and checking its stored SHA-256 digest:
+Analyse candidate claims from one or more already imported local PDFs, compare
+claims across distinct sources, preserve page boundaries, and check each stored
+SHA-256 digest:
 
 ~~~bash
-wanger-academy research smart claims <intake-uuid> --query "reinforced concrete bridge seismic performance"
+wanger-academy research smart claims <intake-uuid-1> <intake-uuid-2> --query "reinforced concrete bridge seismic performance"
 ~~~
 
 The first provider adapters use the public OpenAlex and Crossref APIs without
 credentials. Search ranking is deterministic metadata triage, not a scientific
 quality score. Claim extraction is a conservative sentence heuristic;
-potential contradictions are review leads, not verified conflicts. The current
+potential cross-source contradictions are review leads, not verified conflicts. The current heuristic does not yet resolve units, populations, or time scope. The current
 CLI analysis is read-only and does not automatically approve claims or add
 them to the canonical evidence catalogue.
 
