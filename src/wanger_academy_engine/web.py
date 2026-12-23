@@ -15,7 +15,6 @@ from pydantic import BaseModel, ConfigDict, Field
 from wanger_academy_engine.infrastructure import (
     APIKeyStore,
     AuthenticationError,
-    configure_logging,
     EncryptedFileStore,
     FileStore,
     IdentityStore,
@@ -23,6 +22,7 @@ from wanger_academy_engine.infrastructure import (
     PermissionDeniedError,
     UnsafePathError,
     UsageLedger,
+    configure_logging,
 )
 from wanger_academy_engine.models import DocumentaryProject, ProjectStatus, StageType
 from wanger_academy_engine.repositories import (
@@ -42,6 +42,7 @@ from wanger_academy_engine.workflow import (
     WorkflowRepository,
     WorkflowService,
 )
+
 
 class AuthCredentials(BaseModel):
     model_config = ConfigDict(extra="forbid")
