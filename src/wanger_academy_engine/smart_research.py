@@ -69,6 +69,7 @@ class SearchHit:
     title: str
     provider: str
     url: str | None = None
+    pdf_url: str | None = None
     doi: str | None = None
     authors: tuple[str, ...] = ()
     publication_date: date | None = None
@@ -187,6 +188,7 @@ def _normalise_hit(hit: SearchHit) -> SearchHit:
         title=hit.title.strip(),
         provider=hit.provider,
         url=hit.url.strip() if hit.url else None,
+        pdf_url=hit.pdf_url.strip() if hit.pdf_url else None,
         doi=doi,
         authors=tuple(author.strip() for author in hit.authors if author.strip()),
         publication_date=hit.publication_date,
@@ -208,7 +210,7 @@ class CrossrefSearchProvider:
             {
                 "query": query,
                 "rows": min(limit, 50),
-                "select": "DOI,title,author,publisher,published,URL,type",
+                "select": "DOI,title,author,publisher,published,URL,type,link",
             }
         )
         try:
@@ -244,6 +246,17 @@ class CrossrefSearchProvider:
                 "proceedings-article": SourceType.CONFERENCE_PAPER,
                 "report": SourceType.TECHNICAL_REPORT,
             }.get(kind, SourceType.OTHER)
+            links = item.get("link", [])
+            pdf_url = next(
+                (
+                    link.get("URL")
+                    for link in links
+                    if isinstance(link, dict)
+                    and link.get("content-type") == "application/pdf"
+                    and isinstance(link.get("URL"), str)
+                ),
+                None,
+            )
             results.append(
                 _normalise_hit(
                     SearchHit(
@@ -251,6 +264,7 @@ class CrossrefSearchProvider:
                         provider=self.name,
                         doi=item.get("DOI"),
                         url=item.get("URL"),
+                        pdf_url=pdf_url,
                         authors=tuple(authors),
                         publication_date=_date_from_parts(
                             item.get("published", {}).get("date-parts")
@@ -279,7 +293,7 @@ class OpenAlexSearchProvider:
                 "per-page": min(limit, 50),
                 "select": (
                     "id,doi,title,publication_date,authorships,"
-                    "primary_location,cited_by_count,type"
+                    "primary_location,best_oa_location,cited_by_count,type"
                 ),
             }
         )
@@ -303,9 +317,17 @@ class OpenAlexSearchProvider:
                 if isinstance(name, str) and name.strip():
                     authors.append(name.strip())
             location = item.get("primary_location")
+            best_location = item.get("best_oa_location")
             source = (
                 location.get("landing_page_url") if isinstance(location, dict) else None
             )
+            pdf_url = (
+                best_location.get("pdf_url")
+                if isinstance(best_location, dict)
+                else None
+            )
+            if not isinstance(pdf_url, str) and isinstance(location, dict):
+                pdf_url = location.get("pdf_url")
             results.append(
                 _normalise_hit(
                     SearchHit(
@@ -313,6 +335,7 @@ class OpenAlexSearchProvider:
                         provider=self.name,
                         doi=item.get("doi"),
                         url=source or item.get("id"),
+                        pdf_url=pdf_url if isinstance(pdf_url, str) else None,
                         authors=tuple(authors),
                         publication_date=_date_from_iso(item.get("publication_date")),
                         cited_by_count=(
