@@ -35,9 +35,10 @@ Two ingestion paths are supported:
    analyzed when supplied in a normalized CSV from a source that actually
    provides them.
 
-No analytics are fetched automatically, no channel is assumed, and no
-credentials or raw exports are committed. A user explicitly runs the import or
-fetch command. The API path stores the authenticated channel ID and video ID,
+No analytics are fetched automatically, no channel is silently assumed, and no
+credentials or raw exports are committed. If the Google account manages
+multiple channels, the operator must select one with `--channel-id`. A user
+explicitly runs the import or fetch command. The API path stores the authenticated channel ID and video ID,
 not account credentials.
 
 YouTube Analytics data is delayed and can differ from real-time YouTube Studio
@@ -117,6 +118,7 @@ Fetch one video's daily report through read-only OAuth:
 
 ```powershell
 wanger-academy --database .\\data\\wanger_academy.db analytics fetch --video-id VIDEO_ID --start-date 2026-01-01 --end-date 2026-01-31 --client-secrets .\\secrets\\oauth-client.json
+# Add --channel-id CHANNEL_ID when the Google account manages multiple channels
 ```
 
 Inspect and compare immutable reports:
