@@ -648,7 +648,7 @@ def test_project_with_analytics_history_cannot_be_deleted(tmp_path):
     save_report(
         database,
         channel_id="channel",
-        project_id=project.project_id,
+        project_id=str(project.project_id),
         start_date="2026-08-01",
         end_date="2026-08-01",
         source="csv_import",
