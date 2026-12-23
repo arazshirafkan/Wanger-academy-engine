@@ -82,6 +82,8 @@ class AnalyticsReport:
     video_id: str | None
     period_start: date
     period_end: date
+    coverage_start: date
+    coverage_end: date
     source: str
     fetched_at: str
     data_sha256: str
@@ -277,6 +279,8 @@ def save_report(
         video_id,
         start,
         end,
+        normalized[0].day,
+        normalized[-1].day,
         source,
         datetime.now(UTC).isoformat(),
         digest,
@@ -295,8 +299,9 @@ def save_report(
             """
             INSERT INTO youtube_analytics_snapshots (
                 report_id, project_id, channel_id, video_id, period_start,
-                period_end, source, fetched_at, data_sha256, row_count
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                period_end, coverage_start, coverage_end, source, fetched_at,
+                data_sha256, row_count
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 report.report_id,
@@ -305,6 +310,8 @@ def save_report(
                 report.video_id,
                 report.period_start.isoformat(),
                 report.period_end.isoformat(),
+                report.coverage_start.isoformat(),
+                report.coverage_end.isoformat(),
                 report.source,
                 report.fetched_at,
                 report.data_sha256,
@@ -336,7 +343,8 @@ def get_report(database_path: str | Path, report_id: str) -> AnalyticsReport | N
         row = connection.execute(
             """
             SELECT report_id, project_id, channel_id, video_id, period_start,
-                   period_end, source, fetched_at, data_sha256, row_count
+                   period_end, coverage_start, coverage_end, source, fetched_at,
+                   data_sha256, row_count
             FROM youtube_analytics_snapshots WHERE report_id=?
             """,
             (report_id,),
@@ -350,10 +358,12 @@ def get_report(database_path: str | Path, report_id: str) -> AnalyticsReport | N
         row[3],
         date.fromisoformat(row[4]),
         date.fromisoformat(row[5]),
-        row[6],
-        row[7],
+        date.fromisoformat(row[6]),
+        date.fromisoformat(row[7]),
         row[8],
         row[9],
+        row[10],
+        row[11],
     )
 
 
