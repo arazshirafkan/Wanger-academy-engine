@@ -167,8 +167,6 @@ def test_comfyui_redirects_are_refused():
 
     handler = _NoRedirectHandler()
     assert (
-        handler.redirect_request(
-            None, None, 302, "Found", {}, "https://example.test"
-        )
+        handler.redirect_request(None, None, 302, "Found", {}, "https://example.test")
         is None
     )
