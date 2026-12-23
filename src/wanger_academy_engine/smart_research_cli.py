@@ -176,7 +176,8 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
         for item in recommendations:
             print(
                 f"- {item.term}: {item.reason}; "
-                f"observed on pages {', '.join(map(str, item.evidence_pages))}"
+                f"source IDs {', '.join(item.evidence_sources) or '-'}; "
+                f"pages {', '.join(map(str, item.evidence_pages))}"
             )
         print(
             "\nThese are rule-based candidates and review leads, not verified "
