@@ -148,7 +148,6 @@ class GoogleAudienceAnalyticsProvider:
                 "endDate": end.isoformat(),
                 "metrics": ",".join(metrics),
                 "dimensions": dimension,
-                "sort": dimension,
                 "maxResults": page_size,
                 "startIndex": start_index,
             }
