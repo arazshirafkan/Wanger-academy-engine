@@ -85,7 +85,9 @@ is seconds, and percentage fields use 0–100 percent units.
   channel-wide aggregate), same project association, equal-length non-overlapping
   date windows, and existing reports.
 - Comparisons show absolute and percentage changes. A zero baseline has no
-  percentage change rather than an invented infinity.
+  percentage change rather than an invented infinity. Comparison output also
+  includes requested and returned date coverage and warns when the API omitted
+  dates or the actual coverage spans differ.
 
 ## Improvement diagnostics
 
