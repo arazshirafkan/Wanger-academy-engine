@@ -304,9 +304,12 @@ def save_motion_timeline(timeline: dict[str, Any], path: str | Path) -> Path:
     destination = Path(path).expanduser()
     parent = destination.parent.resolve(strict=True)
     destination = parent / destination.name
-    payload = json.dumps(
-        normalized, ensure_ascii=False, sort_keys=True, separators=(",", ":")
-    ) + "\n"
+    payload = (
+        json.dumps(
+            normalized, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        )
+        + "\n"
+    )
     if len(payload.encode("utf-8")) > MAX_TIMELINE_BYTES:
         raise MotionTimelineError("motion timeline exceeds the two-MiB limit")
     try:
