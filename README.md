@@ -554,6 +554,7 @@ future RFC3339 timestamp and keeps the video private until YouTube's scheduler
 publishes it:
 
 ~~~bash
+wanger-academy youtube upload status ./releases/bridge --state-db ./data/youtube_uploads.db
 wanger-academy youtube upload start ./releases/bridge --client-secrets ./secrets/client_secret.json --state-db ./data/youtube_uploads.db --approve
 wanger-academy youtube upload start ./releases/bridge --client-secrets ./secrets/client_secret.json --state-db ./data/youtube_uploads.db --upload-captions --approve
 wanger-academy youtube upload start ./releases/bridge --client-secrets ./secrets/client_secret.json --state-db ./data/youtube_uploads.db --visibility private --schedule-at 2027-01-15T18:00:00+00:00 --approve
