@@ -91,7 +91,7 @@ def test_retention_snapshot_reports_sampled_segments_without_causal_claims(tmp_p
         start_date=date(2026, 1, 1),
         end_date=date(2026, 1, 31),
         headers=["elapsedVideoTimeRatio", "audienceWatchRatio", "relativeRetentionPerformance"],  # noqa: E501
-        rows=[[0.0, 1.0, 1.1], [0.25, 0.4, 0.9], [0.5, 0.3, 1.2]],
+        rows=[[0.0, 1.0, 0.6], [0.25, 0.4, 0.4], [0.5, 0.3, 0.8]],
     )
     result = get_audience_report(tmp_path / "retention.db", report.report_id)
     assert result["rows"][1]["elapsedVideoTimeRatio"] == 0.25
@@ -105,7 +105,13 @@ def test_retention_snapshot_reports_sampled_segments_without_causal_claims(tmp_p
     ("kind", "headers", "rows", "message"),
     [
         ("other", ["elapsedVideoTimeRatio", "audienceWatchRatio"], [[0.2, 0.5]], "kind"),  # noqa: E501
-        ("retention", ["elapsedVideoTimeRatio", "audienceWatchRatio"], [[1.1, 0.5]], "between 0 and 1"),  # noqa: E501
+        ("retention", ["elapsedVideoTimeRatio", "audienceWatchRatio"], [[1.1, 0.5]], "between 0 and 1"),
+        (
+            "retention",
+            ["elapsedVideoTimeRatio", "relativeRetentionPerformance"],
+            [[0.2, 1.1]],
+            "relativeRetentionPerformance",
+        ),  # noqa: E501
         ("traffic_sources", ["insightTrafficSourceType", "views"], [["SEARCH", -1]], "non-negative"),  # noqa: E501
         ("traffic_sources", ["insightTrafficSourceType", "views"], [["SEARCH", 1], ["SEARCH", 2]], "duplicate"),  # noqa: E501
         ("traffic_sources", ["insightTrafficSourceType", "views"], [["SEARCH"]], "row length"),  # noqa: E501

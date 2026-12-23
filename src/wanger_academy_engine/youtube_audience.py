@@ -105,6 +105,11 @@ def _normalize_rows(kind: str, headers: list[str], rows: list[list[Any]]) -> lis
         item: dict[str, Any] = {dimension: key}
         for metric in metrics:
             item[metric] = _number(record.get(metric), metric)
+        relative = item.get("relativeRetentionPerformance")
+        if relative is not None and relative > 1:
+            raise AudienceAnalyticsError(
+                "relativeRetentionPerformance must be between 0 and 1"
+            )
         if not any(item[name] is not None for name in metrics):
             raise AudienceAnalyticsError("each API row must contain at least one metric")  # noqa: E501
         normalized.append(item)
@@ -295,7 +300,7 @@ def get_audience_report(database_path: str | Path, report_id: str) -> dict[str, 
                 f"{first:.3f} of runtime. Inspect the corresponding segment and its promise, "  # noqa: E501
                 "but do not treat this curve as proof of a specific cause."
             )
-        peaks = [item for item in values if item.get("relativeRetentionPerformance") is not None and item["relativeRetentionPerformance"] > 1]  # noqa: E501
+        peaks = [item for item in values if item.get("relativeRetentionPerformance") is not None and item["relativeRetentionPerformance"] > 0.5]  # noqa: E501
         if peaks:
             recommendations.append(
                 "Some segments outperform YouTube's relative-retention baseline. Review their "  # noqa: E501
