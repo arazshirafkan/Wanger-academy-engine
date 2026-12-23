@@ -625,7 +625,9 @@ publishing settings. Evidence quality, technical accuracy, rights clearance,
 and human editorial approval remain non-negotiable.
 
 YouTube Analytics reporting is delayed and day boundaries follow Pacific time.
-The initial API adapter fetches one video's daily report; it is not a full
+The report displays both the requested date range and the actual dates returned
+by YouTube, so missing recent days are not mistaken for zero activity. The
+initial API adapter fetches one video's daily report; it is not a full
 channel dashboard. Traffic-source, geography, demographic, audience-retention
 curve, revenue, and A/B test reports are outside this release.
 
