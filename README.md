@@ -20,6 +20,8 @@ and a recorded narration track.
 
 Bilingual TTS audio generation is now available through an optional provider adapter. Local visual generation is available through a ComfyUI adapter and deterministic SVG diagrams/infographics; see the visual-generation guide. Offline YouTube release packaging and an optional approval-gated uploader are available. Uploads require a configured Google OAuth desktop client, local OS keyring, and explicit operator approval.
 
+Motion graphics are available through a storyboard-linked timeline with camera moves, crossfades and wipe transitions, color effects, progressive construction overlays, and optional rights-cleared background music ducked under narration. Timelines are validated, hashed into render manifests, and executed locally with FFmpeg; see the [motion graphics guide](docs/architecture/motion-graphics.md).
+
 ## Requirements
 
 - Python 3.11 or newer
