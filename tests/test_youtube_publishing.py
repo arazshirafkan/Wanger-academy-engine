@@ -300,7 +300,6 @@ def test_api_retry_does_not_retry_hard_quota_exhaustion(monkeypatch):
     assert len(calls) == 1
 
 
-
 def test_google_provider_resumable_and_asset_calls_are_fakeable(tmp_path, monkeypatch):
     pytest.importorskip("googleapiclient")
     from googleapiclient import discovery, http
@@ -314,9 +313,7 @@ def test_google_provider_resumable_and_asset_calls_are_fakeable(tmp_path, monkey
         "1\n00:00:00,000 --> 00:00:01,000\nHello\n",
         encoding="utf-8",
     )
-    package = make_package(
-        tmp_path, thumbnail_path=thumbnail, subtitle_path=subtitle
-    )
+    package = make_package(tmp_path, thumbnail_path=thumbnail, subtitle_path=subtitle)
     release = json.loads((package / "release.json").read_text(encoding="utf-8"))
 
     calls = []
@@ -366,9 +363,7 @@ def test_google_provider_resumable_and_asset_calls_are_fakeable(tmp_path, monkey
     monkeypatch.setattr(http, "MediaFileUpload", lambda *args, **kwargs: args[0])
 
     provider = GoogleYouTubeProvider(object(), upload_captions=True)
-    session, initial_offset = provider.begin(
-        package, release["metadata"], "private"
-    )
+    session, initial_offset = provider.begin(package, release["metadata"], "private")
     assert session == "https://upload.example/session"
     assert initial_offset == 4096
 
