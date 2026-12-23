@@ -47,3 +47,13 @@ The first analysis pass is deterministic and text-based. It reports likely engin
 - Preview uses the stored content type, inline disposition, private/no-store caching, and nosniff.
 - Search is local SQLite substring search, not semantic/vector search.
 - The OCR extra is optional to keep the default installation lightweight.
+
+## Backup and recovery boundary
+
+The existing DatabaseBackup utility protects the primary domain SQLite database;
+it does not automatically create a coordinated snapshot of the document sidecar
+catalogue and managed binary storage. A deployment backup policy must include
+both the *.documents.sqlite3 sidecar and the complete WANGER_FILE_STORAGE_ROOT
+directory as one recovery set. Restoring only the primary database is not a
+complete document-library restore. Coordinated automatic file-store backup and
+restore is not part of this phase.
