@@ -2,7 +2,7 @@
 
 **Roadmap status:** Phases 0–19 implemented and merged to main  
 **Current schema:** v20  
-**Current implementation baseline:** main after Phase 18 motion graphics  
+**Current implementation baseline:** main after Phase 19 editing studio  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
 
