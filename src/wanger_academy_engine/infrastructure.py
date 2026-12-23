@@ -109,7 +109,9 @@ class IdentityStore:
                     email TEXT NOT NULL UNIQUE COLLATE NOCASE,
                     password_salt BLOB NOT NULL,
                     password_hash BLOB NOT NULL,
-                    role TEXT NOT NULL CHECK(role IN ('owner','admin','editor','viewer')),
+                    role TEXT NOT NULL CHECK(
+                        role IN ('owner','admin','editor','viewer')
+                    ),
                     active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
                     failed_attempts INTEGER NOT NULL DEFAULT 0,
                     locked_until TEXT,
@@ -117,7 +119,8 @@ class IdentityStore:
                 );
                 CREATE TABLE IF NOT EXISTS sessions (
                     token_hash TEXT PRIMARY KEY,
-                    user_id TEXT NOT NULL REFERENCES accounts(user_id) ON DELETE CASCADE,
+                    user_id TEXT NOT NULL REFERENCES accounts(user_id)
+                        ON DELETE CASCADE,
                     created_at TEXT NOT NULL,
                     expires_at TEXT NOT NULL,
                     revoked_at TEXT
@@ -406,7 +409,8 @@ class IdentityStore:
             )
             if not active:
                 db.execute(
-                    "UPDATE sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL",
+                    "UPDATE sessions SET revoked_at=? WHERE user_id=? "
+                "AND revoked_at IS NULL",
                     (_utc_text(_now()), user_id),
                 )
 
@@ -570,9 +574,14 @@ class JobQueue:
         with self._connect() as db:
             db.execute(
                 """CREATE TABLE IF NOT EXISTS jobs (
-                job_id TEXT PRIMARY KEY, queue_name TEXT NOT NULL, payload_json TEXT NOT NULL,
-                status TEXT NOT NULL CHECK(status IN ('queued','running','done','failed')),
-                priority INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0,
+                job_id TEXT PRIMARY KEY,
+                queue_name TEXT NOT NULL,
+                payload_json TEXT NOT NULL,
+                status TEXT NOT NULL CHECK(
+                    status IN ('queued','running','done','failed')
+                ),
+                priority INTEGER NOT NULL DEFAULT 0,
+                attempts INTEGER NOT NULL DEFAULT 0,
                 max_attempts INTEGER NOT NULL, available_at REAL NOT NULL,
                 lease_until REAL, worker_id TEXT, idempotency_key TEXT UNIQUE,
                 last_error TEXT, created_at REAL NOT NULL, updated_at REAL NOT NULL)"""
@@ -632,7 +641,10 @@ class JobQueue:
             db.execute("BEGIN IMMEDIATE")
             # Expired leases are retried or terminally failed before selecting work.
             db.execute(
-                """UPDATE jobs SET status=CASE WHEN attempts>=max_attempts THEN 'failed' ELSE 'queued' END,
+                """UPDATE jobs SET status=CASE
+                    WHEN attempts>=max_attempts THEN 'failed'
+                    ELSE 'queued'
+                END,
                 worker_id=NULL,lease_until=NULL,updated_at=?
                 WHERE status='running' AND lease_until<?""", (now, now)
             )
@@ -684,7 +696,8 @@ class JobQueue:
         with self._connect() as db:
             cursor = db.execute(
                 """UPDATE jobs SET status=?,worker_id=NULL,lease_until=NULL,
-                last_error=?,updated_at=? WHERE job_id=? AND status='running' AND worker_id=?""",
+                last_error=?,updated_at=? WHERE job_id=? AND status='running'
+                    AND worker_id=?""",
                 (status, error, time.time(), job_id, worker_id),
             )
             if cursor.rowcount != 1:
@@ -923,7 +936,9 @@ class UsageLedger:
                     cost_usd REAL,
                     input_price_per_million REAL,
                     output_price_per_million REAL,
-                    status TEXT NOT NULL CHECK(status IN ('reserved','completed','failed')),
+                    status TEXT NOT NULL CHECK(
+                        status IN ('reserved','completed','failed')
+                    ),
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 );
@@ -1056,11 +1071,13 @@ class UsageLedger:
             )
             rows = db.execute(
                 """SELECT COUNT(*) AS requests,
-                    COALESCE(SUM(CASE WHEN status IN ('reserved','completed')
+                    COALESCE(
+                        SUM(CASE WHEN status IN ('reserved','completed')
                         THEN input_tokens ELSE 0 END),0) AS input_tokens,
                     COALESCE(SUM(CASE WHEN status IN ('reserved','completed')
                         THEN output_tokens ELSE 0 END),0) AS output_tokens,
-                    COALESCE(SUM(cost_usd),0) AS cost_usd
+                    COALESCE(SUM(cost_usd),0) AS
+                        cost_usd
                 FROM usage_events
                 WHERE provider_id=? AND created_at>=?""",
                 (provider_id, _utc_text(month_start)),
