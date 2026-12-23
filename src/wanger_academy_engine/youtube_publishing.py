@@ -648,9 +648,7 @@ def start_upload(
         raise PublishingError("upload ended without a confirmed YouTube video ID")
     except Exception as exc:
         response = getattr(exc, "resp", None)
-        if getattr(response, "status", None) in {404, 410} and callable(
-            clear_session
-        ):
+        if getattr(response, "status", None) in {404, 410} and callable(clear_session):
             clear_session(digest)
         store.update(digest, status="needs_reconciliation", error=type(exc).__name__)
         raise
