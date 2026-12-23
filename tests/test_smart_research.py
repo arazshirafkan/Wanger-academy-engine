@@ -22,11 +22,48 @@ from wanger_academy_engine.smart_research import (
     SearchProviderError,
     SearchReport,
     SmartResearchService,
+    build_bilingual_query_variants,
     detect_potential_contradictions,
     extract_candidate_claims,
     recommend_complementary_topics,
 )
 from wanger_academy_engine.storage import SCHEMA_VERSION, initialize_database
+
+
+def test_bilingual_query_expansion_preserves_original_and_translates_domain_terms():
+    assert build_bilingual_query_variants("bridge seismic engineering") == (
+        "bridge seismic engineering",
+        "پل لرزه ای مهندسی",
+    )
+    assert build_bilingual_query_variants("پل لرزه‌ای") == (
+        "پل لرزه‌ای",
+        "bridge seismic",
+    )
+    assert build_bilingual_query_variants("unmapped phrase") == (
+        "unmapped phrase",
+    )
+
+
+def test_search_calls_each_provider_with_original_and_bilingual_variants():
+    calls = []
+
+    class Provider:
+        name = "test"
+
+        def search(self, query, limit):
+            calls.append(query)
+            return [SearchHit(f"Study of {query}", self.name)]
+
+    report = SmartResearchService([Provider()]).search(
+        "bridge seismic engineering", limit=5
+    )
+
+    assert calls == [
+        "bridge seismic engineering",
+        "پل لرزه ای مهندسی",
+    ]
+    assert report.query_variants == tuple(calls)
+    assert len(report.results) == 2
 
 
 def test_crossref_provider_normalizes_scholarly_metadata():
