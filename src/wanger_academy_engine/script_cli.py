@@ -4,6 +4,7 @@ import argparse
 import os
 from uuid import UUID
 
+from wanger_academy_engine.infrastructure import APIKeyStore, InfrastructureError
 from wanger_academy_engine.citation_repositories import CitationRepository
 from wanger_academy_engine.claim_repositories import ClaimRepository
 from wanger_academy_engine.planning_repositories import ContentPlanningRepository
@@ -145,10 +146,16 @@ def handle_script_command(args: argparse.Namespace) -> int:
             or "openai-compatible"
         )
         api_key = os.environ.get("WANGER_AI_API_KEY")
+        if not api_key:
+            try:
+                api_key = APIKeyStore().get(provider_id)
+            except InfrastructureError:
+                api_key = None
         if not base_url or not model_id:
             print(
                 "Error: set WANGER_AI_BASE_URL and WANGER_AI_MODEL, or pass "
-                "--base-url and --model. Keep API keys in WANGER_AI_API_KEY."
+                "--base-url and --model. Store credentials with "
+                "'wanger-academy infra key set <provider-id>' or WANGER_AI_API_KEY."
             )
             return 1
         try:
