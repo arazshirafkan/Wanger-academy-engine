@@ -522,7 +522,7 @@ class DocumentStore:
         scale_matches = re.findall(scale_pattern, text)
         return {
             "document_id": str(document_id),
-            "version": extraction["version"],
+            "version": int(item["version"]),
             "text_length": len(text),
             "detected_disciplines": categories,
             "dimensions_and_units": dimensions[:500],
@@ -530,7 +530,7 @@ class DocumentStore:
                 next(value for value in match if value)
                 for match in scale_matches
             ],
-            "page_count": len(extraction["pages"]),
+            "page_count": max(1, text.count("[Page ")) if text else 0,
             "limitations": [
                 "This is rule-based text analysis, not a certified engineering review.",
                 "Geometry, symbols, load paths, code compliance and drawing scale "
