@@ -42,7 +42,7 @@ class UploadState:
 
 class ResumableProvider(Protocol):
     def begin(self, package: Path, metadata: dict[str, Any], visibility: str) -> str: ...
-    def transfer(self, session_uri: str, package: Path, offset: int) -> tuple[int, str | None]: ...
+    def transfer(self, session_uri: str, package: Path, offset: int, visibility: str) -> tuple[int, str | None]: ...
     def reconcile(self, release_digest: str) -> str | None: ...
 
 
@@ -213,7 +213,7 @@ class GoogleYouTubeProvider:
     def transfer(self, session_uri: str, package: Path, offset: int) -> tuple[int, str | None]:
         # Reconstruct the resumable request and restore its server-issued session.
         release = json.loads((package / "release.json").read_text(encoding="utf-8"))
-        request = self._request(package, release["metadata"], "private")
+        request = self._request(package, release["metadata"], visibility)
         request.resumable_uri = session_uri
         request.resumable_progress = offset
         response, _ = request.next_chunk(num_retries=MAX_RETRIES)
@@ -291,7 +291,7 @@ def start_upload(package_path: str | Path, database_path: str | Path, provider: 
         video_size = (package / "video.mp4").stat().st_size
         offset = state.bytes_uploaded
         while offset < video_size:
-            offset, video_id = provider.transfer(session, package, offset)
+            offset, video_id = provider.transfer(session, package, offset, visibility)
             store.update(digest, status="uploading", bytes_uploaded=offset)
             if video_id:
                 store.update(digest, status="uploaded", video_id=video_id, bytes_uploaded=video_size)
