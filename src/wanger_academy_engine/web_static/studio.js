@@ -146,7 +146,7 @@
     }
 
     async function loadNarration() {
-      const tracks = (workspace.narration_tracks || []).filter(item => item.status === "approved");
+      const tracks = workspace.narration_tracks || [];
       if (!tracks.length) {
         $("#studio-narration").innerHTML = '<p class="muted">' + msg("برای تدوین، ابتدا یک ترک نریشن را تأیید کنید.", "Approve a narration track before editing its cues.") + '</p>';
         return;
@@ -163,7 +163,8 @@
       ).join("");
       const editable = narration.status !== "approved";
       $("#studio-narration").innerHTML = '<p class="muted">' + msg("ترک", "Track") + ': ' + esc(narration.title) + ' · ' + esc(narration.status) + '</p>' + (editable ? (narration.status === "draft" ? '<button id="studio-track-review">Submit for review</button>' : '<button id="studio-track-approve">Approve after review</button>') : '<p class="muted">' + msg("ترک تأییدشده تغییرناپذیر است؛ برای اصلاح زمان‌بندی یک ترک پیش‌نویس بسازید.", "Approved tracks are immutable. Edit a draft track and re-approve it.") + '</p>') + rows;
-      $("#studio-narration").querySelectorAll("[data-save-cue]").forEach(button => {\n        button.disabled = narration.status === "approved";
+      $("#studio-narration").querySelectorAll("[data-save-cue]").forEach(button => {
+        button.disabled = narration.status === "approved";
         button.onclick = async () => {
           const row = button.closest("[data-cue]");
           try {
