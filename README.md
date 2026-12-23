@@ -818,8 +818,10 @@ call hosted image services. Configure WANGER_COMFYUI_URL,
 WANGER_COMFYUI_WORKFLOW, and WANGER_COMFYUI_PROMPT_NODE. Only loopback URLs
 are accepted by the adapter.
 
-Technical flow diagrams and fact-card infographics can be exported as editable
-SVG using the Python API. Generated images and graphics still require project
-asset registration, source/model and license provenance, attribution, checksum
-capture, and human rights review before rendering or publishing. See
+Technical flow diagrams and fact-card infographics can be generated directly
+from the authenticated Media workspace and exported as editable SVG. Raster
+image generation is available from the same workspace when local ComfyUI is
+configured. Outputs are saved to managed project storage and registered with
+SHA-256 provenance and pending rights. All generated images and graphics still
+require source/model and license review before rendering or publishing. See
 [Visual Generation](docs/architecture/visual-generation.md).
