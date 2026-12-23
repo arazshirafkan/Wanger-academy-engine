@@ -5,7 +5,7 @@ import os
 import re
 from datetime import date
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -729,11 +729,14 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             ),
             headers={
                 "Content-Disposition": "inline; filename*=UTF-8''"
-                + str(
-                    metadata["version_filename"]
-                    if "version_filename" in metadata.keys()
-                    else metadata["filename"]
-                ).replace(" ", "%20"),
+                + quote(
+                    str(
+                        metadata["version_filename"]
+                        if "version_filename" in metadata.keys()
+                        else metadata["filename"]
+                    ),
+                    safe="",
+                ),
                 "X-Content-Type-Options": "nosniff",
                 "Cache-Control": "private, no-store",
             },
