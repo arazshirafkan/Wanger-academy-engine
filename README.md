@@ -18,7 +18,7 @@ deterministic SRT/WebVTT export; and manifest-driven local MP4 rendering from
 rights-cleared existing images, diagrams, video clips, pre-rendered animations,
 and a recorded narration track.
 
-Bilingual TTS audio generation is now available through an optional provider adapter. Media generation and motion graphics remain future capabilities. Offline YouTube release packaging and an optional approval-gated uploader are available. Uploads require a configured Google OAuth desktop client, local OS keyring, and explicit operator approval.
+Bilingual TTS audio generation is now available through an optional provider adapter. Local visual generation is available through a ComfyUI adapter and deterministic SVG diagrams/infographics; see the visual-generation guide. Offline YouTube release packaging and an optional approval-gated uploader are available. Uploads require a configured Google OAuth desktop client, local OS keyring, and explicit operator approval.
 
 ## Requirements
 
@@ -807,3 +807,19 @@ The voice quality is more synthetic than neural cloud voices. Tone presets
 adjust pitch only. Generated assets start with pending usage rights and must
 be reviewed before rendering. TTS-derived subtitle timing is marked `tts` and
 must be manually reviewed before render-manifest creation.
+
+
+## Visual generation
+
+The visual-generation module builds architecture and documentary image prompts
+using four named visual styles. Raster image generation is supported through
+a local ComfyUI API workflow; the engine does not download model weights or
+call hosted image services. Configure WANGER_COMFYUI_URL,
+WANGER_COMFYUI_WORKFLOW, and WANGER_COMFYUI_PROMPT_NODE. Only loopback URLs
+are accepted by the adapter.
+
+Technical flow diagrams and fact-card infographics can be exported as editable
+SVG using the Python API. Generated images and graphics still require project
+asset registration, source/model and license provenance, attribution, checksum
+capture, and human rights review before rendering or publishing. See
+[Visual Generation](docs/architecture/visual-generation.md).
