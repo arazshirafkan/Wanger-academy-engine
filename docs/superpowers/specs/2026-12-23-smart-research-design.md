@@ -56,9 +56,10 @@ Do not duplicate source records, DOI normalization, PDF storage, or existing evi
 
 ### 5. Contradiction analysis
 
-- Compare candidate claims only when their subject, property, units, context, and time scope are sufficiently aligned.
-- Flag explicit polarity conflicts and incompatible numeric ranges as *potential contradictions*.
-- Distinguish direct conflict, differing scope, missing context, and merely different values.
+- Compare high-overlap candidate statements from distinct source records.
+- Flag explicit polarity conflicts and non-overlapping numeric intervals for supported, normalized unit dimensions.
+- Treat equivalent unit conversions, overlapping ranges, and incompatible dimensions conservatively to reduce false positives.
+- Do not infer date, population, geographic, or engineering-scope equivalence; these remain explicit human-review limitations.
 - Show both original passages and source/page provenance.
 - Never collapse disagreement into a single “correct” answer; human review resolves it.
 
@@ -103,7 +104,7 @@ The final command names may be refined during implementation, but must support:
 - Every search/provider and acquisition path has deterministic injected-transport tests, including malformed payloads, timeouts, rate limits, redirects, DNS/IP rejection, oversized bodies, duplicate results, and partial provider failure.
 - PDF extraction tests cover page provenance, empty/scanned documents, malformed/encrypted PDFs, limits, and immutable artifact reuse.
 - Claim/evidence tests prove exact source/page/offset traceability and prevent fabricated locations.
-- Contradiction tests include true polarity/numeric conflicts and false-positive controls for units, dates, populations, and scope.
+- Contradiction tests cover polarity, common unit conversions, numeric ranges, incompatible dimensions, same-source suppression, and source/candidate review gates.
 - Recommendation tests prove gap rationale, deterministic ordering, and deduplication.
 - Migration tests prove v15-to-current preservation and rollback.
 - CLI tests cover success, validation errors, partial provider failures, and human review.
