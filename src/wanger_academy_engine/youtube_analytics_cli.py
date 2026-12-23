@@ -17,6 +17,16 @@ from wanger_academy_engine.youtube_analytics import (
     summarize_report,
 )
 
+def _parse_iso_date(value: str) -> date:
+    try:
+        parsed = date.fromisoformat(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("expected YYYY-MM-DD") from exc
+    if parsed.isoformat() != value:
+        raise argparse.ArgumentTypeError("expected YYYY-MM-DD")
+    return parsed
+
+
 ANALYTICS_SCOPES = [
     "https://www.googleapis.com/auth/yt-analytics.readonly",
     "https://www.googleapis.com/auth/youtube.readonly",
@@ -32,7 +42,7 @@ def add_analytics_parser(commands: argparse._SubParsersAction) -> None:
     imported = actions.add_parser("import", help="import a UTF-8 analytics CSV")
     imported.add_argument("csv_file", type=Path)
     imported.add_argument("--channel-id", required=True)
-    imported.add_argument("--start-date", type=date.fromisoformat, required=True)
+    imported.add_argument("--start-date", type=_parse_iso_date, required=True)
     imported.add_argument("--end-date", type=date.fromisoformat, required=True)
     imported.add_argument("--project-id")
 
