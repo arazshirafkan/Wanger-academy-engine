@@ -32,6 +32,7 @@ from wanger_academy_engine.infrastructure import (
     EncryptedFileStore,
     FileStore,
     IdentityStore,
+    JobQueue,
     InfrastructureError,
     PermissionDeniedError,
     UnsafePathError,
@@ -39,6 +40,8 @@ from wanger_academy_engine.infrastructure import (
     configure_logging,
 )
 from wanger_academy_engine.models import DocumentaryProject, ProjectStatus, StageType
+from wanger_academy_engine.research_intake_repositories import ResearchIntakeRepository
+from wanger_academy_engine.research_intake_services import ResearchIntakeService
 from wanger_academy_engine.repositories import (
     ProjectRepository,
     ResearchSourceRepository,
@@ -134,6 +137,20 @@ class BlockerResolve(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     resolution_note: str = Field(min_length=1, max_length=1000)
+
+
+class DOIImport(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    doi: str = Field(min_length=3, max_length=300)
+
+
+class RenderEnqueue(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    manifest_path: str = Field(min_length=1, max_length=500)
+    idempotency_key: str | None = Field(default=None, max_length=200)
+    priority: int = Field(default=0, ge=-100, le=100)
 
 
 class SectionUpdate(BaseModel):
@@ -270,7 +287,11 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             TrustedHostMiddleware, allowed_hosts=[parsed_origin.hostname]
         )
     projects = ProjectService(ProjectRepository(database_path))
-    research = ResearchService(ResearchSourceRepository(database_path))
+    source_repository = ResearchSourceRepository(database_path)
+    research = ResearchService(source_repository)
+    research_intake = ResearchIntakeService(
+        source_repository, ResearchIntakeRepository(database_path), database_path
+    )
     workflow = WorkflowService(WorkflowRepository(database_path))
     planning_repository = ContentPlanningRepository(database_path)
     citation_repository = CitationRepository(database_path)
@@ -297,6 +318,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         domain_database.name + ".runtime.sqlite3"
     )
     usage_ledger = UsageLedger(runtime_database)
+    job_queue = JobQueue(runtime_database)
     storage_root = Path(
         os.environ.get(
             "WANGER_FILE_STORAGE_ROOT",
@@ -1297,6 +1319,74 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         except (LookupError, TypeError, ValueError) as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return {"format": format, "content": content}
+
+
+
+    @app.post("/api/research/intake/doi", status_code=201)
+    def import_research_doi(payload: DOIImport):
+        try:
+            intake = research_intake.import_doi(payload.doi)
+        except (LookupError, TypeError, ValueError, RuntimeError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {
+            "id": str(intake.intake_id),
+            "source_id": str(intake.source_id),
+            "kind": intake.kind.value,
+            "provider": intake.provider,
+            "review_status": intake.review_status.value,
+        }
+
+    @app.get("/api/settings")
+    def workspace_settings(request: Request):
+        account = request.state.account
+        return {
+            "account": {
+                "email": account["email"],
+                "role": account["role"],
+            },
+            "web": {
+                "mode": "local" if not public_origin else "remote_https",
+                "remote_binding_enabled": os.environ.get("WANGER_ALLOW_REMOTE") == "1",
+            },
+            "files": {
+                "max_file_bytes": files.max_file_bytes,
+                "encrypted_at_rest": isinstance(files, EncryptedFileStore),
+            },
+            "jobs": job_queue.counts(),
+        }
+
+    @app.get("/api/render/jobs")
+    def render_job_status():
+        return {"counts": job_queue.counts(), "queue": "render"}
+
+    @app.post("/api/render/jobs", status_code=202)
+    def enqueue_render(payload: RenderEnqueue):
+        candidate = Path(payload.manifest_path)
+        if candidate.is_absolute() or any(
+            part in {"", ".", ".."} for part in candidate.parts
+        ):
+            raise HTTPException(status_code=400, detail="Invalid managed manifest path")
+        try:
+            manifest_path = (files.root / candidate).resolve(strict=True)
+            manifest_path.relative_to(files.root.resolve(strict=True))
+        except (OSError, ValueError) as exc:
+            raise HTTPException(status_code=404, detail="Render manifest not found") from exc
+        if not manifest_path.is_file() or manifest_path.suffix.lower() != ".json":
+            raise HTTPException(status_code=422, detail="A managed JSON render manifest is required")
+        try:
+            job_id = job_queue.enqueue(
+                "render",
+                {
+                    "manifest_path": str(manifest_path),
+                    "timeout_seconds": 3600,
+                    "threads": 2,
+                },
+                priority=payload.priority,
+                idempotency_key=payload.idempotency_key,
+            )
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {"job_id": job_id, "status": "queued"}
 
     static_dir = Path(__file__).with_name("web_static")
     app.mount("/static", StaticFiles(directory=static_dir), name="static")
