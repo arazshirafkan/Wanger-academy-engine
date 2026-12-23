@@ -133,8 +133,8 @@ class SmartResearchRepository:
                     INSERT INTO smart_research_candidates (
                         candidate_id, intake_id, source_id, page_number,
                         start_offset, end_offset, statement, extraction_method,
-                        review_status, created_at, reviewed_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, NULL)
+                        confidence_rationale, review_status, created_at, reviewed_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, NULL)
                     ON CONFLICT(intake_id, page_number, start_offset, end_offset)
                     DO NOTHING
                     """,
@@ -147,6 +147,7 @@ class SmartResearchRepository:
                         evidence.end,
                         claim.text,
                         claim.method,
+                        claim.confidence_rationale,
                         now,
                     ),
                 )
