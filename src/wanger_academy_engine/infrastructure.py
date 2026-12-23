@@ -505,6 +505,20 @@ class FileStore:
             return False
 
 
+def _cleanup_temp_file(path: str | Path) -> None:
+    """Best-effort cleanup for Windows antivirus/indexer file-handle delays."""
+    for attempt in range(10):
+        try:
+            Path(path).unlink()
+            return
+        except FileNotFoundError:
+            return
+        except PermissionError:
+            if os.name != "nt" or attempt == 9:
+                return
+            time.sleep(0.1)
+
+
 class DatabaseBackup:
     """Consistent SQLite online backups with integrity-checked atomic restore."""
 
@@ -530,10 +544,9 @@ class DatabaseBackup:
                         f"backup integrity check failed: {result}"
                     )
             os.link(temp_name, target)
-            os.unlink(temp_name)
+            _cleanup_temp_file(temp_name)
         finally:
-            if os.path.exists(temp_name):
-                os.unlink(temp_name)
+            _cleanup_temp_file(temp_name)
         digest = _file_sha256(target)
         return {"path": str(target), "size": target.stat().st_size, "sha256": digest}
 
@@ -573,8 +586,7 @@ class DatabaseBackup:
                     )
             os.replace(temp_name, target)
         finally:
-            if os.path.exists(temp_name):
-                os.unlink(temp_name)
+            _cleanup_temp_file(temp_name)
         return {
             "path": str(target),
             "schema_version": version,
