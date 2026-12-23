@@ -2,6 +2,10 @@
 
 import argparse
 import sys
+
+from wanger_academy_engine.claim_models import EvidenceRelationship
+from wanger_academy_engine.claim_repositories import ClaimRepository
+from wanger_academy_engine.claim_services import ClaimService
 import tempfile
 from pathlib import Path
 from uuid import UUID
@@ -57,6 +61,11 @@ def add_smart_research_parser(commands: argparse._SubParsersAction) -> None:
     claims.add_argument("--query", required=True, help="topic used for gap suggestions")
     history = actions.add_parser("history", help="list saved scholarly search runs")
     history.add_argument("--limit", type=int, default=20)
+    promote = actions.add_parser(
+        "promote-candidate",
+        help="promote an accepted candidate into canonical claim/evidence records",
+    )
+    promote.add_argument("candidate_id", type=UUID)
     candidate_review = actions.add_parser(
         "review-candidate", help="accept or reject an extracted claim candidate"
     )
@@ -126,6 +135,60 @@ def handle_smart_research_command(arguments: argparse.Namespace) -> int:
                     f"{run['result_count']} results | {run['query']}"
                 )
             return 0
+        if arguments.smart_command == "promote-candidate":
+            candidate = repository.get_candidate(arguments.candidate_id)
+            if candidate is None:
+                print("Candidate not found.", file=sys.stderr)
+                return 1
+            if candidate["review_status"] != "accepted":
+                print("Candidate must be accepted before promotion.", file=sys.stderr)
+                return 2
+            if candidate["canonical_claim_id"] is not None:
+                print(f"Already promoted as claim {candidate['canonical_claim_id']}")
+                return 0
+
+            claim_service = ClaimService(ClaimRepository(arguments.database))
+            statement = candidate["statement"]
+            existing_claim = next(
+                (
+                    claim
+                    for claim in claim_service.search_claims(statement, limit=500)
+                    if claim.statement.casefold() == statement.casefold()
+                ),
+                None,
+            )
+            claim = existing_claim or claim_service.create_claim(statement)
+            source_id = UUID(candidate["source_id"])
+            location = (
+                f"page {candidate['page_number']}, "
+                f"chars {candidate['start_offset']}-{candidate['end_offset']}"
+            )
+            existing_passages = claim_service.list_evidence_passages(
+                claim.claim_id, limit=500
+            )
+            passage_exists = any(
+                passage.source_id == source_id and passage.location == location
+                for passage in existing_passages
+            )
+            if not passage_exists:
+                claim_service.add_evidence_passage(
+                    claim.claim_id,
+                    source_id,
+                    relationship=EvidenceRelationship.SUPPORTS,
+                    location=location,
+                    excerpt_text=statement[:500],
+                    notes=(
+                        f"Promoted from smart research candidate "
+                        f"{arguments.candidate_id}; this is a traceable source "
+                        "passage, not independent scientific verification."
+                    ),
+                )
+            promoted_id = repository.mark_candidate_promoted(
+                arguments.candidate_id, claim.claim_id
+            )
+            print(f"Candidate promoted to canonical claim {promoted_id}")
+            return 0
+
         if arguments.smart_command == "review-candidate":
             reviewed = repository.review_candidate(
                 arguments.candidate_id, arguments.decision, note=arguments.note
