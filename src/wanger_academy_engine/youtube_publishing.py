@@ -243,10 +243,22 @@ def _load_release(package: Path) -> tuple[dict[str, Any], str]:
     digest = hashlib.sha256(json.dumps(release, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     if manifest.get("release_sha256") != digest:
         raise PublishingError("release package metadata hash does not match manifest")
-    for name, info in manifest.get("files", {}).items():
-        candidate = package / name
+    files = manifest.get("files")
+    if not isinstance(files, dict) or not files:
+        raise PublishingError("release manifest must contain a non-empty file inventory")
+    for name, info in files.items():
+        relative = Path(name)
+        if relative.is_absolute() or ".." in relative.parts or not relative.parts:
+            raise PublishingError(f"unsafe release path: {name}")
+        candidate = package / relative
+        try:
+            candidate.resolve(strict=True).relative_to(package.resolve(strict=True))
+        except (OSError, ValueError) as exc:
+            raise PublishingError(f"release file escapes package directory: {name}") from exc
         if candidate.is_symlink() or not candidate.is_file():
             raise PublishingError(f"release file is missing or unsafe: {name}")
+        if not isinstance(info, dict) or not isinstance(info.get("sha256"), str):
+            raise PublishingError(f"invalid release file record: {name}")
         actual = hashlib.sha256(candidate.read_bytes()).hexdigest()
         if actual != info.get("sha256"):
             raise PublishingError(f"release file hash mismatch: {name}")
