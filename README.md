@@ -18,8 +18,7 @@ deterministic SRT/WebVTT export; and manifest-driven local MP4 rendering from
 rights-cleared existing images, diagrams, video clips, pre-rendered animations,
 and a recorded narration track.
 
-Audio generation, media generation, motion graphics, and YouTube publishing
-remain future capabilities.
+Audio generation, media generation, and motion graphics remain future capabilities. Offline YouTube release packaging is available; live YouTube uploading is not implemented.
 
 ## Requirements
 
