@@ -260,3 +260,68 @@ def test_last_active_owner_cannot_be_demoted_or_disabled(tmp_path: Path):
         "owner@example.test", "correct horse battery staple"
     )
     assert account["role"] == "owner"
+
+
+
+def test_usage_ledger_enforces_monthly_quotas_and_tracks_cost(tmp_path: Path):
+    from wanger_academy_engine.infrastructure import BudgetExceededError, UsageLedger
+
+    ledger = UsageLedger(tmp_path / "runtime.sqlite")
+    ledger.set_limits(
+        "provider-a",
+        monthly_requests=1,
+        monthly_input_tokens=100,
+        monthly_output_tokens=100,
+        monthly_cost_usd=0.01,
+        input_price_per_million=1.0,
+        output_price_per_million=2.0,
+    )
+    reservation = ledger.reserve(
+        "provider-a", "model-a", estimated_input_tokens=10, max_output_tokens=20
+    )
+    ledger.settle(
+        reservation, actual_input_tokens=8, actual_output_tokens=12
+    )
+    summary = ledger.summary("provider-a")
+    assert summary["usage"]["requests"] == 1
+    assert summary["usage"]["input_tokens"] == 8
+    assert summary["usage"]["output_tokens"] == 12
+    assert summary["usage"]["cost_usd"] == pytest.approx(0.000032)
+    with pytest.raises(BudgetExceededError, match="request limit"):
+        ledger.reserve(
+            "provider-a", "model-a", estimated_input_tokens=1, max_output_tokens=1
+        )
+
+
+def test_budgeted_provider_releases_failed_reservations(tmp_path: Path):
+    from wanger_academy_engine.infrastructure import BudgetedProvider, UsageLedger
+    from wanger_academy_engine.script_providers import (
+        ProviderRequestError,
+        TextGenerationRequest,
+        TextGenerationResult,
+    )
+
+    class FakeProvider:
+        provider_id = "fake"
+        model_id = "fake-model"
+        endpoint_url = "https://provider.example/chat/completions"
+
+        def generate(self, request):
+            if request.user_prompt == "fail":
+                raise ProviderRequestError("network_error", "temporary failure")
+            return TextGenerationResult(
+                "A short narration.", input_tokens=7, output_tokens=3
+            )
+
+    ledger = UsageLedger(tmp_path / "runtime.sqlite")
+    provider = BudgetedProvider(FakeProvider(), ledger)
+    request = TextGenerationRequest("system", "success", "fake-model")
+    result = provider.generate(request)
+    assert result.text == "A short narration."
+    failed_request = TextGenerationRequest("system", "fail", "fake-model")
+    with pytest.raises(ProviderRequestError):
+        provider.generate(failed_request)
+    summary = ledger.summary("fake")
+    assert summary["usage"]["requests"] == 1
+    assert summary["usage"]["input_tokens"] == 7
+    assert summary["usage"]["output_tokens"] == 3
