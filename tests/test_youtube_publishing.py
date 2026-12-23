@@ -1,0 +1,89 @@
+"""Tests for approval gates, durable upload state, and schedule validation."""
+import hashlib
+import json
+
+import pytest
+
+from wanger_academy_engine.youtube_packaging import build_release_package
+from wanger_academy_engine.youtube_publishing import (
+    ApprovalRequiredError,
+    PublishingError,
+    UploadStateStore,
+    parse_schedule,
+    start_upload,
+)
+
+
+def make_package(tmp_path):
+    video = tmp_path / "clip.mp4"
+    video.write_bytes(b"\x00\x00\x00\x18ftypisomfake")
+    render = {
+        "manifest_version": 1,
+        "project_id": "p1",
+        "script_document_id": "d1",
+        "script_revision_id": "r1",
+        "narration_track_id": "n1",
+        "language": "en",
+        "output_path": str(video),
+    }
+    render["manifest_sha256"] = hashlib.sha256(
+        json.dumps(render, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    manifest_path = tmp_path / "render.json"
+    manifest_path.write_text(json.dumps(render))
+    return build_release_package(
+        manifest_path,
+        video,
+        {"title": "Test", "description": "Test release", "language": "en"},
+        tmp_path / "package",
+    )
+
+
+class CompletedProvider:
+    def __init__(self):
+        self.calls = 0
+
+    def begin(self, package, metadata, visibility):
+        self.calls += 1
+        assert visibility == "private"
+        return "completed:video-123"
+
+    def transfer(self, session_uri, package, offset):
+        raise AssertionError("completed upload must not transfer again")
+
+    def reconcile(self, release_digest):
+        return None
+
+
+def test_upload_requires_explicit_approval(tmp_path):
+    package = make_package(tmp_path)
+    with pytest.raises(ApprovalRequiredError):
+        start_upload(package, tmp_path / "state.db", CompletedProvider())
+
+
+def test_completed_upload_is_idempotent(tmp_path):
+    package = make_package(tmp_path)
+    provider = CompletedProvider()
+    db = tmp_path / "state.db"
+    first = start_upload(package, db, provider, approved=True)
+    second = start_upload(package, db, provider, approved=True)
+    assert first.status == "uploaded"
+    assert first.video_id == "video-123"
+    assert second.video_id == "video-123"
+    assert provider.calls == 1
+
+
+def test_state_store_rejects_reusing_digest_with_different_visibility(tmp_path):
+    store = UploadStateStore(tmp_path / "state.db")
+    package = tmp_path / "release"
+    package.mkdir()
+    store.reserve("a" * 64, package, "private", None)
+    with pytest.raises(PublishingError, match="different settings"):
+        store.reserve("a" * 64, package, "public", None)
+
+
+def test_schedule_requires_future_and_timezone_aware_conversion():
+    utc = parse_schedule("2030-01-02T12:00:00", "Europe/London")
+    assert utc.endswith("+00:00")
+    with pytest.raises(PublishingError):
+        parse_schedule("2030-03-31T01:30:00", "Europe/London")
