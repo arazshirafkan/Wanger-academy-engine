@@ -3,6 +3,7 @@
 The Google client is optional. OAuth tokens are stored in the OS keyring, never
 in the project database, package directory, or repository.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -192,8 +193,15 @@ class UploadStateStore:
             )
         return UploadState(*row[:3], None, row[3], *row[4:])
 
-    def update(self, digest: str, *, status: str, bytes_uploaded: int | None = None,
-               video_id: str | None = None, error: str | None = None) -> None:
+    def update(
+        self,
+        digest: str,
+        *,
+        status: str,
+        bytes_uploaded: int | None = None,
+        video_id: str | None = None,
+        error: str | None = None,
+    ) -> None:
         if status not in {
             "pending",
             "uploading",
@@ -252,9 +260,7 @@ class GoogleYouTubeProvider:
                 if not set(scopes).issubset(granted):
                     credentials = None
                 else:
-                    credentials = Credentials.from_authorized_user_info(
-                        payload, scopes
-                    )
+                    credentials = Credentials.from_authorized_user_info(payload, scopes)
             except (ValueError, TypeError):
                 keyring.delete_password("wanger-academy-youtube", account_key)
         if credentials and credentials.expired and credentials.refresh_token:
@@ -279,16 +285,19 @@ class GoogleYouTubeProvider:
 
     def _request(self, package: Path, metadata: dict[str, Any], visibility: str):
         from googleapiclient.http import MediaFileUpload
-        body = {"snippet": {
-            "title": metadata["title"],
-            "description": metadata.get("description", ""),
-            "tags": metadata.get("tags", []),
-            "categoryId": str(metadata.get("category_id", "27")),
-            "defaultLanguage": metadata.get("language", "en"),
-        }, "status": {
-            "privacyStatus": visibility,
-            "selfDeclaredMadeForKids": bool(metadata.get("made_for_kids", False)),
-        }}
+        body = {
+            "snippet": {
+                "title": metadata["title"],
+                "description": metadata.get("description", ""),
+                "tags": metadata.get("tags", []),
+                "categoryId": str(metadata.get("category_id", "27")),
+                "defaultLanguage": metadata.get("language", "en"),
+            },
+            "status": {
+                "privacyStatus": visibility,
+                "selfDeclaredMadeForKids": bool(metadata.get("made_for_kids", False)),
+            },
+        }
         if metadata.get("publish_at"):
             body["status"]["publishAt"] = metadata["publish_at"]
         media = MediaFileUpload(
@@ -307,14 +316,17 @@ class GoogleYouTubeProvider:
 
     def save_session(self, digest: str, uri: str) -> None:
         import keyring
+
         keyring.set_password("wanger-academy-youtube", self._session_key(digest), uri)
 
     def load_session(self, digest: str) -> str | None:
         import keyring
+
         return keyring.get_password("wanger-academy-youtube", self._session_key(digest))
 
     def clear_session(self, digest: str) -> None:
         import keyring
+
         try:
             keyring.delete_password("wanger-academy-youtube", self._session_key(digest))
         except keyring.errors.PasswordDeleteError:
@@ -322,9 +334,7 @@ class GoogleYouTubeProvider:
 
     def begin(self, package: Path, metadata: dict[str, Any], visibility: str) -> str:
         request = self._request(package, metadata, visibility)
-        response, _ = _api_retry(
-            lambda: request.next_chunk(num_retries=0)
-        )
+        response, _ = _api_retry(lambda: request.next_chunk(num_retries=0))
         if response is not None:
             return "completed:" + response["id"]
         uri = getattr(request, "resumable_uri", None)
@@ -364,9 +374,7 @@ class GoogleYouTubeProvider:
             thumbnail_request = self.client.thumbnails().set(
                 videoId=video_id, media_body=media
             )
-            _api_retry(
-                lambda request=thumbnail_request: request.execute(num_retries=0)
-            )
+            _api_retry(lambda request=thumbnail_request: request.execute(num_retries=0))
         if self.upload_captions:
             for name, _info in release.get("files", {}).items():
                 if not name.startswith("subtitles."):
@@ -463,8 +471,11 @@ def start_upload(
     package_path: str | Path,
     database_path: str | Path,
     provider: ResumableProvider,
-                 *, approved: bool = False, visibility: str = "private",
-                 schedule_at: str | None = None) -> UploadState:
+    *,
+    approved: bool = False,
+    visibility: str = "private",
+    schedule_at: str | None = None,
+) -> UploadState:
     if approved is not True:
         raise ApprovalRequiredError(
             "explicit approval for this release and visibility is required"
@@ -545,9 +556,7 @@ def start_upload(
         offset = state.bytes_uploaded if state.status != "pending" else initial_offset
         while offset < video_size:
             previous_offset = offset
-            offset, video_id = provider.transfer(
-                session, package, offset, visibility
-            )
+            offset, video_id = provider.transfer(session, package, offset, visibility)
             if offset < previous_offset or offset > video_size:
                 raise PublishingError("provider returned an invalid upload offset")
             store.update(digest, status="uploading", bytes_uploaded=offset)
