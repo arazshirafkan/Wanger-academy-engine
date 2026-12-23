@@ -279,7 +279,7 @@ def test_comparison_rejects_different_videos_and_period_lengths(tmp_path):
         source="csv_import",
         rows=[_row("2026-01-08", "v2", 10)],
     )
-    with pytest.raises(AnalyticsError, match="same single video"):
+    with pytest.raises(AnalyticsError, match="same video or channel-wide scope"):
         compare_reports(database, first.report_id, second.report_id)
 
 
@@ -309,6 +309,7 @@ def test_v16_database_migrates_to_v17_without_project_data_loss(tmp_path):
     project = DocumentaryProject(title="Analytics migration")
     ProjectRepository(database).save(project)
     with database_connection(database) as connection:
+        _drop_v17_analytics(connection)
         connection.execute("PRAGMA user_version=16")
 
     initialize_database(database)
