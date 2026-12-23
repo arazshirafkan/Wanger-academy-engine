@@ -288,6 +288,131 @@ class SmartResearchRepository:
             ).fetchone()
         return dict(row) if row is not None else None
 
+    def list_candidates(
+        self, *, limit: int = 50, review_status: str | None = None
+    ) -> tuple[dict, ...]:
+        _validate_list_filters(limit, review_status, {"pending", "accepted", "rejected"})
+        query = """
+            SELECT candidate.*, source.title AS source_title,
+                   intake.review_status AS intake_review_status
+            FROM smart_research_candidates AS candidate
+            JOIN research_sources AS source
+              ON source.source_id = candidate.source_id
+            JOIN research_intakes AS intake
+              ON intake.intake_id = candidate.intake_id
+        """
+        parameters: list[object] = []
+        if review_status is not None:
+            query += " WHERE candidate.review_status = ?"
+            parameters.append(review_status)
+        query += " ORDER BY candidate.created_at DESC, candidate.candidate_id DESC LIMIT ?"
+        parameters.append(limit)
+        with database_connection(self._database_path) as connection:
+            connection.row_factory = sqlite3.Row
+            rows = connection.execute(query, parameters).fetchall()
+        return tuple(dict(row) for row in rows)
+
+    def list_conflicts(
+        self, *, limit: int = 50, review_status: str | None = None
+    ) -> tuple[dict, ...]:
+        _validate_list_filters(
+            limit, review_status, {"pending", "confirmed", "dismissed"}
+        )
+        query = """
+            SELECT conflict.*,
+                   first_candidate.statement AS first_statement,
+                   first_candidate.page_number AS first_page,
+                   first_source.title AS first_source_title,
+                   second_candidate.statement AS second_statement,
+                   second_candidate.page_number AS second_page,
+                   second_source.title AS second_source_title
+            FROM smart_research_conflicts AS conflict
+            JOIN smart_research_candidates AS first_candidate
+              ON first_candidate.candidate_id = conflict.first_candidate_id
+            JOIN research_sources AS first_source
+              ON first_source.source_id = first_candidate.source_id
+            JOIN smart_research_candidates AS second_candidate
+              ON second_candidate.candidate_id = conflict.second_candidate_id
+            JOIN research_sources AS second_source
+              ON second_source.source_id = second_candidate.source_id
+        """
+        parameters: list[object] = []
+        if review_status is not None:
+            query += " WHERE conflict.review_status = ?"
+            parameters.append(review_status)
+        query += " ORDER BY conflict.created_at DESC, conflict.conflict_id DESC LIMIT ?"
+        parameters.append(limit)
+        with database_connection(self._database_path) as connection:
+            connection.row_factory = sqlite3.Row
+            rows = connection.execute(query, parameters).fetchall()
+        return tuple(dict(row) for row in rows)
+
+    def get_conflict(self, conflict_id: UUID) -> dict | None:
+        if not isinstance(conflict_id, UUID):
+            raise TypeError("conflict_id must be a UUID")
+        return next(
+            (
+                item
+                for item in self.list_conflicts(limit=100)
+                if item["conflict_id"] == str(conflict_id)
+            ),
+            None,
+        )
+
+    def list_recommendations(
+        self, *, limit: int = 50, review_status: str | None = None
+    ) -> tuple[dict, ...]:
+        _validate_list_filters(
+            limit, review_status, {"pending", "accepted", "ignored"}
+        )
+        query = """
+            SELECT recommendation_id, query, term, rationale,
+                   review_status, created_at, suggested_sources_json
+            FROM smart_research_recommendations
+        """
+        parameters: list[object] = []
+        if review_status is not None:
+            query += " WHERE review_status = ?"
+            parameters.append(review_status)
+        query += (
+            " ORDER BY created_at DESC, recommendation_id DESC LIMIT ?"
+        )
+        parameters.append(limit)
+        with database_connection(self._database_path) as connection:
+            connection.row_factory = sqlite3.Row
+            rows = connection.execute(query, parameters).fetchall()
+        results = []
+        for row in rows:
+            item = dict(row)
+            item["suggested_source_count"] = len(
+                json.loads(item.pop("suggested_sources_json"))
+            )
+            results.append(item)
+        return tuple(results)
+
+    def get_recommendation(self, recommendation_id: UUID) -> dict | None:
+        if not isinstance(recommendation_id, UUID):
+            raise TypeError("recommendation_id must be a UUID")
+        with database_connection(self._database_path) as connection:
+            connection.row_factory = sqlite3.Row
+            row = connection.execute(
+                """
+                SELECT * FROM smart_research_recommendations
+                WHERE recommendation_id = ?
+                """,
+                (str(recommendation_id),),
+            ).fetchone()
+        if row is None:
+            return None
+        item = dict(row)
+        for field in (
+            "evidence_sources_json",
+            "evidence_pages_json",
+            "suggested_sources_json",
+        ):
+            item[field.removesuffix("_json")] = json.loads(item.pop(field))
+        return item
+
     def mark_candidate_promoted(self, candidate_id: UUID, claim_id: UUID) -> UUID:
         if not isinstance(candidate_id, UUID) or not isinstance(claim_id, UUID):
             raise TypeError("candidate_id and claim_id must be UUID values")
@@ -440,6 +565,17 @@ class SmartResearchRepository:
                 (entity_type, str(entity_id), decision, note, now),
             )
         return True
+
+
+def _validate_list_filters(
+    limit: int, review_status: str | None, allowed_statuses: set[str]
+) -> None:
+    if type(limit) is not int or not 1 <= limit <= 100:
+        raise ValueError("limit must be between 1 and 100")
+    if review_status is not None and review_status not in allowed_statuses:
+        raise ValueError(
+            f"review_status must be one of: {', '.join(sorted(allowed_statuses))}"
+        )
 
 
 def _evidence_key(claim: CandidateClaim) -> tuple[str, int, int, int]:
