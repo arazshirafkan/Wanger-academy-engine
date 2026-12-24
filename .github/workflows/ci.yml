@@ -45,5 +45,7 @@ jobs:
           sudo apt-get install --yes ffmpeg
       - name: Check web workspace JavaScript syntax
         run: node --check src/wanger_academy_engine/web_static/app.js
+      - name: Check editing studio JavaScript syntax
+        run: node --check src/wanger_academy_engine/web_static/studio.js
       - name: Run web integration tests
         run: pytest tests/test_web.py tests/test_web_product_integration.py tests/test_video_rendering.py
