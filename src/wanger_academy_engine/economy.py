@@ -306,7 +306,7 @@ class EconomyStore:
                 row is None
                 or row["status"] != "reserved"
                 or row["event_type"] != "ai_credit"
-            ): 
+            ):
                 raise EconomyError("AI credit reservation is not active")
             actual_credits = min(
                 row["credits"], max(1, math.ceil(actual_tokens / 1000))
