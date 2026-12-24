@@ -58,6 +58,11 @@ whether saved memory is included in each analysis request, and can delete
 individual entries. Memory is context, not evidence, and must not be used as a
 substitute for citations or source records.
 
+AI settings and project memory are stored in a dedicated SQLite sidecar next to
+the domain database (`<domain-database>.ai.sqlite3`). Backup/restore procedures
+must include this sidecar. API keys are held separately in the operating-system
+keyring and are not part of SQLite backups.
+
 ## Usage and cost controls
 
 The existing transactional usage ledger is reused. Each remote request reserves
