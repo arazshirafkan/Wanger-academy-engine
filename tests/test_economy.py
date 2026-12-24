@@ -67,6 +67,16 @@ def test_pro_plan_has_higher_limits_and_financial_report(tmp_path: Path):
     }
 
 
+def test_unpriced_ai_usage_is_not_reported_as_zero_cost(tmp_path: Path):
+    store = EconomyStore(tmp_path / "economy.sqlite3")
+    reservation = store.reserve_ai_credits("workspace-a", 1000)
+    store.settle_ai_credits(reservation, actual_tokens=900)
+    report = store.financial_report("workspace-a")
+    assert report["cost_complete"] is False
+    assert report["unpriced_events"] == 1
+    assert report["total_estimated_cost_usd"] == 0
+
+
 def test_financial_report_validates_month_and_is_workspace_scoped(tmp_path: Path):
     store = EconomyStore(tmp_path / "economy.sqlite3")
     store.record_processing("workspace-a", category="render", seconds=10, cost_usd=0.1)
