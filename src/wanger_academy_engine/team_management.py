@@ -275,6 +275,7 @@ class TeamStore:
         now = _now()
         expires = now + timedelta(days=7)
         with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
             pending = db.execute(
                 "SELECT invitation_id FROM workspace_invitations WHERE workspace_id=? "
                 "AND lower(email)=? AND accepted_at IS NULL AND revoked_at IS NULL "
@@ -303,6 +304,7 @@ class TeamStore:
         address = _email(email)
         token_hash = hashlib.sha256(token.encode()).hexdigest()
         with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
             row = db.execute(
                 """SELECT * FROM workspace_invitations WHERE token_hash=?
                 AND lower(email)=? AND accepted_at IS NULL AND revoked_at IS NULL""",
@@ -312,6 +314,12 @@ class TeamStore:
                 raise TeamError("Invitation is invalid, expired, or already used")
             if datetime.fromisoformat(row["expires_at"]) <= _now():
                 raise TeamError("Invitation has expired")
+            existing = db.execute(
+                "SELECT 1 FROM workspace_memberships WHERE workspace_id=? AND user_id=?",
+                (row["workspace_id"], user_id),
+            ).fetchone()
+            if existing:
+                raise TeamError("This account is already a workspace member")
             db.execute(
                 "INSERT INTO workspace_memberships VALUES (?,?,?,?)",
                 (row["workspace_id"], user_id, row["role"], _stamp()),
