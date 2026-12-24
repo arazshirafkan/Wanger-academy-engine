@@ -4,9 +4,14 @@
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   }[char]));
   async function api(url, options = {}) {
+    const workspaceId = sessionStorage.getItem("wanger_active_workspace");
     const response = await fetch(url, {
-      headers: { "Content-Type": "application/json", ...(options.headers || {}) },
-      ...options
+      ...options,
+      headers: {
+        "Content-Type": "application/json",
+        ...(workspaceId ? { "X-Wanger-Workspace": workspaceId } : {}),
+        ...(options.headers || {})
+      }
     });
     if (!response.ok) {
       let body = {};
