@@ -30,7 +30,9 @@ PLANS = {
         "max_members": 1,
         "monthly_render_minutes": 600,
         "price_minor": None,
-        "features": ["Advanced AI allowance", "25 projects", "600 render minutes/month"],
+        "features": [
+            "Advanced AI allowance", "25 projects", "600 render minutes/month"
+        ],
     },
     "team": {
         "name": "Team",
@@ -87,9 +89,13 @@ class EconomyStore:
                 CREATE TABLE IF NOT EXISTS plan_requests (
                     request_id TEXT PRIMARY KEY,
                     workspace_id TEXT NOT NULL,
-                    requested_plan TEXT NOT NULL CHECK(requested_plan IN ('pro','team')),
+                    requested_plan TEXT NOT NULL CHECK(
+                        requested_plan IN ('pro','team')
+                    ),
                     requested_by TEXT NOT NULL,
-                    status TEXT NOT NULL CHECK(status IN ('pending','approved','rejected')),
+                    status TEXT NOT NULL CHECK(
+                        status IN ('pending','approved','rejected')
+                    ),
                     created_at TEXT NOT NULL,
                     resolved_at TEXT
                 );
@@ -127,7 +133,11 @@ class EconomyStore:
 
     @staticmethod
     def _workspace(workspace_id: str) -> str:
-        if not isinstance(workspace_id, str) or not workspace_id.strip() or len(workspace_id) > 128:
+        if (
+            not isinstance(workspace_id, str)
+            or not workspace_id.strip()
+            or len(workspace_id) > 128
+        ):
             raise EconomyError("invalid workspace identifier")
         return workspace_id.strip()
 
@@ -151,12 +161,15 @@ class EconomyStore:
             totals = db.execute(
                 """SELECT
                     COALESCE(SUM(CASE WHEN event_type='ai_credit'
-                        AND status IN ('reserved','completed') THEN credits ELSE 0 END),0)
+                        AND status IN ('reserved','completed')
+                        THEN credits ELSE 0 END),0)
                         AS ai_credits_used,
                     COALESCE(SUM(CASE WHEN event_type='processing'
                         AND status='completed' THEN quantity ELSE 0 END),0)
                         AS processing_seconds,
-                    COALESCE(SUM(CASE WHEN status='completed' THEN cost_micros ELSE 0 END),0)
+                    COALESCE(
+                        SUM(CASE WHEN status='completed' THEN cost_micros ELSE 0 END),0
+                    )
                         AS estimated_cost_micros
                 FROM economy_events WHERE workspace_id=? AND month=?""",
                 (workspace_id, month),
@@ -185,7 +198,9 @@ class EconomyStore:
                 "ai_credits_used": used,
                 "ai_credits_remaining": max(0, definition["monthly_ai_credits"] - used),
                 "processing_seconds": int(totals["processing_seconds"]),
-                "estimated_cost_usd": round(int(totals["estimated_cost_micros"]) / 1_000_000, 6),
+                "estimated_cost_usd": round(
+                    int(totals["estimated_cost_micros"]) / 1_000_000, 6
+                ),
             },
             "pending_plan_request": dict(pending) if pending else None,
             "paid_plan_activation": "disabled_until_payment_provider_is_configured",
@@ -233,7 +248,8 @@ class EconomyStore:
             db.execute(
                 """INSERT INTO workspace_plans VALUES (?,?, 'active', ?)
                 ON CONFLICT(workspace_id) DO UPDATE SET
-                    plan_id=excluded.plan_id,status='active',updated_at=excluded.updated_at""",
+                    plan_id=excluded.plan_id,status='active',
+                    updated_at=excluded.updated_at""",
                 (workspace_id, plan_id, _stamp()),
             )
 
@@ -267,20 +283,34 @@ class EconomyStore:
         return event_id
 
     def settle_ai_credits(
-        self, event_id: str, *, actual_tokens: int, estimated_cost_usd: float | None = None
+        self,
+        event_id: str,
+        *,
+        actual_tokens: int,
+        estimated_cost_usd: float | None = None,
     ) -> dict:
         if type(actual_tokens) is not int or actual_tokens < 0:
             raise EconomyError("actual_tokens must be a non-negative integer")
-        cost = _money_micros(estimated_cost_usd) if estimated_cost_usd is not None else 0
+        cost = (
+            _money_micros(estimated_cost_usd)
+            if estimated_cost_usd is not None
+            else 0
+        )
         cost_known = estimated_cost_usd is not None
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
                 "SELECT * FROM economy_events WHERE event_id=?", (event_id,)
             ).fetchone()
-            if row is None or row["status"] != "reserved" or row["event_type"] != "ai_credit":
+            if (
+                row is None
+                or row["status"] != "reserved"
+                or row["event_type"] != "ai_credit"
+            ): 
                 raise EconomyError("AI credit reservation is not active")
-            actual_credits = min(row["credits"], max(1, math.ceil(actual_tokens / 1000)))
+            actual_credits = min(
+                row["credits"], max(1, math.ceil(actual_tokens / 1000))
+            )
             db.execute(
                 """UPDATE economy_events SET quantity=?,credits=?,cost_micros=?,
                     metadata_json=?,status='completed',updated_at=? WHERE event_id=?""",
@@ -323,7 +353,10 @@ class EconomyStore:
                 (event_id,workspace_id,event_type,category,quantity,credits,cost_micros,
                  status,month,metadata_json,created_at,updated_at)
                 VALUES (?,?,'processing',?,?,0,?,'completed',?,'{}',?,?)""",
-                (event_id, workspace_id, category.strip(), seconds, cost, _month(), now, now),
+                (
+                    event_id, workspace_id, category.strip(), seconds, cost,
+                    _month(), now, now
+                ),
             )
         return {"event_id": event_id, "category": category.strip(), "seconds": seconds}
 
@@ -342,7 +375,8 @@ class EconomyStore:
                     COALESCE(SUM(cost_micros),0) AS cost_micros,
                     COALESCE(SUM(CASE WHEN metadata_json='{"cost_known":false}'
                         THEN 1 ELSE 0 END),0) AS unpriced_events
-                FROM economy_events WHERE workspace_id=? AND month=? AND status='completed'
+                FROM economy_events
+                WHERE workspace_id=? AND month=? AND status='completed'
                 GROUP BY event_type,category ORDER BY event_type,category""",
                 (workspace_id, selected_month),
             ).fetchall()
@@ -362,7 +396,9 @@ class EconomyStore:
             "workspace_id": workspace_id,
             "month": selected_month,
             "currency": "USD",
-            "cost_basis": "operator-supplied estimates; not invoices or payment records",
+            "cost_basis": (
+                "operator-supplied estimates; not invoices or payment records"
+            ),
             "entries": entries,
             "cost_complete": sum(item["unpriced_events"] for item in entries) == 0,
             "unpriced_events": sum(item["unpriced_events"] for item in entries),
