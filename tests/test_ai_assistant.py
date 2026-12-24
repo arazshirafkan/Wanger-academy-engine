@@ -56,7 +56,10 @@ def test_memory_is_included_only_when_requested(tmp_path):
         text="Bridge report",
     )
     with_memory = assistant.analyze(
-        "workspace-a", "project-a", mode="document", text="Bridge report",
+        "workspace-a",
+        "project-a",
+        mode="document",
+        text="Bridge report",
         include_memory=True,
     )
     assert "1 explicitly saved project memory" not in without["analysis"]
