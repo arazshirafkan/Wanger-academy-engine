@@ -22,6 +22,7 @@ from wanger_academy_engine.citation_repositories import CitationRepository
 from wanger_academy_engine.citation_services import CitationService
 from wanger_academy_engine.claim_repositories import ClaimRepository
 from wanger_academy_engine.distribution import DistributionError, DistributionStore
+from wanger_academy_engine.economy import EconomyError, EconomyStore
 from wanger_academy_engine.document_management import DocumentError, DocumentStore
 from wanger_academy_engine.infrastructure import (
     APIKeyStore,
@@ -115,6 +116,20 @@ class APIKeyInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     api_key: str = Field(min_length=1, max_length=4096)
+
+
+class PlanRequestInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    plan_id: str = Field(pattern="^(pro|team)$")
+
+
+class ProcessingRecordInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    category: str = Field(min_length=1, max_length=80)
+    seconds: int = Field(ge=0, le=604800)
+    cost_usd: float = Field(default=0, ge=0, le=1000000)
 
 
 class UsageBudgetInput(BaseModel):
@@ -645,6 +660,10 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         domain_database.with_name(domain_database.name + ".distribution.sqlite3")
     )
     app.state.distribution_store = distribution_store
+    economy_store = EconomyStore(
+        domain_database.with_name(domain_database.name + ".economy.sqlite3")
+    )
+    app.state.economy_store = economy_store
     legacy_projects = [
         str(item.project_id)
         for archived in (False, True)
@@ -1643,6 +1662,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
 
     @app.post("/api/projects", status_code=201)
     def create_project(payload: ProjectCreate, request: Request):
+        plan = economy_store.summary(request.state.workspace_id)
+        if len(team_store.list_project_ids(request.state.workspace_id)) >= plan["limits"]["max_projects"]:
+            raise HTTPException(status_code=429, detail="Workspace project limit reached for this plan")
         try:
             item = projects.create_project(
                 payload.title.strip(),
@@ -3358,6 +3380,48 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             },
         )
 
+    @app.get("/api/economy/plans")
+    def economy_plans(request: Request):
+        return {"plans": request.app.state.economy_store.catalog()}
+
+    @app.get("/api/economy")
+    def economy_status(request: Request):
+        return request.app.state.economy_store.summary(request.state.workspace_id)
+
+    @app.post("/api/economy/plan-requests", status_code=201)
+    def economy_request_plan(payload: PlanRequestInput, request: Request):
+        _team_require(request, "manage_workspace")
+        try:
+            return request.app.state.economy_store.request_plan(
+                request.state.workspace_id,
+                payload.plan_id,
+                request.state.account["user_id"],
+            )
+        except EconomyError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @app.get("/api/economy/financial-report")
+    def economy_financial_report(request: Request, month: str | None = None):
+        try:
+            return request.app.state.economy_store.financial_report(
+                request.state.workspace_id, month
+            )
+        except EconomyError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.post("/api/economy/processing", status_code=201)
+    def economy_record_processing(payload: ProcessingRecordInput, request: Request):
+        _team_require(request, "manage_workspace")
+        try:
+            return request.app.state.economy_store.record_processing(
+                request.state.workspace_id,
+                category=payload.category,
+                seconds=payload.seconds,
+                cost_usd=payload.cost_usd,
+            )
+        except EconomyError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
     @app.get("/api/projects/{project_id}/ai")
     def ai_status(project_id: str, request: Request):
         assistant = request.app.state.ai_assistant
@@ -3423,9 +3487,23 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
 
     @app.post("/api/projects/{project_id}/ai/analyze")
     def ai_analyze(project_id: str, payload: AIAnalysisRequest, request: Request):
+        workspace_id = request.state.workspace_id
+        assistant = request.app.state.ai_assistant
+        reservation = None
         try:
-            return request.app.state.ai_assistant.analyze(
-                request.state.workspace_id,
+            settings = assistant.settings(workspace_id, project_id)
+            if settings["provider_id"] != "local_rules":
+                estimated_tokens = max(
+                    1,
+                    len(payload.text) // 4
+                    + (len(payload.image_base64 or "") * 3 // 4)
+                    + payload.max_output_tokens,
+                )
+                reservation = request.app.state.economy_store.reserve_ai_credits(
+                    workspace_id, estimated_tokens
+                )
+            result = assistant.analyze(
+                workspace_id,
                 project_id,
                 mode=payload.mode,
                 text=payload.text,
@@ -3434,11 +3512,32 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 image_mime_type=payload.image_mime_type,
                 max_output_tokens=payload.max_output_tokens,
             )
+            if reservation:
+                usage = result.get("usage") or {}
+                actual_tokens = int(usage.get("input_tokens", 0)) + int(
+                    usage.get("output_tokens", 0)
+                )
+                result["economy"] = request.app.state.economy_store.settle_ai_credits(
+                    reservation,
+                    actual_tokens=actual_tokens,
+                    estimated_cost_usd=float(usage.get("cost_usd", 0) or 0),
+                )
+            return result
+        except EconomyError as exc:
+            if reservation:
+                request.app.state.economy_store.release_ai_credits(reservation)
+            raise HTTPException(status_code=429, detail=str(exc)) from exc
         except BudgetExceededError as exc:
+            if reservation:
+                request.app.state.economy_store.release_ai_credits(reservation)
             raise HTTPException(status_code=429, detail=str(exc)) from exc
         except AIAssistantError as exc:
+            if reservation:
+                request.app.state.economy_store.release_ai_credits(reservation)
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except InfrastructureError as exc:
+            if reservation:
+                request.app.state.economy_store.release_ai_credits(reservation)
             raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     @app.post("/api/projects/{project_id}/ai/memory", status_code=201)
