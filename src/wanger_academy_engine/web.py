@@ -938,10 +938,15 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         _team_require(request, "comment")
         if team_store.project_for_resource("script", str(script_id)) != str(project_id):
             raise HTTPException(status_code=404, detail="Script not found")
-        if payload.section_id and team_store.project_for_resource(
-            "section", str(payload.section_id)
-        ) != str(project_id):
-            raise HTTPException(status_code=404, detail="Section not found in this project")
+        if payload.section_id and (
+            team_store.project_for_resource("section", str(payload.section_id))
+            != str(project_id)
+            or team_store.section_document_id(str(payload.section_id))
+            != team_store.script_document_id(str(script_id))
+        ):
+            raise HTTPException(
+                status_code=404, detail="Section not found in this script"
+            )
         try:
             return team_store.add_script_comment(
                 request.state.workspace_id, str(project_id), str(script_id),
