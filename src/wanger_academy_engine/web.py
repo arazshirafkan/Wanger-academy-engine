@@ -837,7 +837,6 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         ):
             raise HTTPException(status_code=403, detail="Workspace permission denied")
 
-
     @app.get("/api/templates")
     def list_project_templates(request: Request):
         return {"templates": template_store.list_templates(request.state.workspace_id)}
