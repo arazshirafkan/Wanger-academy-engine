@@ -583,15 +583,7 @@ class DatabaseBackup:
                 )
                 for entry in entries:
                     archive.write(temp_root / entry["name"], entry["name"])
-            fd, temp_name = tempfile.mkstemp(
-                prefix=".wanger-bundle-", suffix=".zip", dir=target.parent
-            )
-            os.close(fd)
-            try:
-                Path(temp_name).write_bytes(temp_archive.read_bytes())
-                os.link(temp_name, target)
-            finally:
-                _cleanup_temp_file(temp_name)
+            os.link(temp_archive, target)
         return {
             "path": str(target),
             "size": target.stat().st_size,
@@ -617,10 +609,16 @@ class DatabaseBackup:
                 manifest = json.loads(archive.read("manifest.json"))
             except (KeyError, json.JSONDecodeError) as exc:
                 raise InfrastructureError("backup bundle manifest is invalid") from exc
+            if not isinstance(manifest, dict):
+                raise InfrastructureError("backup bundle manifest is invalid")
             if manifest.get("format") != "wanger-sqlite-bundle-v1":
                 raise InfrastructureError("unsupported backup bundle format")
             entries = manifest.get("databases")
-            if not isinstance(entries, list) or not entries:
+            if (
+                not isinstance(entries, list)
+                or not entries
+                or any(not isinstance(entry, dict) for entry in entries)
+            ):
                 raise InfrastructureError("backup bundle contains no databases")
             expected_names = {target.name}
             expected_names.update(
