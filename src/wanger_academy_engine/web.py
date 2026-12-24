@@ -17,6 +17,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
+from wanger_academy_engine.ai_assistant import AIAssistant, AIAssistantError
 from wanger_academy_engine.citation_repositories import CitationRepository
 from wanger_academy_engine.citation_services import CitationService
 from wanger_academy_engine.claim_repositories import ClaimRepository
@@ -484,6 +485,44 @@ class WorkflowStageUpdate(BaseModel):
     status: str = Field(pattern="^(pending|in_progress|complete|blocked)$")
 
 
+class AIProviderUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    provider_id: str = Field(pattern="^(local_rules|openai_compatible)$")
+    model_id: str = Field(min_length=1, max_length=128)
+    base_url: str | None = Field(default=None, max_length=500)
+
+
+class AIKeyUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    api_key: str = Field(min_length=1, max_length=4096)
+
+
+class AIAnalysisRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    mode: str = Field(pattern="^(research|document|image|quality|improvements)$")
+    text: str = Field(default="", max_length=80000)
+    include_memory: bool = False
+    image_base64: str | None = Field(default=None, max_length=7000000)
+    image_mime_type: str = Field(default="image/png", max_length=40)
+    max_output_tokens: int = Field(default=1200, ge=64, le=4096)
+
+
+class AIMemoryCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    content: str = Field(min_length=1, max_length=4000)
+    category: str = Field(pattern="^(decision|fact|preference|constraint|note)$")
+
+
+class AIBudgetUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    monthly_requests: int = Field(ge=1, le=100000)
+    monthly_input_tokens: int = Field(ge=1, le=100000000)
+    monthly_output_tokens: int = Field(ge=1, le=100000000)
+    monthly_cost_usd: float | None = Field(default=None, ge=0)
+    input_price_per_million: float | None = Field(default=None, ge=0)
+    output_price_per_million: float | None = Field(default=None, ge=0)
+
+
 def _project_json(
     project: DocumentaryProject, progress_percent: int = 0
 ) -> dict[str, object]:
@@ -580,6 +619,11 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         domain_database.name + ".runtime.sqlite3"
     )
     usage_ledger = UsageLedger(runtime_database)
+    ai_assistant = AIAssistant(
+        domain_database.with_name(domain_database.name + ".ai.sqlite3"),
+        api_keys, usage_ledger,
+    )
+    app.state.ai_assistant = ai_assistant
     job_queue = JobQueue(runtime_database)
     audio_governor = ResourceGovernor(
         ResourceLimits(
@@ -3157,6 +3201,94 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             {"project_id": project_id},
         )
         return {"job_id": job_id, "status": "queued"}
+
+
+    @app.get("/api/projects/{project_id}/ai")
+    def ai_status(project_id: str, request: Request):
+        assistant = request.app.state.ai_assistant
+        workspace_id = request.state.workspace_id
+        return {
+            "settings": assistant.settings(workspace_id, project_id),
+            "usage": assistant.usage_summary(workspace_id),
+            "memory": assistant.memories(workspace_id, project_id),
+            "models": [
+                {"provider_id": "local_rules", "model_id": "deterministic-v1", "offline": True},
+                {"provider_id": "openai_compatible", "model_id": "operator-configured", "offline": False},
+            ],
+        }
+
+    @app.put("/api/projects/{project_id}/ai/provider")
+    def ai_provider(project_id: str, payload: AIProviderUpdate, request: Request):
+        try:
+            return request.app.state.ai_assistant.configure(
+                request.state.workspace_id, project_id,
+                provider_id=payload.provider_id, model_id=payload.model_id,
+                base_url=payload.base_url,
+            )
+        except AIAssistantError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.put("/api/projects/{project_id}/ai/key", status_code=204)
+    def ai_key(project_id: str, payload: AIKeyUpdate, request: Request):
+        try:
+            request.app.state.ai_assistant.set_api_key(request.state.workspace_id, payload.api_key)
+        except (AIAssistantError, InfrastructureError) as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return Response(status_code=204)
+
+    @app.put("/api/projects/{project_id}/ai/budget")
+    def ai_budget(project_id: str, payload: AIBudgetUpdate, request: Request):
+        try:
+            request.app.state.ai_assistant.set_budget(
+                request.state.workspace_id,
+                monthly_requests=payload.monthly_requests,
+                monthly_input_tokens=payload.monthly_input_tokens,
+                monthly_output_tokens=payload.monthly_output_tokens,
+                monthly_cost_usd=payload.monthly_cost_usd,
+                input_price_per_million=payload.input_price_per_million,
+                output_price_per_million=payload.output_price_per_million,
+            )
+            return request.app.state.ai_assistant.usage_summary(request.state.workspace_id)
+        except (ValueError, InfrastructureError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.post("/api/projects/{project_id}/ai/analyze")
+    def ai_analyze(project_id: str, payload: AIAnalysisRequest, request: Request):
+        try:
+            return request.app.state.ai_assistant.analyze(
+                request.state.workspace_id, project_id,
+                mode=payload.mode, text=payload.text,
+                include_memory=payload.include_memory,
+                image_base64=payload.image_base64,
+                image_mime_type=payload.image_mime_type,
+                max_output_tokens=payload.max_output_tokens,
+            )
+        except BudgetExceededError as exc:
+            raise HTTPException(status_code=429, detail=str(exc)) from exc
+        except AIAssistantError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except InfrastructureError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    @app.post("/api/projects/{project_id}/ai/memory", status_code=201)
+    def ai_memory_create(project_id: str, payload: AIMemoryCreate, request: Request):
+        try:
+            return request.app.state.ai_assistant.remember(
+                request.state.workspace_id, project_id,
+                content=payload.content, category=payload.category,
+                created_by=request.state.account["user_id"],
+            )
+        except AIAssistantError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.delete("/api/projects/{project_id}/ai/memory/{memory_id}")
+    def ai_memory_delete(project_id: str, memory_id: str, request: Request):
+        deleted = request.app.state.ai_assistant.forget(
+            request.state.workspace_id, project_id, memory_id
+        )
+        if not deleted:
+            raise HTTPException(status_code=404, detail="Project memory not found")
+        return {"deleted": True}
 
     static_dir = Path(__file__).with_name("web_static")
     app.mount("/static", StaticFiles(directory=static_dir), name="static")
