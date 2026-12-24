@@ -397,3 +397,54 @@ def test_web_visual_svg_preview_is_served_from_managed_storage(tmp_path):
     assert preview.status_code == 200
     assert preview.headers["content-type"].startswith("image/svg+xml")
     assert b"Bridge facts" in preview.content
+
+
+def test_project_ai_workspace_api_uses_offline_default_and_explicit_memory(tmp_path):
+    client = make_client(tmp_path / "ai-web.sqlite")
+    created = client.post(
+        "/api/projects",
+        headers={"origin": "http://testserver"},
+        json={"title": "AI review project"},
+    )
+    assert created.status_code == 201
+    project_id = created.json()["id"]
+    base = f"/api/projects/{project_id}/ai"
+    status = client.get(base)
+    assert status.status_code == 200
+    assert status.json()["settings"]["provider_id"] == "local_rules"
+
+    memory = client.post(
+        base + "/memory",
+        headers={"origin": "http://testserver"},
+        json={"content": "Use SI units", "category": "preference"},
+    )
+    assert memory.status_code == 201
+    result = client.post(
+        base + "/analyze",
+        headers={"origin": "http://testserver"},
+        json={
+            "mode": "quality",
+            "text": "Concrete reached 35 MPa.",
+            "include_memory": True,
+        },
+    )
+    assert result.status_code == 200
+    assert result.json()["advisory"] is True
+    assert "explicitly saved project memory" in result.json()["analysis"]
+
+    deleted = client.delete(
+        base + "/memory/" + memory.json()["memory_id"],
+        headers={"origin": "http://testserver"},
+    )
+    assert deleted.status_code == 200
+    assert client.get(base).json()["memory"] == []
+
+
+def test_project_ai_routes_require_authentication(tmp_path):
+    from fastapi.testclient import TestClient
+    from wanger_academy_engine.web import create_app
+
+    client = TestClient(create_app(tmp_path / "ai-auth.sqlite"))
+    assert client.get(
+        "/api/projects/00000000-0000-0000-0000-000000000000/ai"
+    ).status_code == 401
