@@ -63,7 +63,8 @@ def test_pro_plan_has_higher_limits_and_financial_report(tmp_path: Path):
     assert report["currency"] == "USD"
     assert report["total_estimated_cost_usd"] == 0.029
     assert {item["category"] for item in report["entries"]} == {
-        "model_tokens", "render"
+        "model_tokens",
+        "render",
     }
 
 
