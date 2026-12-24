@@ -588,8 +588,8 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             "/api/auth/bootstrap/status",
             "/api/auth/login",
         }
-        invitation_accept = (
-            path.startswith("/api/team/invitations/") and path.endswith("/accept")
+        invitation_accept = path.startswith("/api/team/invitations/") and path.endswith(
+            "/accept"
         )
         if (
             path.startswith("/api/")
@@ -607,10 +607,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             except PermissionDeniedError:
                 return Response(status_code=403, content="Permission denied")
             try:
-                workspace_id = (
-                    request.headers.get("x-wanger-workspace")
-                    or team_store.default_workspace(account["user_id"])
-                )
+                workspace_id = request.headers.get(
+                    "x-wanger-workspace"
+                ) or team_store.default_workspace(account["user_id"])
                 membership = team_store.membership(workspace_id, account["user_id"])
             except TeamError:
                 membership = None
@@ -658,7 +657,8 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                     return Response(status_code=404, content="Document not found")
             elif (
                 len(parts) >= 6
-                and parts[:3] in (
+                and parts[:3]
+                in (
                     ["api", "render", "preview"],
                     ["api", "render", "quality"],
                 )
@@ -817,9 +817,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     @app.get("/api/team/members")
     def list_team_members(request: Request):
         members = team_store.list_members(request.state.workspace_id)
-        accounts = {
-            item["user_id"]: item["email"] for item in identity.list_accounts()
-        }
+        accounts = {item["user_id"]: item["email"] for item in identity.list_accounts()}
         return {
             "members": [
                 {**member, "email": accounts.get(member["user_id"], "Unavailable")}
@@ -947,9 +945,11 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     @app.get("/api/projects/{project_id}/approvals")
     def list_project_approvals(project_id: UUID, request: Request):
         _project_or_404(project_id)
-        return {"approvals": team_store.list_stage_approvals(
-            request.state.workspace_id, str(project_id)
-        )}
+        return {
+            "approvals": team_store.list_stage_approvals(
+                request.state.workspace_id, str(project_id)
+            )
+        }
 
     @app.post("/api/projects/{project_id}/approvals", status_code=201)
     def create_project_approval(
@@ -959,9 +959,12 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         _team_require(request, "approve")
         try:
             return team_store.add_stage_approval(
-                request.state.workspace_id, str(project_id),
-                payload.stage_type.value, payload.decision,
-                request.state.account["user_id"], payload.note,
+                request.state.workspace_id,
+                str(project_id),
+                payload.stage_type.value,
+                payload.decision,
+                request.state.account["user_id"],
+                payload.note,
             )
         except TeamError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -971,9 +974,11 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         _project_or_404(project_id)
         if team_store.project_for_resource("script", str(script_id)) != str(project_id):
             raise HTTPException(status_code=404, detail="Script not found")
-        return {"comments": team_store.list_script_comments(
-            request.state.workspace_id, str(project_id), str(script_id)
-        )}
+        return {
+            "comments": team_store.list_script_comments(
+                request.state.workspace_id, str(project_id), str(script_id)
+            )
+        }
 
     @app.post(
         "/api/projects/{project_id}/scripts/{script_id}/comments", status_code=201
@@ -999,9 +1004,12 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             )
         try:
             return team_store.add_script_comment(
-                request.state.workspace_id, str(project_id), str(script_id),
+                request.state.workspace_id,
+                str(project_id),
+                str(script_id),
                 str(payload.section_id) if payload.section_id else None,
-                request.state.account["user_id"], payload.body,
+                request.state.account["user_id"],
+                payload.body,
             )
         except TeamError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -1367,11 +1375,13 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     def dashboard(request: Request):
         allowed_ids = set(team_store.list_project_ids(request.state.workspace_id))
         active = [
-            item for item in projects.list_projects(archived=False)
+            item
+            for item in projects.list_projects(archived=False)
             if str(item.project_id) in allowed_ids
         ]
         archived = [
-            item for item in projects.list_projects(archived=True)
+            item
+            for item in projects.list_projects(archived=True)
             if str(item.project_id) in allowed_ids
         ]
         progress_values = [
