@@ -41,7 +41,7 @@ def _stamp(value: datetime | None = None) -> str:
 
 def _email(value: str) -> str:
     result = value.strip().lower() if isinstance(value, str) else ""
-    if len(result) > 254 or re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", result) is None:
+    if len(result) > 254 or re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", result) is None:
         raise TeamError("A valid email address is required")
     return result
 
