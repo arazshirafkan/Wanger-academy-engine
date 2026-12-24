@@ -2077,4 +2077,3 @@ def test_v20_to_v21_migration_adds_team_tables_and_preserves_projects(tmp_path):
     } <= tables
     assert preserved == ("Legacy team migration project",)
     assert violations == []
-
