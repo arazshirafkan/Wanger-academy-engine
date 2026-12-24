@@ -391,9 +391,7 @@ class EconomyStore:
                 (_stamp(), workspace_id, stale_before),
             )
             plan = self._ensure_plan(db, workspace_id)
-            allowance_seconds = (
-                PLANS[plan["plan_id"]]["monthly_render_minutes"] * 60
-            )
+            allowance_seconds = PLANS[plan["plan_id"]]["monthly_render_minutes"] * 60
             used = db.execute(
                 """SELECT COALESCE(SUM(quantity),0) AS seconds
                 FROM economy_events WHERE workspace_id=? AND month=?
