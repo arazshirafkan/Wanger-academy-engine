@@ -173,7 +173,10 @@ class EconomyStore:
                     COALESCE(
                         SUM(CASE WHEN status='completed' THEN cost_micros ELSE 0 END),0
                     )
-                        AS estimated_cost_micros
+                        AS estimated_cost_micros,
+                    COALESCE(SUM(CASE WHEN event_type='processing'
+                        AND category='render' AND status IN ('reserved','completed')
+                        THEN quantity ELSE 0 END),0) AS render_seconds_used
                 FROM economy_events WHERE workspace_id=? AND month=?""",
                 (workspace_id, month),
             ).fetchone()
@@ -201,6 +204,15 @@ class EconomyStore:
                 "ai_credits_used": used,
                 "ai_credits_remaining": max(0, definition["monthly_ai_credits"] - used),
                 "processing_seconds": int(totals["processing_seconds"]),
+                "render_seconds_used": int(totals["render_seconds_used"]),
+                "render_minutes_used": math.ceil(
+                    int(totals["render_seconds_used"]) / 60
+                ),
+                "render_minutes_remaining": max(
+                    0,
+                    definition["monthly_render_minutes"]
+                    - math.ceil(int(totals["render_seconds_used"]) / 60),
+                ),
                 "estimated_cost_usd": round(
                     int(totals["estimated_cost_micros"]) / 1_000_000, 6
                 ),
@@ -351,6 +363,58 @@ class EconomyStore:
             db.execute(
                 """UPDATE economy_events SET status='released',credits=0,updated_at=?
                 WHERE event_id=? AND event_type='ai_credit' AND status='reserved'""",
+                (_stamp(), event_id),
+            )
+
+    def reserve_render_minutes(self, workspace_id: str, seconds: int) -> str:
+        """Reserve estimated output duration against the workspace monthly quota."""
+        workspace_id = self._workspace(workspace_id)
+        if type(seconds) is not int or seconds < 1:
+            raise EconomyError("render duration must be a positive integer")
+        event_id = str(uuid4())
+        month = _month()
+        now = _stamp()
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            plan = self._ensure_plan(db, workspace_id)
+            allowance_seconds = (
+                PLANS[plan["plan_id"]]["monthly_render_minutes"] * 60
+            )
+            used = db.execute(
+                """SELECT COALESCE(SUM(quantity),0) AS seconds
+                FROM economy_events WHERE workspace_id=? AND month=?
+                AND event_type='processing' AND category='render'
+                AND status IN ('reserved','completed')""",
+                (workspace_id, month),
+            ).fetchone()["seconds"]
+            if int(used) + seconds > allowance_seconds:
+                raise EconomyError("monthly render-minute allowance exceeded")
+            db.execute(
+                """INSERT INTO economy_events
+                (event_id,workspace_id,event_type,category,quantity,credits,cost_micros,
+                 status,month,metadata_json,created_at,updated_at)
+                VALUES (?,?,'processing','render',?,0,0,'reserved',?,'{}',?,?)""",
+                (event_id, workspace_id, seconds, month, now, now),
+            )
+        return event_id
+
+    def complete_render_minutes(self, event_id: str) -> None:
+        with self._connect() as db:
+            cursor = db.execute(
+                """UPDATE economy_events SET status='completed',updated_at=?
+                WHERE event_id=? AND event_type='processing' AND category='render'
+                AND status='reserved'""",
+                (_stamp(), event_id),
+            )
+            if cursor.rowcount != 1:
+                raise EconomyError("render-minute reservation is not active")
+
+    def release_render_minutes(self, event_id: str) -> None:
+        with self._connect() as db:
+            db.execute(
+                """UPDATE economy_events SET status='released',updated_at=?
+                WHERE event_id=? AND event_type='processing' AND category='render'
+                AND status='reserved'""",
                 (_stamp(), event_id),
             )
 
