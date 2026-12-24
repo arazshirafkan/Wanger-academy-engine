@@ -359,8 +359,18 @@ class DistributionStore:
                    (schedule_id, workspace_id, project_id, channel_id, version_id,
                     scheduled_at, timezone, status, approved_by, created_at, updated_at)
                    VALUES(?,?,?,?,?,?,?,'scheduled',?,?,?)""",
-                (schedule_id, workspace_id, project_id, channel_id, version_id,
-                 scheduled_at, timezone, approved_by.strip(), now, now),
+                (
+                    schedule_id,
+                    workspace_id,
+                    project_id,
+                    channel_id,
+                    version_id,
+                    scheduled_at,
+                    timezone,
+                    approved_by.strip(),
+                    now,
+                    now,
+                ),
             )
             row = db.execute(
                 "SELECT * FROM distribution_schedules WHERE schedule_id=?",
