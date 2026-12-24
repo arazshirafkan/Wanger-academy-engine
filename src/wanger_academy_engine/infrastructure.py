@@ -1180,9 +1180,11 @@ class JobWorker:
             return False
         handler = self.handlers.get(job["queue_name"])
         if handler is None:
-            self.queue.fail(
+            terminal = self.queue.fail(
                 job["job_id"], self.worker_id, "no handler registered for queue"
             )
+            if terminal and self.on_terminal_failure is not None:
+                self.on_terminal_failure(job["payload"])
             return True
         try:
             handler(job["payload"])
