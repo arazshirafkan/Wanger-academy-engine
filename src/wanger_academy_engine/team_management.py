@@ -520,11 +520,13 @@ class TeamStore:
     ) -> None:
         with self._connect() as db:
             row = db.execute(
-                "SELECT script_id FROM script_comments WHERE comment_id=? AND workspace_id=?",
+                "SELECT script_id,resolved_at FROM script_comments WHERE comment_id=? AND workspace_id=?",
                 (comment_id, workspace_id),
             ).fetchone()
             if row is None:
                 raise LookupError("Script comment not found")
+            if row["resolved_at"] is not None:
+                raise TeamError("Script comment is already resolved")
             db.execute(
                 "UPDATE script_comments SET resolved_at=?,resolved_by=? "
                 "WHERE comment_id=? AND resolved_at IS NULL",
