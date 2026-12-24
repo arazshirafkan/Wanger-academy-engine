@@ -10,7 +10,7 @@ intentionally separate from the project domain schema and uses
 |---|---:|---:|---:|
 | Monthly AI credits | 100 | 1,000 | 5,000 |
 | Projects per workspace | 3 | 25 | 100 |
-| Workspace members | 1 | 1 | 10 |
+| Workspace members | 3 | 5 | 10 |
 | Render output allowance | 60 min | 600 min | 3,000 min |
 
 These are initial product defaults, not researched market prices or a promise
