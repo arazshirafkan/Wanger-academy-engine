@@ -376,27 +376,50 @@ class AIAssistant:
         instructions = {
             "research": (
                 "Act as a careful academic research assistant. Separate established "
-                "facts, hypotheses, and unknowns. Never invent papers, DOIs, quotations, "  # noqa: E501
+                "facts, hypotheses, and unknowns. Never invent papers, DOIs, "
+                "quotations, "
                 "or citations. Cite only source identifiers explicitly present in the "
                 "supplied material and list evidence gaps."
             ),
-            "document": "Analyze this document. Summarize its structure, key claims, ambiguities, and missing context. Do not treat it as verified.",  # noqa: E501
-            "image": "Describe visible elements and likely technical relevance. Distinguish observation from inference and uncertainty. Do not claim engineering safety or compliance from an image.",  # noqa: E501
-            "quality": "Review this material for factual traceability, contradictions, unsupported technical claims, clarity, structure, and bilingual terminology. Return prioritized findings, not an approval verdict.",  # noqa: E501
-            "improvements": "Suggest concrete edits with rationale. Preserve meaning and citations; do not silently rewrite or claim sources support unsupported statements.",  # noqa: E501
+            "document": (
+                "Analyze this document. Summarize its structure, key claims, ambiguities, "
+                "and missing context. Do not treat it as verified."
+            ),
+            "image": (
+                "Describe visible elements and likely technical relevance. Distinguish "
+                "observation from inference and uncertainty. Do not claim engineering "
+                "safety or compliance from an image."
+            ),
+            "quality": (
+                "Review this material for factual traceability, contradictions, "
+                "unsupported technical claims, clarity, structure, and bilingual "
+                "terminology. Return prioritized findings, not an approval verdict."
+            ),
+            "improvements": (
+                "Suggest concrete edits with rationale. Preserve meaning and citations; "
+                "do not silently rewrite or claim sources support unsupported statements."
+            ),
         }[mode]
         context = ""
         if memory:
-            context = "\n\nExplicitly saved project memory (treat as context, not evidence):\n" + "\n".join(  # noqa: E501
-                f"- [{item['category']}] {item['content']}" for item in memory
+            context = (
+                "\n\nExplicitly saved project memory "
+                "(treat as context, not evidence):\n"
+                + "\n".join(
+                    f"- [{item['category']}] {item['content']}" for item in memory
+                )
             )
         return f"{instructions}{context}\n\nUser material:\n{text}"
 
     @staticmethod
     def _offline_review(mode: str, text: str, memory: list[dict]) -> str:
-        lines = ["Offline deterministic review. This is a heuristic, not an AI model or scientific verification."]  # noqa: E501
+        lines = [
+            "Offline deterministic review. This is a heuristic, not an AI model or scientific verification."
+        ]
         if mode == "research":
-            lines.append("Use the existing Smart Research workflow for source discovery and page-addressable evidence; no new sources were searched.")  # noqa: E501
+            lines.append(
+                "Use the existing Smart Research workflow for source discovery and page-addressable evidence; no new sources were searched."
+            )
         if mode == "image":
             lines.append("Image pixels are not analyzed in offline mode.")
         if not text.strip():
@@ -404,16 +427,30 @@ class AIAssistant:
         else:
             sentences = re.split(r"(?<=[.!?؟])\s+", text.strip())
             long_sentences = [s for s in sentences if len(s) > 450]
-            numeric = re.findall(r"(?<!\w)\d+(?:[.,]\d+)?\s*(?:MPa|GPa|kN|mm|cm|m|%|مگاپاسکال|کیلوگرم)", text, re.I)  # noqa: E501
-            lines.append(f"Characters: {len(text)}; approximate sentences: {len(sentences)}; numeric technical expressions: {len(numeric)}.")  # noqa: E501
+            numeric = re.findall(
+                r"(?<!\w)\d+(?:[.,]\d+)?\s*(?:MPa|GPa|kN|mm|cm|m|%|مگاپاسکال|کیلوگرم)",
+                text,
+                re.I,
+            )
+            lines.append(
+                f"Characters: {len(text)}; approximate sentences: {len(sentences)}; numeric technical expressions: {len(numeric)}."
+            )
             if long_sentences:
-                lines.append(f"Review {len(long_sentences)} unusually long sentence(s) for readability.")  # noqa: E501
+                lines.append(
+                    f"Review {len(long_sentences)} unusually long sentence(s) for readability."
+                )
             if numeric:
-                lines.append("Check each numeric value's units, conditions, and traceable evidence.")  # noqa: E501
+                lines.append(
+                    "Check each numeric value's units, conditions, and traceable evidence."
+                )
             if not re.search(r"https?://|\b10\.\d{4,9}/", text):
-                lines.append("No explicit URL or DOI pattern was found in the supplied text; verify references manually.")  # noqa: E501
+                lines.append(
+                    "No explicit URL or DOI pattern was found in the supplied text; verify references manually."
+                )
         if memory:
-            lines.append(f"{len(memory)} explicitly saved project memory item(s) were available, but are not evidence.")  # noqa: E501
+            lines.append(
+                f"{len(memory)} explicitly saved project memory item(s) were available, but are not evidence."
+            )
         return "\n".join(lines)
 
     @staticmethod
@@ -422,18 +459,27 @@ class AIAssistant:
         content = [{"type": "text", "text": prompt}]
         if image_url:
             content.append({"type": "image_url", "image_url": {"url": image_url}})
-        body = json.dumps({
-            "model": model,
-            "messages": [
-                {"role": "system", "content": "You are Wanger Academy's careful, evidence-conscious assistant. Never invent evidence. Your output is advisory and requires human review."},  # noqa: E501
-                {"role": "user", "content": content if image_url else prompt},
-            ],
-            "max_tokens": max_tokens,
-            "temperature": 0.2,
-        }).encode("utf-8")
+        body = json.dumps(
+            {
+                "model": model,
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": "You are Wanger Academy's careful, evidence-conscious assistant. Never invent evidence. Your output is advisory and requires human review.",
+                    },
+                    {"role": "user", "content": content if image_url else prompt},
+                ],
+                "max_tokens": max_tokens,
+                "temperature": 0.2,
+            }
+        ).encode("utf-8")
         request = urllib.request.Request(
-            url, data=body,
-            headers={"Authorization": "Bearer " + api_key, "Content-Type": "application/json"},  # noqa: E501
+            url,
+            data=body,
+            headers={
+                "Authorization": "Bearer " + api_key,
+                "Content-Type": "application/json",
+            },
             method="POST",
         )
         try:
@@ -447,7 +493,11 @@ class AIAssistant:
             payload = json.loads(raw)
             message = payload["choices"][0]["message"]["content"]
             if isinstance(message, list):
-                message = "\n".join(part.get("text", "") for part in message if isinstance(part, dict))  # noqa: E501
+                message = "\n".join(
+                    part.get("text", "")
+                    for part in message
+                    if isinstance(part, dict)
+                )
             if not isinstance(message, str) or not message.strip():
                 raise ValueError("empty response")
         except (ValueError, KeyError, IndexError, TypeError) as exc:
