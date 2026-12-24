@@ -225,7 +225,7 @@ async function renderTeam(c){
  html+=panel(lang==="fa"?"تاریخچه فعالیت اعضا":"Team activity history",'<div id="team-activity" class="project-list"></div>');
  c.innerHTML=html;
  $("#team-workspace").onchange=()=>{activeWorkspace=$("#team-workspace").value;selectedProject=null;render()};
- if(canManage)$("#workspace-create").onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target);try{await api("/api/team/workspaces",{method:"POST",body:JSON.stringify({name:fd.get("name")})});render()}catch(error){showToast(error.message)}};
+ if(canManage)$("#workspace-create").onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target);try{const created=await api("/api/team/workspaces",{method:"POST",body:JSON.stringify({name:fd.get("name")})});activeWorkspace=created.workspace_id;selectedProject=null;render()}catch(error){showToast(error.message)}};
  const members=await api("/api/team/members");
  $("#team-members").innerHTML=(members.members||[]).map(m=>'<article class="project"><div><strong>'+esc(m.email||m.user_id)+'</strong><div class="muted">'+esc(m.role)+' · '+esc(m.joined_at)+'</div></div>'+(canManage&&m.role!=="owner"?'<div class="toolbar"><select data-member-role="'+esc(m.user_id)+'"><option value="admin" '+(m.role==="admin"?"selected":"")+'>Admin</option><option value="editor" '+(m.role==="editor"?"selected":"")+'>Editor</option><option value="reviewer" '+(m.role==="reviewer"?"selected":"")+'>Reviewer</option><option value="viewer" '+(m.role==="viewer"?"selected":"")+'>Viewer</option></select><button data-member-remove="'+esc(m.user_id)+'">'+(lang==="fa"?"حذف":"Remove")+'</button></div>':'')+'</article>').join("")||'<p class="empty">'+t("empty")+'</p>';
  document.querySelectorAll("[data-member-role]").forEach(el=>el.onchange=async()=>{try{await api("/api/team/members/"+encodeURIComponent(el.dataset.memberRole)+"/role",{method:"PATCH",body:JSON.stringify({role:el.value})});showToast(t("save"))}catch(error){showToast(error.message);render()}});
@@ -233,6 +233,8 @@ async function renderTeam(c){
  if(canManage)$("#team-invite").onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target);try{const result=await api("/api/team/invitations",{method:"POST",body:JSON.stringify({email:fd.get("email"),role:fd.get("role")})});const link=location.origin+location.pathname+"?invite="+encodeURIComponent(result.token);$("#invite-result").innerHTML='<strong>'+(lang==="fa"?"لینک دعوت (۷ روز اعتبار)":"Invitation link (valid 7 days)")+'</strong><input id="invite-link" readonly value="'+esc(link)+'"><button type="button" id="copy-invite">'+(lang==="fa"?"کپی لینک":"Copy link")+'</button><small class="muted">'+(lang==="fa"?"ارسال ایمیل خودکار فعال نیست؛ لینک را برای کاربر بفرستید.":"Email delivery is not configured; send this link to the invitee.")+'</small>';$("#copy-invite").onclick=()=>navigator.clipboard.writeText(link);e.target.reset()}catch(error){showToast(error.message)}};
  async function loadCollaboration(){
   const projectId=$("#collab-project").value;
+  if(!projectId){$("#collab-content").innerHTML='<p class="empty">'+t("empty")+'</p>';$("#approval-content").innerHTML='<p class="empty">'+t("empty")+'</p>';return}
+  selectedProject=projectId;
   const ws=await api("/api/projects/"+projectId+"/workspace");
   const scripts=ws.scripts||[];
   const approvals=await api("/api/projects/"+projectId+"/approvals");
