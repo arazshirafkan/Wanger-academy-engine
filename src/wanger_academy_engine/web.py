@@ -638,6 +638,12 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             project_id = None
             if len(parts) >= 3 and parts[0] == "api" and parts[1] == "projects":
                 project_id = parts[2]
+            elif len(parts) >= 4 and parts[:3] == ["api", "files", "projects"]:
+                project_id = parts[3]
+            elif len(parts) >= 4 and parts[:3] == ["api", "documents", "files"]:
+                project_id = team_store.managed_document_project(parts[3])
+                if project_id is None:
+                    return Response(status_code=404, content="Document not found")
             elif len(parts) >= 3 and parts[0] == "api":
                 resource_kinds = {
                     "documents": "document",
@@ -649,9 +655,11 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                     "assets": "asset",
                     "narration": "track",
                     "plans": "plan",
+                    "tasks": "task",
+                    "blockers": "blocker",
                 }
                 kind = resource_kinds.get(parts[1])
-                if kind and parts[2] != "files":
+                if kind:
                     project_id = team_store.project_for_resource(kind, parts[2])
                     if project_id is None:
                         return Response(status_code=404, content="Resource not found")
@@ -659,22 +667,20 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 assigned_workspace = team_store.project_workspace(project_id)
                 if assigned_workspace != workspace_id:
                     return Response(status_code=404, content="Project not found")
+                request.state.project_id = project_id
         try:
             result = await call_next(request)
             if (
                 result.status_code < 400
                 and request.method in {"POST", "PUT", "PATCH", "DELETE"}
-                and path.startswith("/api/projects/")
-                and getattr(request.state, "workspace_id", None)
+                and getattr(request.state, "project_id", None)
             ):
-                parts = path.strip("/").split("/")
-                entity_id = parts[2] if len(parts) > 2 else None
                 team_store.record_activity(
                     request.state.workspace_id,
                     request.state.account["user_id"],
                     "project_content_changed",
                     "project",
-                    entity_id,
+                    request.state.project_id,
                     {"method": request.method, "path": path},
                 )
             return result
