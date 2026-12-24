@@ -22,7 +22,8 @@ Bilingual TTS audio generation is now available through an optional provider ada
 
 Multi-platform distribution now includes project-scoped YouTube, website, and social destination channels; immutable channel-specific content versions; timezone-aware release scheduling; and downloadable review bundles. Live YouTube uploads continue through the existing approval-gated uploader. Website and other social destinations currently export deploy/manual-publish packages; remote deployment and social API dispatch require their own provider credentials and adapters. See the [multi-platform distribution guide](docs/architecture/multiplatform-distribution.md).
 
-Workspace product economics now includes Free, Professional, and Team entitlements; project/member limits; monthly AI credits; provider-cost estimates; processing-cost entries; and workspace-scoped financial reports. Paid prices and payment processing are intentionally not configured: upgrade requests remain pending until an operator makes a separate commercial/payment decision. See the [product plans and economics guide](docs/architecture/product-economics.md). Use `wanger infra backup-bundle backup.zip` and
+Workspace product economics now includes Free, Professional, and Team entitlements; project/member limits; monthly AI credits; monthly render-minute reservations; provider-cost estimates;
+processing-cost entries; and workspace-scoped financial reports. Paid prices and payment processing are intentionally not configured: upgrade requests remain pending until an operator makes a separate commercial/payment decision. See the [product plans and economics guide](docs/architecture/product-economics.md). Use `wanger infra backup-bundle backup.zip` and
 `wanger infra restore-bundle backup.zip --safety-backup before.zip` to preserve
 the domain database and all recognized SQLite sidecars together; external media
 files and secrets still require separate backup handling.
