@@ -446,6 +446,7 @@ def test_project_ai_routes_require_authentication(tmp_path):
     from wanger_academy_engine.web import create_app
 
     client = TestClient(create_app(tmp_path / "ai-auth.sqlite"))
-    assert client.get(
-        "/api/projects/00000000-0000-0000-0000-000000000000/ai"
-    ).status_code == 401
+    assert (
+        client.get("/api/projects/00000000-0000-0000-0000-000000000000/ai").status_code
+        == 401
+    )
