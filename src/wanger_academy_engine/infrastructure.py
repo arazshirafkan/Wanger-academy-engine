@@ -691,9 +691,7 @@ class DatabaseBackup:
                         if name == bundle_base_name
                         else target.name + name[len(bundle_base_name) :]
                     )
-                    staged.append(
-                        (staged_file, target.parent / destination_name)
-                    )
+                    staged.append((staged_file, target.parent / destination_name))
                 restored_names = {destination.name for _, destination in staged}
                 for suffix in cls.SIDECAR_SUFFIXES:
                     stale_sidecar = target.with_name(target.name + suffix)
