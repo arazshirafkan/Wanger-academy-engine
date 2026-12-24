@@ -1,6 +1,6 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–23 implemented and merged to main  
+**Roadmap status:** Phases 0–23 implemented and merged to main; Phase 24 implementation is in review  
 **Current schema:** v21  
 **Current implementation baseline:** main after Phase 23 multi-platform distribution  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
@@ -659,3 +659,28 @@ The optional remote provider, real billing, and vision quality require operator 
   must be included in backup/restore.
 
 See [Multi-platform Distribution](architecture/multiplatform-distribution.md).
+
+
+## Phase 24: Plans and product economics
+
+**Implementation status: feature branch; CI and owner review pending.**
+
+- Workspace plans: Free, Professional, and Team with explicit monthly AI-credit,
+  project, member, and render-output entitlements.
+- Free is the default for every new workspace. Pro/Team upgrade requests are
+  recorded as pending and do not activate paid entitlements.
+- Project creation and team invitations enforce the configured plan caps.
+- Remote AI requests reserve monthly workspace credits before provider execution;
+  successful calls settle against actual token usage and failures release the
+  reservation. Offline deterministic assistance remains free.
+- Existing provider request/token/cost budgets remain a second independent guard.
+- Processing events can record duration and operator-supplied estimated cost.
+- Workspace-scoped monthly financial reports group costs by processing category,
+  distinguish unpriced AI events from zero-cost events, and use estimated USD.
+- The economy ledger is isolated in a `.economy.sqlite3` sidecar.
+
+Paid prices, payment collection, invoices, taxes, subscription renewal, and
+refunds are not implemented. Render-minute entitlements are exposed but worker-
+side reservation/settlement still needs measured render lifecycle events. The
+sidecar must be included in operational backup/restore. See
+[Product Plans and Economics](architecture/product-economics.md).
