@@ -460,6 +460,15 @@ class TeamStore:
             self._event(db, workspace_id, actor, event_type,
                         entity_type, entity_id, details)
 
+    def render_job_ids(self, workspace_id: str) -> set[str]:
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT entity_id FROM team_activity WHERE workspace_id=? "
+                "AND event_type='render_job_queued' AND entity_id IS NOT NULL",
+                (workspace_id,),
+            ).fetchall()
+        return {row["entity_id"] for row in rows}
+
     def activity(self, workspace_id: str, limit: int = 100) -> list[dict]:
         bounded = max(1, min(int(limit), 200))
         with self._connect() as db:
