@@ -171,8 +171,14 @@ class DistributionStore:
         return [self._channel(row) for row in rows]
 
     def add_channel(
-        self, workspace_id: str, project_id: str, *, platform: str, name: str,
-        external_id: str | None = None, settings: dict | None = None,
+        self,
+        workspace_id: str,
+        project_id: str,
+        *,
+        platform: str,
+        name: str,
+        external_id: str | None = None,
+        settings: dict | None = None,
     ) -> dict:
         if platform not in PLATFORMS:
             raise DistributionError("unsupported distribution platform")
@@ -186,7 +192,11 @@ class DistributionStore:
         if not isinstance(settings, dict) or len(_json(settings)) > 12000:
             raise DistributionError("channel settings must be a small JSON object")
         forbidden = {
-            "access_token", "refresh_token", "api_key", "client_secret", "password"
+            "access_token",
+            "refresh_token",
+            "api_key",
+            "client_secret",
+            "password",
         }
         if any(str(key).lower() in forbidden for key in settings):
             raise DistributionError(
@@ -200,8 +210,16 @@ class DistributionStore:
                        (channel_id, workspace_id, project_id, platform, name,
                         external_id, settings_json, created_at)
                        VALUES(?,?,?,?,?,?,?,?)""",
-                    (channel_id, workspace_id, project_id, platform, name.strip(),
-                     external_id, _json(settings), _now()),
+                    (
+                        channel_id,
+                        workspace_id,
+                        project_id,
+                        platform,
+                        name.strip(),
+                        external_id,
+                        _json(settings),
+                        _now(),
+                    ),
                 )
             except sqlite3.IntegrityError as exc:
                 raise DistributionError(
@@ -213,9 +231,17 @@ class DistributionStore:
         return self._channel(row)
 
     def create_version(
-        self, workspace_id: str, project_id: str, channel_id: str, *,
-        content_key: str, title: str, body: str, description: str = "",
-        metadata: dict | None = None, created_by: str,
+        self,
+        workspace_id: str,
+        project_id: str,
+        channel_id: str,
+        *,
+        content_key: str,
+        title: str,
+        body: str,
+        description: str = "",
+        metadata: dict | None = None,
+        created_by: str,
     ) -> dict:
         if (
             not isinstance(content_key, str)
@@ -367,7 +393,11 @@ class DistributionStore:
         return self._schedule(result)
 
     def record_published(
-        self, workspace_id: str, project_id: str, schedule_id: str, *,
+        self,
+        workspace_id: str,
+        project_id: str,
+        schedule_id: str,
+        *,
         external_url: str,
     ) -> dict:
         if (
