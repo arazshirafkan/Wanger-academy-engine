@@ -209,7 +209,7 @@ class AIAssistant:
         with self._connect() as db:
             db.execute(
                 """INSERT INTO project_ai_memory
-                (memory_id,workspace_id,project_id,category,content,created_by,created_at)  # noqa: E501
+                (memory_id, workspace_id, project_id, category, content,\n                 created_by, created_at)
                 VALUES (?,?,?,?,?,?,?)""",
                 (memory_id, workspace_id, project_id, category, content.strip(), created_by, _utc()),  # noqa: E501
             )
