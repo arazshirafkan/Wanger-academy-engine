@@ -659,7 +659,9 @@ class DatabaseBackup:
                             f"backup bundle checksum failed: {name}"
                         )
                     with closing(sqlite3.connect(staged_file)) as check:
-                        integrity = check.execute("PRAGMA integrity_check").fetchone()[0]
+                        integrity = check.execute(
+                            "PRAGMA integrity_check"
+                        ).fetchone()[0]
                         if integrity != "ok":
                             raise InfrastructureError(
                                 f"backup bundle database is corrupt: {name}"
