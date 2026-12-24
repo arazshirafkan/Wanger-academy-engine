@@ -256,7 +256,7 @@ async function renderTeam(c){
  $("#collab-project").onchange=loadCollaboration;
  await loadCollaboration();
  const activity=await api("/api/team/activity?limit=100");
- $("#team-activity").innerHTML=(activity.events||[]).map(event=>'<article class="project"><div><strong>'+esc(event.event_type)+' · '+esc(event.entity_type)+'</strong><div class="muted">'+esc(event.actor_user_id||"system")+' · '+esc(event.occurred_at)+'</div><small>'+esc(JSON.stringify(event.details))+'</small></div></article>').join("")||'<p class="empty">'+t("empty")+'</p>';
+ $("#team-activity").innerHTML=(activity.events||[]).map(event=>'<article class="project"><div><strong>'+esc(event.event_type)+' · '+esc(event.entity_type)+'</strong><div class="muted">'+esc(event.actor_email||event.actor_user_id||"system")+' · '+esc(event.occurred_at)+'</div><small>'+esc(JSON.stringify(event.details))+'</small></div></article>').join("")||'<p class="empty">'+t("empty")+'</p>';
 }
 async function renderSettings(c){
  const s=await api("/api/settings");
