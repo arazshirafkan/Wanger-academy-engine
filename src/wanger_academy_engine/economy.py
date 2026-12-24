@@ -160,6 +160,13 @@ class EconomyStore:
         workspace_id = self._workspace(workspace_id)
         month = _month()
         with self._connect() as db:
+            stale_before = _stamp(_now() - timedelta(hours=2))
+            db.execute(
+                """UPDATE economy_events SET status='released',credits=0,updated_at=?
+                WHERE workspace_id=? AND status='reserved' AND updated_at<?
+                AND event_type IN ('ai_credit','processing')""",
+                (_stamp(), workspace_id, stale_before),
+            )
             plan = self._ensure_plan(db, workspace_id)
             totals = db.execute(
                 """SELECT
