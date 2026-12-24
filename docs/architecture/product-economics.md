@@ -61,9 +61,10 @@ invoices, tax records, accounting statements, or payment transactions.
   refunds, or real-money charge is connected.
 - No paid plan activates merely because a user requested an upgrade.
 - No paid hosted model or service is enabled by default.
-- Render output-minute entitlements are exposed in the plan contract, but
-  automated worker-side reservation/settlement still requires the render
-  worker lifecycle to emit measured output-duration events.
+- Authenticated render enqueue reserves the manifest's declared output duration
+  against the workspace's monthly render allowance. Successful worker execution
+  settles the reservation; failed jobs release it, and abandoned reservations
+  expire after two hours.
 - Existing runtime provider budgets remain independent and should not be
   removed; plan credits are the customer-facing entitlement layer.
 
