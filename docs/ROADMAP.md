@@ -596,3 +596,20 @@ pass. See [Editing Studio architecture](architecture/editing-studio.md).
 
 See [Team Workspaces architecture](architecture/team-workspaces.md).
 
+## Phase 21: Templates and configurable workflows
+
+**Status: implemented on `feat/phase-21-templates-workflows`; pending CI and merge.**
+
+- Built-in architecture documentary, civil-engineering documentary, and educational explainer templates.
+- Each template carries a document-section outline, a recommended production workflow, and channel defaults.
+- Workspace-scoped custom templates with validated names, categories, section outlines, workflow stages, and channel settings.
+- Apply a template to a project as a versioned-in-place configuration snapshot; project data and existing documents are not overwritten.
+- Generate a real content document with pre-populated section headings from the applied template.
+- Per-project channel settings for platform, language, audience, tone, target duration, cadence, visibility, and branding notes.
+- Per-project configurable workflow stages with ordered transitions, guarded completion, and reopening rules.
+- Template catalogues and project configuration are stored in a dedicated SQLite sidecar; schema v21 and existing project rows remain unchanged.
+- All project endpoints inherit the authenticated workspace/project isolation checks. Custom template creation is restricted to workspace managers.
+- Applying a template again intentionally resets that project's workflow progress and channel settings; the UI warns before doing so.
+
+See [Templates and Configurable Workflows](architecture/templates-and-workflows.md).
+

@@ -79,6 +79,7 @@ from wanger_academy_engine.services import (
 )
 from wanger_academy_engine.storage import default_database_path
 from wanger_academy_engine.team_management import TeamError, TeamStore
+from wanger_academy_engine.templates import TemplateError, TemplateStore
 from wanger_academy_engine.visual_generation import (
     ComfyUIProvider,
     VisualGenerationError,
@@ -446,6 +447,43 @@ class ProjectUpdate(BaseModel):
     status: ProjectStatus | None = None
 
 
+
+class TemplateCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=120)
+    category: str = Field(pattern="^(architecture|civil|education|general)$")
+    description: str = Field(default="", max_length=2000)
+    document_sections: list[str] = Field(min_length=1, max_length=30)
+    workflow_stages: list[dict[str, str]] = Field(min_length=2, max_length=20)
+    channel_defaults: dict[str, str | int] = Field(default_factory=dict)
+
+
+class TemplateDocumentCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(min_length=1, max_length=300)
+    language: str = Field(default="en", pattern="^(fa|en)$")
+
+
+class TemplateApply(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    template_id: str = Field(min_length=1, max_length=100)
+
+
+class ChannelSettingsUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    settings: dict[str, str | int]
+
+
+class WorkflowStageUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: str = Field(pattern="^(pending|in_progress|complete|blocked)$")
+
+
 def _project_json(
     project: DocumentaryProject, progress_percent: int = 0
 ) -> dict[str, object]:
@@ -527,6 +565,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         domain_database.with_name(domain_database.name + ".identity.sqlite3")
     )
     team_store = TeamStore(domain_database)
+    template_store = TemplateStore(
+        domain_database.with_name(domain_database.name + ".templates.sqlite3")
+    )
     legacy_projects = [
         str(item.project_id)
         for archived in (False, True)
@@ -796,6 +837,100 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             request.state.workspace_id, request.state.account["user_id"], capability
         ):
             raise HTTPException(status_code=403, detail="Workspace permission denied")
+
+
+    @app.get("/api/templates")
+    def list_project_templates(request: Request):
+        return {"templates": template_store.list_templates(request.state.workspace_id)}
+
+    @app.post("/api/templates", status_code=201)
+    def create_project_template(payload: TemplateCreate, request: Request):
+        _team_require(request, "manage_team")
+        try:
+            return template_store.create_template(
+                request.state.workspace_id, payload.model_dump()
+            )
+        except TemplateError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.get("/api/projects/{project_id}/template")
+    def get_project_template(project_id: UUID, request: Request):
+        try:
+            return template_store.project_config(
+                request.state.workspace_id, str(project_id)
+            )
+        except TemplateError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.post("/api/projects/{project_id}/template/document", status_code=201)
+    def create_document_from_template(
+        project_id: UUID, payload: TemplateDocumentCreate, request: Request
+    ):
+        try:
+            config = template_store.project_config(
+                request.state.workspace_id, str(project_id)
+            )
+        except TemplateError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        document = citation_service.create_document(
+            project_id, payload.title, language=payload.language
+        )
+        used_keys = set()
+        sections = []
+        for index, title in enumerate(config["template"]["document_sections"]):
+            key = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:70]
+            key = key or f"section-{index + 1}"
+            if key in used_keys:
+                key = f"{key}-{index + 1}"
+            used_keys.add(key)
+            section = citation_service.add_section(
+                document.document_id, key, title, position=index
+            )
+            sections.append({
+                "id": str(section.section_id), "key": section.section_key,
+                "title": section.title, "position": section.position,
+            })
+        return {
+            "document_id": str(document.document_id),
+            "project_id": str(project_id), "title": document.title,
+            "language": document.language, "sections": sections,
+        }
+
+    @app.post("/api/projects/{project_id}/template", status_code=200)
+    def apply_project_template(
+        project_id: UUID, payload: TemplateApply, request: Request
+    ):
+        try:
+            return template_store.apply_template(
+                request.state.workspace_id, str(project_id), payload.template_id
+            )
+        except TemplateError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.patch("/api/projects/{project_id}/channel-settings")
+    def update_project_channel_settings(
+        project_id: UUID, payload: ChannelSettingsUpdate, request: Request
+    ):
+        try:
+            return template_store.update_channel(
+                request.state.workspace_id, str(project_id), payload.settings
+            )
+        except TemplateError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.patch("/api/projects/{project_id}/workflow/{stage_key}")
+    def update_project_workflow_stage(
+        project_id: UUID,
+        stage_key: str,
+        payload: WorkflowStageUpdate,
+        request: Request,
+    ):
+        try:
+            return template_store.transition_stage(
+                request.state.workspace_id, str(project_id), stage_key, payload.status
+            )
+        except TemplateError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     @app.get("/api/team/workspaces")
     def list_team_workspaces(request: Request):
