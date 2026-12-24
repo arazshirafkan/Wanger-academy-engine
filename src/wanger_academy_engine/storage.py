@@ -2603,6 +2603,50 @@ def _migrate_v20_to_v21(connection: sqlite3.Connection) -> None:
         )
         """,
         "CREATE INDEX idx_stage_approvals ON stage_approvals(project_id,stage_type,created_at DESC)",
+        """
+        CREATE TRIGGER team_activity_no_update
+        BEFORE UPDATE ON team_activity
+        BEGIN
+            SELECT RAISE(ABORT, 'team activity is append-only');
+        END
+        """,
+        """
+        CREATE TRIGGER team_activity_no_delete
+        BEFORE DELETE ON team_activity
+        BEGIN
+            SELECT RAISE(ABORT, 'team activity is append-only');
+        END
+        """,
+        """
+        CREATE TRIGGER stage_approvals_no_update
+        BEFORE UPDATE ON stage_approvals
+        BEGIN
+            SELECT RAISE(ABORT, 'stage approvals are append-only');
+        END
+        """,
+        """
+        CREATE TRIGGER stage_approvals_no_delete
+        BEFORE DELETE ON stage_approvals
+        BEGIN
+            SELECT RAISE(ABORT, 'stage approvals are append-only');
+        END
+        """,
+        """
+        CREATE TRIGGER script_comments_content_immutable
+        BEFORE UPDATE OF workspace_id, project_id, script_id, section_id,
+                         author_user_id, body, created_at
+        ON script_comments
+        BEGIN
+            SELECT RAISE(ABORT, 'script comment content is immutable');
+        END
+        """,
+        """
+        CREATE TRIGGER script_comments_no_delete
+        BEFORE DELETE ON script_comments
+        BEGIN
+            SELECT RAISE(ABORT, 'script comments are retained for audit');
+        END
+        """,
     )
     for statement in statements:
         connection.execute(statement)
