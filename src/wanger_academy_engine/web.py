@@ -1074,6 +1074,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             member["user_id"]
             for member in team_store.list_members(request.state.workspace_id)
         }
+        member_ids.add(request.state.account["user_id"])
         plan = economy_store.summary(request.state.workspace_id)
         reserved_seats = len(member_ids) + team_store.count_pending_invitations(
             request.state.workspace_id
