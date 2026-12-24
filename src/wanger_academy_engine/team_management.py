@@ -389,6 +389,48 @@ class TeamStore:
             ).fetchone()
         return row["workspace_id"] if row else None
 
+    def project_for_resource(self, kind: str, resource_id: str) -> str | None:
+        """Resolve an opaque domain resource ID to its owning project."""
+        queries = {
+            "document": (
+                "SELECT project_id FROM content_documents WHERE document_id=?",
+            ),
+            "section": (
+                "SELECT d.project_id FROM document_sections s "
+                "JOIN content_documents d USING(document_id) WHERE s.section_id=?",
+            ),
+            "revision": (
+                "SELECT d.project_id FROM document_revisions r "
+                "JOIN content_documents d USING(document_id) WHERE r.revision_id=?",
+            ),
+            "script": (
+                "SELECT d.project_id FROM script_drafts s "
+                "JOIN content_documents d USING(document_id) WHERE s.script_id=?",
+            ),
+            "storyboard": (
+                "SELECT project_id FROM visual_storyboards WHERE storyboard_id=?",
+            ),
+            "scene": (
+                "SELECT b.project_id FROM visual_scenes s "
+                "JOIN visual_storyboards b USING(storyboard_id) WHERE s.scene_id=?",
+            ),
+            "asset": (
+                "SELECT project_id FROM visual_assets WHERE asset_id=?",
+            ),
+            "track": (
+                "SELECT project_id FROM narration_tracks WHERE track_id=?",
+            ),
+            "plan": (
+                "SELECT project_id FROM content_plans WHERE plan_id=?",
+            ),
+        }
+        query = queries.get(kind)
+        if query is None:
+            return None
+        with self._connect() as db:
+            row = db.execute(query[0], (resource_id,)).fetchone()
+        return row["project_id"] if row else None
+
     def list_project_ids(self, workspace_id: str) -> list[str]:
         with self._connect() as db:
             rows = db.execute(
