@@ -85,6 +85,7 @@ async function renderMotion(c){
  };
 }
 async function render(){
+ if(new URLSearchParams(location.search).has("invite")){await renderAuth();return}
  document.documentElement.lang=lang;document.documentElement.dir=lang==="fa"?"rtl":"ltr";$("#lang").textContent=lang==="fa"?"EN":"فا";$("#heading").textContent=t(view);
  document.querySelectorAll("nav button").forEach(b=>{b.classList.toggle("active",b.dataset.view===view);b.textContent=t(b.dataset.view)});
  const c=$("#content");
