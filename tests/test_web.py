@@ -560,3 +560,21 @@ def test_workspace_plan_economy_api_and_project_quota(tmp_path):
     report = client.get("/api/economy/financial-report")
     assert report.status_code == 200
     assert report.json()["currency"] == "USD"
+
+
+def test_free_plan_enforces_workspace_member_quota(tmp_path):
+    client = make_client(tmp_path / "economy-members.sqlite")
+    headers = {"origin": "http://testserver"}
+    for email in ("member-two@example.test", "member-three@example.test"):
+        invitation = client.post(
+            "/api/team/invitations",
+            headers=headers,
+            json={"email": email, "role": "editor"},
+        )
+        assert invitation.status_code == 201
+    denied = client.post(
+        "/api/team/invitations",
+        headers=headers,
+        json={"email": "member-four@example.test", "role": "editor"},
+    )
+    assert denied.status_code == 429
