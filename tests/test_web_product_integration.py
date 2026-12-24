@@ -319,7 +319,10 @@ def test_team_workspaces_invites_roles_approvals_and_project_isolation(tmp_path)
 
     activity = reviewer.get("/api/team/activity", headers=team_headers)
     assert activity.status_code == 200
-    assert any(event["event_type"] == "stage_approved" for event in activity.json()["events"])
+    assert any(
+        event["event_type"] == "stage_approved"
+        for event in activity.json()["events"]
+    )
 
     other_workspace = client.post(
         "/api/team/workspaces",
@@ -349,7 +352,8 @@ def test_team_viewer_cannot_mutate_workspace_or_project_data(tmp_path):
     from fastapi.testclient import TestClient
 
     owner = make_client(tmp_path / "team-viewer.sqlite")
-    workspace_id = owner.get("/api/team/workspaces").json()["workspaces"][0]["workspace_id"]
+    workspace = owner.get("/api/team/workspaces").json()["workspaces"][0]
+    workspace_id = workspace["workspace_id"]
     project_id = create_project(owner)
     invitation = owner.post(
         "/api/team/invitations",
