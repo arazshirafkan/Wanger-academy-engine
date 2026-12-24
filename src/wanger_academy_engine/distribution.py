@@ -5,6 +5,7 @@ Websites and other social networks receive deterministic, reviewable export
 bundles until their operator-configured deployment/API adapters are installed.
 No credentials are stored in this catalogue.
 """
+
 from __future__ import annotations
 
 import hashlib
