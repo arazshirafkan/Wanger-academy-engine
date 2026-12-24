@@ -64,7 +64,7 @@ invoices, tax records, accounting statements, or payment transactions.
 - Authenticated render enqueue reserves the manifest's declared output duration
   against the workspace's monthly render allowance. Successful worker execution
   settles the reservation; failed jobs release it, and abandoned reservations
-  expire after two hours.
+  expire after 24 hours.
 - Existing runtime provider budgets remain independent and should not be
   removed; plan credits are the customer-facing entitlement layer.
 
