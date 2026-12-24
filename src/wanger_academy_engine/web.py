@@ -1668,8 +1668,14 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     @app.post("/api/projects", status_code=201)
     def create_project(payload: ProjectCreate, request: Request):
         plan = economy_store.summary(request.state.workspace_id)
-        if len(team_store.list_project_ids(request.state.workspace_id)) >= plan["limits"]["max_projects"]:
-            raise HTTPException(status_code=429, detail="Workspace project limit reached for this plan")
+        if (
+            len(team_store.list_project_ids(request.state.workspace_id))
+            >= plan["limits"]["max_projects"]
+        ): 
+            raise HTTPException(
+                status_code=429,
+                detail="Workspace project limit reached for this plan",
+            )
         try:
             item = projects.create_project(
                 payload.title.strip(),
