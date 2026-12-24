@@ -630,6 +630,13 @@ class DatabaseBackup:
             if len(base_names) != 1:
                 raise InfrastructureError("backup bundle database list is invalid")
             bundle_base_name = base_names[0]
+            if (
+                not bundle_base_name
+                or bundle_base_name in {".", ".."}
+                or "/" in bundle_base_name
+                or "\\" in bundle_base_name
+            ):
+                raise InfrastructureError("backup bundle contains an unsafe filename")
             expected_names = {bundle_base_name}
             expected_names.update(
                 bundle_base_name + suffix for suffix in cls.SIDECAR_SUFFIXES
