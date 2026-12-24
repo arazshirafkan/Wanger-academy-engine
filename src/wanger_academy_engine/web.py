@@ -3203,7 +3203,6 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         )
         return {"job_id": job_id, "status": "queued"}
 
-
     @app.get("/api/projects/{project_id}/ai")
     def ai_status(project_id: str, request: Request):
         assistant = request.app.state.ai_assistant
