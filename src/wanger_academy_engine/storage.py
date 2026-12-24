@@ -2519,23 +2519,26 @@ def _migrate_v18_to_v19(connection: sqlite3.Connection) -> None:
 
 def _migrate_v20_to_v21(connection: sqlite3.Connection) -> None:
     """Add isolated workspaces, team membership, collaboration, and audit history."""
-    connection.executescript(
+    statements = (
         """
         CREATE TABLE workspaces (
             workspace_id TEXT PRIMARY KEY,
             name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 120),
             created_by TEXT NOT NULL,
             created_at TEXT NOT NULL
-        );
+        )
+        """,
+        """
         CREATE TABLE workspace_memberships (
             workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id) ON DELETE CASCADE,
             user_id TEXT NOT NULL,
             role TEXT NOT NULL CHECK(role IN ('owner','admin','editor','reviewer','viewer')),
             joined_at TEXT NOT NULL,
             PRIMARY KEY(workspace_id,user_id)
-        );
-        CREATE INDEX idx_team_members_user
-            ON workspace_memberships(user_id,joined_at);
+        )
+        """,
+        "CREATE INDEX idx_team_members_user ON workspace_memberships(user_id,joined_at)",
+        """
         CREATE TABLE workspace_invitations (
             invitation_id TEXT PRIMARY KEY,
             workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id) ON DELETE CASCADE,
@@ -2547,16 +2550,18 @@ def _migrate_v20_to_v21(connection: sqlite3.Connection) -> None:
             expires_at TEXT NOT NULL,
             accepted_at TEXT,
             revoked_at TEXT
-        );
-        CREATE INDEX idx_team_invites_workspace
-            ON workspace_invitations(workspace_id,created_at DESC);
+        )
+        """,
+        "CREATE INDEX idx_team_invites_workspace ON workspace_invitations(workspace_id,created_at DESC)",
+        """
         CREATE TABLE project_workspaces (
             project_id TEXT PRIMARY KEY REFERENCES projects(project_id) ON DELETE CASCADE,
             workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id) ON DELETE CASCADE,
             added_at TEXT NOT NULL
-        );
-        CREATE INDEX idx_project_workspaces_workspace
-            ON project_workspaces(workspace_id,added_at);
+        )
+        """,
+        "CREATE INDEX idx_project_workspaces_workspace ON project_workspaces(workspace_id,added_at)",
+        """
         CREATE TABLE team_activity (
             event_id INTEGER PRIMARY KEY AUTOINCREMENT,
             workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id) ON DELETE CASCADE,
@@ -2566,9 +2571,10 @@ def _migrate_v20_to_v21(connection: sqlite3.Connection) -> None:
             entity_id TEXT,
             details_json TEXT NOT NULL DEFAULT '{}',
             occurred_at TEXT NOT NULL
-        );
-        CREATE INDEX idx_team_activity_workspace
-            ON team_activity(workspace_id,occurred_at DESC,event_id DESC);
+        )
+        """,
+        "CREATE INDEX idx_team_activity_workspace ON team_activity(workspace_id,occurred_at DESC,event_id DESC)",
+        """
         CREATE TABLE script_comments (
             comment_id TEXT PRIMARY KEY,
             workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id) ON DELETE CASCADE,
@@ -2580,9 +2586,10 @@ def _migrate_v20_to_v21(connection: sqlite3.Connection) -> None:
             resolved_at TEXT,
             resolved_by TEXT,
             created_at TEXT NOT NULL
-        );
-        CREATE INDEX idx_script_comments
-            ON script_comments(project_id,script_id,created_at);
+        )
+        """,
+        "CREATE INDEX idx_script_comments ON script_comments(project_id,script_id,created_at)",
+        """
         CREATE TABLE stage_approvals (
             approval_id TEXT PRIMARY KEY,
             workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id) ON DELETE CASCADE,
@@ -2593,15 +2600,15 @@ def _migrate_v20_to_v21(connection: sqlite3.Connection) -> None:
             note TEXT,
             reviewer_user_id TEXT NOT NULL,
             created_at TEXT NOT NULL
-        );
-        CREATE INDEX idx_stage_approvals
-            ON stage_approvals(project_id,stage_type,created_at DESC);
-        """
+        )
+        """,
+        "CREATE INDEX idx_stage_approvals ON stage_approvals(project_id,stage_type,created_at DESC)",
     )
+    for statement in statements:
+        connection.execute(statement)
     violations = connection.execute("PRAGMA foreign_key_check").fetchall()
     if violations:
         raise DatabaseMigrationError(
             "Foreign-key integrity check failed during schema v21 migration: "
             f"{violations!r}"
         )
-
