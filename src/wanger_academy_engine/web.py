@@ -780,15 +780,36 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
 
     @app.get("/api/team/members")
     def list_team_members(request: Request):
-        return {"members": team_store.list_members(request.state.workspace_id)}
+        members = team_store.list_members(request.state.workspace_id)
+        accounts = {
+            item["user_id"]: item["email"] for item in identity.list_accounts()
+        }
+        return {
+            "members": [
+                {**member, "email": accounts.get(member["user_id"], "Unavailable")}
+                for member in members
+            ]
+        }
 
     @app.post("/api/team/invitations", status_code=201)
     def create_team_invitation(payload: TeamInvitationCreate, request: Request):
         _team_require(request, "manage_team")
+        member_ids = {
+            member["user_id"]
+            for member in team_store.list_members(request.state.workspace_id)
+        }
+        invited_email = identity._normalize_email(payload.email)
+        if any(
+            item["user_id"] in member_ids and item["email"] == invited_email
+            for item in identity.list_accounts()
+        ):
+            raise HTTPException(status_code=409, detail="This user is already a workspace member")
         try:
             result = team_store.create_invitation(
-                request.state.workspace_id, request.state.account["user_id"],
-                payload.email, payload.role,
+                request.state.workspace_id,
+                request.state.account["user_id"],
+                invited_email,
+                payload.role,
             )
         except TeamError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
