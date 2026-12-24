@@ -598,7 +598,7 @@ See [Team Workspaces architecture](architecture/team-workspaces.md).
 
 ## Phase 21: Templates and configurable workflows
 
-**Status: implemented on `feat/phase-21-templates-workflows`; pending CI and merge.**
+**Status: complete and merged to `main` via PR #64 (2026-12-24).**
 
 - Built-in architecture documentary, civil-engineering documentary, and educational explainer templates.
 - Each template carries a document-section outline, a recommended production workflow, and channel defaults.
