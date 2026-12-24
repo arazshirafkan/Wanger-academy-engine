@@ -442,6 +442,7 @@ def test_project_ai_workspace_api_uses_offline_default_and_explicit_memory(tmp_p
 
 def test_project_ai_routes_require_authentication(tmp_path):
     from fastapi.testclient import TestClient
+
     from wanger_academy_engine.web import create_app
 
     client = TestClient(create_app(tmp_path / "ai-auth.sqlite"))
