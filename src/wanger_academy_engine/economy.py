@@ -258,9 +258,11 @@ class EconomyStore:
                 (workspace_id, plan_id, _stamp()),
             )
             db.execute(
-                """UPDATE plan_requests SET status='approved',resolved_at=?
-                WHERE workspace_id=? AND requested_plan=? AND status='pending'""",
-                (_stamp(), workspace_id, plan_id),
+                """UPDATE plan_requests SET
+                    status=CASE WHEN requested_plan=? THEN 'approved' ELSE 'rejected' END,
+                    resolved_at=?
+                WHERE workspace_id=? AND status='pending'""",
+                (plan_id, _stamp(), workspace_id),
             )
 
     def reserve_ai_credits(self, workspace_id: str, estimated_tokens: int) -> str:
