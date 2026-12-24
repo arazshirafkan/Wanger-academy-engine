@@ -744,7 +744,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             )
         try:
             account = identity.create_account(payload.email, payload.password)
-            team_store.ensure_personal_workspaces(identity.list_accounts(), [])
+            team_store.ensure_personal_workspaces(identity.list_accounts(), legacy_projects)
             return _issue_session(response, account, request)
         except (TypeError, ValueError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
