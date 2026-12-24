@@ -2517,6 +2517,7 @@ def _migrate_v18_to_v19(connection: sqlite3.Connection) -> None:
             f"{violations!r}"
         )
 
+
 def _migrate_v20_to_v21(connection: sqlite3.Connection) -> None:
     """Add isolated workspaces, team membership, collaboration, and audit history."""
     statements = (
