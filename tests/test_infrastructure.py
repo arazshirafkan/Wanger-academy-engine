@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 import sqlite3
+import zipfile
 from contextlib import closing
 from pathlib import Path
 
@@ -130,6 +132,21 @@ def test_database_backup_bundle_includes_economy_sidecar(tmp_path: Path):
             assert db.execute(f"SELECT value FROM {table}").fetchone() == (
                 "preserved",
             )
+
+
+def test_database_backup_bundle_rejects_path_traversal(tmp_path: Path):
+    bundle = tmp_path / "unsafe.zip"
+    manifest = {
+        "format": "wanger-sqlite-bundle-v1",
+        "databases": [
+            {"name": "../outside.sqlite", "sha256": "0" * 64, "size": 1}
+        ],
+    }
+    with zipfile.ZipFile(bundle, "w") as archive:
+        archive.writestr("manifest.json", json.dumps(manifest))
+        archive.writestr("../outside.sqlite", b"x")
+    with pytest.raises(InfrastructureError, match="unsafe filename"):
+        DatabaseBackup.restore_bundle(bundle, tmp_path / "restored.sqlite")
 
 
 def test_restore_rejects_corrupt_backup(tmp_path: Path):
