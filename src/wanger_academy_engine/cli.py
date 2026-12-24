@@ -119,6 +119,21 @@ def _build_parser() -> argparse.ArgumentParser:
         "backup", help="create a consistent SQLite backup"
     )
     backup_parser.add_argument("destination", type=Path)
+    bundle_parser = infra_commands.add_parser(
+        "backup-bundle",
+        help="create a verified backup of the domain database and SQLite sidecars",
+    )
+    bundle_parser.add_argument("destination", type=Path)
+    restore_bundle_parser = infra_commands.add_parser(
+        "restore-bundle",
+        help="restore a verified multi-database backup bundle",
+    )
+    restore_bundle_parser.add_argument("backup", type=Path)
+    restore_bundle_parser.add_argument(
+        "--safety-backup",
+        type=Path,
+        help="required when any target database already exists",
+    )
     restore_parser = infra_commands.add_parser(
         "restore", help="restore a verified SQLite backup"
     )
@@ -380,6 +395,24 @@ def main(argv: Sequence[str] | None = None) -> int:
         if parsed_arguments.infra_command == "backup":
             result = DatabaseBackup.backup(database, parsed_arguments.destination)
             print(f"Backup created: {result['path']}")
+            print(f"SHA-256: {result['sha256']}")
+            return 0
+        if parsed_arguments.infra_command == "backup-bundle":
+            result = DatabaseBackup.backup_bundle(
+                database, parsed_arguments.destination
+            )
+            print(f"Backup bundle created: {result['path']}")
+            print(f"Databases: {', '.join(result['databases'])}")
+            print(f"SHA-256: {result['sha256']}")
+            return 0
+        if parsed_arguments.infra_command == "restore-bundle":
+            result = DatabaseBackup.restore_bundle(
+                parsed_arguments.backup,
+                database,
+                safety_backup_path=parsed_arguments.safety_backup,
+            )
+            print(f"Database bundle restored: {result['path']}")
+            print(f"Databases: {', '.join(result['databases'])}")
             print(f"SHA-256: {result['sha256']}")
             return 0
         if parsed_arguments.infra_command == "restore":
