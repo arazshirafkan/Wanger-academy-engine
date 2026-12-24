@@ -291,7 +291,7 @@ class TeamStore:
                 raise TeamError("A pending invitation already exists for this email")
             db.execute(
                 """INSERT INTO workspace_invitations
-                VALUES (?,?,?,?,?,?,?,?,?,NULL,NULL)""",
+                VALUES (?,?,?,?,?,?,?, ?,NULL,NULL)""",
                 (invitation_id, workspace_id, address, role,
                  hashlib.sha256(token.encode()).hexdigest(), actor,
                  _stamp(now), _stamp(expires)),
