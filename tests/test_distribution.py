@@ -1,4 +1,7 @@
 from datetime import UTC, datetime, timedelta
+from io import BytesIO
+import json
+import zipfile
 
 import pytest
 
@@ -130,6 +133,16 @@ def test_distribution_bundle_is_deterministic_except_generated_timestamp(tmp_pat
     version = add_version(store, channel)
     package = store.export_bundle("w1", "p1", version["version_id"])
     assert package.startswith(b"PK")
+    with zipfile.ZipFile(BytesIO(package)) as archive:
+        names = set(archive.namelist())
+        assert {"content.md", "metadata.json", "platform-post.json", "index.html", "manifest.json"} <= names
+        page = archive.read("index.html").decode("utf-8")
+        assert "&lt;Bridge documentary&gt;" not in page
+        manifest = json.loads(archive.read("manifest.json"))
+        for name, digest in manifest["files"].items():
+            import hashlib
+
+            assert hashlib.sha256(archive.read(name)).hexdigest() == digest
     with pytest.raises(DistributionError, match="not found"):
         store.export_bundle("w2", "p1", version["version_id"])
 
