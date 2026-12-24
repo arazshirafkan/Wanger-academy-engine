@@ -1,6 +1,6 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–22 implemented and merged to main  
+**Roadmap status:** Phases 0–22 implemented and merged to main; Phase 23 implementation in progress  
 **Current schema:** v21  
 **Current implementation baseline:** main after Phase 22 advanced AI  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
@@ -629,3 +629,33 @@ See [Templates and Configurable Workflows](architecture/templates-and-workflows.
 - Offline mode is free and deterministic; it does not pretend to understand image pixels or call an external model.
 
 The optional remote provider, real billing, and vision quality require operator credentials and are not exercised by deterministic CI. Research assistance uses supplied context and the existing Smart Research Engine; it does not claim an independent literature search. See [Advanced AI Assistance](architecture/advanced-ai.md).
+
+
+## Phase 23: Multi-platform distribution
+
+**Status: implementation complete on the feature branch; CI and merge pending.**
+
+- Workspace- and project-scoped channel catalogue for YouTube, websites,
+  Instagram, TikTok, LinkedIn, X, and Facebook.
+- Per-channel, immutable content variants with monotonically increasing
+  versions for each content key.
+- Authenticated web APIs and a bilingual distribution workspace to create
+  channels, author channel-specific variants, inspect schedules, and export
+  review bundles.
+- ZIP exports include Markdown, description, canonical metadata, platform
+  post JSON, SHA-256 inventory, and a human review note; website bundles also
+  include an escaped static HTML page.
+- Durable release scheduling with explicit approver identity, IANA timezone
+  conversion, daylight-saving validation, cancellation, due-queue query, and
+  publication URL recording.
+- Reuses the existing approval-gated YouTube uploader for actual YouTube
+  delivery; the new channel catalogue does not bypass its OAuth and approval
+  protections.
+- Website and social destinations currently produce deployment-ready/manual
+  review bundles. Live website deployment and provider-specific social API
+  dispatchers require deployment targets, app credentials, account permissions,
+  and platform-specific adapters; these are not falsely represented as live.
+- Catalogue data is stored in a dedicated .distribution.sqlite3 sidecar and
+  must be included in backup/restore.
+
+See [Multi-platform Distribution](architecture/multiplatform-distribution.md).
