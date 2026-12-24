@@ -18,6 +18,7 @@ import secrets
 import sqlite3
 import tempfile
 import threading
+import zipfile
 import time
 from contextlib import closing
 from dataclasses import dataclass
@@ -524,6 +525,154 @@ def _cleanup_temp_file(path: str | Path) -> None:
 
 class DatabaseBackup:
     """Consistent SQLite online backups with integrity-checked atomic restore."""
+
+    SIDECAR_SUFFIXES = (
+        ".identity.sqlite3",
+        ".templates.sqlite3",
+        ".distribution.sqlite3",
+        ".runtime.sqlite3",
+        ".ai.sqlite3",
+        ".documents.sqlite3",
+        ".economy.sqlite3",
+    )
+
+    @classmethod
+    def backup_bundle(
+        cls, database_path: str | Path, destination: str | Path
+    ) -> dict[str, Any]:
+        """Create a verified ZIP containing the domain DB and known SQLite sidecars."""
+        source = Path(database_path).expanduser().resolve()
+        target = Path(destination).expanduser().resolve()
+        if target.exists():
+            raise FileExistsError(target)
+        if not source.is_file():
+            raise FileNotFoundError(source)
+        databases = [source]
+        databases.extend(
+            source.with_name(source.name + suffix)
+            for suffix in cls.SIDECAR_SUFFIXES
+            if source.with_name(source.name + suffix).is_file()
+        )
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(
+            prefix=".wanger-bundle-", dir=target.parent
+        ) as temp_dir:
+            temp_root = Path(temp_dir)
+            entries = []
+            for database in databases:
+                snapshot = temp_root / database.name
+                cls.backup(database, snapshot)
+                entries.append(
+                    {
+                        "name": database.name,
+                        "sha256": _file_sha256(snapshot),
+                        "size": snapshot.stat().st_size,
+                    }
+                )
+            manifest = {
+                "format": "wanger-sqlite-bundle-v1",
+                "databases": entries,
+            }
+            temp_archive = temp_root / "bundle.zip"
+            with zipfile.ZipFile(
+                temp_archive, "w", compression=zipfile.ZIP_DEFLATED
+            ) as archive:
+                archive.writestr(
+                    "manifest.json",
+                    json.dumps(manifest, sort_keys=True, indent=2),
+                )
+                for entry in entries:
+                    archive.write(temp_root / entry["name"], entry["name"])
+            fd, temp_name = tempfile.mkstemp(
+                prefix=".wanger-bundle-", suffix=".zip", dir=target.parent
+            )
+            os.close(fd)
+            try:
+                Path(temp_name).write_bytes(temp_archive.read_bytes())
+                os.link(temp_name, target)
+            finally:
+                _cleanup_temp_file(temp_name)
+        return {
+            "path": str(target),
+            "size": target.stat().st_size,
+            "sha256": _file_sha256(target),
+            "databases": [entry["name"] for entry in entries],
+        }
+
+    @classmethod
+    def restore_bundle(
+        cls,
+        backup_path: str | Path,
+        database_path: str | Path,
+        *,
+        safety_backup_path: str | Path | None = None,
+    ) -> dict[str, Any]:
+        """Restore a verified database bundle; preserve existing state first."""
+        backup = Path(backup_path).expanduser().resolve()
+        target = Path(database_path).expanduser().resolve()
+        if backup == target or not backup.is_file():
+            raise ValueError("a distinct existing backup bundle is required")
+        with zipfile.ZipFile(backup) as archive:
+            try:
+                manifest = json.loads(archive.read("manifest.json"))
+            except (KeyError, json.JSONDecodeError) as exc:
+                raise InfrastructureError("backup bundle manifest is invalid") from exc
+            if manifest.get("format") != "wanger-sqlite-bundle-v1":
+                raise InfrastructureError("unsupported backup bundle format")
+            entries = manifest.get("databases")
+            if not isinstance(entries, list) or not entries:
+                raise InfrastructureError("backup bundle contains no databases")
+            expected_names = {target.name}
+            expected_names.update(
+                target.name + suffix for suffix in cls.SIDECAR_SUFFIXES
+            )
+            names = [entry.get("name") for entry in entries]
+            if (
+                len(names) != len(set(names))
+                or any(name not in expected_names for name in names)
+                or target.name not in names
+            ):
+                raise InfrastructureError("backup bundle database list is invalid")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            existing = any(
+                (target.parent / name).exists() for name in names
+            )
+            if existing:
+                if safety_backup_path is None:
+                    raise FileExistsError(
+                        "existing restore targets require --safety-backup"
+                    )
+                cls.backup_bundle(target, safety_backup_path)
+            with tempfile.TemporaryDirectory(
+                prefix=".wanger-restore-bundle-", dir=target.parent
+            ) as temp_dir:
+                temp_root = Path(temp_dir)
+                staged = []
+                for entry in entries:
+                    name = entry["name"]
+                    data = archive.read(name)
+                    staged_file = temp_root / name
+                    staged_file.write_bytes(data)
+                    if (
+                        staged_file.stat().st_size != entry.get("size")
+                        or _file_sha256(staged_file) != entry.get("sha256")
+                    ):
+                        raise InfrastructureError(
+                            f"backup bundle checksum failed: {name}"
+                        )
+                    with closing(sqlite3.connect(staged_file)) as check:
+                        if check.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                            raise InfrastructureError(
+                                f"backup bundle database is corrupt: {name}"
+                            )
+                    staged.append((staged_file, target.parent / name))
+                for staged_file, destination in staged:
+                    os.replace(staged_file, destination)
+        return {
+            "path": str(target),
+            "databases": [name for name in names],
+            "sha256": _file_sha256(target),
+        }
 
     @staticmethod
     def backup(database_path: str | Path, destination: str | Path) -> dict[str, Any]:
