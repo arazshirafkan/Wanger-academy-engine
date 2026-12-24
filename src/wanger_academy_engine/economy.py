@@ -267,11 +267,12 @@ class EconomyStore:
         return event_id
 
     def settle_ai_credits(
-        self, event_id: str, *, actual_tokens: int, estimated_cost_usd: float = 0
+        self, event_id: str, *, actual_tokens: int, estimated_cost_usd: float | None = None
     ) -> dict:
         if type(actual_tokens) is not int or actual_tokens < 0:
             raise EconomyError("actual_tokens must be a non-negative integer")
-        cost = _money_micros(estimated_cost_usd)
+        cost = _money_micros(estimated_cost_usd) if estimated_cost_usd is not None else 0
+        cost_known = estimated_cost_usd is not None
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
@@ -282,10 +283,20 @@ class EconomyStore:
             actual_credits = min(row["credits"], max(1, math.ceil(actual_tokens / 1000)))
             db.execute(
                 """UPDATE economy_events SET quantity=?,credits=?,cost_micros=?,
-                    status='completed',updated_at=? WHERE event_id=?""",
-                (actual_tokens, actual_credits, cost, _stamp(), event_id),
+                    metadata_json=?,status='completed',updated_at=? WHERE event_id=?""",
+                (
+                    actual_tokens,
+                    actual_credits,
+                    cost,
+                    '{"cost_known":true}' if cost_known else '{"cost_known":false}',
+                    _stamp(),
+                    event_id,
+                ),
             )
-        return {"credits_charged": actual_credits, "estimated_cost_usd": cost / 1_000_000}
+        return {
+            "credits_charged": actual_credits,
+            "estimated_cost_usd": cost / 1_000_000 if cost_known else None,
+        }
 
     def release_ai_credits(self, event_id: str) -> None:
         with self._connect() as db:
@@ -328,7 +339,9 @@ class EconomyStore:
                 """SELECT event_type,category,COUNT(*) AS events,
                     COALESCE(SUM(quantity),0) AS quantity,
                     COALESCE(SUM(credits),0) AS credits,
-                    COALESCE(SUM(cost_micros),0) AS cost_micros
+                    COALESCE(SUM(cost_micros),0) AS cost_micros,
+                    COALESCE(SUM(CASE WHEN metadata_json='{"cost_known":false}'
+                        THEN 1 ELSE 0 END),0) AS unpriced_events
                 FROM economy_events WHERE workspace_id=? AND month=? AND status='completed'
                 GROUP BY event_type,category ORDER BY event_type,category""",
                 (workspace_id, selected_month),
@@ -341,6 +354,7 @@ class EconomyStore:
                 "quantity": int(row["quantity"]),
                 "credits": int(row["credits"]),
                 "estimated_cost_usd": round(int(row["cost_micros"]) / 1_000_000, 6),
+                "unpriced_events": int(row["unpriced_events"]),
             }
             for row in rows
         ]
@@ -350,6 +364,8 @@ class EconomyStore:
             "currency": "USD",
             "cost_basis": "operator-supplied estimates; not invoices or payment records",
             "entries": entries,
+            "cost_complete": sum(item["unpriced_events"] for item in entries) == 0,
+            "unpriced_events": sum(item["unpriced_events"] for item in entries),
             "total_estimated_cost_usd": round(
                 sum(item["estimated_cost_usd"] for item in entries), 6
             ),
