@@ -1074,6 +1074,11 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             member["user_id"]
             for member in team_store.list_members(request.state.workspace_id)
         }
+        plan = economy_store.summary(request.state.workspace_id)
+        if len(member_ids) >= plan["limits"]["max_members"]:
+            raise HTTPException(
+                status_code=429, detail="Workspace member limit reached for this plan"
+            )
         invited_email = identity._normalize_email(payload.email)
         if any(
             item["user_id"] in member_ids and item["email"] == invited_email
