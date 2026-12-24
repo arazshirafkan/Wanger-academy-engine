@@ -13,7 +13,9 @@ def make_assistant(tmp_path):
 def test_offline_review_is_deterministic_and_advisory(tmp_path):
     assistant = make_assistant(tmp_path)
     result = assistant.analyze(
-        "workspace-a", "project-a", mode="quality",
+        "workspace-a",
+        "project-a",
+        mode="quality",
         text="Concrete reached 35 MPa at 28 days.",
     )
     assert result["provider_id"] == "local_rules"
@@ -25,8 +27,11 @@ def test_offline_review_is_deterministic_and_advisory(tmp_path):
 def test_project_memory_requires_explicit_save_and_is_scoped(tmp_path):
     assistant = make_assistant(tmp_path)
     saved = assistant.remember(
-        "workspace-a", "project-a", content="Use SI units",
-        category="preference", created_by="user-a",
+        "workspace-a",
+        "project-a",
+        content="Use SI units",
+        category="preference",
+        created_by="user-a",
     )
     assert len(assistant.memories("workspace-a", "project-a")) == 1
     assert assistant.memories("workspace-a", "project-b") == []
@@ -38,11 +43,17 @@ def test_project_memory_requires_explicit_save_and_is_scoped(tmp_path):
 def test_memory_is_included_only_when_requested(tmp_path):
     assistant = make_assistant(tmp_path)
     assistant.remember(
-        "workspace-a", "project-a", content="Audience is general public",
-        category="fact", created_by="user-a",
+        "workspace-a",
+        "project-a",
+        content="Audience is general public",
+        category="fact",
+        created_by="user-a",
     )
     without = assistant.analyze(
-        "workspace-a", "project-a", mode="document", text="Bridge report",
+        "workspace-a",
+        "project-a",
+        mode="document",
+        text="Bridge report",
     )
     with_memory = assistant.analyze(
         "workspace-a", "project-a", mode="document", text="Bridge report",
@@ -56,8 +67,11 @@ def test_provider_configuration_rejects_unsafe_endpoint(tmp_path):
     assistant = make_assistant(tmp_path)
     try:
         assistant.configure(
-            "workspace-a", "project-a", provider_id="openai_compatible",
-            model_id="vision-model", base_url="http://example.com/v1",
+            "workspace-a",
+            "project-a",
+            provider_id="openai_compatible",
+            model_id="vision-model",
+            base_url="http://example.com/v1",
         )
     except AIAssistantError as exc:
         assert "HTTPS" in str(exc)
@@ -69,8 +83,12 @@ def test_offline_provider_cannot_claim_image_understanding(tmp_path):
     assistant = make_assistant(tmp_path)
     try:
         assistant.analyze(
-            "workspace-a", "project-a", mode="image", text="",
-            image_base64="aGVsbG8=", image_mime_type="image/png",
+            "workspace-a",
+            "project-a",
+            mode="image",
+            text="",
+            image_base64="aGVsbG8=",
+            image_mime_type="image/png",
         )
     except AIAssistantError as exc:
         assert "cannot interpret image pixels" in str(exc)
