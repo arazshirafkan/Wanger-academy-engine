@@ -376,4 +376,3 @@ def test_team_viewer_cannot_mutate_workspace_or_project_data(tmp_path):
         json={"stage_type": "review", "decision": "approved"},
     )
     assert denied.status_code == 403
-
