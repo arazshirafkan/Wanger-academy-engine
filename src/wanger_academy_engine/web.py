@@ -21,6 +21,7 @@ from wanger_academy_engine.ai_assistant import AIAssistant, AIAssistantError
 from wanger_academy_engine.citation_repositories import CitationRepository
 from wanger_academy_engine.citation_services import CitationService
 from wanger_academy_engine.claim_repositories import ClaimRepository
+from wanger_academy_engine.distribution import DistributionError, DistributionStore
 from wanger_academy_engine.document_management import DocumentError, DocumentStore
 from wanger_academy_engine.infrastructure import (
     APIKeyStore,
@@ -523,6 +524,39 @@ class AIBudgetUpdate(BaseModel):
     output_price_per_million: float | None = Field(default=None, ge=0)
 
 
+class DistributionChannelCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    platform: str = Field(
+        pattern="^(youtube|website|instagram|tiktok|linkedin|x|facebook)$"
+    )
+    name: str = Field(min_length=1, max_length=120)
+    external_id: str | None = Field(default=None, max_length=200)
+    settings: dict = Field(default_factory=dict)
+
+
+class DistributionVersionCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    channel_id: str = Field(min_length=1, max_length=64)
+    content_key: str = Field(min_length=1, max_length=160)
+    title: str = Field(min_length=1, max_length=500)
+    body: str = Field(min_length=1, max_length=2000000)
+    description: str = Field(default="", max_length=100000)
+    metadata: dict = Field(default_factory=dict)
+
+
+class DistributionScheduleCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    channel_id: str = Field(min_length=1, max_length=64)
+    version_id: str = Field(min_length=1, max_length=64)
+    local_datetime: str = Field(min_length=16, max_length=40)
+    timezone: str = Field(min_length=1, max_length=100)
+
+
+class DistributionPublished(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    external_url: str = Field(min_length=9, max_length=2000)
+
+
 def _project_json(
     project: DocumentaryProject, progress_percent: int = 0
 ) -> dict[str, object]:
@@ -607,6 +641,10 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     template_store = TemplateStore(
         domain_database.with_name(domain_database.name + ".templates.sqlite3")
     )
+    distribution_store = DistributionStore(
+        domain_database.with_name(domain_database.name + ".distribution.sqlite3")
+    )
+    app.state.distribution_store = distribution_store
     legacy_projects = [
         str(item.project_id)
         for archived in (False, True)
@@ -3202,6 +3240,123 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             {"project_id": project_id},
         )
         return {"job_id": job_id, "status": "queued"}
+
+    @app.get("/api/projects/{project_id}/distribution")
+    def distribution_status(project_id: str, request: Request):
+        store = request.app.state.distribution_store
+        workspace_id = request.state.workspace_id
+        return {
+            "channels": store.channels(workspace_id, project_id),
+            "versions": store.versions(workspace_id, project_id),
+            "schedules": store.schedules(workspace_id, project_id),
+            "platforms": [
+                "youtube",
+                "website",
+                "instagram",
+                "tiktok",
+                "linkedin",
+                "x",
+                "facebook",
+            ],
+        }
+
+    @app.post("/api/projects/{project_id}/distribution/channels", status_code=201)
+    def distribution_add_channel(
+        project_id: str, payload: DistributionChannelCreate, request: Request
+    ):
+        try:
+            return request.app.state.distribution_store.add_channel(
+                request.state.workspace_id,
+                project_id,
+                platform=payload.platform,
+                name=payload.name,
+                external_id=payload.external_id,
+                settings=payload.settings,
+            )
+        except DistributionError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.post("/api/projects/{project_id}/distribution/versions", status_code=201)
+    def distribution_create_version(
+        project_id: str, payload: DistributionVersionCreate, request: Request
+    ):
+        try:
+            return request.app.state.distribution_store.create_version(
+                request.state.workspace_id,
+                project_id,
+                payload.channel_id,
+                content_key=payload.content_key,
+                title=payload.title,
+                body=payload.body,
+                description=payload.description,
+                metadata=payload.metadata,
+                created_by=request.state.account["user_id"],
+            )
+        except DistributionError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.post("/api/projects/{project_id}/distribution/schedules", status_code=201)
+    def distribution_schedule(
+        project_id: str, payload: DistributionScheduleCreate, request: Request
+    ):
+        try:
+            return request.app.state.distribution_store.schedule(
+                request.state.workspace_id,
+                project_id,
+                payload.channel_id,
+                payload.version_id,
+                local_datetime=payload.local_datetime,
+                timezone=payload.timezone,
+                approved_by=request.state.account["user_id"],
+            )
+        except DistributionError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.post("/api/projects/{project_id}/distribution/schedules/{schedule_id}/cancel")
+    def distribution_cancel_schedule(
+        project_id: str, schedule_id: str, request: Request
+    ):
+        try:
+            return request.app.state.distribution_store.cancel(
+                request.state.workspace_id, project_id, schedule_id
+            )
+        except DistributionError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.post(
+        "/api/projects/{project_id}/distribution/schedules/{schedule_id}/published"
+    )
+    def distribution_record_published(
+        project_id: str,
+        schedule_id: str,
+        payload: DistributionPublished,
+        request: Request,
+    ):
+        try:
+            return request.app.state.distribution_store.record_published(
+                request.state.workspace_id,
+                project_id,
+                schedule_id,
+                external_url=payload.external_url,
+            )
+        except DistributionError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.get("/api/projects/{project_id}/distribution/versions/{version_id}/export")
+    def distribution_export(project_id: str, version_id: str, request: Request):
+        try:
+            content = request.app.state.distribution_store.export_bundle(
+                request.state.workspace_id, project_id, version_id
+            )
+        except DistributionError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return Response(
+            content=content,
+            media_type="application/zip",
+            headers={
+                "Content-Disposition": 'attachment; filename="wanger-distribution.zip"'
+            },
+        )
 
     @app.get("/api/projects/{project_id}/ai")
     def ai_status(project_id: str, request: Request):

@@ -451,3 +451,76 @@ def test_project_ai_routes_require_authentication(tmp_path):
         client.get("/api/projects/00000000-0000-0000-0000-000000000000/ai").status_code
         == 401
     )
+
+
+def test_distribution_api_manages_channels_versions_and_exports(tmp_path):
+    client = make_client(tmp_path / "distribution-web.sqlite")
+    headers = {"origin": "http://testserver"}
+    project = client.post(
+        "/api/projects", headers=headers, json={"title": "Multi-platform project"}
+    ).json()
+    project_id = project["id"]
+    base = f"/api/projects/{project_id}/distribution"
+    assert client.get(base).status_code == 200
+    channel = client.post(
+        base + "/channels",
+        headers=headers,
+        json={"platform": "youtube", "name": "Wanger Academy EN"},
+    )
+    assert channel.status_code == 201
+    version = client.post(
+        base + "/versions",
+        headers=headers,
+        json={
+            "channel_id": channel.json()["channel_id"],
+            "content_key": "episode-1",
+            "title": "Bridge documentary",
+            "body": "# Bridge\n\nReviewed content.",
+            "description": "A documentary about bridges.",
+            "metadata": {"language": "en"},
+        },
+    )
+    assert version.status_code == 201
+    exported = client.get(
+        base + "/versions/" + version.json()["version_id"] + "/export"
+    )
+    assert exported.status_code == 200
+    assert exported.headers["content-type"] == "application/zip"
+    assert exported.content.startswith(b"PK")
+    assert (
+        client.get(
+            "/api/projects/00000000-0000-0000-0000-000000000000/distribution"
+        ).status_code
+        == 404
+    )
+
+
+def test_distribution_api_requires_authentication_and_rejects_bad_credentials(tmp_path):
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    from wanger_academy_engine.web import create_app
+
+    client = TestClient(create_app(tmp_path / "distribution-auth.sqlite"))
+    assert (
+        client.get(
+            "/api/projects/00000000-0000-0000-0000-000000000000/distribution"
+        ).status_code
+        == 401
+    )
+    owner = make_client(tmp_path / "distribution-authenticated.sqlite")
+    project = owner.post(
+        "/api/projects",
+        headers={"origin": "http://testserver"},
+        json={"title": "Distribution auth"},
+    ).json()
+    response = owner.post(
+        f"/api/projects/{project['id']}/distribution/channels",
+        headers={"origin": "http://testserver"},
+        json={
+            "platform": "website",
+            "name": "Unsafe website",
+            "settings": {"api_key": "never persist this"},
+        },
+    )
+    assert response.status_code == 422
