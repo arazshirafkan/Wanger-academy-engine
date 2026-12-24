@@ -62,9 +62,12 @@ class TeamStore:
                     created_at TEXT NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS workspace_memberships (
-                    workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id) ON DELETE CASCADE,
+                    workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id)
+                    ON DELETE CASCADE,
                     user_id TEXT NOT NULL,
-                    role TEXT NOT NULL CHECK(role IN ('owner','admin','editor','reviewer','viewer')),
+                    role TEXT NOT NULL CHECK(
+                    role IN ('owner','admin','editor','reviewer','viewer')
+                ),
                     joined_at TEXT NOT NULL,
                     PRIMARY KEY(workspace_id,user_id)
                 );
@@ -72,9 +75,12 @@ class TeamStore:
                     ON workspace_memberships(user_id,joined_at);
                 CREATE TABLE IF NOT EXISTS workspace_invitations (
                     invitation_id TEXT PRIMARY KEY,
-                    workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id) ON DELETE CASCADE,
+                    workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id)
+                    ON DELETE CASCADE,
                     email TEXT NOT NULL COLLATE NOCASE,
-                    role TEXT NOT NULL CHECK(role IN ('admin','editor','reviewer','viewer')),
+                    role TEXT NOT NULL CHECK(
+                    role IN ('admin','editor','reviewer','viewer')
+                ),
                     token_hash TEXT NOT NULL UNIQUE,
                     invited_by TEXT NOT NULL,
                     created_at TEXT NOT NULL,
@@ -85,15 +91,18 @@ class TeamStore:
                 CREATE INDEX IF NOT EXISTS idx_team_invites_workspace
                     ON workspace_invitations(workspace_id,created_at DESC);
                 CREATE TABLE IF NOT EXISTS project_workspaces (
-                    project_id TEXT PRIMARY KEY REFERENCES projects(project_id) ON DELETE CASCADE,
-                    workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id) ON DELETE CASCADE,
+                    project_id TEXT PRIMARY KEY REFERENCES projects(project_id)
+                    ON DELETE CASCADE,
+                    workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id)
+                    ON DELETE CASCADE,
                     added_at TEXT NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS idx_project_workspaces_workspace
                     ON project_workspaces(workspace_id,added_at);
                 CREATE TABLE IF NOT EXISTS team_activity (
                     event_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id) ON DELETE CASCADE,
+                    workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id)
+                    ON DELETE CASCADE,
                     actor_user_id TEXT,
                     event_type TEXT NOT NULL,
                     entity_type TEXT NOT NULL,
@@ -105,8 +114,10 @@ class TeamStore:
                     ON team_activity(workspace_id,occurred_at DESC,event_id DESC);
                 CREATE TABLE IF NOT EXISTS script_comments (
                     comment_id TEXT PRIMARY KEY,
-                    workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id) ON DELETE CASCADE,
-                    project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+                    workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id)
+                    ON DELETE CASCADE,
+                    project_id TEXT NOT NULL REFERENCES projects(project_id)
+                    ON DELETE CASCADE,
                     script_id TEXT NOT NULL,
                     section_id TEXT,
                     author_user_id TEXT NOT NULL,
@@ -119,8 +130,10 @@ class TeamStore:
                     ON script_comments(project_id,script_id,created_at);
                 CREATE TABLE IF NOT EXISTS stage_approvals (
                     approval_id TEXT PRIMARY KEY,
-                    workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id) ON DELETE CASCADE,
-                    project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+                    workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id)
+                    ON DELETE CASCADE,
+                    project_id TEXT NOT NULL REFERENCES projects(project_id)
+                    ON DELETE CASCADE,
                     stage_type TEXT NOT NULL CHECK(stage_type IN
                         ('research','writing','production','review','publication')),
                     decision TEXT NOT NULL CHECK(decision IN ('approved','rejected')),
@@ -152,7 +165,8 @@ class TeamStore:
     ) -> None:
         db.execute(
             """INSERT INTO team_activity
-            (workspace_id,actor_user_id,event_type,entity_type,entity_id,details_json,occurred_at)
+            (workspace_id, actor_user_id, event_type, entity_type, entity_id,
+             details_json, occurred_at)
             VALUES (?,?,?,?,?,?,?)""",
             (
                 workspace_id, actor, event_type, entity_type, entity_id,
@@ -176,7 +190,8 @@ class TeamStore:
                     continue
                 workspace_id = str(uuid4())
                 email = account.get("email", "Personal")
-                name = (email.split("@", 1)[0] + " workspace")[:120] or "Personal workspace"
+                name = (email.split("@", 1)[0] + " workspace")[:120]
+                name = name or "Personal workspace"
                 role = "owner" if account.get("role") == "owner" else "admin"
                 db.execute(
                     "INSERT INTO workspaces VALUES (?,?,?,?)",
@@ -186,8 +201,15 @@ class TeamStore:
                     "INSERT INTO workspace_memberships VALUES (?,?,?,?)",
                     (workspace_id, user_id, role, _stamp()),
                 )
-                self._event(db, workspace_id, user_id, "workspace_created",
-                            "workspace", workspace_id, {"migration": "personal_workspace"})
+                self._event(
+                    db,
+                    workspace_id,
+                    user_id,
+                    "workspace_created",
+                    "workspace",
+                    workspace_id,
+                    {"migration": "personal_workspace"},
+                )
             owner = next((a for a in accounts if a.get("role") == "owner"), None)
             if owner:
                 row = db.execute(
@@ -315,7 +337,8 @@ class TeamStore:
             if datetime.fromisoformat(row["expires_at"]) <= _now():
                 raise TeamError("Invitation has expired")
             existing = db.execute(
-                "SELECT 1 FROM workspace_memberships WHERE workspace_id=? AND user_id=?",
+                """SELECT 1 FROM workspace_memberships
+                WHERE workspace_id=? AND user_id=?""",
                 (row["workspace_id"], user_id),
             ).fetchone()
             if existing:
@@ -339,7 +362,8 @@ class TeamStore:
             raise TeamError("Unsupported workspace role")
         with self._connect() as db:
             row = db.execute(
-                "SELECT role FROM workspace_memberships WHERE workspace_id=? AND user_id=?",
+                """SELECT role FROM workspace_memberships
+                WHERE workspace_id=? AND user_id=?""",
                 (workspace_id, user_id),
             ).fetchone()
             if row is None:
@@ -347,7 +371,8 @@ class TeamStore:
             if row["role"] == "owner":
                 raise TeamError("Workspace owner role cannot be changed here")
             db.execute(
-                "UPDATE workspace_memberships SET role=? WHERE workspace_id=? AND user_id=?",
+                """UPDATE workspace_memberships SET role=?
+                WHERE workspace_id=? AND user_id=?""",
                 (role, workspace_id, user_id),
             )
             self._event(db, workspace_id, actor, "member_role_changed",
@@ -356,7 +381,8 @@ class TeamStore:
     def remove_member(self, workspace_id: str, actor: str, user_id: str) -> None:
         with self._connect() as db:
             row = db.execute(
-                "SELECT role FROM workspace_memberships WHERE workspace_id=? AND user_id=?",
+                """SELECT role FROM workspace_memberships
+                WHERE workspace_id=? AND user_id=?""",
                 (workspace_id, user_id),
             ).fetchone()
             if row is None:
@@ -528,7 +554,9 @@ class TeamStore:
                         "script", script_id, {"comment_id": comment_id})
         return {"comment_id": comment_id, "body": text, "section_id": section_id}
 
-    def list_script_comments(self, workspace_id: str, project_id: str, script_id: str) -> list[dict]:
+    def list_script_comments(
+        self, workspace_id: str, project_id: str, script_id: str
+    ) -> list[dict]:
         with self._connect() as db:
             rows = db.execute(
                 """SELECT comment_id,script_id,section_id,author_user_id,body,
@@ -544,7 +572,8 @@ class TeamStore:
     ) -> None:
         with self._connect() as db:
             row = db.execute(
-                "SELECT script_id,resolved_at FROM script_comments WHERE comment_id=? AND workspace_id=?",
+                """SELECT script_id,resolved_at FROM script_comments
+                WHERE comment_id=? AND workspace_id=?""",
                 (comment_id, workspace_id),
             ).fetchone()
             if row is None:
@@ -576,17 +605,25 @@ class TeamStore:
                 (approval_id, workspace_id, project_id, stage_type,
                  decision, text or None, actor, _stamp()),
             )
-            self._event(db, workspace_id, actor, "stage_" + decision,
-                        "stage", project_id, {"stage_type": stage_type, "approval_id": approval_id})
+            self._event(
+                db,
+                workspace_id,
+                actor,
+                "stage_" + decision,
+                "stage",
+                project_id,
+                {"stage_type": stage_type, "approval_id": approval_id},
+            )
         return {"approval_id": approval_id, "stage_type": stage_type,
                 "decision": decision, "note": text}
 
     def list_stage_approvals(self, workspace_id: str, project_id: str) -> list[dict]:
         with self._connect() as db:
             rows = db.execute(
-                """SELECT approval_id,stage_type,decision,note,reviewer_user_id,created_at
-                FROM stage_approvals WHERE workspace_id=? AND project_id=?
-                ORDER BY created_at,approval_id""",
+                """SELECT approval_id, stage_type, decision, note,
+                reviewer_user_id, created_at FROM stage_approvals
+                WHERE workspace_id=? AND project_id=?
+                ORDER BY created_at, approval_id""",
                 (workspace_id, project_id),
             ).fetchall()
         return [dict(row) for row in rows]
