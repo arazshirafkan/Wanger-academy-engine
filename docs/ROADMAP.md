@@ -669,7 +669,11 @@ See [Multi-platform Distribution](architecture/multiplatform-distribution.md).
   project, member, and render-output entitlements.
 - Free is the default for every new workspace. Pro/Team upgrade requests are
   recorded as pending and do not activate paid entitlements.
-- Project creation and team invitations enforce the configured plan caps.
+- Project creation and team invitations enforce the configured plan caps, counting
+  the workspace owner and pending invitations against member seats.
+- Authenticated render jobs reserve declared manifest duration against monthly
+  render-minute allowances, settle on worker success, release after terminal
+  failure/retries, and expire after 24 hours if abandoned.
 - Remote AI requests reserve monthly workspace credits before provider execution;
   successful calls settle against actual token usage and failures release the
   reservation. Offline deterministic assistance remains free.
@@ -680,7 +684,8 @@ See [Multi-platform Distribution](architecture/multiplatform-distribution.md).
 - The economy ledger is isolated in a `.economy.sqlite3` sidecar.
 
 Paid prices, payment collection, invoices, taxes, subscription renewal, and
-refunds are not implemented. Render-minute entitlements are exposed but worker-
-side reservation/settlement still needs measured render lifecycle events. The
-sidecar must be included in operational backup/restore. See
+refunds are not implemented. Verified `infra backup-bundle` and
+`infra restore-bundle` commands preserve the domain database and recognized
+SQLite sidecars, including the economy ledger; external media and secrets still
+require separate backup handling. See
 [Product Plans and Economics](architecture/product-economics.md).
