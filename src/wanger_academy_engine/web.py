@@ -447,7 +447,6 @@ class ProjectUpdate(BaseModel):
     status: ProjectStatus | None = None
 
 
-
 class TemplateCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -886,14 +885,20 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             section = citation_service.add_section(
                 document.document_id, key, title, position=index
             )
-            sections.append({
-                "id": str(section.section_id), "key": section.section_key,
-                "title": section.title, "position": section.position,
-            })
+            sections.append(
+                {
+                    "id": str(section.section_id),
+                    "key": section.section_key,
+                    "title": section.title,
+                    "position": section.position,
+                }
+            )
         return {
             "document_id": str(document.document_id),
-            "project_id": str(project_id), "title": document.title,
-            "language": document.language, "sections": sections,
+            "project_id": str(project_id),
+            "title": document.title,
+            "language": document.language,
+            "sections": sections,
         }
 
     @app.post("/api/projects/{project_id}/template", status_code=200)

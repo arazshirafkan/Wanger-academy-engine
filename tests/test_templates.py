@@ -147,8 +147,6 @@ def test_template_workflow_rejects_out_of_order_completion_and_bad_channel_value
     with pytest.raises(TemplateError, match="earlier workflow stages"):
         store.transition_stage("workspace-a", "project-a", "script", "complete")
     with pytest.raises(TemplateError, match="target_minutes"):
-        store.update_channel(
-            "workspace-a", "project-a", {"target_minutes": 500}
-        )
+        store.update_channel("workspace-a", "project-a", {"target_minutes": 500})
     with pytest.raises(TemplateError, match="not found"):
         store.project_config("workspace-b", "project-a")

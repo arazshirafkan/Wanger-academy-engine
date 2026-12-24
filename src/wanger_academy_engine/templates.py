@@ -15,9 +15,16 @@ from uuid import uuid4
 
 _SLUG = re.compile(r"^[a-z][a-z0-9_-]{1,63}$")
 _CHANNEL_KEYS = {
-    "channel_name", "platform", "language", "audience", "tone",
-    "target_minutes", "publishing_cadence", "default_visibility",
-    "branding_notes", "description",
+    "channel_name",
+    "platform",
+    "language",
+    "audience",
+    "tone",
+    "target_minutes",
+    "publishing_cadence",
+    "default_visibility",
+    "branding_notes",
+    "description",
 }
 _BUILTINS: tuple[dict[str, Any], ...] = (
     {
@@ -29,10 +36,14 @@ _BUILTINS: tuple[dict[str, Any], ...] = (
             "analysis, drawings, and a clear visual narrative."
         ),
         "document_sections": [
-            "Historical and urban context", "Architect and design intent",
-            "Site, climate, and materials", "Spatial organization",
-            "Structural system", "Construction and details",
-            "Critical evaluation", "Sources and image credits",
+            "Historical and urban context",
+            "Architect and design intent",
+            "Site, climate, and materials",
+            "Spatial organization",
+            "Structural system",
+            "Construction and details",
+            "Critical evaluation",
+            "Sources and image credits",
         ],
         "workflow_stages": [
             {"key": "research", "title": "Research and source verification"},
@@ -47,8 +58,10 @@ _BUILTINS: tuple[dict[str, Any], ...] = (
             "platform": "youtube",
             "language": "en",
             "audience": "architecture enthusiasts and general audience",
-            "tone": "documentary, analytical, accessible", "target_minutes": 12,
-            "publishing_cadence": "monthly", "default_visibility": "private",
+            "tone": "documentary, analytical, accessible",
+            "target_minutes": 12,
+            "publishing_cadence": "monthly",
+            "default_visibility": "private",
             "branding_notes": (
                 "Use consistent architectural drawing conventions and cite visual "
                 "sources."
@@ -65,10 +78,14 @@ _BUILTINS: tuple[dict[str, Any], ...] = (
             "implying engineering certification."
         ),
         "document_sections": [
-            "Problem and project brief", "Site and geotechnical context",
-            "Design criteria and constraints", "Structural and infrastructure systems",
-            "Construction sequence", "Materials and methods",
-            "Performance, maintenance, and lessons", "Sources and technical caveats",
+            "Problem and project brief",
+            "Site and geotechnical context",
+            "Design criteria and constraints",
+            "Structural and infrastructure systems",
+            "Construction sequence",
+            "Materials and methods",
+            "Performance, maintenance, and lessons",
+            "Sources and technical caveats",
         ],
         "workflow_stages": [
             {"key": "brief", "title": "Project brief and scope"},
@@ -86,8 +103,10 @@ _BUILTINS: tuple[dict[str, Any], ...] = (
             "platform": "youtube",
             "language": "en",
             "audience": "civil engineering learners and general audience",
-            "tone": "evidence-led, precise, educational", "target_minutes": 15,
-            "publishing_cadence": "monthly", "default_visibility": "private",
+            "tone": "evidence-led, precise, educational",
+            "target_minutes": 15,
+            "publishing_cadence": "monthly",
+            "default_visibility": "private",
             "branding_notes": (
                 "Distinguish illustrative explanations from calculations, "
                 "simulations, or certified engineering advice."
@@ -103,10 +122,14 @@ _BUILTINS: tuple[dict[str, Any], ...] = (
             "concepts, worked examples, recap, and learning resources."
         ),
         "document_sections": [
-            "Learning objectives", "Prerequisites and key terms",
-            "Core concept", "Step-by-step explanation",
-            "Worked example or case study", "Common misconceptions",
-            "Recap and knowledge check", "Further reading",
+            "Learning objectives",
+            "Prerequisites and key terms",
+            "Core concept",
+            "Step-by-step explanation",
+            "Worked example or case study",
+            "Common misconceptions",
+            "Recap and knowledge check",
+            "Further reading",
         ],
         "workflow_stages": [
             {"key": "objectives", "title": "Learning objectives and audience"},
@@ -121,8 +144,10 @@ _BUILTINS: tuple[dict[str, Any], ...] = (
             "platform": "youtube",
             "language": "fa",
             "audience": "beginners and self-directed learners",
-            "tone": "clear, structured, encouraging", "target_minutes": 8,
-            "publishing_cadence": "biweekly", "default_visibility": "private",
+            "tone": "clear, structured, encouraging",
+            "target_minutes": 8,
+            "publishing_cadence": "biweekly",
+            "default_visibility": "private",
             "branding_notes": (
                 "Define technical terms, use captions, and include a concise recap."
             ),
@@ -236,7 +261,9 @@ class TemplateStore:
     @staticmethod
     def _public(item: dict[str, Any]) -> dict[str, Any]:
         return {
-            "id": item["id"], "name": item["name"], "category": item["category"],
+            "id": item["id"],
+            "name": item["name"],
+            "category": item["category"],
             "description": item["description"],
             "document_sections": list(item["document_sections"]),
             "workflow_stages": list(item["workflow_stages"]),
@@ -250,14 +277,19 @@ class TemplateStore:
                 "SELECT * FROM workspace_templates WHERE workspace_id=? ORDER BY name",
                 (workspace_id,),
             ).fetchall()
-        custom = [{
-            "id": row["template_id"], "name": row["name"], "category": row["category"],
-            "description": row["description"],
-            "document_sections": json.loads(row["document_sections_json"]),
-            "workflow_stages": json.loads(row["workflow_stages_json"]),
-            "channel_defaults": json.loads(row["channel_defaults_json"]),
-            "builtin": False,
-        } for row in rows]
+        custom = [
+            {
+                "id": row["template_id"],
+                "name": row["name"],
+                "category": row["category"],
+                "description": row["description"],
+                "document_sections": json.loads(row["document_sections_json"]),
+                "workflow_stages": json.loads(row["workflow_stages_json"]),
+                "channel_defaults": json.loads(row["channel_defaults_json"]),
+                "builtin": False,
+            }
+            for row in rows
+        ]
         return [self._public({**item, "builtin": True}) for item in _BUILTINS] + [
             self._public(item) for item in custom
         ]
@@ -274,14 +306,18 @@ class TemplateStore:
             ).fetchone()
         if row is None:
             raise TemplateError("template not found")
-        return self._public({
-            "id": row["template_id"], "name": row["name"], "category": row["category"],
-            "description": row["description"],
-            "document_sections": json.loads(row["document_sections_json"]),
-            "workflow_stages": json.loads(row["workflow_stages_json"]),
-            "channel_defaults": json.loads(row["channel_defaults_json"]),
-            "builtin": False,
-        })
+        return self._public(
+            {
+                "id": row["template_id"],
+                "name": row["name"],
+                "category": row["category"],
+                "description": row["description"],
+                "document_sections": json.loads(row["document_sections_json"]),
+                "workflow_stages": json.loads(row["workflow_stages_json"]),
+                "channel_defaults": json.loads(row["channel_defaults_json"]),
+                "builtin": False,
+            }
+        )
 
     def create_template(
         self, workspace_id: str, payload: dict[str, Any]
@@ -301,8 +337,13 @@ class TemplateStore:
             raise TemplateError("unsupported template category")
         if not isinstance(description, str) or len(description) > 2000:
             raise TemplateError("template description is too long")
-        if not isinstance(sections, list) or not 1 <= len(sections) <= 30 or any(
-            not isinstance(s, str) or not s.strip() or len(s) > 160 for s in sections
+        if (
+            not isinstance(sections, list)
+            or not 1 <= len(sections) <= 30
+            or any(
+                not isinstance(s, str) or not s.strip() or len(s) > 160
+                for s in sections
+            )
         ):
             raise TemplateError(
                 "document_sections must contain 1 to 30 short section titles"
@@ -319,7 +360,10 @@ class TemplateStore:
                      workflow_stages_json,channel_defaults_json)
                     VALUES (?,?,?,?,?,?,?,?)""",
                     (
-                        template_id, workspace_id, name.strip(), category,
+                        template_id,
+                        workspace_id,
+                        name.strip(),
+                        category,
                         description.strip(),
                         _json([s.strip() for s in sections]),
                         _json(stages),
@@ -400,16 +444,12 @@ class TemplateStore:
             raise TemplateError("workflow stage not found")
         states = dict(config["stage_states"])
         index = keys.index(stage_key)
-        earlier_incomplete = any(
-            states[key] != "complete" for key in keys[:index]
-        )
+        earlier_incomplete = any(states[key] != "complete" for key in keys[:index])
         if status == "complete" and earlier_incomplete:
             raise TemplateError("complete earlier workflow stages first")
         if status == "in_progress" and earlier_incomplete:
             raise TemplateError("complete earlier workflow stages first")
-        later_complete = any(
-            states[key] == "complete" for key in keys[index + 1 :]
-        )
+        later_complete = any(states[key] == "complete" for key in keys[index + 1 :])
         if status == "pending" and later_complete:
             raise TemplateError("reopen later stages before this stage")
         states[stage_key] = status
