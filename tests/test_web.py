@@ -487,9 +487,12 @@ def test_distribution_api_manages_channels_versions_and_exports(tmp_path):
     assert exported.status_code == 200
     assert exported.headers["content-type"] == "application/zip"
     assert exported.content.startswith(b"PK")
-    assert client.get(
-        "/api/projects/00000000-0000-0000-0000-000000000000/distribution"
-    ).status_code == 404
+    assert (
+        client.get(
+            "/api/projects/00000000-0000-0000-0000-000000000000/distribution"
+        ).status_code
+        == 404
+    )
 
 
 def test_distribution_api_requires_authentication_and_rejects_bad_credentials(tmp_path):
@@ -499,9 +502,12 @@ def test_distribution_api_requires_authentication_and_rejects_bad_credentials(tm
     from wanger_academy_engine.web import create_app
 
     client = TestClient(create_app(tmp_path / "distribution-auth.sqlite"))
-    assert client.get(
-        "/api/projects/00000000-0000-0000-0000-000000000000/distribution"
-    ).status_code == 401
+    assert (
+        client.get(
+            "/api/projects/00000000-0000-0000-0000-000000000000/distribution"
+        ).status_code
+        == 401
+    )
     owner = make_client(tmp_path / "distribution-authenticated.sqlite")
     project = owner.post(
         "/api/projects",
