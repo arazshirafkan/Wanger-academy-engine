@@ -6,6 +6,7 @@ pytest.importorskip("httpx")
 
 def make_client(database_path):
     from fastapi.testclient import TestClient
+
     from wanger_academy_engine.web import create_app
 
     client = TestClient(create_app(database_path))

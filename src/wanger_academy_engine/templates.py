@@ -24,7 +24,10 @@ _BUILTINS: tuple[dict[str, Any], ...] = (
         "id": "architecture-documentary",
         "name": "Architecture documentary",
         "category": "architecture",
-        "description": "A source-led architecture documentary with building context, design analysis, drawings, and a clear visual narrative.",
+        "description": (
+            "A source-led architecture documentary with building context, design "
+            "analysis, drawings, and a clear visual narrative."
+        ),
         "document_sections": [
             "Historical and urban context", "Architect and design intent",
             "Site, climate, and materials", "Spatial organization",
@@ -41,17 +44,26 @@ _BUILTINS: tuple[dict[str, Any], ...] = (
             {"key": "publish", "title": "Packaging and publication"},
         ],
         "channel_defaults": {
-            "platform": "youtube", "language": "en", "audience": "architecture enthusiasts and general audience",
+            "platform": "youtube",
+            "language": "en",
+            "audience": "architecture enthusiasts and general audience",
             "tone": "documentary, analytical, accessible", "target_minutes": 12,
             "publishing_cadence": "monthly", "default_visibility": "private",
-            "branding_notes": "Use consistent architectural drawing conventions and cite visual sources.",
+            "branding_notes": (
+                "Use consistent architectural drawing conventions and cite visual "
+                "sources."
+            ),
         },
     },
     {
         "id": "civil-engineering-documentary",
         "name": "Civil engineering documentary",
         "category": "civil",
-        "description": "A technically grounded civil-engineering story that explains purpose, site constraints, design, construction, and performance without implying engineering certification.",
+        "description": (
+            "A technically grounded civil-engineering story that explains purpose, "
+            "site constraints, design, construction, and performance without "
+            "implying engineering certification."
+        ),
         "document_sections": [
             "Problem and project brief", "Site and geotechnical context",
             "Design criteria and constraints", "Structural and infrastructure systems",
@@ -61,24 +73,35 @@ _BUILTINS: tuple[dict[str, Any], ...] = (
         "workflow_stages": [
             {"key": "brief", "title": "Project brief and scope"},
             {"key": "research", "title": "Technical research and source verification"},
-            {"key": "engineering-review", "title": "Engineering fact and limitation review"},
+            {
+                "key": "engineering-review",
+                "title": "Engineering fact and limitation review",
+            },
             {"key": "script", "title": "Script and diagrams"},
             {"key": "production", "title": "Visuals and narration"},
             {"key": "edit", "title": "Editing and quality control"},
             {"key": "publish", "title": "Packaging and publication"},
         ],
         "channel_defaults": {
-            "platform": "youtube", "language": "en", "audience": "civil engineering learners and general audience",
+            "platform": "youtube",
+            "language": "en",
+            "audience": "civil engineering learners and general audience",
             "tone": "evidence-led, precise, educational", "target_minutes": 15,
             "publishing_cadence": "monthly", "default_visibility": "private",
-            "branding_notes": "Distinguish illustrative explanations from calculations, simulations, or certified engineering advice.",
+            "branding_notes": (
+                "Distinguish illustrative explanations from calculations, "
+                "simulations, or certified engineering advice."
+            ),
         },
     },
     {
         "id": "educational-explainer",
         "name": "Educational explainer",
         "category": "education",
-        "description": "A learning-first format with explicit objectives, prerequisite concepts, worked examples, recap, and learning resources.",
+        "description": (
+            "A learning-first format with explicit objectives, prerequisite "
+            "concepts, worked examples, recap, and learning resources."
+        ),
         "document_sections": [
             "Learning objectives", "Prerequisites and key terms",
             "Core concept", "Step-by-step explanation",
@@ -95,10 +118,14 @@ _BUILTINS: tuple[dict[str, Any], ...] = (
             {"key": "publish", "title": "Publication and learning resources"},
         ],
         "channel_defaults": {
-            "platform": "youtube", "language": "fa", "audience": "beginners and self-directed learners",
+            "platform": "youtube",
+            "language": "fa",
+            "audience": "beginners and self-directed learners",
             "tone": "clear, structured, encouraging", "target_minutes": 8,
             "publishing_cadence": "biweekly", "default_visibility": "private",
-            "branding_notes": "Define technical terms, use captions, and include a concise recap.",
+            "branding_notes": (
+                "Define technical terms, use captions, and include a concise recap."
+            ),
         },
     },
 )
@@ -125,7 +152,9 @@ def _validate_stages(stages: Any) -> list[dict[str, str]]:
         if key in seen:
             raise TemplateError("workflow stage keys must be unique")
         if not isinstance(title, str) or not title.strip() or len(title) > 120:
-            raise TemplateError("workflow stage titles must contain 1 to 120 characters")
+            raise TemplateError(
+                "workflow stage titles must contain 1 to 120 characters"
+            )
         seen.add(key)
         result.append({"key": key, "title": title.strip()})
     return result
@@ -143,7 +172,11 @@ def _validate_channel(settings: Any) -> dict[str, Any]:
         result[key] = value.strip() if isinstance(value, str) else value
     if "target_minutes" in result and not 1 <= result["target_minutes"] <= 240:
         raise TemplateError("target_minutes must be between 1 and 240")
-    if result.get("default_visibility", "private") not in {"private", "unlisted", "public"}:
+    if result.get("default_visibility", "private") not in {
+        "private",
+        "unlisted",
+        "public",
+    }:
         raise TemplateError("default_visibility must be private, unlisted, or public")
     return result
 
@@ -165,7 +198,9 @@ class TemplateStore:
                     document_sections_json TEXT NOT NULL,
                     workflow_stages_json TEXT NOT NULL,
                     channel_defaults_json TEXT NOT NULL,
-                    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                    created_at TEXT NOT NULL DEFAULT (
+                        strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                    ),
                     UNIQUE(workspace_id, name)
                 );
                 CREATE INDEX IF NOT EXISTS idx_workspace_templates
@@ -178,7 +213,9 @@ class TemplateStore:
                     channel_settings_json TEXT NOT NULL,
                     workflow_stages_json TEXT NOT NULL,
                     stage_states_json TEXT NOT NULL,
-                    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+                    updated_at TEXT NOT NULL DEFAULT (
+                        strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                    )
                 );
             """)
 
@@ -218,7 +255,8 @@ class TemplateStore:
             "description": row["description"],
             "document_sections": json.loads(row["document_sections_json"]),
             "workflow_stages": json.loads(row["workflow_stages_json"]),
-            "channel_defaults": json.loads(row["channel_defaults_json"]), "builtin": False,
+            "channel_defaults": json.loads(row["channel_defaults_json"]),
+            "builtin": False,
         } for row in rows]
         return [self._public({**item, "builtin": True}) for item in _BUILTINS] + [
             self._public(item) for item in custom
@@ -230,7 +268,8 @@ class TemplateStore:
                 return self._public({**item, "builtin": True})
         with self._connect() as db:
             row = db.execute(
-                "SELECT * FROM workspace_templates WHERE workspace_id=? AND template_id=?",
+                """SELECT * FROM workspace_templates
+                WHERE workspace_id=? AND template_id=?""",
                 (workspace_id, template_id),
             ).fetchone()
         if row is None:
@@ -240,22 +279,34 @@ class TemplateStore:
             "description": row["description"],
             "document_sections": json.loads(row["document_sections_json"]),
             "workflow_stages": json.loads(row["workflow_stages_json"]),
-            "channel_defaults": json.loads(row["channel_defaults_json"]), "builtin": False,
+            "channel_defaults": json.loads(row["channel_defaults_json"]),
+            "builtin": False,
         })
 
-    def create_template(self, workspace_id: str, payload: dict[str, Any]) -> dict[str, Any]:
-        name, category, description = payload.get("name"), payload.get("category"), payload.get("description", "")
+    def create_template(
+        self, workspace_id: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        name = payload.get("name")
+        category = payload.get("category")
+        description = payload.get("description", "")
         sections = payload.get("document_sections")
         if not isinstance(name, str) or not name.strip() or len(name) > 120:
             raise TemplateError("template name must contain 1 to 120 characters")
-        if not isinstance(category, str) or category not in {"architecture", "civil", "education", "general"}:
+        if not isinstance(category, str) or category not in {
+            "architecture",
+            "civil",
+            "education",
+            "general",
+        }:
             raise TemplateError("unsupported template category")
         if not isinstance(description, str) or len(description) > 2000:
             raise TemplateError("template description is too long")
         if not isinstance(sections, list) or not 1 <= len(sections) <= 30 or any(
             not isinstance(s, str) or not s.strip() or len(s) > 160 for s in sections
         ):
-            raise TemplateError("document_sections must contain 1 to 30 short section titles")
+            raise TemplateError(
+                "document_sections must contain 1 to 30 short section titles"
+            )
         stages = _validate_stages(payload.get("workflow_stages"))
         channel = _validate_channel(payload.get("channel_defaults", {}))
         template_id = "custom-" + uuid4().hex
@@ -263,17 +314,25 @@ class TemplateStore:
             try:
                 db.execute(
                     """INSERT INTO workspace_templates
-                    (template_id,workspace_id,name,category,description,document_sections_json,
+                    (template_id, workspace_id, name, category, description,
+                     document_sections_json,
                      workflow_stages_json,channel_defaults_json)
                     VALUES (?,?,?,?,?,?,?,?)""",
-                    (template_id, workspace_id, name.strip(), category, description.strip(),
-                     _json([s.strip() for s in sections]), _json(stages), _json(channel)),
+                    (
+                        template_id, workspace_id, name.strip(), category,
+                        description.strip(),
+                        _json([s.strip() for s in sections]),
+                        _json(stages),
+                        _json(channel),
+                    ),
                 )
             except sqlite3.IntegrityError as exc:
                 raise TemplateError("a template with this name already exists") from exc
         return self.get_template(workspace_id, template_id)
 
-    def apply_template(self, workspace_id: str, project_id: str, template_id: str) -> dict[str, Any]:
+    def apply_template(
+        self, workspace_id: str, project_id: str, template_id: str
+    ) -> dict[str, Any]:
         template = self.get_template(workspace_id, template_id)
         stages = template["workflow_stages"]
         states = {stage["key"]: "pending" for stage in stages}
@@ -281,14 +340,16 @@ class TemplateStore:
             db.execute(
                 """INSERT INTO project_template_configs
                 (project_id,workspace_id,template_id,template_snapshot_json,
-                 channel_settings_json,workflow_stages_json,stage_states_json,updated_at)
+                 channel_settings_json, workflow_stages_json, stage_states_json,
+                 updated_at)
                 VALUES (?,?,?,?,?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now'))
                 ON CONFLICT(project_id) DO UPDATE SET
                  workspace_id=excluded.workspace_id, template_id=excluded.template_id,
                  template_snapshot_json=excluded.template_snapshot_json,
                  channel_settings_json=excluded.channel_settings_json,
                  workflow_stages_json=excluded.workflow_stages_json,
-                 stage_states_json=excluded.stage_states_json, updated_at=excluded.updated_at""",
+                 stage_states_json=excluded.stage_states_json,
+                 updated_at=excluded.updated_at""",
                 (project_id, workspace_id, template_id, _json(template),
                  _json(template["channel_defaults"]), _json(stages), _json(states)),
             )
@@ -297,20 +358,24 @@ class TemplateStore:
     def project_config(self, workspace_id: str, project_id: str) -> dict[str, Any]:
         with self._connect() as db:
             row = db.execute(
-                "SELECT * FROM project_template_configs WHERE workspace_id=? AND project_id=?",
+                """SELECT * FROM project_template_configs
+                WHERE workspace_id=? AND project_id=?""",
                 (workspace_id, project_id),
             ).fetchone()
         if row is None:
             raise TemplateError("project has no template configuration")
         return {
-            "project_id": project_id, "template": json.loads(row["template_snapshot_json"]),
+            "project_id": project_id,
+            "template": json.loads(row["template_snapshot_json"]),
             "channel_settings": json.loads(row["channel_settings_json"]),
             "workflow_stages": json.loads(row["workflow_stages_json"]),
             "stage_states": json.loads(row["stage_states_json"]),
             "updated_at": row["updated_at"],
         }
 
-    def update_channel(self, workspace_id: str, project_id: str, settings: dict[str, Any]) -> dict[str, Any]:
+    def update_channel(
+        self, workspace_id: str, project_id: str, settings: dict[str, Any]
+    ) -> dict[str, Any]:
         patch = _validate_channel(settings)
         current = self.project_config(workspace_id, project_id)
         merged = {**current["channel_settings"], **patch}
@@ -323,7 +388,9 @@ class TemplateStore:
             )
         return self.project_config(workspace_id, project_id)
 
-    def transition_stage(self, workspace_id: str, project_id: str, stage_key: str, status: str) -> dict[str, Any]:
+    def transition_stage(
+        self, workspace_id: str, project_id: str, stage_key: str, status: str
+    ) -> dict[str, Any]:
         if status not in {"pending", "in_progress", "complete", "blocked"}:
             raise TemplateError("unsupported workflow stage status")
         config = self.project_config(workspace_id, project_id)
@@ -333,11 +400,17 @@ class TemplateStore:
             raise TemplateError("workflow stage not found")
         states = dict(config["stage_states"])
         index = keys.index(stage_key)
-        if status == "complete" and any(states[key] != "complete" for key in keys[:index]):
+        earlier_incomplete = any(
+            states[key] != "complete" for key in keys[:index]
+        )
+        if status == "complete" and earlier_incomplete:
             raise TemplateError("complete earlier workflow stages first")
-        if status == "in_progress" and any(states[key] != "complete" for key in keys[:index]):
+        if status == "in_progress" and earlier_incomplete:
             raise TemplateError("complete earlier workflow stages first")
-        if status == "pending" and any(states[key] == "complete" for key in keys[index + 1:]):
+        later_complete = any(
+            states[key] == "complete" for key in keys[index + 1 :]
+        )
+        if status == "pending" and later_complete:
             raise TemplateError("reopen later stages before this stage")
         states[stage_key] = status
         with self._connect() as db:
