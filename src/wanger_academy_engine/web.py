@@ -1671,7 +1671,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         if (
             len(team_store.list_project_ids(request.state.workspace_id))
             >= plan["limits"]["max_projects"]
-        ): 
+        ):
             raise HTTPException(
                 status_code=429,
                 detail="Workspace project limit reached for this plan",
