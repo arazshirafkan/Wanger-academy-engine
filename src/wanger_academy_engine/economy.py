@@ -376,6 +376,13 @@ class EconomyStore:
         now = _stamp()
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
+            stale_before = _stamp(_now() - timedelta(hours=2))
+            db.execute(
+                """UPDATE economy_events SET status='released',updated_at=?
+                WHERE workspace_id=? AND event_type='processing' AND category='render'
+                AND status='reserved' AND updated_at<?""",
+                (_stamp(), workspace_id, stale_before),
+            )
             plan = self._ensure_plan(db, workspace_id)
             allowance_seconds = (
                 PLANS[plan["plan_id"]]["monthly_render_minutes"] * 60
