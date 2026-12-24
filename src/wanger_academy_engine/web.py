@@ -3535,7 +3535,8 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                     (
                         int(usage.get("input_tokens", 0)) * input_price
                         + int(usage.get("output_tokens", 0)) * output_price
-                    ) / 1_000_000
+                    )
+                    / 1_000_000
                     if input_price is not None and output_price is not None
                     else None
                 )
