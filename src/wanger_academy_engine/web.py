@@ -653,6 +653,11 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 and parts[3] == "projects"
             ):
                 project_id = parts[4]
+            elif len(parts) >= 3 and parts[:3] in (
+                ["api", "render", "preview"],
+                ["api", "render", "quality"],
+            ):
+                return Response(status_code=404, content="Rendered video not found")
             elif len(parts) >= 3 and parts[0] == "api":
                 resource_kinds = {
                     "documents": "document",
