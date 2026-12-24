@@ -1,8 +1,8 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–22 implemented and merged to main; Phase 23 implementation in progress  
+**Roadmap status:** Phases 0–23 implemented and merged to main  
 **Current schema:** v21  
-**Current implementation baseline:** main after Phase 22 advanced AI  
+**Current implementation baseline:** main after Phase 23 multi-platform distribution  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
 
@@ -633,7 +633,7 @@ The optional remote provider, real billing, and vision quality require operator 
 
 ## Phase 23: Multi-platform distribution
 
-**Status: implementation complete on the feature branch; CI and merge pending.**
+**Status: complete and merged to main via PR #66 (2026-12-24).**
 
 - Workspace- and project-scoped channel catalogue for YouTube, websites,
   Instagram, TikTok, LinkedIn, X, and Facebook.
