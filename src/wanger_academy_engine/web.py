@@ -3250,7 +3250,13 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             "versions": store.versions(workspace_id, project_id),
             "schedules": store.schedules(workspace_id, project_id),
             "platforms": [
-                "youtube", "website", "instagram", "tiktok", "linkedin", "x", "facebook"
+                "youtube",
+                "website",
+                "instagram",
+                "tiktok",
+                "linkedin",
+                "x",
+                "facebook",
             ],
         }
 
