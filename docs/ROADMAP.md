@@ -1,8 +1,8 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–23 implemented and merged to main; Phase 24 implementation is in review  
+**Roadmap status:** Phases 0–24 implemented and merged to main  
 **Current schema:** v21  
-**Current implementation baseline:** main after Phase 23 multi-platform distribution  
+**Current implementation baseline:** main after Phase 24 plans and product economics  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
 
@@ -663,7 +663,7 @@ See [Multi-platform Distribution](architecture/multiplatform-distribution.md).
 
 ## Phase 24: Plans and product economics
 
-**Implementation status: feature branch; CI and owner review pending.**
+**Implementation status: complete and merged to main via PR #67 (2026-12-24).**
 
 - Workspace plans: Free, Professional, and Team with explicit monthly AI-credit,
   project, member, and render-output entitlements.
