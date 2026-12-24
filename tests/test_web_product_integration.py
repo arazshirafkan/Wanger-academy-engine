@@ -255,3 +255,115 @@ def test_motion_timeline_listing_is_project_scoped(tmp_path):
     result = client.get(f"/api/projects/{project_id}/motion-timelines")
     assert result.status_code == 200
     assert result.json() == {"timelines": []}
+
+def test_team_workspaces_invites_roles_approvals_and_project_isolation(tmp_path):
+    from fastapi.testclient import TestClient
+
+    client = make_client(tmp_path / "team-workspaces.sqlite")
+    workspace = client.get("/api/team/workspaces").json()["workspaces"][0]
+    workspace_id = workspace["workspace_id"]
+    project_id = create_project(client)
+
+    invitation = client.post(
+        "/api/team/invitations",
+        headers={"origin": "http://testserver"},
+        json={"email": "reviewer@example.test", "role": "reviewer"},
+    )
+    assert invitation.status_code == 201
+    token = invitation.json()["token"]
+
+    reviewer = TestClient(client.app)
+    accepted = reviewer.post(
+        f"/api/team/invitations/{token}/accept",
+        headers={"origin": "http://testserver"},
+        json={
+            "token": token,
+            "email": "reviewer@example.test",
+            "password": "reviewer password with enough length",
+        },
+    )
+    assert accepted.status_code == 200
+    assert accepted.json()["workspace_id"] == workspace_id
+    team_headers = {"x-wanger-workspace": workspace_id}
+
+    visible = reviewer.get("/api/projects", headers=team_headers)
+    assert visible.status_code == 200
+    assert [item["id"] for item in visible.json()] == [project_id]
+
+    denied_write = reviewer.post(
+        "/api/projects",
+        headers={"origin": "http://testserver", **team_headers},
+        json={"title": "Reviewer must not edit"},
+    )
+    assert denied_write.status_code == 403
+
+    approval = reviewer.post(
+        f"/api/projects/{project_id}/approvals",
+        headers={"origin": "http://testserver", **team_headers},
+        json={
+            "stage_type": "writing",
+            "decision": "approved",
+            "note": "Editorial review complete",
+        },
+    )
+    assert approval.status_code == 201
+    assert approval.json()["decision"] == "approved"
+
+    activity = reviewer.get("/api/team/activity", headers=team_headers)
+    assert activity.status_code == 200
+    assert any(event["event_type"] == "stage_approved" for event in activity.json()["events"])
+
+    other_workspace = client.post(
+        "/api/team/workspaces",
+        headers={"origin": "http://testserver", **team_headers},
+        json={"name": "Private production team"},
+    )
+    assert other_workspace.status_code == 201
+    other_id = other_workspace.json()["workspace_id"]
+    other_project = client.post(
+        "/api/projects",
+        headers={"origin": "http://testserver", "x-wanger-workspace": other_id},
+        json={"title": "Private workspace project"},
+    )
+    assert other_project.status_code == 201
+
+    hidden = reviewer.get(
+        f"/api/projects/{other_project.json()['id']}", headers=team_headers
+    )
+    assert hidden.status_code == 404
+    denied_workspace = reviewer.get(
+        "/api/projects", headers={"x-wanger-workspace": other_id}
+    )
+    assert denied_workspace.status_code == 403
+
+
+def test_team_viewer_cannot_mutate_workspace_or_project_data(tmp_path):
+    from fastapi.testclient import TestClient
+
+    owner = make_client(tmp_path / "team-viewer.sqlite")
+    workspace_id = owner.get("/api/team/workspaces").json()["workspaces"][0]["workspace_id"]
+    project_id = create_project(owner)
+    invitation = owner.post(
+        "/api/team/invitations",
+        headers={"origin": "http://testserver"},
+        json={"email": "viewer@example.test", "role": "viewer"},
+    ).json()
+    viewer = TestClient(owner.app)
+    accepted = viewer.post(
+        f"/api/team/invitations/{invitation['token']}/accept",
+        headers={"origin": "http://testserver"},
+        json={
+            "token": invitation["token"],
+            "email": "viewer@example.test",
+            "password": "viewer password with enough length",
+        },
+    )
+    assert accepted.status_code == 200
+    headers = {"x-wanger-workspace": workspace_id}
+    denied = viewer.post(
+        f"/api/projects/{project_id}/approvals",
+        headers={"origin": "http://testserver", **headers},
+        json={"stage_type": "review", "decision": "approved"},
+    )
+    assert denied.status_code == 403
+
