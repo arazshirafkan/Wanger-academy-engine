@@ -24,6 +24,7 @@ from wanger_academy_engine.document_management import DocumentError, DocumentSto
 from wanger_academy_engine.infrastructure import (
     APIKeyStore,
     AuthenticationError,
+    BudgetExceededError,
     EncryptedFileStore,
     FileStore,
     IdentityStore,
