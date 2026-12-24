@@ -278,13 +278,37 @@ def test_job_worker_executes_registered_handler(tmp_path: Path):
 
     queue = JobQueue(tmp_path / "worker.sqlite")
     seen = []
+    completed = []
     queue.enqueue("index", {"document_id": "doc-1"})
     worker = JobWorker(
-        queue, {"index": lambda payload: seen.append(payload["document_id"])}
+        queue,
+        {"index": lambda payload: seen.append(payload["document_id"])},
+        on_success=lambda payload: completed.append(payload["document_id"]),
     )
     assert worker.run_once(queue_name="index") is True
     assert seen == ["doc-1"]
+    assert completed == ["doc-1"]
     assert queue.counts()["done"] == 1
+
+
+def test_job_worker_terminal_failure_callback(tmp_path: Path):
+    queue = JobQueue(tmp_path / "terminal-worker.sqlite")
+    queue.enqueue("render", {"reservation_id": "reservation"}, max_attempts=1)
+    released = []
+
+    def fail_render(payload):
+        raise RuntimeError("render failed")
+
+    worker = JobWorker(
+        queue,
+        {"render": fail_render},
+        on_terminal_failure=lambda payload: released.append(
+            payload["reservation_id"]
+        ),
+    )
+    assert worker.run_once(queue_name="render") is True
+    assert released == ["reservation"]
+    assert queue.counts()["failed"] == 1
 
 
 def test_infrastructure_cli_backup_restore_and_render_enqueue(tmp_path: Path):
