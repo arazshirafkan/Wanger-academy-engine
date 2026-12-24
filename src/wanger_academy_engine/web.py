@@ -3279,6 +3279,13 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         except (TypeError, ValueError) as exc:
             economy_store.release_render_minutes(render_reservation)
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        try:
+            stored_payload = job_queue.get_payload(job_id)
+        except Exception:
+            economy_store.release_render_minutes(render_reservation)
+            raise
+        if stored_payload.get("economy_reservation_id") != render_reservation:
+            economy_store.release_render_minutes(render_reservation)
         team_store.record_activity(
             request.state.workspace_id,
             request.state.account["user_id"],
