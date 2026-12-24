@@ -1,7 +1,8 @@
-from datetime import UTC, datetime, timedelta
-from io import BytesIO
+import hashlib
 import json
 import zipfile
+from datetime import UTC, datetime, timedelta
+from io import BytesIO
 
 import pytest
 
@@ -129,19 +130,17 @@ def test_schedule_cancel_publish_and_due_queue(tmp_path):
 
 def test_distribution_bundle_is_deterministic_except_generated_timestamp(tmp_path):
     store = make_store(tmp_path)
-    channel = add_channel(store, platform="instagram")
-    version = add_version(store, channel)
+    channel = add_channel(store, platform="website")
+    version = add_version(store, channel, title="<Bridge documentary>")
     package = store.export_bundle("w1", "p1", version["version_id"])
     assert package.startswith(b"PK")
     with zipfile.ZipFile(BytesIO(package)) as archive:
         names = set(archive.namelist())
         assert {"content.md", "metadata.json", "platform-post.json", "index.html", "manifest.json"} <= names
         page = archive.read("index.html").decode("utf-8")
-        assert "&lt;Bridge documentary&gt;" not in page
+        assert "&lt;Bridge documentary&gt;" in page
         manifest = json.loads(archive.read("manifest.json"))
         for name, digest in manifest["files"].items():
-            import hashlib
-
             assert hashlib.sha256(archive.read(name)).hexdigest() == digest
     with pytest.raises(DistributionError, match="not found"):
         store.export_bundle("w2", "p1", version["version_id"])
