@@ -7,15 +7,14 @@ creation. Account credentials and sessions remain in IdentityStore.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
-from pathlib import Path
-from uuid import uuid4
-
 import hashlib
 import json
 import re
 import secrets
 import sqlite3
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from uuid import uuid4
 
 
 TEAM_ROLES = frozenset({"owner", "admin", "editor", "reviewer", "viewer"})
