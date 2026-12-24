@@ -1,8 +1,8 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–19 implemented and merged to main  
-**Current schema:** v20  
-**Current implementation baseline:** main after Phase 19 editing studio  
+**Roadmap status:** Phases 0–19 implemented and merged to main; Phase 20 team workspace implementation in progress  
+**Current schema:** v21  
+**Current implementation baseline:** Phase 20 branch pending CI and merge  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
 
@@ -572,4 +572,27 @@ No domain-schema migration or mandatory paid/cloud service is introduced.
 Render execution remains a local worker responsibility. FFprobe absence is
 reported as an inspection limitation, not silently treated as a full quality
 pass. See [Editing Studio architecture](architecture/editing-studio.md).
+
+## Phase 20: Multi-user and team management
+
+**Status: implementation in progress on `feat/phase-20-team-workspaces`.**
+
+- Independent workspaces with membership-scoped project lists and dashboards.
+- Workspace roles: owner, admin, editor, reviewer, and viewer; API middleware
+  enforces workspace permissions independently of UI controls.
+- One-time invitation tokens, email matching, seven-day expiry, and invitation
+  acceptance with a new or existing account. The local-first release returns a
+  copyable invitation link; it does not pretend to send email.
+- Script collaboration through shared, section-anchored comments and resolution
+  history.
+- Append-only stage approval/rejection records and reviewer notes.
+- Workspace activity history for invitations, membership changes, comments,
+  approvals, and project mutations.
+- Schema v21 migration preserves existing projects and backfills them into the
+  original owner's personal workspace.
+- Cross-workspace project and project-resource lookups are rejected by the
+  authenticated API. Instance-level provider configuration and the local render
+  worker remain installation-wide rather than workspace-specific.
+
+See [Team Workspaces architecture](architecture/team-workspaces.md).
 
