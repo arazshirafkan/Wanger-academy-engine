@@ -3257,7 +3257,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Render manifest not found")
         duration_ms = manifest.get("duration_ms")
         if type(duration_ms) is not int or duration_ms < 1:
-            raise HTTPException(status_code=422, detail="Render manifest duration is invalid")
+            raise HTTPException(
+                status_code=422, detail="Render manifest duration is invalid"
+            )
         try:
             render_reservation = economy_store.reserve_render_minutes(
                 request.state.workspace_id, (duration_ms + 999) // 1000
