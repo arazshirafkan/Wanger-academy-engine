@@ -105,6 +105,33 @@ def test_database_backup_and_restore_are_integrity_checked(tmp_path: Path):
         DatabaseBackup.backup(source, backup)
 
 
+def test_database_backup_bundle_includes_economy_sidecar(tmp_path: Path):
+    source = tmp_path / "academy.sqlite3"
+    sidecar = tmp_path / "academy.sqlite3.economy.sqlite3"
+    for path, table in ((source, "projects"), (sidecar, "economy_events")):
+        with closing(sqlite3.connect(path)) as db:
+            db.execute(f"CREATE TABLE {table}(value TEXT)")
+            db.execute(f"INSERT INTO {table} VALUES ('preserved')")
+            db.commit()
+
+    bundle = tmp_path / "academy-backup.zip"
+    metadata = DatabaseBackup.backup_bundle(source, bundle)
+    assert source.name in metadata["databases"]
+    assert sidecar.name in metadata["databases"]
+
+    restored = tmp_path / "restored.sqlite3"
+    DatabaseBackup.restore_bundle(bundle, restored)
+    restored_sidecar = tmp_path / (restored.name + ".economy.sqlite3")
+    for path, table in (
+        (restored, "projects"),
+        (restored_sidecar, "economy_events"),
+    ):
+        with closing(sqlite3.connect(path)) as db:
+            assert db.execute(f"SELECT value FROM {table}").fetchone() == (
+                "preserved",
+            )
+
+
 def test_restore_rejects_corrupt_backup(tmp_path: Path):
     corrupt = tmp_path / "broken.sqlite"
     corrupt.write_bytes(b"not a database")
