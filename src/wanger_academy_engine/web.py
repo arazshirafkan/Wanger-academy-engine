@@ -1310,9 +1310,11 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     def create_account(payload: AccountCreate, request: Request):
         try:
             identity.authorize(request.state.account, "manage_users")
-            return identity.create_account(
+            account = identity.create_account(
                 payload.email, payload.password, role="editor"
             )
+            team_store.ensure_personal_workspaces([account], [])
+            return account
         except PermissionDeniedError as exc:
             raise HTTPException(status_code=403, detail="Permission denied") from exc
         except (TypeError, ValueError) as exc:
