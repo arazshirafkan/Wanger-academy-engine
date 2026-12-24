@@ -1075,7 +1075,10 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             for member in team_store.list_members(request.state.workspace_id)
         }
         plan = economy_store.summary(request.state.workspace_id)
-        if len(member_ids) >= plan["limits"]["max_members"]:
+        reserved_seats = len(member_ids) + team_store.count_pending_invitations(
+            request.state.workspace_id
+        )
+        if reserved_seats >= plan["limits"]["max_members"]:
             raise HTTPException(
                 status_code=429, detail="Workspace member limit reached for this plan"
             )
