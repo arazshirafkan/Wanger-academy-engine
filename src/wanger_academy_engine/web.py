@@ -3517,10 +3517,21 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 actual_tokens = int(usage.get("input_tokens", 0)) + int(
                     usage.get("output_tokens", 0)
                 )
+                budget = assistant.usage_summary(workspace_id)["limits"]
+                input_price = budget.get("input_price_per_million")
+                output_price = budget.get("output_price_per_million")
+                estimated_cost = (
+                    (
+                        int(usage.get("input_tokens", 0)) * input_price
+                        + int(usage.get("output_tokens", 0)) * output_price
+                    ) / 1_000_000
+                    if input_price is not None and output_price is not None
+                    else 0
+                )
                 result["economy"] = request.app.state.economy_store.settle_ai_credits(
                     reservation,
                     actual_tokens=actual_tokens,
-                    estimated_cost_usd=float(usage.get("cost_usd", 0) or 0),
+                    estimated_cost_usd=estimated_cost,
                 )
             return result
         except EconomyError as exc:
