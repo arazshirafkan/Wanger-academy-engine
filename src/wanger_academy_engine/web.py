@@ -22,8 +22,8 @@ from wanger_academy_engine.citation_repositories import CitationRepository
 from wanger_academy_engine.citation_services import CitationService
 from wanger_academy_engine.claim_repositories import ClaimRepository
 from wanger_academy_engine.distribution import DistributionError, DistributionStore
-from wanger_academy_engine.economy import EconomyError, EconomyStore
 from wanger_academy_engine.document_management import DocumentError, DocumentStore
+from wanger_academy_engine.economy import EconomyError, EconomyStore
 from wanger_academy_engine.infrastructure import (
     APIKeyStore,
     AuthenticationError,
