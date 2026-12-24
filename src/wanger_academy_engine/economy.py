@@ -259,7 +259,8 @@ class EconomyStore:
             )
             db.execute(
                 """UPDATE plan_requests SET
-                    status=CASE WHEN requested_plan=? THEN 'approved' ELSE 'rejected' END,
+                    status=CASE WHEN requested_plan=? THEN 'approved'
+                    ELSE 'rejected' END,
                     resolved_at=?
                 WHERE workspace_id=? AND status='pending'""",
                 (plan_id, _stamp(), workspace_id),
