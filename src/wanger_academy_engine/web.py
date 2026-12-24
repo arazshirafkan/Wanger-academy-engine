@@ -621,7 +621,8 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     usage_ledger = UsageLedger(runtime_database)
     ai_assistant = AIAssistant(
         domain_database.with_name(domain_database.name + ".ai.sqlite3"),
-        api_keys, usage_ledger,
+        api_keys,
+        usage_ledger,
     )
     app.state.ai_assistant = ai_assistant
     job_queue = JobQueue(runtime_database)
@@ -3203,6 +3204,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         return {"job_id": job_id, "status": "queued"}
 
 
+
     @app.get("/api/projects/{project_id}/ai")
     def ai_status(project_id: str, request: Request):
         assistant = request.app.state.ai_assistant
@@ -3212,8 +3214,16 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             "usage": assistant.usage_summary(workspace_id),
             "memory": assistant.memories(workspace_id, project_id),
             "models": [
-                {"provider_id": "local_rules", "model_id": "deterministic-v1", "offline": True},  # noqa: E501
-                {"provider_id": "openai_compatible", "model_id": "operator-configured", "offline": False},  # noqa: E501
+                {
+                    "provider_id": "local_rules",
+                    "model_id": "deterministic-v1",
+                    "offline": True,
+                },
+                {
+                    "provider_id": "openai_compatible",
+                    "model_id": "operator-configured",
+                    "offline": False,
+                },
             ],
         }
 
@@ -3221,8 +3231,10 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     def ai_provider(project_id: str, payload: AIProviderUpdate, request: Request):
         try:
             return request.app.state.ai_assistant.configure(
-                request.state.workspace_id, project_id,
-                provider_id=payload.provider_id, model_id=payload.model_id,
+                request.state.workspace_id,
+                project_id,
+                provider_id=payload.provider_id,
+                model_id=payload.model_id,
                 base_url=payload.base_url,
             )
         except AIAssistantError as exc:
@@ -3231,7 +3243,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     @app.put("/api/projects/{project_id}/ai/key", status_code=204)
     def ai_key(project_id: str, payload: AIKeyUpdate, request: Request):
         try:
-            request.app.state.ai_assistant.set_api_key(request.state.workspace_id, payload.api_key)  # noqa: E501
+            request.app.state.ai_assistant.set_api_key(
+                request.state.workspace_id, payload.api_key
+            )
         except (AIAssistantError, InfrastructureError) as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         return Response(status_code=204)
@@ -3248,7 +3262,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 input_price_per_million=payload.input_price_per_million,
                 output_price_per_million=payload.output_price_per_million,
             )
-            return request.app.state.ai_assistant.usage_summary(request.state.workspace_id)  # noqa: E501
+            return request.app.state.ai_assistant.usage_summary(
+                request.state.workspace_id
+            )
         except (ValueError, InfrastructureError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -3256,8 +3272,10 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     def ai_analyze(project_id: str, payload: AIAnalysisRequest, request: Request):
         try:
             return request.app.state.ai_assistant.analyze(
-                request.state.workspace_id, project_id,
-                mode=payload.mode, text=payload.text,
+                request.state.workspace_id,
+                project_id,
+                mode=payload.mode,
+                text=payload.text,
                 include_memory=payload.include_memory,
                 image_base64=payload.image_base64,
                 image_mime_type=payload.image_mime_type,
@@ -3274,8 +3292,10 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     def ai_memory_create(project_id: str, payload: AIMemoryCreate, request: Request):
         try:
             return request.app.state.ai_assistant.remember(
-                request.state.workspace_id, project_id,
-                content=payload.content, category=payload.category,
+                request.state.workspace_id,
+                project_id,
+                content=payload.content,
+                category=payload.category,
                 created_by=request.state.account["user_id"],
             )
         except AIAssistantError as exc:
