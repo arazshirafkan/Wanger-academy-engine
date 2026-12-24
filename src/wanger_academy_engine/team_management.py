@@ -12,11 +12,9 @@ import json
 import re
 import secrets
 import sqlite3
-
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
-
 
 TEAM_ROLES = frozenset({"owner", "admin", "editor", "reviewer", "viewer"})
 _ROLE_CAPABILITIES = {
