@@ -391,6 +391,22 @@ class TeamStore:
             ).fetchone()
         return row["workspace_id"] if row else None
 
+    def script_document_id(self, script_id: str) -> str | None:
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT document_id FROM script_drafts WHERE script_id=?",
+                (script_id,),
+            ).fetchone()
+        return row["document_id"] if row else None
+
+    def section_document_id(self, section_id: str) -> str | None:
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT document_id FROM document_sections WHERE section_id=?",
+                (section_id,),
+            ).fetchone()
+        return row["document_id"] if row else None
+
     def managed_document_project(self, document_id: str) -> str | None:
         """Resolve a managed document through its separate metadata catalogue."""
         catalogue = self.path.with_name(self.path.name + ".documents.sqlite3")
