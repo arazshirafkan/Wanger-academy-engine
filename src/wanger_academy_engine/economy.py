@@ -4,6 +4,7 @@ This module is a local-first billing ledger. It never charges a payment method:
 paid plans are request-only until an operator configures a real payment provider.
 All monetary values are estimates in USD and are stored as integer micro-dollars.
 """
+
 from __future__ import annotations
 
 import math
@@ -31,7 +32,9 @@ PLANS = {
         "monthly_render_minutes": 600,
         "price_minor": None,
         "features": [
-            "Advanced AI allowance", "25 projects", "600 render minutes/month"
+            "Advanced AI allowance",
+            "25 projects",
+            "600 render minutes/month",
         ],
     },
     "team": {
@@ -292,9 +295,7 @@ class EconomyStore:
         if type(actual_tokens) is not int or actual_tokens < 0:
             raise EconomyError("actual_tokens must be a non-negative integer")
         cost = (
-            _money_micros(estimated_cost_usd)
-            if estimated_cost_usd is not None
-            else 0
+            _money_micros(estimated_cost_usd) if estimated_cost_usd is not None else 0
         )
         cost_known = estimated_cost_usd is not None
         with self._connect() as db:
@@ -354,8 +355,14 @@ class EconomyStore:
                  status,month,metadata_json,created_at,updated_at)
                 VALUES (?,?,'processing',?,?,0,?,'completed',?,'{}',?,?)""",
                 (
-                    event_id, workspace_id, category.strip(), seconds, cost,
-                    _month(), now, now
+                    event_id,
+                    workspace_id,
+                    category.strip(),
+                    seconds,
+                    cost,
+                    _month(),
+                    now,
+                    now,
                 ),
             )
         return {"event_id": event_id, "category": category.strip(), "seconds": seconds}
