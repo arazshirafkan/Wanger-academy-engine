@@ -58,7 +58,11 @@ def _validate_endpoint(value: str) -> str:
         raise AIAssistantError(
             "Provider endpoint must use HTTPS; HTTP is allowed only for loopback."
         )
-    if parsed.port not in (None, 80, 443, 11434, 1234):
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise AIAssistantError("Provider endpoint has an invalid port.") from exc
+    if port not in (None, 80, 443, 11434, 1234):
         raise AIAssistantError("Provider endpoint uses a disallowed port.")
     return value.rstrip("/")
 
