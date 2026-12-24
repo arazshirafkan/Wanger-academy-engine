@@ -861,9 +861,19 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         _team_require(request, "manage_team")
         try:
             team_store.change_role(
-                request.state.workspace_id, request.state.account["user_id"],
-                user_id, payload.role,
+                request.state.workspace_id,
+                request.state.account["user_id"],
+                user_id,
+                payload.role,
             )
+            target = next(
+                (item for item in identity.list_accounts() if item["user_id"] == user_id),
+                None,
+            )
+            if target and target["role"] == "viewer" and payload.role != "viewer":
+                identity.set_account_role(
+                    request.state.account["user_id"], user_id, "editor"
+                )
         except LookupError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except TeamError as exc:
