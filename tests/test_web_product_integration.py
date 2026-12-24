@@ -1,5 +1,8 @@
 import pytest
 
+pytest.importorskip("fastapi")
+pytest.importorskip("httpx")
+
 
 def make_client(database_path):
     pytest.importorskip("fastapi")
