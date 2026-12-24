@@ -83,23 +83,34 @@ def test_schedule_cancel_publish_and_due_queue(tmp_path):
     now = datetime.now(UTC)
     scheduled = store.schedule(
         "w1", "p1", channel["channel_id"], version["version_id"],
-        local_datetime=(now + timedelta(minutes=5)).replace(tzinfo=None).isoformat(timespec="minutes"),
+        local_datetime=(now + timedelta(minutes=5))
+        .replace(tzinfo=None)
+        .isoformat(timespec="minutes"),
         timezone="UTC", approved_by="reviewer-1",
     )
-    assert store.due(now=(now + timedelta(minutes=6)).isoformat())[0]["schedule_id"] == scheduled["schedule_id"]
+    due = store.due(now=(now + timedelta(minutes=6)).isoformat())
+    assert due[0]["schedule_id"] == scheduled["schedule_id"]
     cancelled = store.cancel("w1", "p1", scheduled["schedule_id"])
     assert cancelled["status"] == "cancelled"
     with pytest.raises(DistributionError, match="pending schedule"):
         store.record_published(
-            "w1", "p1", scheduled["schedule_id"], external_url="https://example.com/post"
+            "w1",
+            "p1",
+            scheduled["schedule_id"],
+            external_url="https://example.com/post",
         )
     second = store.schedule(
         "w1", "p1", channel["channel_id"], version["version_id"],
-        local_datetime=(now + timedelta(minutes=10)).replace(tzinfo=None).isoformat(timespec="minutes"),
+        local_datetime=(now + timedelta(minutes=10))
+        .replace(tzinfo=None)
+        .isoformat(timespec="minutes"),
         timezone="UTC", approved_by="reviewer-1",
     )
     published = store.record_published(
-        "w1", "p1", second["schedule_id"], external_url="https://youtube.com/watch?v=abc"
+        "w1",
+        "p1",
+        second["schedule_id"],
+        external_url="https://youtube.com/watch?v=abc",
     )
     assert published["status"] == "published"
     assert published["external_url"].startswith("https://")
