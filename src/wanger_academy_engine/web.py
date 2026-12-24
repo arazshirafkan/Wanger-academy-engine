@@ -950,6 +950,8 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             )
         except LookupError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except TeamError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
         return Response(status_code=204)
 
     @app.patch("/api/admin/users/{user_id}/role")
