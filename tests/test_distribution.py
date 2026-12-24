@@ -82,11 +82,15 @@ def test_schedule_cancel_publish_and_due_queue(tmp_path):
     version = add_version(store, channel)
     now = datetime.now(UTC)
     scheduled = store.schedule(
-        "w1", "p1", channel["channel_id"], version["version_id"],
+        "w1",
+        "p1",
+        channel["channel_id"],
+        version["version_id"],
         local_datetime=(now + timedelta(minutes=5))
         .replace(tzinfo=None)
         .isoformat(timespec="minutes"),
-        timezone="UTC", approved_by="reviewer-1",
+        timezone="UTC",
+        approved_by="reviewer-1",
     )
     due = store.due(now=(now + timedelta(minutes=6)).isoformat())
     assert due[0]["schedule_id"] == scheduled["schedule_id"]
@@ -100,11 +104,15 @@ def test_schedule_cancel_publish_and_due_queue(tmp_path):
             external_url="https://example.com/post",
         )
     second = store.schedule(
-        "w1", "p1", channel["channel_id"], version["version_id"],
+        "w1",
+        "p1",
+        channel["channel_id"],
+        version["version_id"],
         local_datetime=(now + timedelta(minutes=10))
         .replace(tzinfo=None)
         .isoformat(timespec="minutes"),
-        timezone="UTC", approved_by="reviewer-1",
+        timezone="UTC",
+        approved_by="reviewer-1",
     )
     published = store.record_published(
         "w1",
@@ -132,7 +140,11 @@ def test_dst_ambiguous_time_is_rejected(tmp_path):
     version = add_version(store, channel)
     with pytest.raises(DistributionError, match="ambiguous"):
         store.schedule(
-            "w1", "p1", channel["channel_id"], version["version_id"],
-            local_datetime="2027-10-31T02:30", timezone="Europe/Berlin",
+            "w1",
+        "p1",
+        channel["channel_id"],
+        version["version_id"],
+            local_datetime="2027-10-31T02:30",
+            timezone="Europe/Berlin",
             approved_by="reviewer-1",
         )
