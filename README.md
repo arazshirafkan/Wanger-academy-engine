@@ -270,16 +270,19 @@ Architecture and product planning:
 - [Revision evidence snapshots](docs/architecture/revision-evidence-snapshots.md)
 - [Revision export package](docs/architecture/revision-export-package.md)
 - [Audio and Narration](docs/architecture/audio-and-narration.md)\n- [Video Rendering](docs/architecture/video-rendering.md)\n- [YouTube Packaging and Publishing design](docs/architecture/youtube-packaging-publishing.md)
+- [Advanced AI assistance](docs/architecture/advanced-ai.md)
 - [Development roadmap](docs/ROADMAP.md)
 
 ## Current limitations
 
 The engine retrieves bibliographic metadata for user-supplied DOIs from the
-public Crossref and DataCite APIs. It does not fetch arbitrary web pages,
-verify scientific claims, perform OCR, generate finished narration, call AI
-services, generate imagery or animation, synthesize audio, create motion
-graphics or transitions, download remote media, or publish to YouTube. It can
-render existing local still images, diagrams, video clips, pre-rendered
+public Crossref and DataCite APIs. It does not independently verify scientific
+claims, fetch arbitrary web pages for AI prompts, or certify engineering
+safety/compliance. Optional Phase 22 AI assistance is available through a
+deterministic offline mode or an operator-configured OpenAI-compatible model;
+remote inference is never enabled by default. AI output is advisory and does
+not auto-edit, approve, or publish documents. OCR remains optional. The engine
+can render existing local still images, diagrams, video clips, pre-rendered
 animations, one recorded narration asset, and generated SRT subtitles to MP4
 through optional local FFmpeg. FFmpeg is not a hidden runtime dependency.
 

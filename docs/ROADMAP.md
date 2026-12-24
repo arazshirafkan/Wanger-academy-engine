@@ -1,8 +1,8 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–20 implemented and merged to main  
+**Roadmap status:** Phases 0–22 implemented in the current development branch; merge status is tracked per phase  
 **Current schema:** v21  
-**Current implementation baseline:** main after Phase 20 team workspaces  
+**Current implementation baseline:** Phase 21 templates and Phase 22 advanced AI are implemented on their respective feature branches; see phase status below  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
 
@@ -613,3 +613,19 @@ See [Team Workspaces architecture](architecture/team-workspaces.md).
 
 See [Templates and Configurable Workflows](architecture/templates-and-workflows.md).
 
+
+## Phase 22: Advanced AI
+
+**Status: implementation complete on `feat/phase-22-advanced-ai`; awaiting CI and merge.**
+
+- Project-scoped provider/model selection with an offline deterministic default and an optional OpenAI-compatible adapter.
+- API keys are stored in the operating-system keyring, not in project databases; remote endpoints require HTTPS except loopback local-model endpoints.
+- Five explicit assistance modes: scholarly research support, document analysis, image analysis (vision-capable provider required), quality review, and improvement suggestions.
+- Bounded text/image inputs, bounded output tokens/response size, request timeout, and preflight usage reservations.
+- Reuses the transactional usage ledger for monthly request/token limits and optional estimated USD cost caps.
+- Explicit project memory only: users create categorized facts/decisions/preferences/constraints/notes, choose whether to include memory in each request, and can delete individual items.
+- Authenticated project/workspace-scoped APIs and a bilingual AI workspace for provider setup, analysis, image input, budgets, and memory management.
+- AI output remains advisory. It never mutates documents, approves content, creates citations, or publishes.
+- Offline mode is free and deterministic; it does not pretend to understand image pixels or call an external model.
+
+The optional remote provider, real billing, and vision quality require operator credentials and are not exercised by deterministic CI. Research assistance uses supplied context and the existing Smart Research Engine; it does not claim an independent literature search. See [Advanced AI Assistance](architecture/advanced-ai.md).
