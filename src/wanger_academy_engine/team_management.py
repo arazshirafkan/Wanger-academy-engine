@@ -168,7 +168,11 @@ class TeamStore:
              details_json, occurred_at)
             VALUES (?,?,?,?,?,?,?)""",
             (
-                workspace_id, actor, event_type, entity_type, entity_id,
+                workspace_id,
+                actor,
+                event_type,
+                entity_type,
+                entity_id,
                 json.dumps(details or {}, sort_keys=True, separators=(",", ":")),
                 _stamp(),
             ),
@@ -183,7 +187,8 @@ class TeamStore:
                 user_id = account["user_id"]
                 membership = db.execute(
                     "SELECT workspace_id FROM workspace_memberships WHERE user_id=? "
-                    "ORDER BY joined_at LIMIT 1", (user_id,)
+                    "ORDER BY joined_at LIMIT 1",
+                    (user_id,),
                 ).fetchone()
                 if membership:
                     continue
@@ -243,7 +248,8 @@ class TeamStore:
         with self._connect() as db:
             row = db.execute(
                 "SELECT workspace_id FROM workspace_memberships WHERE user_id=? "
-                "ORDER BY joined_at LIMIT 1", (user_id,)
+                "ORDER BY joined_at LIMIT 1",
+                (user_id,),
             ).fetchone()
         if row is None:
             raise TeamError("No workspace membership exists for this account")
@@ -265,12 +271,23 @@ class TeamStore:
             raise TeamError("Workspace name must contain 1–120 characters")
         workspace_id = str(uuid4())
         with self._connect() as db:
-            db.execute("INSERT INTO workspaces VALUES (?,?,?,?)",
-                       (workspace_id, normalized, user_id, _stamp()))
-            db.execute("INSERT INTO workspace_memberships VALUES (?,?,?,?)",
-                       (workspace_id, user_id, "owner", _stamp()))
-            self._event(db, workspace_id, user_id, "workspace_created",
-                        "workspace", workspace_id, {"name": normalized})
+            db.execute(
+                "INSERT INTO workspaces VALUES (?,?,?,?)",
+                (workspace_id, normalized, user_id, _stamp()),
+            )
+            db.execute(
+                "INSERT INTO workspace_memberships VALUES (?,?,?,?)",
+                (workspace_id, user_id, "owner", _stamp()),
+            )
+            self._event(
+                db,
+                workspace_id,
+                user_id,
+                "workspace_created",
+                "workspace",
+                workspace_id,
+                {"name": normalized},
+            )
         return {"workspace_id": workspace_id, "name": normalized, "role": "owner"}
 
     def list_members(self, workspace_id: str) -> list[dict]:
@@ -308,15 +325,32 @@ class TeamStore:
             db.execute(
                 """INSERT INTO workspace_invitations
                 VALUES (?,?,?,?,?,?,?, ?,NULL,NULL)""",
-                (invitation_id, workspace_id, address, role,
-                 hashlib.sha256(token.encode()).hexdigest(), actor,
-                 _stamp(now), _stamp(expires)),
+                (
+                    invitation_id,
+                    workspace_id,
+                    address,
+                    role,
+                    hashlib.sha256(token.encode()).hexdigest(),
+                    actor,
+                    _stamp(now),
+                    _stamp(expires),
+                ),
             )
-            self._event(db, workspace_id, actor, "invitation_created",
-                        "invitation", invitation_id, {"email": address, "role": role})
+            self._event(
+                db,
+                workspace_id,
+                actor,
+                "invitation_created",
+                "invitation",
+                invitation_id,
+                {"email": address, "role": role},
+            )
         return {
-            "invitation_id": invitation_id, "email": address, "role": role,
-            "token": token, "expires_at": _stamp(expires),
+            "invitation_id": invitation_id,
+            "email": address,
+            "role": role,
+            "token": token,
+            "expires_at": _stamp(expires),
         }
 
     def accept_invitation(self, token: str, email: str, user_id: str) -> dict:
@@ -350,8 +384,15 @@ class TeamStore:
                 "UPDATE workspace_invitations SET accepted_at=? WHERE invitation_id=?",
                 (_stamp(), row["invitation_id"]),
             )
-            self._event(db, row["workspace_id"], user_id, "invitation_accepted",
-                        "invitation", row["invitation_id"], {"role": row["role"]})
+            self._event(
+                db,
+                row["workspace_id"],
+                user_id,
+                "invitation_accepted",
+                "invitation",
+                row["invitation_id"],
+                {"role": row["role"]},
+            )
         return {"workspace_id": row["workspace_id"], "role": row["role"]}
 
     def change_role(
@@ -374,8 +415,15 @@ class TeamStore:
                 WHERE workspace_id=? AND user_id=?""",
                 (role, workspace_id, user_id),
             )
-            self._event(db, workspace_id, actor, "member_role_changed",
-                        "member", user_id, {"role": role})
+            self._event(
+                db,
+                workspace_id,
+                actor,
+                "member_role_changed",
+                "member",
+                user_id,
+                {"role": role},
+            )
 
     def remove_member(self, workspace_id: str, actor: str, user_id: str) -> None:
         with self._connect() as db:
@@ -392,8 +440,7 @@ class TeamStore:
                 "DELETE FROM workspace_memberships WHERE workspace_id=? AND user_id=?",
                 (workspace_id, user_id),
             )
-            self._event(db, workspace_id, actor, "member_removed",
-                        "member", user_id)
+            self._event(db, workspace_id, actor, "member_removed", "member", user_id)
 
     def can(self, workspace_id: str, user_id: str, capability: str) -> bool:
         member = self.membership(workspace_id, user_id)
@@ -405,8 +452,7 @@ class TeamStore:
                 "INSERT INTO project_workspaces VALUES (?,?,?)",
                 (project_id, workspace_id, _stamp()),
             )
-            self._event(db, workspace_id, actor, "project_added",
-                        "project", project_id)
+            self._event(db, workspace_id, actor, "project_added", "project", project_id)
 
     def project_workspace(self, project_id: str) -> str | None:
         with self._connect() as db:
@@ -470,21 +516,11 @@ class TeamStore:
                 "SELECT b.project_id FROM visual_scenes s "
                 "JOIN visual_storyboards b USING(storyboard_id) WHERE s.scene_id=?",
             ),
-            "asset": (
-                "SELECT project_id FROM visual_assets WHERE asset_id=?",
-            ),
-            "track": (
-                "SELECT project_id FROM narration_tracks WHERE track_id=?",
-            ),
-            "plan": (
-                "SELECT project_id FROM content_plans WHERE plan_id=?",
-            ),
-            "task": (
-                "SELECT project_id FROM workflow_tasks WHERE task_id=?",
-            ),
-            "blocker": (
-                "SELECT project_id FROM workflow_blockers WHERE blocker_id=?",
-            ),
+            "asset": ("SELECT project_id FROM visual_assets WHERE asset_id=?",),
+            "track": ("SELECT project_id FROM narration_tracks WHERE track_id=?",),
+            "plan": ("SELECT project_id FROM content_plans WHERE plan_id=?",),
+            "task": ("SELECT project_id FROM workflow_tasks WHERE task_id=?",),
+            "blocker": ("SELECT project_id FROM workflow_blockers WHERE blocker_id=?",),
         }
         query = queries.get(kind)
         if query is None:
@@ -497,17 +533,24 @@ class TeamStore:
         with self._connect() as db:
             rows = db.execute(
                 "SELECT project_id FROM project_workspaces WHERE workspace_id=? "
-                "ORDER BY added_at,project_id", (workspace_id,)
+                "ORDER BY added_at,project_id",
+                (workspace_id,),
             ).fetchall()
         return [row["project_id"] for row in rows]
 
     def record_activity(
-        self, workspace_id: str, actor: str, event_type: str,
-        entity_type: str, entity_id: str | None = None, details: dict | None = None,
+        self,
+        workspace_id: str,
+        actor: str,
+        event_type: str,
+        entity_type: str,
+        entity_id: str | None = None,
+        details: dict | None = None,
     ) -> None:
         with self._connect() as db:
-            self._event(db, workspace_id, actor, event_type,
-                        entity_type, entity_id, details)
+            self._event(
+                db, workspace_id, actor, event_type, entity_type, entity_id, details
+            )
 
     def render_job_ids(self, workspace_id: str) -> set[str]:
         with self._connect() as db:
@@ -528,13 +571,17 @@ class TeamStore:
                 (workspace_id, bounded),
             ).fetchall()
         return [
-            {**dict(row), "details": json.loads(row["details_json"])}
-            for row in rows
+            {**dict(row), "details": json.loads(row["details_json"])} for row in rows
         ]
 
     def add_script_comment(
-        self, workspace_id: str, project_id: str, script_id: str,
-        section_id: str | None, actor: str, body: str,
+        self,
+        workspace_id: str,
+        project_id: str,
+        script_id: str,
+        section_id: str | None,
+        actor: str,
+        body: str,
     ) -> dict:
         text = body.strip() if isinstance(body, str) else ""
         if not 1 <= len(text) <= 4000:
@@ -546,11 +593,26 @@ class TeamStore:
                 (comment_id,workspace_id,project_id,script_id,section_id,
                  author_user_id,body,created_at)
                 VALUES (?,?,?,?,?,?,?,?)""",
-                (comment_id, workspace_id, project_id, script_id, section_id,
-                 actor, text, _stamp()),
+                (
+                    comment_id,
+                    workspace_id,
+                    project_id,
+                    script_id,
+                    section_id,
+                    actor,
+                    text,
+                    _stamp(),
+                ),
             )
-            self._event(db, workspace_id, actor, "script_comment_added",
-                        "script", script_id, {"comment_id": comment_id})
+            self._event(
+                db,
+                workspace_id,
+                actor,
+                "script_comment_added",
+                "script",
+                script_id,
+                {"comment_id": comment_id},
+            )
         return {"comment_id": comment_id, "body": text, "section_id": section_id}
 
     def list_script_comments(
@@ -584,12 +646,24 @@ class TeamStore:
                 "WHERE comment_id=? AND resolved_at IS NULL",
                 (_stamp(), actor, comment_id),
             )
-            self._event(db, workspace_id, actor, "script_comment_resolved",
-                        "script", row["script_id"], {"comment_id": comment_id})
+            self._event(
+                db,
+                workspace_id,
+                actor,
+                "script_comment_resolved",
+                "script",
+                row["script_id"],
+                {"comment_id": comment_id},
+            )
 
     def add_stage_approval(
-        self, workspace_id: str, project_id: str, stage_type: str,
-        decision: str, actor: str, note: str | None,
+        self,
+        workspace_id: str,
+        project_id: str,
+        stage_type: str,
+        decision: str,
+        actor: str,
+        note: str | None,
     ) -> dict:
         allowed = {"research", "writing", "production", "review", "publication"}
         if stage_type not in allowed or decision not in {"approved", "rejected"}:
@@ -601,8 +675,16 @@ class TeamStore:
         with self._connect() as db:
             db.execute(
                 """INSERT INTO stage_approvals VALUES (?,?,?,?,?,?,?,?)""",
-                (approval_id, workspace_id, project_id, stage_type,
-                 decision, text or None, actor, _stamp()),
+                (
+                    approval_id,
+                    workspace_id,
+                    project_id,
+                    stage_type,
+                    decision,
+                    text or None,
+                    actor,
+                    _stamp(),
+                ),
             )
             self._event(
                 db,
@@ -613,8 +695,12 @@ class TeamStore:
                 project_id,
                 {"stage_type": stage_type, "approval_id": approval_id},
             )
-        return {"approval_id": approval_id, "stage_type": stage_type,
-                "decision": decision, "note": text}
+        return {
+            "approval_id": approval_id,
+            "stage_type": stage_type,
+            "decision": decision,
+            "note": text,
+        }
 
     def list_stage_approvals(self, workspace_id: str, project_id: str) -> list[dict]:
         with self._connect() as db:
