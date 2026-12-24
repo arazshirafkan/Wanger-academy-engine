@@ -1,4 +1,3 @@
-from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -12,7 +11,10 @@ def test_free_plan_is_created_lazily_and_exposes_limits(tmp_path: Path):
     assert result["plan_id"] == "free"
     assert result["limits"]["monthly_ai_credits"] == 100
     assert result["usage"]["ai_credits_remaining"] == 100
-    assert result["paid_plan_activation"] == "disabled_until_payment_provider_is_configured"
+    assert (
+        result["paid_plan_activation"]
+        == "disabled_until_payment_provider_is_configured"
+    )
 
 
 def test_plan_request_does_not_activate_paid_plan(tmp_path: Path):
@@ -27,7 +29,9 @@ def test_plan_request_does_not_activate_paid_plan(tmp_path: Path):
 def test_ai_credit_reservation_settlement_and_release(tmp_path: Path):
     store = EconomyStore(tmp_path / "economy.sqlite3")
     reservation = store.reserve_ai_credits("workspace-a", 1200)
-    settled = store.settle_ai_credits(reservation, actual_tokens=700, estimated_cost_usd=0.0125)
+    settled = store.settle_ai_credits(
+        reservation, actual_tokens=700, estimated_cost_usd=0.0125
+    )
     assert settled["credits_charged"] == 1
     assert store.summary("workspace-a")["usage"]["ai_credits_used"] == 1
     released = store.reserve_ai_credits("workspace-a", 2000)
@@ -49,14 +53,18 @@ def test_pro_plan_has_higher_limits_and_financial_report(tmp_path: Path):
     store.set_plan("workspace-a", "pro")
     reservation = store.reserve_ai_credits("workspace-a", 2500)
     store.settle_ai_credits(reservation, actual_tokens=2100, estimated_cost_usd=0.025)
-    store.record_processing("workspace-a", category="render", seconds=90, cost_usd=0.004)
+    store.record_processing(
+        "workspace-a", category="render", seconds=90, cost_usd=0.004
+    )
     summary = store.summary("workspace-a")
     assert summary["plan_id"] == "pro"
     assert summary["limits"]["monthly_ai_credits"] == 1000
     report = store.financial_report("workspace-a")
     assert report["currency"] == "USD"
     assert report["total_estimated_cost_usd"] == 0.029
-    assert {item["category"] for item in report["entries"]} == {"model_tokens", "render"}
+    assert {item["category"] for item in report["entries"]} == {
+        "model_tokens", "render"
+    }
 
 
 def test_financial_report_validates_month_and_is_workspace_scoped(tmp_path: Path):
