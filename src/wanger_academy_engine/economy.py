@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 import os
 import sqlite3
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
@@ -19,7 +19,7 @@ PLANS = {
         "name": "Free",
         "monthly_ai_credits": 100,
         "max_projects": 3,
-        "max_members": 1,
+        "max_members": 3,
         "monthly_render_minutes": 60,
         "price_minor": None,
         "features": ["Core project workflow", "Basic exports", "100 AI credits/month"],
@@ -28,7 +28,7 @@ PLANS = {
         "name": "Professional",
         "monthly_ai_credits": 1000,
         "max_projects": 25,
-        "max_members": 1,
+        "max_members": 5,
         "monthly_render_minutes": 600,
         "price_minor": None,
         "features": [
@@ -216,6 +216,7 @@ class EconomyStore:
         if not isinstance(requested_by, str) or not requested_by.strip():
             raise EconomyError("requesting user is required")
         with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
             self._ensure_plan(db, workspace_id)
             existing = db.execute(
                 """SELECT request_id,requested_plan,status,created_at
@@ -248,12 +249,18 @@ class EconomyStore:
         if plan_id not in PLANS:
             raise EconomyError("unknown plan")
         with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
             db.execute(
                 """INSERT INTO workspace_plans VALUES (?,?, 'active', ?)
                 ON CONFLICT(workspace_id) DO UPDATE SET
                     plan_id=excluded.plan_id,status='active',
                     updated_at=excluded.updated_at""",
                 (workspace_id, plan_id, _stamp()),
+            )
+            db.execute(
+                """UPDATE plan_requests SET status='approved',resolved_at=?
+                WHERE workspace_id=? AND requested_plan=? AND status='pending'""",
+                (_stamp(), workspace_id, plan_id),
             )
 
     def reserve_ai_credits(self, workspace_id: str, estimated_tokens: int) -> str:
@@ -265,6 +272,13 @@ class EconomyStore:
         month = _month()
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
+            stale_before = _stamp(_now() - timedelta(hours=2))
+            db.execute(
+                """UPDATE economy_events SET status='released',credits=0,updated_at=?
+                WHERE workspace_id=? AND event_type='ai_credit'
+                AND status='reserved' AND updated_at<?""",
+                (_stamp(), workspace_id, stale_before),
+            )
             plan = self._ensure_plan(db, workspace_id)
             allowance = PLANS[plan["plan_id"]]["monthly_ai_credits"]
             row = db.execute(
