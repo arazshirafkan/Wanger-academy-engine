@@ -16,6 +16,7 @@ from wanger_academy_engine.infrastructure import (
     IdentityStore,
     InfrastructureError,
     JobQueue,
+    JobWorker,
     PermissionDeniedError,
     QueueConflictError,
     ResourceGovernor,
