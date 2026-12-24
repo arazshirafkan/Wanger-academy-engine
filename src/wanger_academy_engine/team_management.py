@@ -302,6 +302,17 @@ class TeamStore:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def count_pending_invitations(self, workspace_id: str) -> int:
+        """Count active, unexpired invitations for workspace seat reservations."""
+        with self._connect() as db:
+            row = db.execute(
+                """SELECT COUNT(*) AS count FROM workspace_invitations
+                WHERE workspace_id=? AND accepted_at IS NULL AND revoked_at IS NULL
+                AND expires_at>?""",
+                (workspace_id, _stamp()),
+            ).fetchone()
+        return int(row["count"])
+
     def create_invitation(
         self, workspace_id: str, actor: str, email: str, role: str
     ) -> dict:

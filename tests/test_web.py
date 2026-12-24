@@ -524,3 +524,57 @@ def test_distribution_api_requires_authentication_and_rejects_bad_credentials(tm
         },
     )
     assert response.status_code == 422
+
+
+def test_workspace_plan_economy_api_and_project_quota(tmp_path):
+    client = make_client(tmp_path / "economy-web.sqlite")
+    status = client.get("/api/economy")
+    assert status.status_code == 200
+    assert status.json()["plan_id"] == "free"
+    plans = client.get("/api/economy/plans").json()["plans"]
+    assert {item["plan_id"] for item in plans} == {"free", "pro", "team"}
+
+    for index in range(3):
+        created = client.post(
+            "/api/projects",
+            headers={"origin": "http://testserver"},
+            json={"title": f"Free tier project {index + 1}"},
+        )
+        assert created.status_code == 201
+
+    denied = client.post(
+        "/api/projects",
+        headers={"origin": "http://testserver"},
+        json={"title": "Over quota"},
+    )
+    assert denied.status_code == 429
+
+    requested = client.post(
+        "/api/economy/plan-requests",
+        headers={"origin": "http://testserver"},
+        json={"plan_id": "pro"},
+    )
+    assert requested.status_code == 201
+    assert requested.json()["status"] == "pending"
+    assert client.get("/api/economy").json()["plan_id"] == "free"
+    report = client.get("/api/economy/financial-report")
+    assert report.status_code == 200
+    assert report.json()["currency"] == "USD"
+
+
+def test_free_plan_enforces_workspace_member_quota(tmp_path):
+    client = make_client(tmp_path / "economy-members.sqlite")
+    headers = {"origin": "http://testserver"}
+    for email in ("member-two@example.test", "member-three@example.test"):
+        invitation = client.post(
+            "/api/team/invitations",
+            headers=headers,
+            json={"email": email, "role": "editor"},
+        )
+        assert invitation.status_code == 201
+    denied = client.post(
+        "/api/team/invitations",
+        headers=headers,
+        json={"email": "member-four@example.test", "role": "editor"},
+    )
+    assert denied.status_code == 429

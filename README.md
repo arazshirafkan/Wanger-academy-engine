@@ -22,6 +22,12 @@ Bilingual TTS audio generation is now available through an optional provider ada
 
 Multi-platform distribution now includes project-scoped YouTube, website, and social destination channels; immutable channel-specific content versions; timezone-aware release scheduling; and downloadable review bundles. Live YouTube uploads continue through the existing approval-gated uploader. Website and other social destinations currently export deploy/manual-publish packages; remote deployment and social API dispatch require their own provider credentials and adapters. See the [multi-platform distribution guide](docs/architecture/multiplatform-distribution.md).
 
+Workspace product economics now includes Free, Professional, and Team entitlements; project/member limits; monthly AI credits; monthly render-minute reservations; provider-cost estimates;
+processing-cost entries; and workspace-scoped financial reports. Paid prices and payment processing are intentionally not configured: upgrade requests remain pending until an operator makes a separate commercial/payment decision. See the [product plans and economics guide](docs/architecture/product-economics.md). Use `wanger infra backup-bundle backup.zip` and
+`wanger infra restore-bundle backup.zip --safety-backup before.zip` to preserve
+the domain database and all recognized SQLite sidecars together; external media
+files and secrets still require separate backup handling.
+
 Motion graphics are available through a storyboard-linked timeline with camera moves, crossfades and wipe transitions, color effects, progressive construction overlays, and optional rights-cleared background music ducked under narration. Timelines are validated, hashed into render manifests, and executed locally with FFmpeg; see the [motion graphics guide](docs/architecture/motion-graphics.md).
 
 The bilingual editing studio brings scene editing, narration-cue timing, approved subtitle export, versioned motion-timeline management, multiple MP4 output profiles (HD, Full HD, 4K, vertical, and square), render-queue status, managed video preview, and optional FFprobe-based output checks into one workspace. Render jobs still require the local worker to be running; technical stream inspection requires FFprobe. See the [editing studio guide](docs/architecture/editing-studio.md).

@@ -23,6 +23,7 @@ from wanger_academy_engine.citation_services import CitationService
 from wanger_academy_engine.claim_repositories import ClaimRepository
 from wanger_academy_engine.distribution import DistributionError, DistributionStore
 from wanger_academy_engine.document_management import DocumentError, DocumentStore
+from wanger_academy_engine.economy import EconomyError, EconomyStore
 from wanger_academy_engine.infrastructure import (
     APIKeyStore,
     AuthenticationError,
@@ -115,6 +116,20 @@ class APIKeyInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     api_key: str = Field(min_length=1, max_length=4096)
+
+
+class PlanRequestInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    plan_id: str = Field(pattern="^(pro|team)$")
+
+
+class ProcessingRecordInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    category: str = Field(min_length=1, max_length=80)
+    seconds: int = Field(ge=0, le=604800)
+    cost_usd: float = Field(default=0, ge=0, le=1000000)
 
 
 class UsageBudgetInput(BaseModel):
@@ -645,6 +660,10 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         domain_database.with_name(domain_database.name + ".distribution.sqlite3")
     )
     app.state.distribution_store = distribution_store
+    economy_store = EconomyStore(
+        domain_database.with_name(domain_database.name + ".economy.sqlite3")
+    )
+    app.state.economy_store = economy_store
     legacy_projects = [
         str(item.project_id)
         for archived in (False, True)
@@ -1055,6 +1074,15 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             member["user_id"]
             for member in team_store.list_members(request.state.workspace_id)
         }
+        member_ids.add(request.state.account["user_id"])
+        plan = economy_store.summary(request.state.workspace_id)
+        reserved_seats = len(member_ids) + team_store.count_pending_invitations(
+            request.state.workspace_id
+        )
+        if reserved_seats >= plan["limits"]["max_members"]:
+            raise HTTPException(
+                status_code=429, detail="Workspace member limit reached for this plan"
+            )
         invited_email = identity._normalize_email(payload.email)
         if any(
             item["user_id"] in member_ids and item["email"] == invited_email
@@ -1643,6 +1671,15 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
 
     @app.post("/api/projects", status_code=201)
     def create_project(payload: ProjectCreate, request: Request):
+        plan = economy_store.summary(request.state.workspace_id)
+        if (
+            len(team_store.list_project_ids(request.state.workspace_id))
+            >= plan["limits"]["max_projects"]
+        ):
+            raise HTTPException(
+                status_code=429,
+                detail="Workspace project limit reached for this plan",
+            )
         try:
             item = projects.create_project(
                 payload.title.strip(),
@@ -3218,6 +3255,17 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             ) from exc
         if team_store.project_workspace(project_id) != request.state.workspace_id:
             raise HTTPException(status_code=404, detail="Render manifest not found")
+        duration_ms = manifest.get("duration_ms")
+        if type(duration_ms) is not int or duration_ms < 1:
+            raise HTTPException(
+                status_code=422, detail="Render manifest duration is invalid"
+            )
+        try:
+            render_reservation = economy_store.reserve_render_minutes(
+                request.state.workspace_id, (duration_ms + 999) // 1000
+            )
+        except EconomyError as exc:
+            raise HTTPException(status_code=429, detail=str(exc)) from exc
         try:
             job_id = job_queue.enqueue(
                 "render",
@@ -3225,12 +3273,21 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                     "manifest_path": str(manifest_path),
                     "timeout_seconds": 3600,
                     "threads": 2,
+                    "economy_reservation_id": render_reservation,
                 },
                 priority=payload.priority,
                 idempotency_key=payload.idempotency_key,
             )
         except (TypeError, ValueError) as exc:
+            economy_store.release_render_minutes(render_reservation)
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        try:
+            stored_payload = job_queue.get_payload(job_id)
+        except Exception:
+            economy_store.release_render_minutes(render_reservation)
+            raise
+        if stored_payload.get("economy_reservation_id") != render_reservation:
+            economy_store.release_render_minutes(render_reservation)
         team_store.record_activity(
             request.state.workspace_id,
             request.state.account["user_id"],
@@ -3358,6 +3415,48 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             },
         )
 
+    @app.get("/api/economy/plans")
+    def economy_plans(request: Request):
+        return {"plans": request.app.state.economy_store.catalog()}
+
+    @app.get("/api/economy")
+    def economy_status(request: Request):
+        return request.app.state.economy_store.summary(request.state.workspace_id)
+
+    @app.post("/api/economy/plan-requests", status_code=201)
+    def economy_request_plan(payload: PlanRequestInput, request: Request):
+        _team_require(request, "manage_workspace")
+        try:
+            return request.app.state.economy_store.request_plan(
+                request.state.workspace_id,
+                payload.plan_id,
+                request.state.account["user_id"],
+            )
+        except EconomyError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @app.get("/api/economy/financial-report")
+    def economy_financial_report(request: Request, month: str | None = None):
+        try:
+            return request.app.state.economy_store.financial_report(
+                request.state.workspace_id, month
+            )
+        except EconomyError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.post("/api/economy/processing", status_code=201)
+    def economy_record_processing(payload: ProcessingRecordInput, request: Request):
+        _team_require(request, "manage_workspace")
+        try:
+            return request.app.state.economy_store.record_processing(
+                request.state.workspace_id,
+                category=payload.category,
+                seconds=payload.seconds,
+                cost_usd=payload.cost_usd,
+            )
+        except EconomyError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
     @app.get("/api/projects/{project_id}/ai")
     def ai_status(project_id: str, request: Request):
         assistant = request.app.state.ai_assistant
@@ -3423,9 +3522,23 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
 
     @app.post("/api/projects/{project_id}/ai/analyze")
     def ai_analyze(project_id: str, payload: AIAnalysisRequest, request: Request):
+        workspace_id = request.state.workspace_id
+        assistant = request.app.state.ai_assistant
+        reservation = None
         try:
-            return request.app.state.ai_assistant.analyze(
-                request.state.workspace_id,
+            settings = assistant.settings(workspace_id, project_id)
+            if settings["provider_id"] != "local_rules":
+                estimated_tokens = max(
+                    1,
+                    len(payload.text) // 4
+                    + (1000 if payload.image_base64 else 0)
+                    + payload.max_output_tokens,
+                )
+                reservation = request.app.state.economy_store.reserve_ai_credits(
+                    workspace_id, estimated_tokens
+                )
+            result = assistant.analyze(
+                workspace_id,
                 project_id,
                 mode=payload.mode,
                 text=payload.text,
@@ -3434,11 +3547,44 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 image_mime_type=payload.image_mime_type,
                 max_output_tokens=payload.max_output_tokens,
             )
+            if reservation:
+                usage = result.get("usage") or {}
+                actual_tokens = int(usage.get("input_tokens", 0)) + int(
+                    usage.get("output_tokens", 0)
+                )
+                budget = assistant.usage_summary(workspace_id)["limits"]
+                input_price = budget.get("input_price_per_million")
+                output_price = budget.get("output_price_per_million")
+                estimated_cost = (
+                    (
+                        int(usage.get("input_tokens", 0)) * input_price
+                        + int(usage.get("output_tokens", 0)) * output_price
+                    )
+                    / 1_000_000
+                    if input_price is not None and output_price is not None
+                    else None
+                )
+                result["economy"] = request.app.state.economy_store.settle_ai_credits(
+                    reservation,
+                    actual_tokens=actual_tokens,
+                    estimated_cost_usd=estimated_cost,
+                )
+            return result
+        except EconomyError as exc:
+            if reservation:
+                request.app.state.economy_store.release_ai_credits(reservation)
+            raise HTTPException(status_code=429, detail=str(exc)) from exc
         except BudgetExceededError as exc:
+            if reservation:
+                request.app.state.economy_store.release_ai_credits(reservation)
             raise HTTPException(status_code=429, detail=str(exc)) from exc
         except AIAssistantError as exc:
+            if reservation:
+                request.app.state.economy_store.release_ai_credits(reservation)
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except InfrastructureError as exc:
+            if reservation:
+                request.app.state.economy_store.release_ai_credits(reservation)
             raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     @app.post("/api/projects/{project_id}/ai/memory", status_code=201)

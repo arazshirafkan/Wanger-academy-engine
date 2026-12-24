@@ -19,6 +19,7 @@ import sqlite3
 import tempfile
 import threading
 import time
+import zipfile
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -525,6 +526,185 @@ def _cleanup_temp_file(path: str | Path) -> None:
 class DatabaseBackup:
     """Consistent SQLite online backups with integrity-checked atomic restore."""
 
+    SIDECAR_SUFFIXES = (
+        ".identity.sqlite3",
+        ".templates.sqlite3",
+        ".distribution.sqlite3",
+        ".runtime.sqlite3",
+        ".ai.sqlite3",
+        ".documents.sqlite3",
+        ".economy.sqlite3",
+    )
+
+    @classmethod
+    def backup_bundle(
+        cls, database_path: str | Path, destination: str | Path
+    ) -> dict[str, Any]:
+        """Create a verified ZIP containing the domain DB and known SQLite sidecars."""
+        source = Path(database_path).expanduser().resolve()
+        target = Path(destination).expanduser().resolve()
+        if target.exists():
+            raise FileExistsError(target)
+        if not source.is_file():
+            raise FileNotFoundError(source)
+        databases = [source]
+        databases.extend(
+            source.with_name(source.name + suffix)
+            for suffix in cls.SIDECAR_SUFFIXES
+            if source.with_name(source.name + suffix).is_file()
+        )
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(
+            prefix=".wanger-bundle-", dir=target.parent
+        ) as temp_dir:
+            temp_root = Path(temp_dir)
+            entries = []
+            for database in databases:
+                snapshot = temp_root / database.name
+                cls.backup(database, snapshot)
+                entries.append(
+                    {
+                        "name": database.name,
+                        "sha256": _file_sha256(snapshot),
+                        "size": snapshot.stat().st_size,
+                    }
+                )
+            manifest = {
+                "format": "wanger-sqlite-bundle-v1",
+                "databases": entries,
+            }
+            temp_archive = temp_root / "bundle.zip"
+            with zipfile.ZipFile(
+                temp_archive, "w", compression=zipfile.ZIP_DEFLATED
+            ) as archive:
+                archive.writestr(
+                    "manifest.json",
+                    json.dumps(manifest, sort_keys=True, indent=2),
+                )
+                for entry in entries:
+                    archive.write(temp_root / entry["name"], entry["name"])
+            os.link(temp_archive, target)
+        return {
+            "path": str(target),
+            "size": target.stat().st_size,
+            "sha256": _file_sha256(target),
+            "databases": [entry["name"] for entry in entries],
+        }
+
+    @classmethod
+    def restore_bundle(
+        cls,
+        backup_path: str | Path,
+        database_path: str | Path,
+        *,
+        safety_backup_path: str | Path | None = None,
+    ) -> dict[str, Any]:
+        """Restore a verified database bundle; preserve existing state first."""
+        backup = Path(backup_path).expanduser().resolve()
+        target = Path(database_path).expanduser().resolve()
+        if backup == target or not backup.is_file():
+            raise ValueError("a distinct existing backup bundle is required")
+        with zipfile.ZipFile(backup) as archive:
+            try:
+                manifest = json.loads(archive.read("manifest.json"))
+            except (KeyError, json.JSONDecodeError) as exc:
+                raise InfrastructureError("backup bundle manifest is invalid") from exc
+            if not isinstance(manifest, dict):
+                raise InfrastructureError("backup bundle manifest is invalid")
+            if manifest.get("format") != "wanger-sqlite-bundle-v1":
+                raise InfrastructureError("unsupported backup bundle format")
+            entries = manifest.get("databases")
+            if (
+                not isinstance(entries, list)
+                or not entries
+                or any(not isinstance(entry, dict) for entry in entries)
+            ):
+                raise InfrastructureError("backup bundle contains no databases")
+            names = [entry.get("name") for entry in entries]
+            base_names = [
+                name
+                for name in names
+                if isinstance(name, str)
+                and not any(name.endswith(suffix) for suffix in cls.SIDECAR_SUFFIXES)
+            ]
+            if len(base_names) != 1:
+                raise InfrastructureError("backup bundle database list is invalid")
+            bundle_base_name = base_names[0]
+            if (
+                not bundle_base_name
+                or bundle_base_name in {".", ".."}
+                or "/" in bundle_base_name
+                or "\\" in bundle_base_name
+            ):
+                raise InfrastructureError("backup bundle contains an unsafe filename")
+            expected_names = {bundle_base_name}
+            expected_names.update(
+                bundle_base_name + suffix for suffix in cls.SIDECAR_SUFFIXES
+            )
+            if (
+                any(not isinstance(name, str) for name in names)
+                or len(names) != len(set(names))
+                or any(name not in expected_names for name in names)
+            ):
+                raise InfrastructureError("backup bundle database list is invalid")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target_names = {target.name}
+            target_names.update(target.name + suffix for suffix in cls.SIDECAR_SUFFIXES)
+            existing = any((target.parent / name).exists() for name in target_names)
+            if existing:
+                if safety_backup_path is None:
+                    raise FileExistsError(
+                        "existing restore targets require --safety-backup"
+                    )
+                cls.backup_bundle(target, safety_backup_path)
+            with tempfile.TemporaryDirectory(
+                prefix=".wanger-restore-bundle-", dir=target.parent
+            ) as temp_dir:
+                temp_root = Path(temp_dir)
+                staged = []
+                for entry in entries:
+                    name = entry["name"]
+                    data = archive.read(name)
+                    staged_file = temp_root / name
+                    staged_file.write_bytes(data)
+                    if staged_file.stat().st_size != entry.get("size") or _file_sha256(
+                        staged_file
+                    ) != entry.get("sha256"):
+                        raise InfrastructureError(
+                            f"backup bundle checksum failed: {name}"
+                        )
+                    with closing(sqlite3.connect(staged_file)) as check:
+                        integrity = check.execute("PRAGMA integrity_check").fetchone()[
+                            0
+                        ]
+                        if integrity != "ok":
+                            raise InfrastructureError(
+                                f"backup bundle database is corrupt: {name}"
+                            )
+                    destination_name = (
+                        target.name
+                        if name == bundle_base_name
+                        else target.name + name[len(bundle_base_name) :]
+                    )
+                    staged.append((staged_file, target.parent / destination_name))
+                restored_names = {destination.name for _, destination in staged}
+                for suffix in cls.SIDECAR_SUFFIXES:
+                    stale_sidecar = target.with_name(target.name + suffix)
+                    if stale_sidecar.name not in restored_names:
+                        stale_sidecar.unlink(missing_ok=True)
+                for staged_file, destination in staged:
+                    os.replace(staged_file, destination)
+        return {
+            "path": str(target),
+            "databases": [
+                target.name
+                if name == bundle_base_name
+                else target.name + name[len(bundle_base_name) :]
+                for name in names
+            ],
+            "sha256": _file_sha256(target),
+        }
+
     @staticmethod
     def backup(database_path: str | Path, destination: str | Path) -> dict[str, Any]:
         source = Path(database_path).resolve()
@@ -686,6 +866,16 @@ class JobQueue:
             )
         return job_id
 
+    def get_payload(self, job_id: str) -> dict[str, Any]:
+        """Return a job payload for idempotent enqueue reconciliation."""
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT payload_json FROM jobs WHERE job_id=?", (job_id,)
+            ).fetchone()
+        if row is None:
+            raise InfrastructureError("queued job could not be found")
+        return json.loads(row["payload_json"])
+
     def claim(
         self,
         worker_id: str,
@@ -740,7 +930,7 @@ class JobQueue:
         error: str,
         *,
         retry_delay_seconds: float = 30,
-    ) -> None:
+    ) -> bool:
         safe_error = re.sub(
             r"(?i)(api[_-]?key|token|password|secret)\s*[:=]\s*\S+",
             r"\1=[REDACTED]",
@@ -766,6 +956,7 @@ class JobQueue:
                     job_id,
                 ),
             )
+        return terminal
 
     def _finish(
         self, job_id: str, worker_id: str, status: str, error: str | None
@@ -963,10 +1154,14 @@ class JobWorker:
         handlers: dict[str, Any],
         *,
         worker_id: str | None = None,
+        on_success: Any | None = None,
+        on_terminal_failure: Any | None = None,
     ):
         self.queue = queue
         self.handlers = dict(handlers)
         self.worker_id = worker_id or f"worker-{uuid4()}"
+        self.on_success = on_success
+        self.on_terminal_failure = on_terminal_failure
 
     def run_once(
         self, *, queue_name: str = "default", lease_seconds: int = 300
@@ -978,16 +1173,22 @@ class JobWorker:
             return False
         handler = self.handlers.get(job["queue_name"])
         if handler is None:
-            self.queue.fail(
+            terminal = self.queue.fail(
                 job["job_id"], self.worker_id, "no handler registered for queue"
             )
+            if terminal and self.on_terminal_failure is not None:
+                self.on_terminal_failure(job["payload"])
             return True
         try:
             handler(job["payload"])
+            if self.on_success is not None:
+                self.on_success(job["payload"])
         except Exception as exc:
-            self.queue.fail(
+            terminal = self.queue.fail(
                 job["job_id"], self.worker_id, f"{type(exc).__name__}: {exc}"
             )
+            if terminal and self.on_terminal_failure is not None:
+                self.on_terminal_failure(job["payload"])
         else:
             self.queue.complete(job["job_id"], self.worker_id)
         return True

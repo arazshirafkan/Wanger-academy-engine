@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 import sqlite3
+import zipfile
 from contextlib import closing
 from pathlib import Path
 
@@ -12,7 +14,9 @@ from wanger_academy_engine.infrastructure import (
     DatabaseBackup,
     FileStore,
     IdentityStore,
+    InfrastructureError,
     JobQueue,
+    JobWorker,
     PermissionDeniedError,
     QueueConflictError,
     ResourceGovernor,
@@ -105,6 +109,44 @@ def test_database_backup_and_restore_are_integrity_checked(tmp_path: Path):
         DatabaseBackup.backup(source, backup)
 
 
+def test_database_backup_bundle_includes_economy_sidecar(tmp_path: Path):
+    source = tmp_path / "academy.sqlite3"
+    sidecar = tmp_path / "academy.sqlite3.economy.sqlite3"
+    for path, table in ((source, "projects"), (sidecar, "economy_events")):
+        with closing(sqlite3.connect(path)) as db:
+            db.execute(f"CREATE TABLE {table}(value TEXT)")
+            db.execute(f"INSERT INTO {table} VALUES ('preserved')")
+            db.commit()
+
+    bundle = tmp_path / "academy-backup.zip"
+    metadata = DatabaseBackup.backup_bundle(source, bundle)
+    assert source.name in metadata["databases"]
+    assert sidecar.name in metadata["databases"]
+
+    restored = tmp_path / "restored.sqlite3"
+    DatabaseBackup.restore_bundle(bundle, restored)
+    restored_sidecar = tmp_path / (restored.name + ".economy.sqlite3")
+    for path, table in (
+        (restored, "projects"),
+        (restored_sidecar, "economy_events"),
+    ):
+        with closing(sqlite3.connect(path)) as db:
+            assert db.execute(f"SELECT value FROM {table}").fetchone() == ("preserved",)
+
+
+def test_database_backup_bundle_rejects_path_traversal(tmp_path: Path):
+    bundle = tmp_path / "unsafe.zip"
+    manifest = {
+        "format": "wanger-sqlite-bundle-v1",
+        "databases": [{"name": "../outside.sqlite", "sha256": "0" * 64, "size": 1}],
+    }
+    with zipfile.ZipFile(bundle, "w") as archive:
+        archive.writestr("manifest.json", json.dumps(manifest))
+        archive.writestr("../outside.sqlite", b"x")
+    with pytest.raises(InfrastructureError, match="unsafe filename"):
+        DatabaseBackup.restore_bundle(bundle, tmp_path / "restored.sqlite")
+
+
 def test_restore_rejects_corrupt_backup(tmp_path: Path):
     corrupt = tmp_path / "broken.sqlite"
     corrupt.write_bytes(b"not a database")
@@ -177,18 +219,89 @@ def test_encrypted_file_store_round_trip(tmp_path: Path):
     assert stored != b"confidential material"
 
 
+def test_infrastructure_cli_backup_bundle_and_restore(tmp_path: Path):
+    from wanger_academy_engine.cli import main
+
+    source = tmp_path / "domain.sqlite3"
+    sidecar = tmp_path / "domain.sqlite3.economy.sqlite3"
+    for path, table in ((source, "projects"), (sidecar, "economy")):
+        with closing(sqlite3.connect(path)) as db:
+            db.execute(f"CREATE TABLE {table}(value TEXT)")
+            db.execute(f"INSERT INTO {table} VALUES ('original')")
+            db.commit()
+
+    bundle = tmp_path / "backup.zip"
+    assert (
+        main(
+            [
+                "--database",
+                str(source),
+                "infra",
+                "backup-bundle",
+                str(bundle),
+            ]
+        )
+        == 0
+    )
+    for path, table in ((source, "projects"), (sidecar, "economy")):
+        with closing(sqlite3.connect(path)) as db:
+            db.execute(f"UPDATE {table} SET value='changed'")
+            db.commit()
+
+    safety = tmp_path / "safety.zip"
+    assert (
+        main(
+            [
+                "--database",
+                str(source),
+                "infra",
+                "restore-bundle",
+                str(bundle),
+                "--safety-backup",
+                str(safety),
+            ]
+        )
+        == 0
+    )
+    for path, table in ((source, "projects"), (sidecar, "economy")):
+        with closing(sqlite3.connect(path)) as db:
+            assert db.execute(f"SELECT value FROM {table}").fetchone() == ("original",)
+
+
 def test_job_worker_executes_registered_handler(tmp_path: Path):
     from wanger_academy_engine.infrastructure import JobWorker
 
     queue = JobQueue(tmp_path / "worker.sqlite")
     seen = []
+    completed = []
     queue.enqueue("index", {"document_id": "doc-1"})
     worker = JobWorker(
-        queue, {"index": lambda payload: seen.append(payload["document_id"])}
+        queue,
+        {"index": lambda payload: seen.append(payload["document_id"])},
+        on_success=lambda payload: completed.append(payload["document_id"]),
     )
     assert worker.run_once(queue_name="index") is True
     assert seen == ["doc-1"]
+    assert completed == ["doc-1"]
     assert queue.counts()["done"] == 1
+
+
+def test_job_worker_terminal_failure_callback(tmp_path: Path):
+    queue = JobQueue(tmp_path / "terminal-worker.sqlite")
+    queue.enqueue("render", {"reservation_id": "reservation"}, max_attempts=1)
+    released = []
+
+    def fail_render(payload):
+        raise RuntimeError("render failed")
+
+    worker = JobWorker(
+        queue,
+        {"render": fail_render},
+        on_terminal_failure=lambda payload: released.append(payload["reservation_id"]),
+    )
+    assert worker.run_once(queue_name="render") is True
+    assert released == ["reservation"]
+    assert queue.counts()["failed"] == 1
 
 
 def test_infrastructure_cli_backup_restore_and_render_enqueue(tmp_path: Path):
