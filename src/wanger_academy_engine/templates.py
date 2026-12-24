@@ -155,6 +155,7 @@ _BUILTINS: tuple[dict[str, Any], ...] = (
     },
 )
 
+
 class TemplateError(ValueError):
     """Invalid or inaccessible template/workflow configuration."""
 
@@ -394,8 +395,15 @@ class TemplateStore:
                  workflow_stages_json=excluded.workflow_stages_json,
                  stage_states_json=excluded.stage_states_json,
                  updated_at=excluded.updated_at""",
-                (project_id, workspace_id, template_id, _json(template),
-                 _json(template["channel_defaults"]), _json(stages), _json(states)),
+                (
+                    project_id,
+                    workspace_id,
+                    template_id,
+                    _json(template),
+                    _json(template["channel_defaults"]),
+                    _json(stages),
+                    _json(states),
+                ),
             )
         return self.project_config(workspace_id, project_id)
 
