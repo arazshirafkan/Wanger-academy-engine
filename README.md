@@ -696,9 +696,13 @@ python -m pip install -e ".[web,security]"
 wanger-academy web
 ~~~
 
-On first launch, create the workspace owner account in the browser. Later
-accounts are created by an owner/admin and receive editor access by default.
-Roles and session checks are enforced by the API, not only by the browser.
+On first launch, create the workspace owner account in the browser. Owners and
+admins can create independent workspaces, invite teammates with scoped roles,
+review shared script comments, record production-stage approvals, and inspect
+the workspace activity feed. Invitations use seven-day, one-time links that
+must be shared with the invitee; SMTP delivery is not configured. Workspace
+roles and project isolation are enforced by the API, not only by the browser.
+See [Team Workspaces](docs/architecture/team-workspaces.md).
 
 Create and restore verified SQLite backups:
 

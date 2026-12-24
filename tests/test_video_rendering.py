@@ -505,7 +505,7 @@ def test_web_motion_timeline_is_project_scoped_and_embedded_in_render_manifest(
             "narration_track_id": str(track.track_id),
             "audio_asset_id": str(audio_asset.asset_id),
             "motion_timeline_id": timeline_id,
-            "output_path": "renders/motion.mp4",
+            "output_path": f"projects/{project_id}/renders/motion.mp4",
         },
     )
     assert manifest.status_code == 201, manifest.text

@@ -1,5 +1,8 @@
 import pytest
 
+pytest.importorskip("fastapi")
+pytest.importorskip("httpx")
+
 
 def make_client(database_path):
     pytest.importorskip("fastapi")
@@ -130,6 +133,7 @@ def test_project_status_and_workspace_settings_are_live(tmp_path):
 
 def test_render_job_requires_manifest_inside_managed_storage(tmp_path):
     client = make_client(tmp_path / "render.sqlite")
+    project_id = create_project(client)
 
     rejected = client.post(
         "/api/render/jobs",
@@ -138,12 +142,15 @@ def test_render_job_requires_manifest_inside_managed_storage(tmp_path):
     )
     assert rejected.status_code == 400
 
-    client.app.state.file_store.put("renders/test.json", b'{"manifest_version":1}')
+    client.app.state.file_store.put(
+        ".render-manifests/test.json",
+        ('{"manifest_version":1,"project_id":"' + project_id + '"}').encode(),
+    )
     queued = client.post(
         "/api/render/jobs",
         headers={"origin": "http://testserver"},
         json={
-            "manifest_path": "renders/test.json",
+            "manifest_path": ".render-manifests/test.json",
             "idempotency_key": "test-render-job",
         },
     )
@@ -214,9 +221,11 @@ def test_uploaded_managed_file_can_become_a_render_asset(tmp_path):
 
 def test_render_preview_is_confined_to_managed_mp4_files(tmp_path):
     client = make_client(tmp_path / "preview.sqlite")
-    client.app.state.file_store.put("renders/preview.mp4", b"fake mp4 bytes")
+    project_id = create_project(client)
+    path = f"projects/{project_id}/renders/preview.mp4"
+    client.app.state.file_store.put(path, b"fake mp4 bytes")
 
-    preview = client.get("/api/render/preview/renders/preview.mp4")
+    preview = client.get("/api/render/preview/" + path)
     assert preview.status_code == 200
     assert preview.headers["content-type"] == "video/mp4"
     assert preview.content == b"fake mp4 bytes"
@@ -229,12 +238,12 @@ def test_render_quality_inspection_is_managed_and_reports_probe_limitations(
     tmp_path, monkeypatch
 ):
     client = make_client(tmp_path / "quality.sqlite")
+    project_id = create_project(client)
     monkeypatch.setattr("wanger_academy_engine.web.shutil.which", lambda _: None)
-    client.app.state.file_store.put(
-        "renders/quality.mp4", b"\x00\x00\x00\x18ftypisomfake-mp4"
-    )
+    path = f"projects/{project_id}/renders/quality.mp4"
+    client.app.state.file_store.put(path, b"\x00\x00\x00\x18ftypisomfake-mp4")
 
-    result = client.get("/api/render/quality/renders/quality.mp4")
+    result = client.get("/api/render/quality/" + path)
     assert result.status_code == 200
     report = result.json()
     assert report["probe_available"] is False
@@ -255,3 +264,162 @@ def test_motion_timeline_listing_is_project_scoped(tmp_path):
     result = client.get(f"/api/projects/{project_id}/motion-timelines")
     assert result.status_code == 200
     assert result.json() == {"timelines": []}
+
+
+def test_team_workspaces_invites_roles_approvals_and_project_isolation(tmp_path):
+    from fastapi.testclient import TestClient
+
+    client = make_client(tmp_path / "team-workspaces.sqlite")
+    workspace = client.get("/api/team/workspaces").json()["workspaces"][0]
+    workspace_id = workspace["workspace_id"]
+    project_id = create_project(client)
+
+    invitation = client.post(
+        "/api/team/invitations",
+        headers={"origin": "http://testserver"},
+        json={"email": "reviewer@example.test", "role": "reviewer"},
+    )
+    assert invitation.status_code == 201
+    token = invitation.json()["token"]
+
+    reviewer = TestClient(client.app)
+    accepted = reviewer.post(
+        f"/api/team/invitations/{token}/accept",
+        headers={"origin": "http://testserver"},
+        json={
+            "token": token,
+            "email": "reviewer@example.test",
+            "password": "reviewer password with enough length",
+        },
+    )
+    assert accepted.status_code == 200
+    assert accepted.json()["workspace_id"] == workspace_id
+    team_headers = {"x-wanger-workspace": workspace_id}
+
+    visible = reviewer.get("/api/projects", headers=team_headers)
+    assert visible.status_code == 200
+    assert [item["id"] for item in visible.json()] == [project_id]
+
+    denied_write = reviewer.post(
+        "/api/projects",
+        headers={"origin": "http://testserver", **team_headers},
+        json={"title": "Reviewer must not edit"},
+    )
+    assert denied_write.status_code == 403
+
+    approval = reviewer.post(
+        f"/api/projects/{project_id}/approvals",
+        headers={"origin": "http://testserver", **team_headers},
+        json={
+            "stage_type": "writing",
+            "decision": "approved",
+            "note": "Editorial review complete",
+        },
+    )
+    assert approval.status_code == 201
+    assert approval.json()["decision"] == "approved"
+
+    activity = reviewer.get("/api/team/activity", headers=team_headers)
+    assert activity.status_code == 200
+    assert any(
+        event["event_type"] == "stage_approved" for event in activity.json()["events"]
+    )
+
+    other_workspace = client.post(
+        "/api/team/workspaces",
+        headers={"origin": "http://testserver", **team_headers},
+        json={"name": "Private production team"},
+    )
+    assert other_workspace.status_code == 201
+    other_id = other_workspace.json()["workspace_id"]
+    other_project = client.post(
+        "/api/projects",
+        headers={"origin": "http://testserver", "x-wanger-workspace": other_id},
+        json={"title": "Private workspace project"},
+    )
+    assert other_project.status_code == 201
+
+    hidden = reviewer.get(
+        f"/api/projects/{other_project.json()['id']}", headers=team_headers
+    )
+    assert hidden.status_code == 404
+    denied_workspace = reviewer.get(
+        "/api/projects", headers={"x-wanger-workspace": other_id}
+    )
+    assert denied_workspace.status_code == 403
+
+
+def test_team_viewer_cannot_mutate_workspace_or_project_data(tmp_path):
+    from fastapi.testclient import TestClient
+
+    owner = make_client(tmp_path / "team-viewer.sqlite")
+    workspace = owner.get("/api/team/workspaces").json()["workspaces"][0]
+    workspace_id = workspace["workspace_id"]
+    project_id = create_project(owner)
+    invitation = owner.post(
+        "/api/team/invitations",
+        headers={"origin": "http://testserver"},
+        json={"email": "viewer@example.test", "role": "viewer"},
+    ).json()
+    viewer = TestClient(owner.app)
+    accepted = viewer.post(
+        f"/api/team/invitations/{invitation['token']}/accept",
+        headers={"origin": "http://testserver"},
+        json={
+            "token": invitation["token"],
+            "email": "viewer@example.test",
+            "password": "viewer password with enough length",
+        },
+    )
+    assert accepted.status_code == 200
+    headers = {"x-wanger-workspace": workspace_id}
+    denied = viewer.post(
+        f"/api/projects/{project_id}/approvals",
+        headers={"origin": "http://testserver", **headers},
+        json={"stage_type": "review", "decision": "approved"},
+    )
+    assert denied.status_code == 403
+
+
+def test_editor_can_resolve_script_collaboration_comments(tmp_path):
+    from fastapi.testclient import TestClient
+
+    owner = make_client(tmp_path / "team-editor-comments.sqlite")
+    workspace_id = owner.get("/api/team/workspaces").json()["workspaces"][0][
+        "workspace_id"
+    ]
+    project_id = create_project(owner)
+    owner_id = owner.get("/api/auth/me").json()["user_id"]
+    comment = owner.app.state.team_store.add_script_comment(
+        workspace_id,
+        project_id,
+        "script-reference",
+        None,
+        owner_id,
+        "Please clarify the source for this claim.",
+    )
+
+    invitation = owner.post(
+        "/api/team/invitations",
+        headers={"origin": "http://testserver"},
+        json={"email": "editor@example.test", "role": "editor"},
+    ).json()
+    editor = TestClient(owner.app)
+    accepted = editor.post(
+        f"/api/team/invitations/{invitation['token']}/accept",
+        headers={"origin": "http://testserver"},
+        json={
+            "token": invitation["token"],
+            "email": "editor@example.test",
+            "password": "editor password with enough length",
+        },
+    )
+    assert accepted.status_code == 200
+    resolved = editor.post(
+        f"/api/team/comments/{comment['comment_id']}/resolve",
+        headers={
+            "origin": "http://testserver",
+            "x-wanger-workspace": workspace_id,
+        },
+    )
+    assert resolved.status_code == 204

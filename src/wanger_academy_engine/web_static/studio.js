@@ -4,9 +4,14 @@
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   }[char]));
   async function api(url, options = {}) {
+    const workspaceId = sessionStorage.getItem("wanger_active_workspace");
     const response = await fetch(url, {
-      headers: { "Content-Type": "application/json", ...(options.headers || {}) },
-      ...options
+      ...options,
+      headers: {
+        "Content-Type": "application/json",
+        ...(workspaceId ? { "X-Wanger-Workspace": workspaceId } : {}),
+        ...(options.headers || {})
+      }
     });
     if (!response.ok) {
       let body = {};
@@ -68,7 +73,7 @@
         '<div class="studio-grid"><label>' + msg("کیفیت خروجی", "Export profile") +
         '<select id="studio-profile"><option value="1080p">Full HD 1080p</option><option value="720p">HD 720p</option><option value="4k">4K UHD</option><option value="vertical">Vertical 9:16</option><option value="square">Square 1:1</option></select></label>' +
         '<label>FPS<select id="studio-fps"><option>24</option><option>25</option><option selected>30</option><option>50</option><option>60</option></select></label>' +
-        '<label>' + msg("مسیر فایل خروجی", "Output path") + '<input id="studio-output" value="renders/studio-output.mp4" maxlength="500"></label>' +
+        '<label>' + msg("مسیر فایل خروجی", "Output path") + '<input id="studio-output" value="projects/' + projectId + '/renders/studio-output.mp4" maxlength="500"></label>' +
         '<label>' + msg("ترک نریشن تأییدشده", "Approved narration") + '<select id="studio-track"></select></label>' +
         '<label>' + msg("فایل صوتی تأییدحقوق‌شده", "Rights-cleared audio") + '<select id="studio-audio"></select></label></div>' +
         '<div class="studio-toolbar"><button id="studio-render" class="primary">' + msg("ساخت خروجی و افزودن به صف", "Build export and queue render") + '</button><button id="studio-jobs">' + msg("وضعیت صف", "Refresh queue") + '</button><button id="studio-quality-check">' + msg("بررسی کیفیت فایل", "Inspect output quality") + '</button></div>' +

@@ -78,6 +78,7 @@ from wanger_academy_engine.services import (
     ResearchService,
 )
 from wanger_academy_engine.storage import default_database_path
+from wanger_academy_engine.team_management import TeamError, TeamStore
 from wanger_academy_engine.visual_generation import (
     ComfyUIProvider,
     VisualGenerationError,
@@ -134,6 +135,48 @@ class AccountCreate(BaseModel):
 
     email: str = Field(min_length=3, max_length=254)
     password: str = Field(min_length=12, max_length=1024)
+
+
+class WorkspaceCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=120)
+
+
+class TeamInvitationCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: str = Field(min_length=3, max_length=254)
+    role: str = Field(pattern="^(admin|editor|reviewer|viewer)$")
+
+
+class InvitationAccept(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    token: str = Field(min_length=20, max_length=256)
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=12, max_length=1024)
+
+
+class TeamRoleUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role: str = Field(pattern="^(admin|editor|reviewer|viewer)$")
+
+
+class ScriptCommentCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    body: str = Field(min_length=1, max_length=4000)
+    section_id: UUID | None = None
+
+
+class StageApprovalCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    stage_type: StageType
+    decision: str = Field(pattern="^(approved|rejected)$")
+    note: str | None = Field(default=None, max_length=1000)
 
 
 class ProjectCreate(BaseModel):
@@ -483,6 +526,14 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     identity = IdentityStore(
         domain_database.with_name(domain_database.name + ".identity.sqlite3")
     )
+    team_store = TeamStore(domain_database)
+    legacy_projects = [
+        str(item.project_id)
+        for archived in (False, True)
+        for item in projects.list_projects(archived=archived)
+    ]
+    team_store.ensure_personal_workspaces(identity.list_accounts(), legacy_projects)
+    app.state.team_store = team_store
     api_keys = APIKeyStore()
     runtime_database = domain_database.with_name(
         domain_database.name + ".runtime.sqlite3"
@@ -530,34 +581,140 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             )
             if origin != expected:
                 return Response(status_code=403, content="Cross-origin mutation denied")
+        path = request.url.path
         public_paths = {
             "/api/health",
             "/api/auth/bootstrap",
             "/api/auth/bootstrap/status",
             "/api/auth/login",
         }
+        invitation_accept = path.startswith("/api/team/invitations/") and path.endswith(
+            "/accept"
+        )
         if (
-            request.url.path.startswith("/api/")
-            and request.url.path not in public_paths
+            path.startswith("/api/")
+            and path not in public_paths
+            and not invitation_accept
         ):
             account = identity.resolve_session(request.cookies.get("wanger_session"))
             if account is None:
                 return Response(status_code=401, content="Authentication required")
             is_read = request.method in {"GET", "HEAD", "OPTIONS"}
-            is_logout = request.url.path == "/api/auth/logout"
+            is_logout = path == "/api/auth/logout"
             permission = "read" if is_read or is_logout else "write"
             try:
                 identity.authorize(account, permission)
             except PermissionDeniedError:
                 return Response(status_code=403, content="Permission denied")
+            try:
+                workspace_id = request.headers.get(
+                    "x-wanger-workspace"
+                ) or team_store.default_workspace(account["user_id"])
+                membership = team_store.membership(workspace_id, account["user_id"])
+            except TeamError:
+                membership = None
+                workspace_id = ""
+            if membership is None:
+                return Response(status_code=403, content="Workspace access denied")
+            workspace_role = membership["role"]
+            if not is_read:
+                is_approval = path.endswith("/approvals")
+                is_comment = "/comments" in path or path.endswith("/resolve")
+                is_team_admin = path.startswith("/api/team/")
+                if workspace_role in {"viewer"}:
+                    return Response(
+                        status_code=403, content="Workspace role is read-only"
+                    )
+                if workspace_role == "reviewer" and not (
+                    is_approval or is_comment or path.startswith("/api/auth/logout")
+                ):
+                    return Response(
+                        status_code=403,
+                        content="Reviewer role cannot edit production content",
+                    )
+                if workspace_role == "editor" and is_team_admin and not is_comment:
+                    return Response(
+                        status_code=403,
+                        content="Workspace administration permission required",
+                    )
+                if workspace_role in {"owner", "admin"}:
+                    pass
+                elif workspace_role == "reviewer" and not (is_approval or is_comment):
+                    return Response(status_code=403, content="Permission denied")
             request.state.account = account
+            request.state.workspace_id = workspace_id
+            request.state.workspace_role = workspace_role
+
+            parts = path.strip("/").split("/")
+            project_id = None
+            if len(parts) >= 3 and parts[0] == "api" and parts[1] == "projects":
+                project_id = parts[2]
+            elif len(parts) >= 4 and parts[:3] == ["api", "files", "projects"]:
+                project_id = parts[3]
+            elif len(parts) >= 4 and parts[:3] == ["api", "documents", "files"]:
+                project_id = team_store.managed_document_project(parts[3])
+                if project_id is None:
+                    return Response(status_code=404, content="Document not found")
+            elif (
+                len(parts) >= 6
+                and parts[:3]
+                in (
+                    ["api", "render", "preview"],
+                    ["api", "render", "quality"],
+                )
+                and parts[3] == "projects"
+            ):
+                project_id = parts[4]
+            elif len(parts) >= 3 and parts[:3] in (
+                ["api", "render", "preview"],
+                ["api", "render", "quality"],
+            ):
+                return Response(status_code=404, content="Rendered video not found")
+            elif len(parts) >= 3 and parts[0] == "api":
+                resource_kinds = {
+                    "documents": "document",
+                    "sections": "section",
+                    "revisions": "revision",
+                    "scripts": "script",
+                    "storyboards": "storyboard",
+                    "scenes": "scene",
+                    "assets": "asset",
+                    "narration": "track",
+                    "plans": "plan",
+                    "tasks": "task",
+                    "blockers": "blocker",
+                }
+                kind = resource_kinds.get(parts[1])
+                if kind:
+                    project_id = team_store.project_for_resource(kind, parts[2])
+                    if project_id is None:
+                        return Response(status_code=404, content="Resource not found")
+            if project_id is not None:
+                assigned_workspace = team_store.project_workspace(project_id)
+                if assigned_workspace != workspace_id:
+                    return Response(status_code=404, content="Project not found")
+                request.state.project_id = project_id
         try:
-            return await call_next(request)
+            result = await call_next(request)
+            if (
+                result.status_code < 400
+                and request.method in {"POST", "PUT", "PATCH", "DELETE"}
+                and getattr(request.state, "project_id", None)
+            ):
+                team_store.record_activity(
+                    request.state.workspace_id,
+                    request.state.account["user_id"],
+                    "project_content_changed",
+                    "project",
+                    request.state.project_id,
+                    {"method": request.method, "path": path},
+                )
+            return result
         except Exception as exc:
             logger.error(
                 "Unhandled request failure method=%s path=%s error_type=%s",
                 request.method,
-                request.url.path,
+                path,
                 type(exc).__name__,
             )
             raise
@@ -599,6 +756,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             )
         try:
             account = identity.create_account(payload.email, payload.password)
+            team_store.ensure_personal_workspaces(
+                identity.list_accounts(), legacy_projects
+            )
             return _issue_session(response, account, request)
         except (TypeError, ValueError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -625,7 +785,247 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
 
     @app.get("/api/auth/me")
     def current_account(request: Request):
-        return request.state.account
+        return {
+            **request.state.account,
+            "workspace_id": request.state.workspace_id,
+            "workspace_role": request.state.workspace_role,
+        }
+
+    def _team_require(request: Request, capability: str) -> None:
+        if not team_store.can(
+            request.state.workspace_id, request.state.account["user_id"], capability
+        ):
+            raise HTTPException(status_code=403, detail="Workspace permission denied")
+
+    @app.get("/api/team/workspaces")
+    def list_team_workspaces(request: Request):
+        return {
+            "workspaces": team_store.list_workspaces(request.state.account["user_id"]),
+            "active_workspace_id": request.state.workspace_id,
+        }
+
+    @app.post("/api/team/workspaces", status_code=201)
+    def create_team_workspace(payload: WorkspaceCreate, request: Request):
+        try:
+            result = team_store.create_workspace(
+                request.state.account["user_id"], payload.name
+            )
+        except TeamError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return result
+
+    @app.get("/api/team/members")
+    def list_team_members(request: Request):
+        members = team_store.list_members(request.state.workspace_id)
+        accounts = {item["user_id"]: item["email"] for item in identity.list_accounts()}
+        return {
+            "members": [
+                {**member, "email": accounts.get(member["user_id"], "Unavailable")}
+                for member in members
+            ]
+        }
+
+    @app.post("/api/team/invitations", status_code=201)
+    def create_team_invitation(payload: TeamInvitationCreate, request: Request):
+        _team_require(request, "manage_team")
+        member_ids = {
+            member["user_id"]
+            for member in team_store.list_members(request.state.workspace_id)
+        }
+        invited_email = identity._normalize_email(payload.email)
+        if any(
+            item["user_id"] in member_ids and item["email"] == invited_email
+            for item in identity.list_accounts()
+        ):
+            raise HTTPException(
+                status_code=409, detail="This user is already a workspace member"
+            )
+        try:
+            result = team_store.create_invitation(
+                request.state.workspace_id,
+                request.state.account["user_id"],
+                invited_email,
+                payload.role,
+            )
+        except TeamError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return result
+
+    @app.post("/api/team/invitations/{token}/accept", status_code=200)
+    def accept_team_invitation(
+        token: str, payload: InvitationAccept, request: Request, response: Response
+    ):
+        account = None
+        try:
+            email = identity._normalize_email(payload.email)
+            try:
+                account = identity.authenticate(email, payload.password)
+            except AuthenticationError:
+                account = identity.create_account(
+                    email, payload.password, role="editor"
+                )
+            invitation = team_store.accept_invitation(token, email, account["user_id"])
+            if account["role"] == "viewer" and invitation["role"] != "viewer":
+                identity.set_account_role(
+                    account["user_id"], account["user_id"], "editor"
+                )
+                account["role"] = "editor"
+            session = _issue_session(response, account, request)
+            return {**session, **invitation}
+        except (AuthenticationError, ValueError, TeamError) as exc:
+            if account is not None:
+                team_store.ensure_personal_workspaces([account], [])
+            raise HTTPException(
+                status_code=422, detail="Invitation could not be accepted"
+            ) from exc
+        except LookupError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @app.patch("/api/team/members/{user_id}/role")
+    def change_team_member_role(
+        user_id: str, payload: TeamRoleUpdate, request: Request
+    ):
+        _team_require(request, "manage_team")
+        try:
+            team_store.change_role(
+                request.state.workspace_id,
+                request.state.account["user_id"],
+                user_id,
+                payload.role,
+            )
+            target = next(
+                (
+                    item
+                    for item in identity.list_accounts()
+                    if item["user_id"] == user_id
+                ),
+                None,
+            )
+            if target and target["role"] == "viewer" and payload.role != "viewer":
+                identity.set_account_role(
+                    request.state.account["user_id"], user_id, "editor"
+                )
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except TeamError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"user_id": user_id, "role": payload.role}
+
+    @app.delete("/api/team/members/{user_id}", status_code=204)
+    def remove_team_member(user_id: str, request: Request):
+        _team_require(request, "manage_team")
+        if user_id == request.state.account["user_id"]:
+            raise HTTPException(
+                status_code=409,
+                detail="Leave workspace through a separate owner handoff",
+            )
+        try:
+            team_store.remove_member(
+                request.state.workspace_id, request.state.account["user_id"], user_id
+            )
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except TeamError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return Response(status_code=204)
+
+    @app.get("/api/team/activity")
+    def team_activity(request: Request, limit: int = 100):
+        accounts = {item["user_id"]: item["email"] for item in identity.list_accounts()}
+        events = team_store.activity(request.state.workspace_id, limit)
+        return {
+            "events": [
+                {**event, "actor_email": accounts.get(event["actor_user_id"])}
+                for event in events
+            ]
+        }
+
+    @app.get("/api/projects/{project_id}/approvals")
+    def list_project_approvals(project_id: UUID, request: Request):
+        _project_or_404(project_id)
+        return {
+            "approvals": team_store.list_stage_approvals(
+                request.state.workspace_id, str(project_id)
+            )
+        }
+
+    @app.post("/api/projects/{project_id}/approvals", status_code=201)
+    def create_project_approval(
+        project_id: UUID, payload: StageApprovalCreate, request: Request
+    ):
+        _project_or_404(project_id)
+        _team_require(request, "approve")
+        try:
+            return team_store.add_stage_approval(
+                request.state.workspace_id,
+                str(project_id),
+                payload.stage_type.value,
+                payload.decision,
+                request.state.account["user_id"],
+                payload.note,
+            )
+        except TeamError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.get("/api/projects/{project_id}/scripts/{script_id}/comments")
+    def list_script_comments(project_id: UUID, script_id: UUID, request: Request):
+        _project_or_404(project_id)
+        if team_store.project_for_resource("script", str(script_id)) != str(project_id):
+            raise HTTPException(status_code=404, detail="Script not found")
+        return {
+            "comments": team_store.list_script_comments(
+                request.state.workspace_id, str(project_id), str(script_id)
+            )
+        }
+
+    @app.post(
+        "/api/projects/{project_id}/scripts/{script_id}/comments", status_code=201
+    )
+    def create_script_comment(
+        project_id: UUID,
+        script_id: UUID,
+        payload: ScriptCommentCreate,
+        request: Request,
+    ):
+        _project_or_404(project_id)
+        _team_require(request, "comment")
+        if team_store.project_for_resource("script", str(script_id)) != str(project_id):
+            raise HTTPException(status_code=404, detail="Script not found")
+        if payload.section_id and (
+            team_store.project_for_resource("section", str(payload.section_id))
+            != str(project_id)
+            or team_store.section_document_id(str(payload.section_id))
+            != team_store.script_document_id(str(script_id))
+        ):
+            raise HTTPException(
+                status_code=404, detail="Section not found in this script"
+            )
+        try:
+            return team_store.add_script_comment(
+                request.state.workspace_id,
+                str(project_id),
+                str(script_id),
+                str(payload.section_id) if payload.section_id else None,
+                request.state.account["user_id"],
+                payload.body,
+            )
+        except TeamError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.post("/api/team/comments/{comment_id}/resolve", status_code=204)
+    def resolve_script_comment(comment_id: UUID, request: Request):
+        _team_require(request, "comment")
+        try:
+            team_store.resolve_script_comment(
+                request.state.workspace_id,
+                request.state.account["user_id"],
+                str(comment_id),
+            )
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except TeamError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return Response(status_code=204)
 
     @app.patch("/api/admin/users/{user_id}/role")
     def update_account_role(user_id: str, payload: AccountRoleUpdate, request: Request):
@@ -959,18 +1359,29 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     def create_account(payload: AccountCreate, request: Request):
         try:
             identity.authorize(request.state.account, "manage_users")
-            return identity.create_account(
+            account = identity.create_account(
                 payload.email, payload.password, role="editor"
             )
+            team_store.ensure_personal_workspaces([account], [])
+            return account
         except PermissionDeniedError as exc:
             raise HTTPException(status_code=403, detail="Permission denied") from exc
         except (TypeError, ValueError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @app.get("/api/dashboard")
-    def dashboard():
-        active = projects.list_projects(archived=False)
-        archived = projects.list_projects(archived=True)
+    def dashboard(request: Request):
+        allowed_ids = set(team_store.list_project_ids(request.state.workspace_id))
+        active = [
+            item
+            for item in projects.list_projects(archived=False)
+            if str(item.project_id) in allowed_ids
+        ]
+        archived = [
+            item
+            for item in projects.list_projects(archived=True)
+            if str(item.project_id) in allowed_ids
+        ]
         progress_values = [
             workflow.progress(item.project_id)["progress_percent"] for item in active
         ]
@@ -995,17 +1406,20 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         }
 
     @app.get("/api/projects")
-    def list_projects(archived: bool = False):
+    def list_projects(request: Request, archived: bool = False):
+        workspace_id = request.state.workspace_id
+        allowed_ids = set(team_store.list_project_ids(workspace_id))
         return [
             _project_json(
                 item,
                 workflow.progress(item.project_id)["progress_percent"],
             )
             for item in projects.list_projects(archived=archived)
+            if str(item.project_id) in allowed_ids
         ]
 
     @app.post("/api/projects", status_code=201)
-    def create_project(payload: ProjectCreate):
+    def create_project(payload: ProjectCreate, request: Request):
         try:
             item = projects.create_project(
                 payload.title.strip(),
@@ -1017,6 +1431,11 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             )
         except (TypeError, ValueError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        team_store.assign_project(
+            request.state.workspace_id,
+            str(item.project_id),
+            request.state.account["user_id"],
+        )
         return _project_json(item)
 
     @app.get("/api/projects/{project_id}")
@@ -2129,6 +2548,8 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             "account": {
                 "email": account["email"],
                 "role": account["role"],
+                "workspace_role": request.state.workspace_role,
+                "workspace_id": request.state.workspace_id,
             },
             "web": {
                 "mode": "local" if not public_origin else "remote_https",
@@ -2257,6 +2678,15 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 status_code=404, detail="A render input was not found in this project"
             )
         relative_output = Path(payload.output_path)
+        required_output_prefix = Path("projects") / str(project_id) / "renders"
+        if relative_output.parts[:3] != required_output_prefix.parts:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "Render output must be stored under this project's "
+                    "managed renders directory"
+                ),
+            )
         if (
             relative_output.is_absolute()
             or relative_output.suffix.lower() != ".mp4"
@@ -2325,16 +2755,20 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         }
 
     @app.get("/api/render/jobs")
-    def render_job_status(limit: int = 50):
+    def render_job_status(request: Request, limit: int = 50):
         try:
+            visible_ids = team_store.render_job_ids(request.state.workspace_id)
             jobs = [
                 item
                 for item in job_queue.recent(limit)
-                if item["queue_name"] == "render"
+                if item["queue_name"] == "render" and item["job_id"] in visible_ids
             ]
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-        return {"counts": job_queue.counts(), "queue": "render", "jobs": jobs}
+        counts = {"total": len(jobs)}
+        for item in jobs:
+            counts[item["status"]] = counts.get(item["status"], 0) + 1
+        return {"counts": counts, "queue": "render", "jobs": jobs}
 
     @app.get("/api/render/preview/{relative_path:path}")
     def preview_rendered_video(relative_path: str):
@@ -2392,7 +2826,10 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                         "-v",
                         "error",
                         "-show_entries",
-                        "format=duration:stream=codec_type,codec_name,width,height,avg_frame_rate",
+                        (
+                            "format=duration:stream=codec_type,codec_name,"
+                            "width,height,avg_frame_rate"
+                        ),
                         "-of",
                         "json",
                         str(path),
@@ -2531,7 +2968,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         }
 
     @app.post("/api/render/jobs", status_code=202)
-    def enqueue_render(payload: RenderEnqueue):
+    def enqueue_render(payload: RenderEnqueue, request: Request):
         candidate = Path(payload.manifest_path)
         if candidate.is_absolute() or any(
             part in {"", ".", ".."} for part in candidate.parts
@@ -2550,6 +2987,15 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 detail="A managed JSON render manifest is required",
             )
         try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            project_id = str(manifest.get("project_id", ""))
+        except (OSError, ValueError, AttributeError) as exc:
+            raise HTTPException(
+                status_code=422, detail="Invalid render manifest"
+            ) from exc
+        if team_store.project_workspace(project_id) != request.state.workspace_id:
+            raise HTTPException(status_code=404, detail="Render manifest not found")
+        try:
             job_id = job_queue.enqueue(
                 "render",
                 {
@@ -2562,6 +3008,14 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             )
         except (TypeError, ValueError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        team_store.record_activity(
+            request.state.workspace_id,
+            request.state.account["user_id"],
+            "render_job_queued",
+            "render_job",
+            job_id,
+            {"project_id": project_id},
+        )
         return {"job_id": job_id, "status": "queued"}
 
     static_dir = Path(__file__).with_name("web_static")
