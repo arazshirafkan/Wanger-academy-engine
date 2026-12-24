@@ -420,15 +420,18 @@ class DistributionStore:
             ),
         }
         canonical = _json(payload).encode("utf-8") + b"\n"
-        post = _json(
-            {
-                "platform": channel["platform"],
-                "title": version["title"],
-                "body": version["body"],
-                "description": version["description"],
-                "metadata": json.loads(version["metadata_json"]),
-            }
-        ).encode("utf-8") + b"\n"
+        post = (
+            _json(
+                {
+                    "platform": channel["platform"],
+                    "title": version["title"],
+                    "body": version["body"],
+                    "description": version["description"],
+                    "metadata": json.loads(version["metadata_json"]),
+                }
+            ).encode("utf-8")
+            + b"\n"
+        )
         files = {
             "content.md": version["body"].encode("utf-8"),
             "description.txt": version["description"].encode("utf-8"),
@@ -437,9 +440,9 @@ class DistributionStore:
         }
         if channel["platform"] == "website":
             page = (
-                "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\">"
-                "<meta name=\"viewport\" "
-                "content=\"width=device-width,initial-scale=1\">"
+                '<!doctype html><html lang="en"><meta charset="utf-8">'
+                '<meta name="viewport" '
+                'content="width=device-width,initial-scale=1">'
                 "<title>"
                 + html.escape(version["title"])
                 + "</title><main><h1>"
