@@ -857,6 +857,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     def accept_team_invitation(
         token: str, payload: InvitationAccept, request: Request, response: Response
     ):
+        account = None
         try:
             email = identity._normalize_email(payload.email)
             try:
@@ -874,6 +875,8 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             session = _issue_session(response, account, request)
             return {**session, **invitation}
         except (AuthenticationError, ValueError, TeamError) as exc:
+            if account is not None:
+                team_store.ensure_personal_workspaces([account], [])
             raise HTTPException(
                 status_code=422, detail="Invitation could not be accepted"
             ) from exc
