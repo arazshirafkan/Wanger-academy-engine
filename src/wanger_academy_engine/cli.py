@@ -15,6 +15,7 @@ from wanger_academy_engine.citation_cli import (
     handle_document_command,
 )
 from wanger_academy_engine.claim_cli import add_claim_parser, handle_claim_command
+from wanger_academy_engine.economy import EconomyStore
 from wanger_academy_engine.infrastructure import (
     APIKeyStore,
     DatabaseBackup,
@@ -498,27 +499,38 @@ def main(argv: Sequence[str] | None = None) -> int:
             from wanger_academy_engine.rendering import execute_render_manifest
 
             governor = ResourceGovernor(ResourceLimits(max_parallel_jobs=1))
+            economy_store = EconomyStore(
+                database.with_name(database.name + ".economy.sqlite3")
+            )
 
             def render_handler(payload):
-                manifest_path = Path(payload["manifest_path"])
-                governor.validate_input(manifest_path)
-                timeout = payload.get("timeout_seconds", 3600)
-                governor.validate_duration(timeout)
-                if not governor.acquire():
-                    raise RuntimeError("render worker resource slot is unavailable")
+                reservation_id = payload.get("economy_reservation_id")
                 try:
-                    output = execute_render_manifest(
-                        manifest_path,
-                        timeout_seconds=timeout,
-                        threads=payload.get("threads", 2),
-                    )
+                    manifest_path = Path(payload["manifest_path"])
+                    governor.validate_input(manifest_path)
+                    timeout = payload.get("timeout_seconds", 3600)
+                    governor.validate_duration(timeout)
+                    if not governor.acquire():
+                        raise RuntimeError("render worker resource slot is unavailable")
                     try:
-                        governor.validate_output(output.stat().st_size)
-                    except ValueError:
-                        output.unlink(missing_ok=True)
-                        raise
-                finally:
-                    governor.release()
+                        output = execute_render_manifest(
+                            manifest_path,
+                            timeout_seconds=timeout,
+                            threads=payload.get("threads", 2),
+                        )
+                        try:
+                            governor.validate_output(output.stat().st_size)
+                        except ValueError:
+                            output.unlink(missing_ok=True)
+                            raise
+                    finally:
+                        governor.release()
+                    if reservation_id:
+                        economy_store.complete_render_minutes(reservation_id)
+                except Exception:
+                    if reservation_id:
+                        economy_store.release_render_minutes(reservation_id)
+                    raise
 
             worker = JobWorker(queue, {"render": render_handler})
             if parsed_arguments.once:
