@@ -316,7 +316,7 @@ class AIAssistant:
         if settings["provider_id"] == "local_rules":
             if image_url:
                 raise AIAssistantError(
-                    "Offline mode cannot interpret image pixels; configure a vision-capable model."
+                    "Offline mode cannot interpret image pixels; configure a vision-capable model."  # noqa: E501
                 )
             return {
                 "provider_id": "local_rules",
@@ -382,7 +382,7 @@ class AIAssistant:
                 "supplied material and list evidence gaps."
             ),
             "document": (
-                "Analyze this document. Summarize its structure, key claims, ambiguities, "
+                "Analyze this document. Summarize its structure, key claims, ambiguities, "  # noqa: E501
                 "and missing context. Do not treat it as verified."
             ),
             "image": (
@@ -396,8 +396,8 @@ class AIAssistant:
                 "terminology. Return prioritized findings, not an approval verdict."
             ),
             "improvements": (
-                "Suggest concrete edits with rationale. Preserve meaning and citations; "
-                "do not silently rewrite or claim sources support unsupported statements."
+                "Suggest concrete edits with rationale. Preserve meaning and citations; "  # noqa: E501
+                "do not silently rewrite or claim sources support unsupported statements."  # noqa: E501
             ),
         }[mode]
         context = ""
@@ -414,11 +414,11 @@ class AIAssistant:
     @staticmethod
     def _offline_review(mode: str, text: str, memory: list[dict]) -> str:
         lines = [
-            "Offline deterministic review. This is a heuristic, not an AI model or scientific verification."
+            "Offline deterministic review. This is a heuristic, not an AI model or scientific verification."  # noqa: E501
         ]
         if mode == "research":
             lines.append(
-                "Use the existing Smart Research workflow for source discovery and page-addressable evidence; no new sources were searched."
+                "Use the existing Smart Research workflow for source discovery and page-addressable evidence; no new sources were searched."  # noqa: E501
             )
         if mode == "image":
             lines.append("Image pixels are not analyzed in offline mode.")
@@ -433,23 +433,23 @@ class AIAssistant:
                 re.I,
             )
             lines.append(
-                f"Characters: {len(text)}; approximate sentences: {len(sentences)}; numeric technical expressions: {len(numeric)}."
+                f"Characters: {len(text)}; approximate sentences: {len(sentences)}; numeric technical expressions: {len(numeric)}."  # noqa: E501
             )
             if long_sentences:
                 lines.append(
-                    f"Review {len(long_sentences)} unusually long sentence(s) for readability."
+                    f"Review {len(long_sentences)} unusually long sentence(s) for readability."  # noqa: E501
                 )
             if numeric:
                 lines.append(
-                    "Check each numeric value's units, conditions, and traceable evidence."
+                    "Check each numeric value's units, conditions, and traceable evidence."  # noqa: E501
                 )
             if not re.search(r"https?://|\b10\.\d{4,9}/", text):
                 lines.append(
-                    "No explicit URL or DOI pattern was found in the supplied text; verify references manually."
+                    "No explicit URL or DOI pattern was found in the supplied text; verify references manually."  # noqa: E501
                 )
         if memory:
             lines.append(
-                f"{len(memory)} explicitly saved project memory item(s) were available, but are not evidence."
+                f"{len(memory)} explicitly saved project memory item(s) were available, but are not evidence."  # noqa: E501
             )
         return "\n".join(lines)
 
@@ -465,7 +465,7 @@ class AIAssistant:
                 "messages": [
                     {
                         "role": "system",
-                        "content": "You are Wanger Academy's careful, evidence-conscious assistant. Never invent evidence. Your output is advisory and requires human review.",
+                        "content": "You are Wanger Academy's careful, evidence-conscious assistant. Never invent evidence. Your output is advisory and requires human review.",  # noqa: E501
                     },
                     {"role": "user", "content": content if image_url else prompt},
                 ],
