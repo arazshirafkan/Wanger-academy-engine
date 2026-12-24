@@ -4,6 +4,7 @@ The default provider is deterministic and offline. Remote model calls are opt-in
 use an OpenAI-compatible HTTPS endpoint (or loopback Ollama), and are budgeted
 before the request. AI output is advisory and never mutates production documents.
 """
+
 from __future__ import annotations
 
 import base64
@@ -53,8 +54,13 @@ def _validate_endpoint(value: str) -> str:
     host = (parsed.hostname or "").lower()
     loopback = host in {"localhost", "127.0.0.1", "::1"}
     if (
-        parsed.scheme != "https" and not (parsed.scheme == "http" and loopback)
-    ) or not host or parsed.username or parsed.password or parsed.query or parsed.fragment:  # noqa: E501
+        (parsed.scheme != "https" and not (parsed.scheme == "http" and loopback))
+        or not host
+        or parsed.username
+        or parsed.password
+        or parsed.query
+        or parsed.fragment
+    ):
         raise AIAssistantError(
             "Provider endpoint must use HTTPS; HTTP is allowed only for loopback."
         )
@@ -114,7 +120,12 @@ class AIAssistant:
 
     @staticmethod
     def _scope(workspace_id: str, project_id: str) -> tuple[str, str]:
-        if not workspace_id or not project_id or len(workspace_id) > 128 or len(project_id) > 128:  # noqa: E501
+        if (
+            not workspace_id
+            or not project_id
+            or len(workspace_id) > 128
+            or len(project_id) > 128
+        ):
             raise AIAssistantError("Invalid workspace or project scope.")
         return workspace_id, project_id
 
@@ -143,8 +154,13 @@ class AIAssistant:
         return result
 
     def configure(
-        self, workspace_id: str, project_id: str, *, provider_id: str,
-        model_id: str, base_url: str | None = None,
+        self,
+        workspace_id: str,
+        project_id: str,
+        *,
+        provider_id: str,
+        model_id: str,
+        base_url: str | None = None,
     ) -> dict:
         workspace_id, project_id = self._scope(workspace_id, project_id)
         if provider_id not in {"local_rules", "openai_compatible"}:
@@ -153,7 +169,9 @@ class AIAssistant:
             raise AIAssistantError("Invalid model identifier.")
         if provider_id == "local_rules":
             if model_id != "deterministic-v1" or base_url:
-                raise AIAssistantError("The offline provider uses deterministic-v1 and no endpoint.")  # noqa: E501
+                raise AIAssistantError(
+                    "The offline provider uses deterministic-v1 and no endpoint."
+                )
             base_url = None
         else:
             if not base_url:
@@ -177,8 +195,12 @@ class AIAssistant:
         self.key_store.set(_keyring_id(workspace_id), api_key.strip())
 
     def set_budget(
-        self, workspace_id: str, *, monthly_requests: int,
-        monthly_input_tokens: int, monthly_output_tokens: int,
+        self,
+        workspace_id: str,
+        *,
+        monthly_requests: int,
+        monthly_input_tokens: int,
+        monthly_output_tokens: int,
         monthly_cost_usd: float | None = None,
         input_price_per_million: float | None = None,
         output_price_per_million: float | None = None,
@@ -197,8 +219,13 @@ class AIAssistant:
         return self.usage.summary(_workspace_provider_id(workspace_id))
 
     def remember(
-        self, workspace_id: str, project_id: str, *, content: str,
-        category: str, created_by: str,
+        self,
+        workspace_id: str,
+        project_id: str,
+        *,
+        content: str,
+        category: str,
+        created_by: str,
     ) -> dict:
         workspace_id, project_id = self._scope(workspace_id, project_id)
         if category not in {"decision", "fact", "preference", "constraint", "note"}:
@@ -212,9 +239,21 @@ class AIAssistant:
                 (memory_id, workspace_id, project_id, category, content,
                  created_by, created_at)
                 VALUES (?,?,?,?,?,?,?)""",
-                (memory_id, workspace_id, project_id, category, content.strip(), created_by, _utc()),  # noqa: E501
+                (
+                    memory_id,
+                    workspace_id,
+                    project_id,
+                    category,
+                    content.strip(),
+                    created_by,
+                    _utc(),
+                ),
             )
-        return {"memory_id": memory_id, "category": category, "content": content.strip()}  # noqa: E501
+        return {
+            "memory_id": memory_id,
+            "category": category,
+            "content": content.strip(),
+        }
 
     def memories(self, workspace_id: str, project_id: str) -> list[dict]:
         workspace_id, project_id = self._scope(workspace_id, project_id)
@@ -237,9 +276,16 @@ class AIAssistant:
         return cursor.rowcount == 1
 
     def analyze(
-        self, workspace_id: str, project_id: str, *, mode: str, text: str,
-        include_memory: bool = False, image_base64: str | None = None,
-        image_mime_type: str = "image/png", max_output_tokens: int = 1200,
+        self,
+        workspace_id: str,
+        project_id: str,
+        *,
+        mode: str,
+        text: str,
+        include_memory: bool = False,
+        image_base64: str | None = None,
+        image_mime_type: str = "image/png",
+        max_output_tokens: int = 1200,
     ) -> dict:
         workspace_id, project_id = self._scope(workspace_id, project_id)
         if mode not in _MODES:
@@ -250,8 +296,14 @@ class AIAssistant:
             raise AIAssistantError("max_output_tokens must be between 64 and 4096.")
         image_url = None
         if image_base64 is not None:
-            if mode != "image" or image_mime_type not in {"image/png", "image/jpeg", "image/webp"}:  # noqa: E501
-                raise AIAssistantError("Image input requires image mode and PNG, JPEG, or WebP.")  # noqa: E501
+            if mode != "image" or image_mime_type not in {
+                "image/png",
+                "image/jpeg",
+                "image/webp",
+            }:
+                raise AIAssistantError(
+                    "Image input requires image mode and PNG, JPEG, or WebP."
+                )
             try:
                 raw = base64.b64decode(image_base64, validate=True)
             except (ValueError, base64.binascii.Error) as exc:
@@ -263,37 +315,54 @@ class AIAssistant:
         memory = self.memories(workspace_id, project_id) if include_memory else []
         if settings["provider_id"] == "local_rules":
             if image_url:
-                raise AIAssistantError("Offline mode cannot interpret image pixels; configure a vision-capable model.")  # noqa: E501
+                raise AIAssistantError(
+                    "Offline mode cannot interpret image pixels; configure a vision-capable model."
+                )
             return {
-                "provider_id": "local_rules", "model_id": settings["model_id"],
+                "provider_id": "local_rules",
+                "model_id": settings["model_id"],
                 "analysis": self._offline_review(mode, text, memory),
                 "usage": {"input_tokens": 0, "output_tokens": 0, "cost_usd": 0},
                 "advisory": True,
             }
         api_key = self.key_store.get(_keyring_id(workspace_id))
         if not api_key:
-            raise AIAssistantError("Configure an API key in the operating-system keyring first.")  # noqa: E501
+            raise AIAssistantError(
+                "Configure an API key in the operating-system keyring first."
+            )
         prompt = self._prompt(mode, text, memory)
-        estimated_input = max(1, (len(prompt) + (len(image_base64 or "") * 3 // 4)) // 4)  # noqa: E501
+        estimated_input = max(
+            1, (len(prompt) + (len(image_base64 or "") * 3 // 4)) // 4
+        )
         provider_key = _workspace_provider_id(workspace_id)
         reservation = self.usage.reserve(
-            provider_key, settings["model_id"],
-            estimated_input_tokens=estimated_input, max_output_tokens=max_output_tokens,
+            provider_key,
+            settings["model_id"],
+            estimated_input_tokens=estimated_input,
+            max_output_tokens=max_output_tokens,
         )
         try:
             result = self._request(
-                settings["base_url"], api_key, settings["model_id"], prompt,
-                image_url, max_output_tokens,
+                settings["base_url"],
+                api_key,
+                settings["model_id"],
+                prompt,
+                image_url,
+                max_output_tokens,
             )
             usage = result.get("usage") or {}
             input_tokens = int(usage.get("prompt_tokens", estimated_input))
-            output_tokens = int(usage.get("completion_tokens", max(1, len(result["content"]) // 4)))  # noqa: E501
+            output_tokens = int(
+                usage.get("completion_tokens", max(1, len(result["content"]) // 4))
+            )
             self.usage.settle(
-                reservation, actual_input_tokens=max(0, input_tokens),
+                reservation,
+                actual_input_tokens=max(0, input_tokens),
                 actual_output_tokens=max(0, output_tokens),
             )
             return {
-                "provider_id": settings["provider_id"], "model_id": settings["model_id"],  # noqa: E501
+                "provider_id": settings["provider_id"],
+                "model_id": settings["model_id"],
                 "analysis": result["content"],
                 "usage": {"input_tokens": input_tokens, "output_tokens": output_tokens},
                 "advisory": True,
