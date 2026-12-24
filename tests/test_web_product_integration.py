@@ -144,7 +144,8 @@ def test_render_job_requires_manifest_inside_managed_storage(tmp_path):
 
     client.app.state.file_store.put(
         ".render-manifests/test.json",
-        ('{"manifest_version":1,"project_id":"' + project_id + '"}').encode(),
+        ('{"manifest_version":1,"project_id":"' + project_id
+         + '","duration_ms":1000}').encode(),
     )
     queued = client.post(
         "/api/render/jobs",
@@ -161,6 +162,37 @@ def test_render_job_requires_manifest_inside_managed_storage(tmp_path):
     assert counts.json()["counts"]["queued"] == 1
     assert counts.json()["jobs"][0]["status"] == "queued"
     assert counts.json()["jobs"][0]["last_error"] is None
+    repeated = client.post(
+        "/api/render/jobs",
+        headers={"origin": "http://testserver"},
+        json={
+            "manifest_path": ".render-manifests/test.json",
+            "idempotency_key": "test-render-job",
+        },
+    )
+    assert repeated.status_code == 202
+    economy = client.get("/api/economy").json()
+    assert economy["usage"]["render_seconds_used"] == 1
+
+
+def test_render_job_enforces_monthly_render_quota(tmp_path):
+    client = make_client(tmp_path / "render-quota.sqlite")
+    project_id = create_project(client)
+    client.app.state.file_store.put(
+        ".render-manifests/over-quota.json",
+        (
+            '{"manifest_version":1,"project_id":"'
+            + project_id
+            + '","duration_ms":3600001}'
+        ).encode(),
+    )
+    denied = client.post(
+        "/api/render/jobs",
+        headers={"origin": "http://testserver"},
+        json={"manifest_path": ".render-manifests/over-quota.json"},
+    )
+    assert denied.status_code == 429
+    assert client.get("/api/economy").json()["usage"]["render_seconds_used"] == 0
 
 
 def test_media_asset_registration_and_rights_review(tmp_path):
