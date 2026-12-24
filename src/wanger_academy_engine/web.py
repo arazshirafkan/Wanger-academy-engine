@@ -526,7 +526,9 @@ class AIBudgetUpdate(BaseModel):
 
 class DistributionChannelCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    platform: str = Field(pattern="^(youtube|website|instagram|tiktok|linkedin|x|facebook)$")
+    platform: str = Field(
+        pattern="^(youtube|website|instagram|tiktok|linkedin|x|facebook)$"
+    )
     name: str = Field(min_length=1, max_length=120)
     external_id: str | None = Field(default=None, max_length=200)
     settings: dict = Field(default_factory=dict)
@@ -3305,7 +3307,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @app.post("/api/projects/{project_id}/distribution/schedules/{schedule_id}/cancel")
-    def distribution_cancel_schedule(project_id: str, schedule_id: str, request: Request):
+    def distribution_cancel_schedule(
+        project_id: str, schedule_id: str, request: Request
+    ):
         try:
             return request.app.state.distribution_store.cancel(
                 request.state.workspace_id, project_id, schedule_id
@@ -3313,9 +3317,14 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         except DistributionError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    @app.post("/api/projects/{project_id}/distribution/schedules/{schedule_id}/published")
+    @app.post(
+        "/api/projects/{project_id}/distribution/schedules/{schedule_id}/published"
+    )
     def distribution_record_published(
-        project_id: str, schedule_id: str, payload: DistributionPublished, request: Request
+        project_id: str,
+        schedule_id: str,
+        payload: DistributionPublished,
+        request: Request,
     ):
         try:
             return request.app.state.distribution_store.record_published(
@@ -3338,7 +3347,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         return Response(
             content=content,
             media_type="application/zip",
-            headers={"Content-Disposition": 'attachment; filename="wanger-distribution.zip"'},
+            headers={
+                "Content-Disposition": 'attachment; filename="wanger-distribution.zip"'
+            },
         )
 
     @app.get("/api/projects/{project_id}/ai")
