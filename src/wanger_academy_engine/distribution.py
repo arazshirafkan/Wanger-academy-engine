@@ -8,6 +8,7 @@ No credentials are stored in this catalogue.
 from __future__ import annotations
 
 import hashlib
+import html
 import json
 import sqlite3
 import zipfile
@@ -381,6 +382,26 @@ class DistributionStore:
             archive.writestr("content.md", version["body"])
             archive.writestr("description.txt", version["description"])
             archive.writestr("metadata.json", canonical + b"\n")
+            archive.writestr(
+                "platform-post.json",
+                _json({
+                    "platform": channel["platform"],
+                    "title": version["title"],
+                    "body": version["body"],
+                    "description": version["description"],
+                    "metadata": json.loads(version["metadata_json"]),
+                }) + "\n",
+            )
+            if channel["platform"] == "website":
+                archive.writestr(
+                    "index.html",
+                    "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\">"
+                    "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+                    "<title>" + html.escape(version["title"]) + "</title>"
+                    "<main><h1>" + html.escape(version["title"]) + "</h1><pre>"
+                    + html.escape(version["body"])
+                    + "</pre></main></html>\n",
+                )
             archive.writestr("manifest.json", _json(manifest) + "\n")
             archive.writestr(
                 "PUBLISHING.md",
