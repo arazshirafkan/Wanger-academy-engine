@@ -144,8 +144,11 @@ def test_render_job_requires_manifest_inside_managed_storage(tmp_path):
 
     client.app.state.file_store.put(
         ".render-manifests/test.json",
-        ('{"manifest_version":1,"project_id":"' + project_id
-         + '","duration_ms":1000}').encode(),
+        (
+            '{"manifest_version":1,"project_id":"'
+            + project_id
+            + '","duration_ms":1000}'
+        ).encode(),
     )
     queued = client.post(
         "/api/render/jobs",
