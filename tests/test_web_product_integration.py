@@ -238,9 +238,7 @@ def test_render_quality_inspection_is_managed_and_reports_probe_limitations(
     project_id = create_project(client)
     monkeypatch.setattr("wanger_academy_engine.web.shutil.which", lambda _: None)
     path = f"projects/{project_id}/renders/quality.mp4"
-    client.app.state.file_store.put(
-        path, b"\x00\x00\x00\x18ftypisomfake-mp4"
-    )
+    client.app.state.file_store.put(path, b"\x00\x00\x00\x18ftypisomfake-mp4")
 
     result = client.get("/api/render/quality/" + path)
     assert result.status_code == 200
@@ -320,8 +318,7 @@ def test_team_workspaces_invites_roles_approvals_and_project_isolation(tmp_path)
     activity = reviewer.get("/api/team/activity", headers=team_headers)
     assert activity.status_code == 200
     assert any(
-        event["event_type"] == "stage_approved"
-        for event in activity.json()["events"]
+        event["event_type"] == "stage_approved" for event in activity.json()["events"]
     )
 
     other_workspace = client.post(
