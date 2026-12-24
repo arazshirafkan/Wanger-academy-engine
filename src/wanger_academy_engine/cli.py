@@ -504,35 +504,42 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
 
             def render_handler(payload):
-                reservation_id = payload.get("economy_reservation_id")
+                manifest_path = Path(payload["manifest_path"])
+                governor.validate_input(manifest_path)
+                timeout = payload.get("timeout_seconds", 3600)
+                governor.validate_duration(timeout)
+                if not governor.acquire():
+                    raise RuntimeError("render worker resource slot is unavailable")
                 try:
-                    manifest_path = Path(payload["manifest_path"])
-                    governor.validate_input(manifest_path)
-                    timeout = payload.get("timeout_seconds", 3600)
-                    governor.validate_duration(timeout)
-                    if not governor.acquire():
-                        raise RuntimeError("render worker resource slot is unavailable")
+                    output = execute_render_manifest(
+                        manifest_path,
+                        timeout_seconds=timeout,
+                        threads=payload.get("threads", 2),
+                    )
                     try:
-                        output = execute_render_manifest(
-                            manifest_path,
-                            timeout_seconds=timeout,
-                            threads=payload.get("threads", 2),
-                        )
-                        try:
-                            governor.validate_output(output.stat().st_size)
-                        except ValueError:
-                            output.unlink(missing_ok=True)
-                            raise
-                    finally:
-                        governor.release()
-                    if reservation_id:
-                        economy_store.complete_render_minutes(reservation_id)
-                except Exception:
-                    if reservation_id:
-                        economy_store.release_render_minutes(reservation_id)
-                    raise
+                        governor.validate_output(output.stat().st_size)
+                    except ValueError:
+                        output.unlink(missing_ok=True)
+                        raise
+                finally:
+                    governor.release()
 
-            worker = JobWorker(queue, {"render": render_handler})
+            def settle_render_quota(payload):
+                reservation_id = payload.get("economy_reservation_id")
+                if reservation_id:
+                    economy_store.complete_render_minutes(reservation_id)
+
+            def release_render_quota(payload):
+                reservation_id = payload.get("economy_reservation_id")
+                if reservation_id:
+                    economy_store.release_render_minutes(reservation_id)
+
+            worker = JobWorker(
+                queue,
+                {"render": render_handler},
+                on_success=settle_render_quota,
+                on_terminal_failure=release_render_quota,
+            )
             if parsed_arguments.once:
                 message = (
                     "Processed a job."
