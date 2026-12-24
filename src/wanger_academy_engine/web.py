@@ -591,7 +591,11 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         invitation_accept = (
             path.startswith("/api/team/invitations/") and path.endswith("/accept")
         )
-        if path.startswith("/api/") and path not in public_paths and not invitation_accept:
+        if (
+            path.startswith("/api/")
+            and path not in public_paths
+            and not invitation_accept
+        ):
             account = identity.resolve_session(request.cookies.get("wanger_session"))
             if account is None:
                 return Response(status_code=401, content="Authentication required")
@@ -619,13 +623,21 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 is_comment = "/comments" in path or path.endswith("/resolve")
                 is_team_admin = path.startswith("/api/team/")
                 if workspace_role in {"viewer"}:
-                    return Response(status_code=403, content="Workspace role is read-only")
+                    return Response(
+                        status_code=403, content="Workspace role is read-only"
+                    )
                 if workspace_role == "reviewer" and not (
                     is_approval or is_comment or path.startswith("/api/auth/logout")
                 ):
-                    return Response(status_code=403, content="Reviewer role cannot edit production content")
+                    return Response(
+                        status_code=403,
+                        content="Reviewer role cannot edit production content",
+                    )
                 if workspace_role == "editor" and is_team_admin:
-                    return Response(status_code=403, content="Workspace administration permission required")
+                    return Response(
+                        status_code=403,
+                        content="Workspace administration permission required",
+                    )
                 if workspace_role in {"owner", "admin"}:
                     pass
                 elif workspace_role == "reviewer" and not (is_approval or is_comment):
@@ -744,7 +756,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             )
         try:
             account = identity.create_account(payload.email, payload.password)
-            team_store.ensure_personal_workspaces(identity.list_accounts(), legacy_projects)
+            team_store.ensure_personal_workspaces(
+                identity.list_accounts(), legacy_projects
+            )
             return _issue_session(response, account, request)
         except (TypeError, ValueError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -793,7 +807,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     @app.post("/api/team/workspaces", status_code=201)
     def create_team_workspace(payload: WorkspaceCreate, request: Request):
         try:
-            result = team_store.create_workspace(request.state.account["user_id"], payload.name)
+            result = team_store.create_workspace(
+                request.state.account["user_id"], payload.name
+            )
         except TeamError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         return result
@@ -823,7 +839,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             item["user_id"] in member_ids and item["email"] == invited_email
             for item in identity.list_accounts()
         ):
-            raise HTTPException(status_code=409, detail="This user is already a workspace member")
+            raise HTTPException(
+                status_code=409, detail="This user is already a workspace member"
+            )
         try:
             result = team_store.create_invitation(
                 request.state.workspace_id,
@@ -844,20 +862,28 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             try:
                 account = identity.authenticate(email, payload.password)
             except AuthenticationError:
-                account = identity.create_account(email, payload.password, role="editor")
+                account = identity.create_account(
+                    email, payload.password, role="editor"
+                )
             invitation = team_store.accept_invitation(token, email, account["user_id"])
             if account["role"] == "viewer" and invitation["role"] != "viewer":
-                identity.set_account_role(account["user_id"], account["user_id"], "editor")
+                identity.set_account_role(
+                    account["user_id"], account["user_id"], "editor"
+                )
                 account["role"] = "editor"
             session = _issue_session(response, account, request)
             return {**session, **invitation}
         except (AuthenticationError, ValueError, TeamError) as exc:
-            raise HTTPException(status_code=422, detail="Invitation could not be accepted") from exc
+            raise HTTPException(
+                status_code=422, detail="Invitation could not be accepted"
+            ) from exc
         except LookupError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     @app.patch("/api/team/members/{user_id}/role")
-    def change_team_member_role(user_id: str, payload: TeamRoleUpdate, request: Request):
+    def change_team_member_role(
+        user_id: str, payload: TeamRoleUpdate, request: Request
+    ):
         _team_require(request, "manage_team")
         try:
             team_store.change_role(
@@ -867,7 +893,11 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 payload.role,
             )
             target = next(
-                (item for item in identity.list_accounts() if item["user_id"] == user_id),
+                (
+                    item
+                    for item in identity.list_accounts()
+                    if item["user_id"] == user_id
+                ),
                 None,
             )
             if target and target["role"] == "viewer" and payload.role != "viewer":
@@ -884,7 +914,10 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     def remove_team_member(user_id: str, request: Request):
         _team_require(request, "manage_team")
         if user_id == request.state.account["user_id"]:
-            raise HTTPException(status_code=409, detail="Leave workspace through a separate owner handoff")
+            raise HTTPException(
+                status_code=409,
+                detail="Leave workspace through a separate owner handoff",
+            )
         try:
             team_store.remove_member(
                 request.state.workspace_id, request.state.account["user_id"], user_id
@@ -939,9 +972,14 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             request.state.workspace_id, str(project_id), str(script_id)
         )}
 
-    @app.post("/api/projects/{project_id}/scripts/{script_id}/comments", status_code=201)
+    @app.post(
+        "/api/projects/{project_id}/scripts/{script_id}/comments", status_code=201
+    )
     def create_script_comment(
-        project_id: UUID, script_id: UUID, payload: ScriptCommentCreate, request: Request
+        project_id: UUID,
+        script_id: UUID,
+        payload: ScriptCommentCreate,
+        request: Request,
     ):
         _project_or_404(project_id)
         _team_require(request, "comment")
@@ -970,7 +1008,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         _team_require(request, "comment")
         try:
             team_store.resolve_script_comment(
-                request.state.workspace_id, request.state.account["user_id"], str(comment_id)
+                request.state.workspace_id,
+                request.state.account["user_id"],
+                str(comment_id),
             )
         except LookupError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -2631,7 +2671,10 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         if relative_output.parts[:3] != required_output_prefix.parts:
             raise HTTPException(
                 status_code=400,
-                detail="Render output must be stored under this project's managed renders directory",
+                detail=(
+                    "Render output must be stored under this project's "
+                    "managed renders directory"
+                ),
             )
         if (
             relative_output.is_absolute()
@@ -2772,7 +2815,10 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                         "-v",
                         "error",
                         "-show_entries",
-                        "format=duration:stream=codec_type,codec_name,width,height,avg_frame_rate",
+                        (
+                            "format=duration:stream=codec_type,codec_name,"
+                            "width,height,avg_frame_rate"
+                        ),
                         "-of",
                         "json",
                         str(path),
@@ -2933,7 +2979,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             project_id = str(manifest.get("project_id", ""))
         except (OSError, ValueError, AttributeError) as exc:
-            raise HTTPException(status_code=422, detail="Invalid render manifest") from exc
+            raise HTTPException(
+                status_code=422, detail="Invalid render manifest"
+            ) from exc
         if team_store.project_workspace(project_id) != request.state.workspace_id:
             raise HTTPException(status_code=404, detail="Render manifest not found")
         try:
