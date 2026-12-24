@@ -131,18 +131,14 @@ def test_database_backup_bundle_includes_economy_sidecar(tmp_path: Path):
         (restored_sidecar, "economy_events"),
     ):
         with closing(sqlite3.connect(path)) as db:
-            assert db.execute(f"SELECT value FROM {table}").fetchone() == (
-                "preserved",
-            )
+            assert db.execute(f"SELECT value FROM {table}").fetchone() == ("preserved",)
 
 
 def test_database_backup_bundle_rejects_path_traversal(tmp_path: Path):
     bundle = tmp_path / "unsafe.zip"
     manifest = {
         "format": "wanger-sqlite-bundle-v1",
-        "databases": [
-            {"name": "../outside.sqlite", "sha256": "0" * 64, "size": 1}
-        ],
+        "databases": [{"name": "../outside.sqlite", "sha256": "0" * 64, "size": 1}],
     }
     with zipfile.ZipFile(bundle, "w") as archive:
         archive.writestr("manifest.json", json.dumps(manifest))
@@ -269,9 +265,7 @@ def test_infrastructure_cli_backup_bundle_and_restore(tmp_path: Path):
     )
     for path, table in ((source, "projects"), (sidecar, "economy")):
         with closing(sqlite3.connect(path)) as db:
-            assert db.execute(f"SELECT value FROM {table}").fetchone() == (
-                "original",
-            )
+            assert db.execute(f"SELECT value FROM {table}").fetchone() == ("original",)
 
 
 def test_job_worker_executes_registered_handler(tmp_path: Path):
@@ -303,9 +297,7 @@ def test_job_worker_terminal_failure_callback(tmp_path: Path):
     worker = JobWorker(
         queue,
         {"render": fail_render},
-        on_terminal_failure=lambda payload: released.append(
-            payload["reservation_id"]
-        ),
+        on_terminal_failure=lambda payload: released.append(payload["reservation_id"]),
     )
     assert worker.run_once(queue_name="render") is True
     assert released == ["reservation"]
