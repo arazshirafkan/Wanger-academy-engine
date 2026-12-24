@@ -316,8 +316,15 @@ class DistributionStore:
         return [self._version(row) for row in rows]
 
     def schedule(
-        self, workspace_id: str, project_id: str, channel_id: str, version_id: str, *,
-        local_datetime: str, timezone: str, approved_by: str,
+        self,
+        workspace_id: str,
+        project_id: str,
+        channel_id: str,
+        version_id: str,
+        *,
+        local_datetime: str,
+        timezone: str,
+        approved_by: str,
     ) -> dict:
         if (
             not isinstance(approved_by, str)
@@ -384,7 +391,8 @@ class DistributionStore:
                 raise DistributionError("only a pending schedule can be cancelled")
             db.execute(
                 """UPDATE distribution_schedules SET status='cancelled', updated_at=?
-                   WHERE schedule_id=?""", (_now(), schedule_id)
+                   WHERE schedule_id=?""",
+                (_now(), schedule_id),
             )
             result = db.execute(
                 "SELECT * FROM distribution_schedules WHERE schedule_id=?",
