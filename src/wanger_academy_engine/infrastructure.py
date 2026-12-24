@@ -937,7 +937,7 @@ class JobQueue:
         error: str,
         *,
         retry_delay_seconds: float = 30,
-    ) -> None:
+    ) -> bool:
         safe_error = re.sub(
             r"(?i)(api[_-]?key|token|password|secret)\s*[:=]\s*\S+",
             r"\1=[REDACTED]",
@@ -963,6 +963,7 @@ class JobQueue:
                     job_id,
                 ),
             )
+        return terminal
 
     def _finish(
         self, job_id: str, worker_id: str, status: str, error: str | None
@@ -1160,10 +1161,14 @@ class JobWorker:
         handlers: dict[str, Any],
         *,
         worker_id: str | None = None,
+        on_success: Any | None = None,
+        on_terminal_failure: Any | None = None,
     ):
         self.queue = queue
         self.handlers = dict(handlers)
         self.worker_id = worker_id or f"worker-{uuid4()}"
+        self.on_success = on_success
+        self.on_terminal_failure = on_terminal_failure
 
     def run_once(
         self, *, queue_name: str = "default", lease_seconds: int = 300
@@ -1181,10 +1186,14 @@ class JobWorker:
             return True
         try:
             handler(job["payload"])
+            if self.on_success is not None:
+                self.on_success(job["payload"])
         except Exception as exc:
-            self.queue.fail(
+            terminal = self.queue.fail(
                 job["job_id"], self.worker_id, f"{type(exc).__name__}: {exc}"
             )
+            if terminal and self.on_terminal_failure is not None:
+                self.on_terminal_failure(job["payload"])
         else:
             self.queue.complete(job["job_id"], self.worker_id)
         return True
