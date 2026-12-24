@@ -380,6 +380,7 @@ def test_team_viewer_cannot_mutate_workspace_or_project_data(tmp_path):
     )
     assert denied.status_code == 403
 
+
 def test_editor_can_resolve_script_collaboration_comments(tmp_path):
     from fastapi.testclient import TestClient
 
@@ -422,4 +423,3 @@ def test_editor_can_resolve_script_collaboration_comments(tmp_path):
         },
     )
     assert resolved.status_code == 204
-
