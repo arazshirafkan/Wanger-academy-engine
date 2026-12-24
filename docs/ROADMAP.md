@@ -1,8 +1,8 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–22 implemented in the current development branch; merge status is tracked per phase  
+**Roadmap status:** Phases 0–22 implemented and merged to main  
 **Current schema:** v21  
-**Current implementation baseline:** Phase 21 templates and Phase 22 advanced AI are implemented on their respective feature branches; see phase status below  
+**Current implementation baseline:** main after Phase 22 advanced AI  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
 
@@ -616,7 +616,7 @@ See [Templates and Configurable Workflows](architecture/templates-and-workflows.
 
 ## Phase 22: Advanced AI
 
-**Status: implementation complete on `feat/phase-22-advanced-ai`; awaiting CI and merge.**
+**Status: complete and merged to main via PR #65 (2026-12-24).**
 
 - Project-scoped provider/model selection with an offline deterministic default and an optional OpenAI-compatible adapter.
 - API keys are stored in the operating-system keyring, not in project databases; remote endpoints require HTTPS except loopback local-model endpoints.
