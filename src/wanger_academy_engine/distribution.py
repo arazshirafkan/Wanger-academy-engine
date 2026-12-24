@@ -372,36 +372,46 @@ class DistributionStore:
                 else "manual_platform_export"
             ),
         }
-        canonical = _json(payload).encode("utf-8")
-        digest = hashlib.sha256(canonical).hexdigest()
-        manifest = {"sha256": digest, "files": {"content.md": hashlib.sha256(version["body"].encode()).hexdigest(),
-                    "description.txt": hashlib.sha256(version["description"].encode()).hexdigest(),
-                    "metadata.json": hashlib.sha256(canonical).hexdigest()}}
+        canonical = _json(payload).encode("utf-8") + b"\n"
+        post = _json(
+            {
+                "platform": channel["platform"],
+                "title": version["title"],
+                "body": version["body"],
+                "description": version["description"],
+                "metadata": json.loads(version["metadata_json"]),
+            }
+        ).encode("utf-8") + b"\n"
+        files = {
+            "content.md": version["body"].encode("utf-8"),
+            "description.txt": version["description"].encode("utf-8"),
+            "metadata.json": canonical,
+            "platform-post.json": post,
+        }
+        if channel["platform"] == "website":
+            page = (
+                "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\">"
+                "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+                "<title>"
+                + html.escape(version["title"])
+                + "</title><main><h1>"
+                + html.escape(version["title"])
+                + "</h1><pre>"
+                + html.escape(version["body"])
+                + "</pre></main></html>\n"
+            )
+            files["index.html"] = page.encode("utf-8")
+        manifest = {
+            "package_sha256": hashlib.sha256(canonical).hexdigest(),
+            "files": {
+                name: hashlib.sha256(content).hexdigest()
+                for name, content in sorted(files.items())
+            },
+        }
         stream = BytesIO()
         with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-            archive.writestr("content.md", version["body"])
-            archive.writestr("description.txt", version["description"])
-            archive.writestr("metadata.json", canonical + b"\n")
-            archive.writestr(
-                "platform-post.json",
-                _json({
-                    "platform": channel["platform"],
-                    "title": version["title"],
-                    "body": version["body"],
-                    "description": version["description"],
-                    "metadata": json.loads(version["metadata_json"]),
-                }) + "\n",
-            )
-            if channel["platform"] == "website":
-                archive.writestr(
-                    "index.html",
-                    "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\">"
-                    "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-                    "<title>" + html.escape(version["title"]) + "</title>"
-                    "<main><h1>" + html.escape(version["title"]) + "</h1><pre>"
-                    + html.escape(version["body"])
-                    + "</pre></main></html>\n",
-                )
+            for name, content in files.items():
+                archive.writestr(name, content)
             archive.writestr("manifest.json", _json(manifest) + "\n")
             archive.writestr(
                 "PUBLISHING.md",
