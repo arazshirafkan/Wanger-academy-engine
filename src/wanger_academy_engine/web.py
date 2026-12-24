@@ -1252,9 +1252,16 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @app.get("/api/dashboard")
-    def dashboard():
-        active = projects.list_projects(archived=False)
-        archived = projects.list_projects(archived=True)
+    def dashboard(request: Request):
+        allowed_ids = set(team_store.list_project_ids(request.state.workspace_id))
+        active = [
+            item for item in projects.list_projects(archived=False)
+            if str(item.project_id) in allowed_ids
+        ]
+        archived = [
+            item for item in projects.list_projects(archived=True)
+            if str(item.project_id) in allowed_ids
+        ]
         progress_values = [
             workflow.progress(item.project_id)["progress_percent"] for item in active
         ]
@@ -1305,7 +1312,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         except (TypeError, ValueError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         team_store.assign_project(
-            request.state.workspace_id, str(item.project_id), request.state.account["user_id"]
+            request.state.workspace_id,
+            str(item.project_id),
+            request.state.account["user_id"],
         )
         return _project_json(item)
 
