@@ -834,6 +834,16 @@ class JobQueue:
             )
         return job_id
 
+    def get_payload(self, job_id: str) -> dict[str, Any]:
+        """Return a job payload for idempotent enqueue reconciliation."""
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT payload_json FROM jobs WHERE job_id=?", (job_id,)
+            ).fetchone()
+        if row is None:
+            raise InfrastructureError("queued job could not be found")
+        return json.loads(row["payload_json"])
+
     def claim(
         self,
         worker_id: str,
