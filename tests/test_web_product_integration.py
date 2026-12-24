@@ -262,6 +262,7 @@ def test_motion_timeline_listing_is_project_scoped(tmp_path):
     assert result.status_code == 200
     assert result.json() == {"timelines": []}
 
+
 def test_team_workspaces_invites_roles_approvals_and_project_isolation(tmp_path):
     from fastapi.testclient import TestClient
 
