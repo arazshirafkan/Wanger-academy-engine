@@ -204,6 +204,57 @@ def test_encrypted_file_store_round_trip(tmp_path: Path):
     assert stored != b"confidential material"
 
 
+def test_infrastructure_cli_backup_bundle_and_restore(tmp_path: Path):
+    from wanger_academy_engine.cli import main
+
+    source = tmp_path / "domain.sqlite3"
+    sidecar = tmp_path / "domain.sqlite3.economy.sqlite3"
+    for path, table in ((source, "projects"), (sidecar, "economy")):
+        with closing(sqlite3.connect(path)) as db:
+            db.execute(f"CREATE TABLE {table}(value TEXT)")
+            db.execute(f"INSERT INTO {table} VALUES ('original')")
+            db.commit()
+
+    bundle = tmp_path / "backup.zip"
+    assert (
+        main(
+            [
+                "--database",
+                str(source),
+                "infra",
+                "backup-bundle",
+                str(bundle),
+            ]
+        )
+        == 0
+    )
+    for path, table in ((source, "projects"), (sidecar, "economy")):
+        with closing(sqlite3.connect(path)) as db:
+            db.execute(f"UPDATE {table} SET value='changed'")
+            db.commit()
+
+    safety = tmp_path / "safety.zip"
+    assert (
+        main(
+            [
+                "--database",
+                str(source),
+                "infra",
+                "restore-bundle",
+                str(bundle),
+                "--safety-backup",
+                str(safety),
+            ]
+        )
+        == 0
+    )
+    for path, table in ((source, "projects"), (sidecar, "economy")):
+        with closing(sqlite3.connect(path)) as db:
+            assert db.execute(f"SELECT value FROM {table}").fetchone() == (
+                "original",
+            )
+
+
 def test_job_worker_executes_registered_handler(tmp_path: Path):
     from wanger_academy_engine.infrastructure import JobWorker
 
