@@ -635,13 +635,18 @@ class DatabaseBackup:
                 bundle_base_name + suffix for suffix in cls.SIDECAR_SUFFIXES
             )
             if (
-                len(names) != len(set(names))
+                any(not isinstance(name, str) for name in names)
+                or len(names) != len(set(names))
                 or any(name not in expected_names for name in names)
             ):
                 raise InfrastructureError("backup bundle database list is invalid")
             target.parent.mkdir(parents=True, exist_ok=True)
+            target_names = {target.name}
+            target_names.update(
+                target.name + suffix for suffix in cls.SIDECAR_SUFFIXES
+            )
             existing = any(
-                (target.parent / name).exists() for name in names
+                (target.parent / name).exists() for name in target_names
             )
             if existing:
                 if safety_backup_path is None:
@@ -682,6 +687,11 @@ class DatabaseBackup:
                     staged.append(
                         (staged_file, target.parent / destination_name)
                     )
+                restored_names = {destination.name for _, destination in staged}
+                for suffix in cls.SIDECAR_SUFFIXES:
+                    stale_sidecar = target.with_name(target.name + suffix)
+                    if stale_sidecar.name not in restored_names:
+                        stale_sidecar.unlink(missing_ok=True)
                 for staged_file, destination in staged:
                     os.replace(staged_file, destination)
         return {
