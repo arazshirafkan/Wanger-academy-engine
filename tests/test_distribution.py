@@ -71,9 +71,7 @@ def test_schedule_requires_future_local_time_and_same_channel_version(tmp_path):
     website = add_channel(store, platform="website")
     video = add_version(store, youtube)
     website_version = add_version(store, website, key="site")
-    future = (
-        datetime.now(UTC) + timedelta(days=2)
-    ).astimezone().replace(tzinfo=None)
+    future = (datetime.now(UTC) + timedelta(days=2)).astimezone().replace(tzinfo=None)
     local = future.isoformat(timespec="minutes")
     item = store.schedule(
         "w1",
