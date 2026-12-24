@@ -644,6 +644,15 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 project_id = team_store.managed_document_project(parts[3])
                 if project_id is None:
                     return Response(status_code=404, content="Document not found")
+            elif (
+                len(parts) >= 6
+                and parts[:3] in (
+                    ["api", "render", "preview"],
+                    ["api", "render", "quality"],
+                )
+                and parts[3] == "projects"
+            ):
+                project_id = parts[4]
             elif len(parts) >= 3 and parts[0] == "api":
                 resource_kinds = {
                     "documents": "document",
@@ -2585,6 +2594,12 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 status_code=404, detail="A render input was not found in this project"
             )
         relative_output = Path(payload.output_path)
+        required_output_prefix = Path("projects") / str(project_id) / "renders"
+        if relative_output.parts[:3] != required_output_prefix.parts:
+            raise HTTPException(
+                status_code=400,
+                detail="Render output must be stored under this project's managed renders directory",
+            )
         if (
             relative_output.is_absolute()
             or relative_output.suffix.lower() != ".mp4"
@@ -2653,16 +2668,20 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         }
 
     @app.get("/api/render/jobs")
-    def render_job_status(limit: int = 50):
+    def render_job_status(request: Request, limit: int = 50):
         try:
+            visible_ids = team_store.render_job_ids(request.state.workspace_id)
             jobs = [
                 item
                 for item in job_queue.recent(limit)
-                if item["queue_name"] == "render"
+                if item["queue_name"] == "render" and item["job_id"] in visible_ids
             ]
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-        return {"counts": job_queue.counts(), "queue": "render", "jobs": jobs}
+        counts = {"total": len(jobs)}
+        for item in jobs:
+            counts[item["status"]] = counts.get(item["status"], 0) + 1
+        return {"counts": counts, "queue": "render", "jobs": jobs}
 
     @app.get("/api/render/preview/{relative_path:path}")
     def preview_rendered_video(relative_path: str):
@@ -2859,7 +2878,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         }
 
     @app.post("/api/render/jobs", status_code=202)
-    def enqueue_render(payload: RenderEnqueue):
+    def enqueue_render(payload: RenderEnqueue, request: Request):
         candidate = Path(payload.manifest_path)
         if candidate.is_absolute() or any(
             part in {"", ".", ".."} for part in candidate.parts
@@ -2878,6 +2897,13 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 detail="A managed JSON render manifest is required",
             )
         try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            project_id = str(manifest.get("project_id", ""))
+        except (OSError, ValueError, AttributeError) as exc:
+            raise HTTPException(status_code=422, detail="Invalid render manifest") from exc
+        if team_store.project_workspace(project_id) != request.state.workspace_id:
+            raise HTTPException(status_code=404, detail="Render manifest not found")
+        try:
             job_id = job_queue.enqueue(
                 "render",
                 {
@@ -2890,6 +2916,14 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             )
         except (TypeError, ValueError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        team_store.record_activity(
+            request.state.workspace_id,
+            request.state.account["user_id"],
+            "render_job_queued",
+            "render_job",
+            job_id,
+            {"project_id": project_id},
+        )
         return {"job_id": job_id, "status": "queued"}
 
     static_dir = Path(__file__).with_name("web_static")
