@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
 
-SCHEMA_VERSION = 20
+SCHEMA_VERSION = 21
 
 
 class UnsupportedSchemaVersionError(RuntimeError):
@@ -108,7 +108,7 @@ def database_connection(
 
 
 def initialize_database(database_path: str | Path | None = None) -> None:
-    """Create schema version 20 or atomically upgrade a supported older database.
+    """Create schema version 21 or atomically upgrade a supported older database.
 
     Raises:
         DatabaseMigrationError: A legacy database cannot be migrated safely.
@@ -182,6 +182,9 @@ def initialize_database(database_path: str | Path | None = None) -> None:
             if SCHEMA_VERSION >= 20:
                 _migrate_v19_to_v20(connection)
                 connection.execute("PRAGMA user_version = 20")
+            if SCHEMA_VERSION >= 21:
+                _migrate_v20_to_v21(connection)
+                connection.execute("PRAGMA user_version = 21")
             return
 
         if current_version == 1:
@@ -277,6 +280,11 @@ def initialize_database(database_path: str | Path | None = None) -> None:
         if current_version == 19:
             _migrate_v19_to_v20(connection)
             connection.execute("PRAGMA user_version = 20")
+            current_version = 20
+
+        if current_version == 20:
+            _migrate_v20_to_v21(connection)
+            connection.execute("PRAGMA user_version = 21")
 
 
 def _migrate_v2_to_v3(connection: sqlite3.Connection) -> None:
@@ -2508,3 +2516,92 @@ def _migrate_v18_to_v19(connection: sqlite3.Connection) -> None:
             "Foreign-key integrity check failed during schema v19 migration: "
             f"{violations!r}"
         )
+
+def _migrate_v20_to_v21(connection: sqlite3.Connection) -> None:
+    """Add isolated workspaces, team membership, collaboration, and audit history."""
+    connection.executescript(
+        """
+        CREATE TABLE workspaces (
+            workspace_id TEXT PRIMARY KEY,
+            name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 120),
+            created_by TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE workspace_memberships (
+            workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id) ON DELETE CASCADE,
+            user_id TEXT NOT NULL,
+            role TEXT NOT NULL CHECK(role IN ('owner','admin','editor','reviewer','viewer')),
+            joined_at TEXT NOT NULL,
+            PRIMARY KEY(workspace_id,user_id)
+        );
+        CREATE INDEX idx_team_members_user
+            ON workspace_memberships(user_id,joined_at);
+        CREATE TABLE workspace_invitations (
+            invitation_id TEXT PRIMARY KEY,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id) ON DELETE CASCADE,
+            email TEXT NOT NULL COLLATE NOCASE,
+            role TEXT NOT NULL CHECK(role IN ('admin','editor','reviewer','viewer')),
+            token_hash TEXT NOT NULL UNIQUE,
+            invited_by TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            accepted_at TEXT,
+            revoked_at TEXT
+        );
+        CREATE INDEX idx_team_invites_workspace
+            ON workspace_invitations(workspace_id,created_at DESC);
+        CREATE TABLE project_workspaces (
+            project_id TEXT PRIMARY KEY REFERENCES projects(project_id) ON DELETE CASCADE,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id) ON DELETE CASCADE,
+            added_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_project_workspaces_workspace
+            ON project_workspaces(workspace_id,added_at);
+        CREATE TABLE team_activity (
+            event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id) ON DELETE CASCADE,
+            actor_user_id TEXT,
+            event_type TEXT NOT NULL,
+            entity_type TEXT NOT NULL,
+            entity_id TEXT,
+            details_json TEXT NOT NULL DEFAULT '{}',
+            occurred_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_team_activity_workspace
+            ON team_activity(workspace_id,occurred_at DESC,event_id DESC);
+        CREATE TABLE script_comments (
+            comment_id TEXT PRIMARY KEY,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id) ON DELETE CASCADE,
+            project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+            script_id TEXT NOT NULL,
+            section_id TEXT,
+            author_user_id TEXT NOT NULL,
+            body TEXT NOT NULL CHECK(length(body) BETWEEN 1 AND 4000),
+            resolved_at TEXT,
+            resolved_by TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_script_comments
+            ON script_comments(project_id,script_id,created_at);
+        CREATE TABLE stage_approvals (
+            approval_id TEXT PRIMARY KEY,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id) ON DELETE CASCADE,
+            project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+            stage_type TEXT NOT NULL CHECK(stage_type IN
+                ('research','writing','production','review','publication')),
+            decision TEXT NOT NULL CHECK(decision IN ('approved','rejected')),
+            note TEXT,
+            reviewer_user_id TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_stage_approvals
+            ON stage_approvals(project_id,stage_type,created_at DESC);
+        """
+    )
+    violations = connection.execute("PRAGMA foreign_key_check").fetchall()
+    if violations:
+        raise DatabaseMigrationError(
+            "Foreign-key integrity check failed during schema v21 migration: "
+            f"{violations!r}"
+        )
+
