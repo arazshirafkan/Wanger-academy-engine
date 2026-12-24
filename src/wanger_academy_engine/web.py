@@ -3212,8 +3212,8 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             "usage": assistant.usage_summary(workspace_id),
             "memory": assistant.memories(workspace_id, project_id),
             "models": [
-                {"provider_id": "local_rules", "model_id": "deterministic-v1", "offline": True},
-                {"provider_id": "openai_compatible", "model_id": "operator-configured", "offline": False},
+                {"provider_id": "local_rules", "model_id": "deterministic-v1", "offline": True},  # noqa: E501
+                {"provider_id": "openai_compatible", "model_id": "operator-configured", "offline": False},  # noqa: E501
             ],
         }
 
@@ -3231,7 +3231,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     @app.put("/api/projects/{project_id}/ai/key", status_code=204)
     def ai_key(project_id: str, payload: AIKeyUpdate, request: Request):
         try:
-            request.app.state.ai_assistant.set_api_key(request.state.workspace_id, payload.api_key)
+            request.app.state.ai_assistant.set_api_key(request.state.workspace_id, payload.api_key)  # noqa: E501
         except (AIAssistantError, InfrastructureError) as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         return Response(status_code=204)
@@ -3248,7 +3248,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 input_price_per_million=payload.input_price_per_million,
                 output_price_per_million=payload.output_price_per_million,
             )
-            return request.app.state.ai_assistant.usage_summary(request.state.workspace_id)
+            return request.app.state.ai_assistant.usage_summary(request.state.workspace_id)  # noqa: E501
         except (ValueError, InfrastructureError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
