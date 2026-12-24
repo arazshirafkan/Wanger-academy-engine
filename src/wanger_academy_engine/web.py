@@ -3255,6 +3255,15 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             ) from exc
         if team_store.project_workspace(project_id) != request.state.workspace_id:
             raise HTTPException(status_code=404, detail="Render manifest not found")
+        duration_ms = manifest.get("duration_ms")
+        if type(duration_ms) is not int or duration_ms < 1:
+            raise HTTPException(status_code=422, detail="Render manifest duration is invalid")
+        try:
+            render_reservation = economy_store.reserve_render_minutes(
+                request.state.workspace_id, (duration_ms + 999) // 1000
+            )
+        except EconomyError as exc:
+            raise HTTPException(status_code=429, detail=str(exc)) from exc
         try:
             job_id = job_queue.enqueue(
                 "render",
@@ -3262,11 +3271,13 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                     "manifest_path": str(manifest_path),
                     "timeout_seconds": 3600,
                     "threads": 2,
+                    "economy_reservation_id": render_reservation,
                 },
                 priority=payload.priority,
                 idempotency_key=payload.idempotency_key,
             )
         except (TypeError, ValueError) as exc:
+            economy_store.release_render_minutes(render_reservation)
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         team_store.record_activity(
             request.state.workspace_id,
