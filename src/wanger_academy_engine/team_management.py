@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import secrets
 import sqlite3
 from datetime import UTC, datetime, timedelta
@@ -40,7 +41,7 @@ def _stamp(value: datetime | None = None) -> str:
 
 def _email(value: str) -> str:
     result = value.strip().lower() if isinstance(value, str) else ""
-    if len(result) > 254 or "@" not in result or result.startswith("@") or result.endswith("@"):
+    if len(result) > 254 or re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", result) is None:
         raise TeamError("A valid email address is required")
     return result
 
@@ -254,11 +255,11 @@ class TeamStore:
     def list_members(self, workspace_id: str) -> list[dict]:
         with self._connect() as db:
             rows = db.execute(
-                """SELECT m.user_id,m.role,m.joined_at,a.email
-                FROM workspace_memberships m LEFT JOIN accounts a USING(user_id)
-                WHERE m.workspace_id=? ORDER BY
-                CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END,
-                lower(a.email)""",
+                """SELECT user_id,role,joined_at
+                FROM workspace_memberships
+                WHERE workspace_id=? ORDER BY
+                CASE role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END,
+                joined_at,user_id""",
                 (workspace_id,),
             ).fetchall()
         return [dict(row) for row in rows]
@@ -274,13 +275,6 @@ class TeamStore:
         now = _now()
         expires = now + timedelta(days=7)
         with self._connect() as db:
-            existing = db.execute(
-                "SELECT 1 FROM workspace_memberships m JOIN accounts a USING(user_id) "
-                "WHERE m.workspace_id=? AND lower(a.email)=?",
-                (workspace_id, address),
-            ).fetchone()
-            if existing:
-                raise TeamError("This user is already a workspace member")
             pending = db.execute(
                 "SELECT invitation_id FROM workspace_invitations WHERE workspace_id=? "
                 "AND lower(email)=? AND accepted_at IS NULL AND revoked_at IS NULL "
