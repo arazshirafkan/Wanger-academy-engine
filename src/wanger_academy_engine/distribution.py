@@ -45,7 +45,9 @@ def _schedule_utc(value: str, timezone_name: str) -> str:
     first = local.replace(tzinfo=zone, fold=0)
     second = local.replace(tzinfo=zone, fold=1)
     if first.utcoffset() != second.utcoffset():
-        raise DistributionError("schedule falls in an ambiguous daylight-saving transition")
+        raise DistributionError(
+            "schedule falls in an ambiguous daylight-saving transition"
+        )
     result = first.astimezone(UTC)
     if result <= datetime.now(UTC):
         raise DistributionError("scheduled publication must be in the future")
@@ -105,7 +107,8 @@ class DistributionStore:
                     last_error TEXT,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL,
-                    FOREIGN KEY(channel_id) REFERENCES distribution_channels(channel_id),
+                    FOREIGN KEY(channel_id)
+                        REFERENCES distribution_channels(channel_id),
                     FOREIGN KEY(version_id) REFERENCES distribution_versions(version_id)
                 );
                 CREATE INDEX IF NOT EXISTS idx_distribution_due
@@ -153,7 +156,9 @@ class DistributionStore:
             (version_id, workspace_id, project_id),
         ).fetchone()
         if row is None:
-            raise DistributionError("content version not found in this workspace project")
+            raise DistributionError(
+                "content version not found in this workspace project"
+            )
         return row
 
     def channels(self, workspace_id: str, project_id: str) -> list[dict]:
@@ -173,14 +178,20 @@ class DistributionStore:
             raise DistributionError("unsupported distribution platform")
         if not isinstance(name, str) or not name.strip() or len(name) > 120:
             raise DistributionError("channel name must contain 1–120 characters")
-        if external_id is not None and (not isinstance(external_id, str) or len(external_id) > 200):
+        if external_id is not None and (
+            not isinstance(external_id, str) or len(external_id) > 200
+        ):
             raise DistributionError("external channel ID is invalid")
         settings = settings or {}
         if not isinstance(settings, dict) or len(_json(settings)) > 12000:
             raise DistributionError("channel settings must be a small JSON object")
-        forbidden = {"access_token", "refresh_token", "api_key", "client_secret", "password"}
+        forbidden = {
+            "access_token", "refresh_token", "api_key", "client_secret", "password"
+        }
         if any(str(key).lower() in forbidden for key in settings):
-            raise DistributionError("credentials must use a secure provider credential store")
+            raise DistributionError(
+                "credentials must use a secure provider credential store"
+            )
         channel_id = str(uuid4())
         with self._connect() as db:
             try:
@@ -193,7 +204,9 @@ class DistributionStore:
                      external_id, _json(settings), _now()),
                 )
             except sqlite3.IntegrityError as exc:
-                raise DistributionError("a channel with this platform and name already exists") from exc
+                raise DistributionError(
+                    "a channel with this platform and name already exists"
+                ) from exc
             row = db.execute(
                 "SELECT * FROM distribution_channels WHERE channel_id=?", (channel_id,)
             ).fetchone()
@@ -204,7 +217,11 @@ class DistributionStore:
         content_key: str, title: str, body: str, description: str = "",
         metadata: dict | None = None, created_by: str,
     ) -> dict:
-        if not isinstance(content_key, str) or not content_key.strip() or len(content_key) > 160:
+        if (
+            not isinstance(content_key, str)
+            or not content_key.strip()
+            or len(content_key) > 160
+        ):
             raise DistributionError("content_key must contain 1–160 characters")
         if not isinstance(title, str) or not title.strip() or len(title) > 500:
             raise DistributionError("title must contain 1–500 characters")
@@ -212,7 +229,11 @@ class DistributionStore:
             raise DistributionError("body must contain 1–2,000,000 characters")
         if not isinstance(description, str) or len(description) > 100_000:
             raise DistributionError("description is too long")
-        if not isinstance(created_by, str) or not created_by.strip() or len(created_by) > 128:
+        if (
+            not isinstance(created_by, str)
+            or not created_by.strip()
+            or len(created_by) > 128
+        ):
             raise DistributionError("created_by is required")
         metadata = metadata or {}
         if not isinstance(metadata, dict) or len(_json(metadata)) > 100_000:
@@ -229,7 +250,14 @@ class DistributionStore:
             db.execute(
                 """INSERT INTO distribution_versions
                    (version_id, workspace_id, project_id, channel_id, content_key,
-                    version, title, body, description, metadata_json, created_by, created_at)
+                    version,
+                    title,
+                    body,
+                    description,
+                    metadata_json,
+                    created_by,
+                    created_at,
+                )
                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (version_id, workspace_id, project_id, channel_id, content_key.strip(),
                  version, title.strip(), body, description, _json(metadata),
@@ -240,7 +268,9 @@ class DistributionStore:
             ).fetchone()
         return self._version(row)
 
-    def versions(self, workspace_id: str, project_id: str, channel_id: str | None = None) -> list[dict]:
+    def versions(
+        self, workspace_id: str, project_id: str, channel_id: str | None = None
+    ) -> list[dict]:
         with self._connect() as db:
             if channel_id:
                 self._scope_channel(db, workspace_id, project_id, channel_id)
@@ -263,7 +293,11 @@ class DistributionStore:
         self, workspace_id: str, project_id: str, channel_id: str, version_id: str, *,
         local_datetime: str, timezone: str, approved_by: str,
     ) -> dict:
-        if not isinstance(approved_by, str) or not approved_by.strip() or len(approved_by) > 128:
+        if (
+            not isinstance(approved_by, str)
+            or not approved_by.strip()
+            or len(approved_by) > 128
+        ):
             raise DistributionError("explicit approver identity is required")
         scheduled_at = _schedule_utc(local_datetime, timezone)
         schedule_id = str(uuid4())
@@ -271,7 +305,9 @@ class DistributionStore:
             self._scope_channel(db, workspace_id, project_id, channel_id)
             version = self._scope_version(db, workspace_id, project_id, version_id)
             if version["channel_id"] != channel_id:
-                raise DistributionError("content version belongs to a different channel")
+                raise DistributionError(
+                    "content version belongs to a different channel"
+                )
             now = _now()
             db.execute(
                 """INSERT INTO distribution_schedules
@@ -282,7 +318,8 @@ class DistributionStore:
                  scheduled_at, timezone, approved_by.strip(), now, now),
             )
             row = db.execute(
-                "SELECT * FROM distribution_schedules WHERE schedule_id=?", (schedule_id,)
+                "SELECT * FROM distribution_schedules WHERE schedule_id=?",
+                (schedule_id,),
             ).fetchone()
         return self._schedule(row)
 
@@ -332,7 +369,11 @@ class DistributionStore:
         self, workspace_id: str, project_id: str, schedule_id: str, *,
         external_url: str,
     ) -> dict:
-        if not isinstance(external_url, str) or not external_url.startswith("https://") or len(external_url) > 2000:
+        if (
+            not isinstance(external_url, str)
+            or not external_url.startswith("https://")
+            or len(external_url) > 2000
+        ):
             raise DistributionError("published URL must be an HTTPS URL")
         with self._connect() as db:
             row = db.execute(
@@ -343,7 +384,9 @@ class DistributionStore:
             if row is None:
                 raise DistributionError("schedule not found in this workspace project")
             if row["status"] != "scheduled":
-                raise DistributionError("only a pending schedule can be marked published")
+                raise DistributionError(
+                    "only a pending schedule can be marked published"
+                )
             db.execute(
                 """UPDATE distribution_schedules SET status='published',
                    external_url=?, updated_at=? WHERE schedule_id=?""",
@@ -354,7 +397,9 @@ class DistributionStore:
             ).fetchone()
         return self._schedule(result)
 
-    def export_bundle(self, workspace_id: str, project_id: str, version_id: str) -> bytes:
+    def export_bundle(
+        self, workspace_id: str, project_id: str, version_id: str
+    ) -> bytes:
         with self._connect() as db:
             version = self._scope_version(db, workspace_id, project_id, version_id)
             channel = self._scope_channel(
@@ -391,7 +436,8 @@ class DistributionStore:
         if channel["platform"] == "website":
             page = (
                 "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\">"
-                "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+                "<meta name=\"viewport\" "
+                "content=\"width=device-width,initial-scale=1\">"
                 "<title>"
                 + html.escape(version["title"])
                 + "</title><main><h1>"
