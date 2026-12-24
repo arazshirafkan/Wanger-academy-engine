@@ -632,7 +632,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                         status_code=403,
                         content="Reviewer role cannot edit production content",
                     )
-                if workspace_role == "editor" and is_team_admin:
+                if workspace_role == "editor" and is_team_admin and not is_comment:
                     return Response(
                         status_code=403,
                         content="Workspace administration permission required",
