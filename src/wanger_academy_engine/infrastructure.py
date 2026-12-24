@@ -620,15 +620,23 @@ class DatabaseBackup:
                 or any(not isinstance(entry, dict) for entry in entries)
             ):
                 raise InfrastructureError("backup bundle contains no databases")
-            expected_names = {target.name}
-            expected_names.update(
-                target.name + suffix for suffix in cls.SIDECAR_SUFFIXES
-            )
             names = [entry.get("name") for entry in entries]
+            base_names = [
+                name
+                for name in names
+                if isinstance(name, str)
+                and not any(name.endswith(suffix) for suffix in cls.SIDECAR_SUFFIXES)
+            ]
+            if len(base_names) != 1:
+                raise InfrastructureError("backup bundle database list is invalid")
+            bundle_base_name = base_names[0]
+            expected_names = {bundle_base_name}
+            expected_names.update(
+                bundle_base_name + suffix for suffix in cls.SIDECAR_SUFFIXES
+            )
             if (
                 len(names) != len(set(names))
                 or any(name not in expected_names for name in names)
-                or target.name not in names
             ):
                 raise InfrastructureError("backup bundle database list is invalid")
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -666,12 +674,24 @@ class DatabaseBackup:
                             raise InfrastructureError(
                                 f"backup bundle database is corrupt: {name}"
                             )
-                    staged.append((staged_file, target.parent / name))
+                    destination_name = (
+                        target.name
+                        if name == bundle_base_name
+                        else target.name + name[len(bundle_base_name) :]
+                    )
+                    staged.append(
+                        (staged_file, target.parent / destination_name)
+                    )
                 for staged_file, destination in staged:
                     os.replace(staged_file, destination)
         return {
             "path": str(target),
-            "databases": [name for name in names],
+            "databases": [
+                target.name
+                if name == bundle_base_name
+                else target.name + name[len(bundle_base_name) :]
+                for name in names
+            ],
             "sha256": _file_sha256(target),
         }
 
