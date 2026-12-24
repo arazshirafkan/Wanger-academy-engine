@@ -3510,7 +3510,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 estimated_tokens = max(
                     1,
                     len(payload.text) // 4
-                    + (len(payload.image_base64 or "") * 3 // 4)
+                    + (1000 if payload.image_base64 else 0)
                     + payload.max_output_tokens,
                 )
                 reservation = request.app.state.economy_store.reserve_ai_credits(
