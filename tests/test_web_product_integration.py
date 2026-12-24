@@ -130,6 +130,7 @@ def test_project_status_and_workspace_settings_are_live(tmp_path):
 
 def test_render_job_requires_manifest_inside_managed_storage(tmp_path):
     client = make_client(tmp_path / "render.sqlite")
+    project_id = create_project(client)
 
     rejected = client.post(
         "/api/render/jobs",
@@ -138,12 +139,15 @@ def test_render_job_requires_manifest_inside_managed_storage(tmp_path):
     )
     assert rejected.status_code == 400
 
-    client.app.state.file_store.put("renders/test.json", b'{"manifest_version":1}')
+    client.app.state.file_store.put(
+        ".render-manifests/test.json",
+        ('{"manifest_version":1,"project_id":"' + project_id + '"}').encode(),
+    )
     queued = client.post(
         "/api/render/jobs",
         headers={"origin": "http://testserver"},
         json={
-            "manifest_path": "renders/test.json",
+            "manifest_path": ".render-manifests/test.json",
             "idempotency_key": "test-render-job",
         },
     )
@@ -214,9 +218,11 @@ def test_uploaded_managed_file_can_become_a_render_asset(tmp_path):
 
 def test_render_preview_is_confined_to_managed_mp4_files(tmp_path):
     client = make_client(tmp_path / "preview.sqlite")
-    client.app.state.file_store.put("renders/preview.mp4", b"fake mp4 bytes")
+    project_id = create_project(client)
+    path = f"projects/{project_id}/renders/preview.mp4"
+    client.app.state.file_store.put(path, b"fake mp4 bytes")
 
-    preview = client.get("/api/render/preview/renders/preview.mp4")
+    preview = client.get("/api/render/preview/" + path)
     assert preview.status_code == 200
     assert preview.headers["content-type"] == "video/mp4"
     assert preview.content == b"fake mp4 bytes"
@@ -229,12 +235,14 @@ def test_render_quality_inspection_is_managed_and_reports_probe_limitations(
     tmp_path, monkeypatch
 ):
     client = make_client(tmp_path / "quality.sqlite")
+    project_id = create_project(client)
     monkeypatch.setattr("wanger_academy_engine.web.shutil.which", lambda _: None)
+    path = f"projects/{project_id}/renders/quality.mp4"
     client.app.state.file_store.put(
-        "renders/quality.mp4", b"\x00\x00\x00\x18ftypisomfake-mp4"
+        path, b"\x00\x00\x00\x18ftypisomfake-mp4"
     )
 
-    result = client.get("/api/render/quality/renders/quality.mp4")
+    result = client.get("/api/render/quality/" + path)
     assert result.status_code == 200
     report = result.json()
     assert report["probe_available"] is False
