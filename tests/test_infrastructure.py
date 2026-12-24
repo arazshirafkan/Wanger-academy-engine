@@ -12,6 +12,7 @@ from wanger_academy_engine.infrastructure import (
     AccountLockedError,
     AuthenticationError,
     DatabaseBackup,
+    InfrastructureError,
     FileStore,
     IdentityStore,
     JobQueue,
