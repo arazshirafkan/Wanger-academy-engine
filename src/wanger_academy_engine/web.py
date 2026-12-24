@@ -615,14 +615,6 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 return Response(status_code=403, content="Workspace access denied")
             workspace_role = membership["role"]
             if not is_read:
-                allowed = "write" in {
-                    capability
-                    for capability in (
-                        "read", "write", "manage_team", "approve", "comment",
-                        "manage_workspace",
-                    )
-                    if team_store.can(workspace_id, account["user_id"], capability)
-                }
                 is_approval = path.endswith("/approvals")
                 is_comment = "/comments" in path or path.endswith("/resolve")
                 is_team_admin = path.startswith("/api/team/")
@@ -1287,7 +1279,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         }
 
     @app.get("/api/projects")
-    def list_projects(archived: bool = False, request: Request = None):
+    def list_projects(request: Request, archived: bool = False):
         workspace_id = request.state.workspace_id
         allowed_ids = set(team_store.list_project_ids(workspace_id))
         return [
