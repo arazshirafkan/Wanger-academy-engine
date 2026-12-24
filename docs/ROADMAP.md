@@ -1,8 +1,8 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–19 implemented and merged to main; Phase 20 team workspace implementation in progress  
+**Roadmap status:** Phases 0–20 implemented and merged to main  
 **Current schema:** v21  
-**Current implementation baseline:** Phase 20 branch pending CI and merge  
+**Current implementation baseline:** main after Phase 20 team workspaces  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
 
@@ -575,7 +575,7 @@ pass. See [Editing Studio architecture](architecture/editing-studio.md).
 
 ## Phase 20: Multi-user and team management
 
-**Status: implementation in progress on `feat/phase-20-team-workspaces`.**
+**Status: complete and merged to `main` via PR #63 (2026-12-24).**
 
 - Independent workspaces with membership-scoped project lists and dashboards.
 - Workspace roles: owner, admin, editor, reviewer, and viewer; API middleware
