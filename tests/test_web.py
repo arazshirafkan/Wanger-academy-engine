@@ -144,6 +144,7 @@ def test_viewer_role_cannot_mutate_projects(tmp_path):
     viewer = store.create_account(
         "viewer@example.test", "correct horse battery staple", role="editor"
     )
+    client.app.state.team_store.ensure_personal_workspaces([viewer], [])
     owner_id = client.get("/api/auth/me").json()["user_id"]
     store.set_account_role(owner_id, viewer["user_id"], "viewer")
     other = client.__class__(client.app)
@@ -204,21 +205,25 @@ def test_https_public_origin_marks_session_cookie_secure(tmp_path, monkeypatch):
 
 def test_authenticated_file_storage_api_round_trip(tmp_path):
     client = make_client(tmp_path / "files.sqlite")
+    project = client.post(
+        "/api/projects",
+        headers={"origin": "http://testserver"},
+        json={"title": "File storage project"},
+    )
+    project_id = project.json()["id"]
+    path = f"/api/files/projects/{project_id}/brief.txt"
     uploaded = client.put(
-        "/api/files/projects/demo/brief.txt",
+        path,
         headers={"origin": "http://testserver"},
         content=b"private project brief",
     )
     assert uploaded.status_code == 200
     assert uploaded.json()["sha256"]
-    downloaded = client.get("/api/files/projects/demo/brief.txt")
+    downloaded = client.get(path)
     assert downloaded.content == b"private project brief"
-    deleted = client.delete(
-        "/api/files/projects/demo/brief.txt",
-        headers={"origin": "http://testserver"},
-    )
+    deleted = client.delete(path, headers={"origin": "http://testserver"})
     assert deleted.status_code == 200
-    assert client.get("/api/files/projects/demo/brief.txt").status_code == 404
+    assert client.get(path).status_code == 404
 
 
 def test_web_file_storage_can_encrypt_files_at_rest(tmp_path, monkeypatch):
