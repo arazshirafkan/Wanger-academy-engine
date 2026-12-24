@@ -78,6 +78,22 @@ def test_unpriced_ai_usage_is_not_reported_as_zero_cost(tmp_path: Path):
     assert report["total_estimated_cost_usd"] == 0
 
 
+def test_render_minute_reservations_enforce_monthly_plan_limit(tmp_path: Path):
+    store = EconomyStore(tmp_path / "economy.sqlite3")
+    reservation = store.reserve_render_minutes("workspace-a", 60 * 60)
+    summary = store.summary("workspace-a")
+    assert summary["usage"]["render_minutes_used"] == 60
+    assert summary["usage"]["render_minutes_remaining"] == 0
+    with pytest.raises(EconomyError, match="render-minute allowance"):
+        store.reserve_render_minutes("workspace-a", 1)
+    store.release_render_minutes(reservation)
+    assert store.summary("workspace-a")["usage"]["render_minutes_remaining"] == 60
+
+    completed = store.reserve_render_minutes("workspace-a", 30)
+    store.complete_render_minutes(completed)
+    assert store.summary("workspace-a")["usage"]["render_seconds_used"] == 30
+
+
 def test_financial_report_validates_month_and_is_workspace_scoped(tmp_path: Path):
     store = EconomyStore(tmp_path / "economy.sqlite3")
     store.record_processing("workspace-a", category="render", seconds=10, cost_usd=0.1)
