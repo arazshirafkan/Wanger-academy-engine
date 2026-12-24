@@ -283,12 +283,23 @@ class DistributionStore:
                     description,
                     metadata_json,
                     created_by,
-                    created_at,
+                    created_at
                 )
                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
-                (version_id, workspace_id, project_id, channel_id, content_key.strip(),
-                 version, title.strip(), body, description, _json(metadata),
-                 created_by.strip(), _now()),
+                (
+                    version_id,
+                    workspace_id,
+                    project_id,
+                    channel_id,
+                    content_key.strip(),
+                    version,
+                    title.strip(),
+                    body,
+                    description,
+                    _json(metadata),
+                    created_by.strip(),
+                    _now(),
+                ),
             )
             row = db.execute(
                 "SELECT * FROM distribution_versions WHERE version_id=?", (version_id,)
