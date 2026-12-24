@@ -67,6 +67,11 @@ invoices, tax records, accounting statements, or payment transactions.
 - Existing runtime provider budgets remain independent and should not be
   removed; plan credits are the customer-facing entitlement layer.
 
-The economy database is a sidecar and must be included in operational
-backup/restore alongside the identity, runtime, AI, template, distribution,
-and document catalogues.
+Use `wanger infra backup-bundle <destination.zip>` to create a verified
+multi-database snapshot of the domain database and known SQLite sidecars,
+including `.economy.sqlite3`. Restore with
+`wanger infra restore-bundle <backup.zip> --safety-backup <before.zip>`.
+The restore command verifies each database and checksum before replacing
+targets. If any target already exists, a safety bundle is mandatory. The
+bundle covers SQLite databases, not the external media directory or secrets;
+back those up separately.
