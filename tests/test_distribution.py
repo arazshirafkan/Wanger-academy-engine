@@ -15,16 +15,24 @@ def make_store(tmp_path):
 
 def add_channel(store, *, platform="youtube", workspace="w1", project="p1"):
     return store.add_channel(
-        workspace, project, platform=platform, name="Main channel",
+        workspace,
+        project,
+        platform=platform,
+        name="Main channel",
         settings={"language": "en", "default_visibility": "private"},
     )
 
 
 def add_version(store, channel, *, key="episode-1", title="Bridge documentary"):
     return store.create_version(
-        "w1", "p1", channel["channel_id"], content_key=key,
-        title=title, body="# Bridge\n\nA reviewed documentary.",
-        description="A bridge documentary.", metadata={"tags": ["bridge"]},
+        "w1",
+        "p1",
+        channel["channel_id"],
+        content_key=key,
+        title=title,
+        body="# Bridge\n\nA reviewed documentary.",
+        description="A bridge documentary.",
+        metadata={"tags": ["bridge"]},
         created_by="editor-1",
     )
 
@@ -37,7 +45,10 @@ def test_channel_catalogue_is_workspace_and_project_scoped(tmp_path):
     assert store.channels("w1", "p2") == []
     with pytest.raises(DistributionError, match="credentials"):
         store.add_channel(
-            "w1", "p1", platform="website", name="Unsafe",
+            "w1",
+            "p1",
+            platform="website",
+            name="Unsafe",
             settings={"api_key": "must-not-be-stored"},
         )
 
@@ -60,22 +71,38 @@ def test_schedule_requires_future_local_time_and_same_channel_version(tmp_path):
     website = add_channel(store, platform="website")
     video = add_version(store, youtube)
     website_version = add_version(store, website, key="site")
-    future = (datetime.now(UTC) + timedelta(days=2)).astimezone().replace(tzinfo=None)
+    future = (
+        datetime.now(UTC) + timedelta(days=2)
+    ).astimezone().replace(tzinfo=None)
     local = future.isoformat(timespec="minutes")
     item = store.schedule(
-        "w1", "p1", youtube["channel_id"], video["version_id"],
-        local_datetime=local, timezone="UTC", approved_by="reviewer-1",
+        "w1",
+        "p1",
+        youtube["channel_id"],
+        video["version_id"],
+        local_datetime=local,
+        timezone="UTC",
+        approved_by="reviewer-1",
     )
     assert item["status"] == "scheduled"
     with pytest.raises(DistributionError, match="different channel"):
         store.schedule(
-            "w1", "p1", youtube["channel_id"], website_version["version_id"],
-            local_datetime=local, timezone="UTC", approved_by="reviewer-1",
+            "w1",
+            "p1",
+            youtube["channel_id"],
+            website_version["version_id"],
+            local_datetime=local,
+            timezone="UTC",
+            approved_by="reviewer-1",
         )
     with pytest.raises(DistributionError, match="future"):
         store.schedule(
-            "w1", "p1", youtube["channel_id"], video["version_id"],
-            local_datetime="2020-01-01T10:00", timezone="UTC",
+            "w1",
+            "p1",
+            youtube["channel_id"],
+            video["version_id"],
+            local_datetime="2020-01-01T10:00",
+            timezone="UTC",
             approved_by="reviewer-1",
         )
 
@@ -159,9 +186,9 @@ def test_dst_ambiguous_time_is_rejected(tmp_path):
     with pytest.raises(DistributionError, match="ambiguous"):
         store.schedule(
             "w1",
-        "p1",
-        channel["channel_id"],
-        version["version_id"],
+            "p1",
+            channel["channel_id"],
+            version["version_id"],
             local_datetime="2027-10-31T02:30",
             timezone="Europe/Berlin",
             approved_by="reviewer-1",
