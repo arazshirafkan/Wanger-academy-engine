@@ -2027,6 +2027,7 @@ def test_schema_v14_to_v15_migration_rolls_back_on_failure(
     assert partial is None
     assert tracks is None
 
+
 def test_v20_to_v21_migration_adds_team_tables_and_preserves_projects(tmp_path):
     database_path = tmp_path / "team-migration.sqlite3"
     from wanger_academy_engine.repositories import ProjectRepository
