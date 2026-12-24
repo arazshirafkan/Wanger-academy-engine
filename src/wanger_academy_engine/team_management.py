@@ -383,6 +383,19 @@ class TeamStore:
             ).fetchone()
         return row["workspace_id"] if row else None
 
+    def managed_document_project(self, document_id: str) -> str | None:
+        """Resolve a managed document through its separate metadata catalogue."""
+        catalogue = self.path.with_name(self.path.name + ".documents.sqlite3")
+        if not catalogue.exists():
+            return None
+        with sqlite3.connect(catalogue) as db:
+            row = db.execute(
+                "SELECT project_id FROM managed_documents WHERE document_id=? "
+                "AND deleted_at IS NULL",
+                (document_id,),
+            ).fetchone()
+        return row[0] if row else None
+
     def project_for_resource(self, kind: str, resource_id: str) -> str | None:
         """Resolve an opaque domain resource ID to its owning project."""
         queries = {
@@ -416,6 +429,12 @@ class TeamStore:
             ),
             "plan": (
                 "SELECT project_id FROM content_plans WHERE plan_id=?",
+            ),
+            "task": (
+                "SELECT project_id FROM workflow_tasks WHERE task_id=?",
+            ),
+            "blocker": (
+                "SELECT project_id FROM workflow_blockers WHERE blocker_id=?",
             ),
         }
         query = queries.get(kind)
