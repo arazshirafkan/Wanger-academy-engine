@@ -897,7 +897,16 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
 
     @app.get("/api/team/activity")
     def team_activity(request: Request, limit: int = 100):
-        return {"events": team_store.activity(request.state.workspace_id, limit)}
+        accounts = {
+            item["user_id"]: item["email"] for item in identity.list_accounts()
+        }
+        events = team_store.activity(request.state.workspace_id, limit)
+        return {
+            "events": [
+                {**event, "actor_email": accounts.get(event["actor_user_id"])}
+                for event in events
+            ]
+        }
 
     @app.get("/api/projects/{project_id}/approvals")
     def list_project_approvals(project_id: UUID, request: Request):
