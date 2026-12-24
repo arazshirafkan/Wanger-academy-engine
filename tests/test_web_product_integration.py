@@ -379,3 +379,47 @@ def test_team_viewer_cannot_mutate_workspace_or_project_data(tmp_path):
         json={"stage_type": "review", "decision": "approved"},
     )
     assert denied.status_code == 403
+
+def test_editor_can_resolve_script_collaboration_comments(tmp_path):
+    from fastapi.testclient import TestClient
+
+    owner = make_client(tmp_path / "team-editor-comments.sqlite")
+    workspace_id = owner.get("/api/team/workspaces").json()["workspaces"][0][
+        "workspace_id"
+    ]
+    project_id = create_project(owner)
+    owner_id = owner.get("/api/auth/me").json()["user_id"]
+    comment = owner.app.state.team_store.add_script_comment(
+        workspace_id,
+        project_id,
+        "script-reference",
+        None,
+        owner_id,
+        "Please clarify the source for this claim.",
+    )
+
+    invitation = owner.post(
+        "/api/team/invitations",
+        headers={"origin": "http://testserver"},
+        json={"email": "editor@example.test", "role": "editor"},
+    ).json()
+    editor = TestClient(owner.app)
+    accepted = editor.post(
+        f"/api/team/invitations/{invitation['token']}/accept",
+        headers={"origin": "http://testserver"},
+        json={
+            "token": invitation["token"],
+            "email": "editor@example.test",
+            "password": "editor password with enough length",
+        },
+    )
+    assert accepted.status_code == 200
+    resolved = editor.post(
+        f"/api/team/comments/{comment['comment_id']}/resolve",
+        headers={
+            "origin": "http://testserver",
+            "x-wanger-workspace": workspace_id,
+        },
+    )
+    assert resolved.status_code == 204
+
