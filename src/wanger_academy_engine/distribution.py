@@ -361,7 +361,8 @@ class DistributionStore:
                    WHERE schedule_id=?""", (_now(), schedule_id)
             )
             result = db.execute(
-                "SELECT * FROM distribution_schedules WHERE schedule_id=?", (schedule_id,)
+                "SELECT * FROM distribution_schedules WHERE schedule_id=?",
+                (schedule_id,),
             ).fetchone()
         return self._schedule(result)
 
@@ -393,7 +394,8 @@ class DistributionStore:
                 (external_url, _now(), schedule_id),
             )
             result = db.execute(
-                "SELECT * FROM distribution_schedules WHERE schedule_id=?", (schedule_id,)
+                "SELECT * FROM distribution_schedules WHERE schedule_id=?",
+                (schedule_id,),
             ).fetchone()
         return self._schedule(result)
 
