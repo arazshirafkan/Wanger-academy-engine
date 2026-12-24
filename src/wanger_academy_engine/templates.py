@@ -3,6 +3,7 @@
 The catalogue lives in a dedicated SQLite sidecar so existing project records and
 schema-v21 databases remain untouched. Built-in templates are immutable.
 """
+
 from __future__ import annotations
 
 import json
