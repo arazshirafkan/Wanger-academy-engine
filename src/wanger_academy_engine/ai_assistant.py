@@ -494,9 +494,7 @@ class AIAssistant:
             message = payload["choices"][0]["message"]["content"]
             if isinstance(message, list):
                 message = "\n".join(
-                    part.get("text", "")
-                    for part in message
-                    if isinstance(part, dict)
+                    part.get("text", "") for part in message if isinstance(part, dict)
                 )
             if not isinstance(message, str) or not message.strip():
                 raise ValueError("empty response")
