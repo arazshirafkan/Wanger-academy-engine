@@ -649,12 +649,8 @@ class DatabaseBackup:
                 raise InfrastructureError("backup bundle database list is invalid")
             target.parent.mkdir(parents=True, exist_ok=True)
             target_names = {target.name}
-            target_names.update(
-                target.name + suffix for suffix in cls.SIDECAR_SUFFIXES
-            )
-            existing = any(
-                (target.parent / name).exists() for name in target_names
-            )
+            target_names.update(target.name + suffix for suffix in cls.SIDECAR_SUFFIXES)
+            existing = any((target.parent / name).exists() for name in target_names)
             if existing:
                 if safety_backup_path is None:
                     raise FileExistsError(
@@ -671,10 +667,9 @@ class DatabaseBackup:
                     data = archive.read(name)
                     staged_file = temp_root / name
                     staged_file.write_bytes(data)
-                    if (
-                        staged_file.stat().st_size != entry.get("size")
-                        or _file_sha256(staged_file) != entry.get("sha256")
-                    ):
+                    if staged_file.stat().st_size != entry.get("size") or _file_sha256(
+                        staged_file
+                    ) != entry.get("sha256"):
                         raise InfrastructureError(
                             f"backup bundle checksum failed: {name}"
                         )
