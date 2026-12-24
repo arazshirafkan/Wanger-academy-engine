@@ -136,7 +136,13 @@ def test_distribution_bundle_is_deterministic_except_generated_timestamp(tmp_pat
     assert package.startswith(b"PK")
     with zipfile.ZipFile(BytesIO(package)) as archive:
         names = set(archive.namelist())
-        assert {"content.md", "metadata.json", "platform-post.json", "index.html", "manifest.json"} <= names
+        assert {
+            "content.md",
+            "metadata.json",
+            "platform-post.json",
+            "index.html",
+            "manifest.json",
+        } <= names
         page = archive.read("index.html").decode("utf-8")
         assert "&lt;Bridge documentary&gt;" in page
         manifest = json.loads(archive.read("manifest.json"))
