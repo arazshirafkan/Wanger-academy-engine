@@ -2,6 +2,7 @@
 
 import io
 import json
+import re
 import shutil
 import subprocess
 import zipfile
@@ -406,6 +407,56 @@ def test_new_routes_respect_projects_roles_and_workspaces(client, monkeypatch):
     assert call(outsider, "GET", "/api/publishing/posts")["posts"] == []
     call(outsider, "GET", "/api/admin/workspaces", status=403)
     call(outsider, "GET", "/api/admin/backup", status=403)
+
+
+def test_every_resource_route_is_closed_to_other_workspaces(client, monkeypatch):
+    """Call each route that takes a resource id with the owner's real ids."""
+    bootstrap(client)
+    project = new_project(client)
+    script = approved_script(client, project)
+    approve_script(client, project, script)
+    base = f"/api/projects/{project}"
+    document = call(client, "GET", f"/api/documents/{script['document_id']}")
+    revision = call(
+        client,
+        "POST",
+        f"/api/documents/{script['document_id']}/revisions",
+        {"change_note": "one"},
+    )
+    storyboard = call(
+        client,
+        "POST",
+        base + "/storyboards",
+        {"script_id": script["id"], "title": "Board"},
+    )
+    ids = {
+        "project_id": project,
+        "plan_id": script["plan_id"],
+        "script_id": script["id"],
+        "document_id": script["document_id"],
+        "section_id": document["sections"][0]["id"],
+        "revision_id": revision["id"],
+        "storyboard_id": storyboard["id"],
+        "timeline_id": call(client, "POST", base + "/timelines", {"title": "T"})["id"],
+    }
+    monkeypatch.setenv("WANGER_ALLOW_SIGNUP", "1")
+    outsider = TestClient(client.app, headers=ORIGIN)
+    account = {"email": "second@example.com", "password": PASSWORD}
+    call(outsider, "POST", "/api/auth/signup", account)
+    unknown = "00000000-0000-4000-8000-000000000000"
+    checked = 0
+    for path, operations in client.app.openapi()["paths"].items():
+        names = re.findall(r"{(\w+)}", path)
+        if not names or names[0] not in ids:
+            continue
+        url = path
+        for name in names:
+            url = url.replace("{" + name + "}", ids.get(name, unknown))
+        for method in operations:
+            response = outsider.request(method.upper(), url, json={})
+            assert response.status_code in {403, 404}, (method, path, response.text)
+            checked += 1
+    assert checked > 80
 
 
 def test_script_citations_references_and_revisions(client):
