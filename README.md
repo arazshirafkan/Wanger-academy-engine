@@ -277,7 +277,9 @@ Architecture and product planning:
 - [Document revision and versioning](docs/architecture/document-revision-versioning.md)
 - [Revision evidence snapshots](docs/architecture/revision-evidence-snapshots.md)
 - [Revision export package](docs/architecture/revision-export-package.md)
-- [Audio and Narration](docs/architecture/audio-and-narration.md)\n- [Video Rendering](docs/architecture/video-rendering.md)\n- [YouTube Packaging and Publishing design](docs/architecture/youtube-packaging-publishing.md)
+- [Audio and Narration](docs/architecture/audio-and-narration.md)
+- [Video Rendering](docs/architecture/video-rendering.md)
+- [YouTube Packaging and Publishing design](docs/architecture/youtube-packaging-publishing.md)
 - [Advanced AI assistance](docs/architecture/advanced-ai.md)
 - [Development roadmap](docs/ROADMAP.md)
 
@@ -686,7 +688,7 @@ See [Script Development and AI Generation](docs/architecture/script-development.
 
 ## Local web interface (Phase 12.5)
 
-The optional web interface is being developed alongside the CLI. Install the web extra and start the local-only server:
+Install the web extra and start the local-only server:
 
 ```bash
 python -m pip install -e ".[web]"
@@ -695,7 +697,7 @@ wanger-academy web
 
 Open http://127.0.0.1:8765 in a browser. The server binds to loopback only; non-loopback binding is intentionally rejected. The web interface uses the same local SQLite database as the CLI. The web extra is optional, so CLI-only installations do not need FastAPI or Uvicorn.
 
-Phase 12.5 delivered the dashboard, project lifecycle, workflow views, and research-source catalogue. Phase 14 is connecting the existing document, script, storyboard, media, narration, research-intake, settings, and render-queue services to authenticated web workflows. Publishing and analytics UI are intentionally not advertised in the navigation until those workflows are fully integrated. See [Phase 14 specification](docs/superpowers/specs/2026-12-23-phase-14-web-workspace-integration.md).
+Phase 12.5 delivered the dashboard, project lifecycle, workflow views, and research-source catalogue. Phase 14 connects the document, script, storyboard, media, narration, research-intake, settings, render-queue, YouTube release-packaging, and analytics services to authenticated web workflows. Live YouTube upload and analytics fetching use OAuth and remain CLI operations. See [Phase 14 specification](docs/superpowers/specs/2026-12-23-phase-14-web-workspace-integration.md).
 
 
 ## Runtime infrastructure and user security (Phase 13, merged)
@@ -733,6 +735,10 @@ Queue an existing render manifest and process it in a separate worker:
 wanger-academy infra render-enqueue ./exports/bridge.render.json
 wanger-academy infra worker
 ~~~
+
+Run the worker with the same `--database`, `WANGER_FILE_STORAGE_ROOT`, and
+`WANGER_FILE_ENCRYPTION_KEY` values as the web application so it can read
+managed and encrypted media.
 
 The queue is durable but single-host SQLite, not a distributed multi-host queue.
 The operating system or hosting platform should supervise the worker process.

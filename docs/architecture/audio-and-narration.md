@@ -128,9 +128,8 @@ Operational boundaries:
 - Generated audio assets start with pending usage rights. Review the voice
   package license and intended usage before clearing rights for rendering or
   publishing.
-- When encrypted file storage is enabled, browser playback decrypts through
-  the managed-file API. The existing FFmpeg renderer reads registered asset
-  paths directly and does not yet decrypt encrypted media inputs; encrypted
-  storage deployments must not assume generated assets are render-ready.
+- When encrypted file storage is enabled, browser playback and the renderer
+  both decrypt managed audio. The render worker needs the same
+  `WANGER_FILE_ENCRYPTION_KEY` as the web application.
 - The tone presets adjust pitch only. They do not claim emotion-aware acting.
 - CI uses deterministic fake adapters and does not call external TTS services.

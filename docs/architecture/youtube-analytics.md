@@ -195,3 +195,10 @@ because it requires the operator's Google account and OAuth consent.
 - [YouTube Analytics API: dimensions](https://developers.google.com/youtube/analytics/dimensions)
 - [YouTube Analytics API: metrics](https://developers.google.com/youtube/analytics/metrics)
 - [YouTube Reporting API: metrics](https://developers.google.com/youtube/reporting/v1/reports/metrics)
+
+## Web workspace
+
+The Reports & analytics screen imports daily CSV files, shows weighted
+summaries, compares equal-length periods, and displays audience snapshots. It
+only shows snapshots linked to the selected project, so pass `--project-id` when
+fetching through the CLI. OAuth fetching itself remains a CLI operation.

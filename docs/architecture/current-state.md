@@ -1,15 +1,15 @@
 # Wanger Academy Engine: Current Architecture and Capability Baseline
 
-**Baseline date:** 2026-12-23  
-**Default branch baseline:** `main` after Phases 14–16 web integration, document management, and audio generation  
-**Current database schema:** v20  
-**Runtime:** Python 3.11+, SQLite, `pypdf`, `tzdata`, and optional local eSpeak NG executable for TTS
+**Baseline date:** 2026-12-25  
+**Default branch baseline:** `main` after Phases 0–24 and the Phase 14 completion in PR #68  
+**Current database schema:** v21  
+**Runtime:** Python 3.11+, SQLite, `pypdf`, `python-docx`, `tzdata`, and optional local eSpeak NG executable for TTS
 
 This document is the authoritative snapshot of what exists in the repository. It distinguishes implemented behavior from planned product capabilities. A design document, open pull request, or roadmap item is not an implemented feature.
 
 ## 1. Product boundary
 
-Wanger Academy Engine is the backend foundation for organizing bilingual architecture and civil-engineering documentary projects. The released `main` branch is a local Python application with a command-line interface and SQLite persistence. It includes a local, manifest-driven video-rendering path, but it is not an end-to-end automated or hosted multi-user production platform.
+Wanger Academy Engine is the backend foundation for organizing bilingual architecture and civil-engineering documentary projects. The released `main` branch is a local Python application with a command-line interface and SQLite persistence. It includes an optional authenticated web workspace with teams and a local, manifest-driven video-rendering path. It is self-hosted on a single machine, not a managed cloud service.
 
 The engine should remain modular and provider-independent. AI, research retrieval, media processing, storage, and publishing must be optional adapters rather than hidden requirements of the domain core.
 
@@ -17,12 +17,12 @@ The engine should remain modular and provider-independent. AI, research retrieva
 
 | Area | Implemented behavior | Boundary / not implied |
 |---|---|---|
-| Project management | Create, list, show, update, archive, restore projects; metadata, languages, target date | No multi-user permissions or hosted workspace |
+| Project management | Create, list, show, update, archive, restore projects; metadata, languages, target date | Workspace roles apply to the web API; the CLI has full local access |
 | Pipeline foundation | Five ordered stages with validated transitions, stage notes, and guarded completion/reopening | No automatic external production actions or hosted workflow service |
 | Research catalogue | Reusable source records, bibliographic metadata, DOI normalization, local search, project associations | No broad academic search, arbitrary page fetching, OCR, or source verification |
 | Research intake | User-supplied DOI metadata from public Crossref/DataCite, URL reference registration, local PDF text extraction, provenance, and human metadata review | No arbitrary URL fetching, OCR, automatic claim extraction, or scientific verification |
 | Content planning | Educational plans, audience assumptions, scope boundaries, learning objectives, ordered chapters, claim traceability, duration and evidence-coverage findings | No script generation, automated truth verdicts, or media production |
-| Workflow engine | Stage-scoped tasks, dependencies, blockers, deterministic progress, validated transitions, and transactional audit history | Local single-user only; no task ownership, notifications, hosted dashboard, or distributed execution |
+| Workflow engine | Stage-scoped tasks, dependencies, blockers, deterministic progress, validated transitions, and transactional audit history | No task ownership, notifications, or distributed execution |
 | Script development | Outline-derived scripts plus optional provider-backed Persian/English narration generation from approved plans and supporting evidence; generation provenance and per-section human review | Generated prose is not verified or approved; remote providers may receive supplied plan/evidence content; no translation, fact-check, or publishing |
 | Claim management | Reusable claims, project associations, source-linked evidence relationships | Recorded evidence is not a truth verdict or automatic fact-check |
 | Evidence passages | Independently identified passages; supports/contradicts/contextualizes; multiple passages per source; summary counts | No automated evidence extraction or credibility scoring |
@@ -30,12 +30,14 @@ The engine should remain modular and provider-independent. AI, research retrieva
 | Revisions | Immutable saved document revisions, stable revision IDs, comparison, historical section/citation/claim wording | No restore/branching workflow or editorial approval system |
 | Revision snapshots | Immutable evidence-passage and bibliography snapshots; legacy-vs-complete marker | Only revision-scoped research evidence is snapshotted |
 | Revision export | Deterministic offline package with Markdown, canonical JSON, SHA-256 manifest, atomic no-replace publication on supported Windows/Linux paths | Export is not media production or YouTube publishing |
-| Visual planning and asset management | Storyboards from approved scripts; ordered scenes linked to script sections; scene-to-claim traceability; managed image/audio/video assets, file upload, SHA-256 integrity, rights/attribution, and readiness checks | No image/video generation, CAD geometry interpretation, or automatic license interpretation |
+| Visual planning and asset management | Storyboards from approved scripts; ordered scenes linked to script sections; scene-to-claim traceability; managed image/audio/video assets, file upload, SHA-256 integrity, rights/attribution, and readiness checks | No CAD geometry interpretation or automatic license interpretation; image generation is a separate optional adapter |
 | Audio and narration | Immutable narration snapshots; Persian/English local eSpeak NG TTS; voice selection, speed and pitch presets; per-segment WAV generation and regeneration; measured segment-duration subtitle alignment; managed audio assets; deterministic SRT/WebVTT export after manual timing review | No neural voice acting, voice cloning, transcription, or word-level phoneme alignment |
-| Video rendering | Canonical SHA-256 manifests and optional local FFmpeg rendering of existing images, diagrams, video clips, pre-rendered animations, one narration recording, and SRT subtitles to MP4 | No generated media, motion graphics/transitions, music/effects, remote downloads, or publishing |\n| YouTube release packaging | Phase 9 implemented on main via PR #49 | Offline packaging, guarded OAuth publishing, scheduling, thumbnails, captions, and safe reconciliation are available; live OAuth acceptance remains operator-opt-in |
+| Video rendering | Canonical SHA-256 manifests and optional local FFmpeg rendering of existing images, diagrams, video clips, pre-rendered animations, one narration recording, and SRT subtitles to MP4 | Motion timelines, transitions, effects, and background music are optional; no remote downloads or publishing |
+| YouTube release packaging | Phase 9 implemented on main via PR #49 | Offline packaging, guarded OAuth publishing, scheduling, thumbnails, captions, and safe reconciliation are available; live OAuth acceptance remains operator-opt-in |
 | YouTube analytics | Phases 10–11 implemented on main via PRs #50 and #51 | Immutable daily and audience snapshots, normalized CSV import, read-only Analytics API v2 per-video fetch, traffic-source categories, sampled retention curves, weighted summaries, comparisons, and cautious diagnostics; live OAuth acceptance remains operator-opt-in |
 | Editorial quality review | Deterministic, read-only checks over immutable revisions for evidence gaps, contradictions, traceability, repetition, supplied term variants, bilingual structure/claim parity, and approximate pacing | No truth verdict, source credibility score, semantic translation assessment, or automatic approval |
-| Local web workspace | Bilingual FastAPI dashboard integrating project lifecycle, research intake, document editing/library, script development, quality review, storyboard, media, narration/TTS, settings, and render queue; account/session roles, managed files, backup/restore, durable single-host jobs, resource limits, logs, keyring-backed provider keys, and usage budgets | Publishing and analytics remain separate product areas; no production security certification, project-level multi-tenancy, or distributed multi-host execution |\n| Quality automation | Ruff lint/format and pytest in GitHub Actions | No automated scientific fact-checking or grammar correction |
+| Local web workspace | Bilingual FastAPI dashboard integrating project lifecycle, research intake, document editing/library, script development, quality review, storyboard, media, narration/TTS, settings, and render queue; account/session roles, managed files, backup/restore, durable single-host jobs, resource limits, logs, keyring-backed provider keys, and usage budgets | No live YouTube upload from the browser, production security certification, or distributed multi-host execution |
+| Quality automation | Ruff lint/format and pytest in GitHub Actions | No automated scientific fact-checking or grammar correction |
 
 ### Revision export package
 
@@ -56,7 +58,7 @@ Milestone 11 is implemented on `main` by PRs #25 and #27. The format is version 
 - `quality_models.py`, `quality_services.py`, `quality_cli.py`: deterministic editorial review over immutable revisions, evidence traceability, repetition, editor-supplied term variants, bilingual structure comparison, and pacing estimates.
 - `narration_models.py`, `narration_repositories.py`, `narration_services.py`, `narration_cli.py`, `narration_providers.py`: immutable narration snapshots, pronunciation review, subtitle timing/export, and an optional speech-synthesis adapter contract.
 - `rendering.py`, `render_cli.py`: validated render-manifest creation, source hashing, resource-bounded local FFmpeg execution, and CLI commands.
-- `youtube_analytics.py`, `youtube_analytics_cli.py`, `youtube_audience.py`: explicit CSV/API ingestion, immutable daily and audience snapshots, traffic-source and retention reports, weighted summaries, period comparison, and cautious diagnostics. See [Audience Analytics](youtube-audience-analytics.md). See [Audience Analytics](youtube-audience-analytics.md).
+- `youtube_analytics.py`, `youtube_analytics_cli.py`, `youtube_audience.py`: explicit CSV/API ingestion, immutable daily and audience snapshots, traffic-source and retention reports, weighted summaries, period comparison, and cautious diagnostics. See [Audience Analytics](youtube-audience-analytics.md).
 - `revision_export.py`: deterministic serialization, checksums, staging, and safe package publication.
 - `cli.py` and `__main__.py`: command-line entry point and project/research commands.
 - `tests/`: domain, repository, service, migration, CLI, revision, and export regression coverage.
@@ -65,7 +67,8 @@ The current layering is adequate for the next milestones. Do not perform a broad
 
 ## 4. Persistence and compatibility
 
-- Current schema version: **19**.
+- Current schema version: **21**.
+- Migration v19 → v20 records TTS-derived subtitle timing separately from manual timing. Migration v20 → v21 adds workspaces, memberships, invitations, comments, approvals, and activity, and backfills existing projects.
 - Migration v13 → v14 adds visual asset, storyboard, scene, scene-asset, scene-claim, and rights audit tables without rewriting existing records.
 - Migration v14 → v15 adds narration tracks, segments, pronunciation snapshots, and append-only narration events without rewriting existing records.
 - Migration v16 → v17 adds immutable daily YouTube analytics snapshots and metric rows. Migration v17 → v18 adds immutable traffic-source and audience-retention snapshots. Migration v18 → v19 adds immutable AI-generation provenance and per-section review records. Neither migration rewrites existing project, research, evidence, document, or revision records.
@@ -96,16 +99,17 @@ Each matrix job installs the project and development tools, runs `ruff check .`,
 
 ## 6. Explicitly not implemented
 
-- Broad automated web/academic source discovery, arbitrary URL fetching/scraping, PDF downloading, OCR, and source authenticity checks. User-supplied DOI metadata lookup and local PDF text extraction are implemented.
-- AI-assisted research, claim generation, script writing, translation, or fact-checking.
-- Multi-user workflow ownership, assignments, notifications, hosted progress dashboards, and distributed workflow execution. Local stage/task orchestration, dependencies, blockers, progress, and audit events are implemented.
-- Scene/shot planning, narration budgeting, and synchronized Persian/English scripts. Structured educational plans, chapter ordering, target duration, and claim-to-chapter traceability are implemented.
-- Automated scientific verification, source credibility scoring, semantic translation assessment, AI editorial review, and grammar correction. Deterministic revision-based editorial checks are implemented.
-- Media file ingestion, file copying/storage, asset binary versioning, license interpretation, automated rights verification, and stock-provider integration.
-- Voice synthesis/transcription, image/animation generation, motion graphics, transitions, music/effects, and graphical editing. Local MP4 rendering from existing approved assets is implemented in Phase 8.
-- YouTube Reporting API bulk-report ingestion, detailed traffic-source referrers, geography/demographic/device reports, revenue reports, thumbnail experiments, and automatic content optimization. Phase 11 includes top-level traffic-source categories and the official sampled per-video retention report.
-- Hosted API, web dashboard, user authentication, multi-user permissions, and Telegram integration.
-- Production job queues, distributed processing, observability, and operational backup/restore tooling.
+- Arbitrary URL fetching/scraping, automatic PDF downloading, and source authenticity checks. Smart Research queries supported scholarly metadata providers only.
+- Automated scientific verification, source credibility scoring, semantic translation assessment, translation, and grammar correction. AI output is advisory.
+- Task assignment, notifications, email delivery, live co-editing, and distributed multi-host workers.
+- CAD geometry interpretation, structural calculation, and engineering-compliance checks.
+- License interpretation, automated rights verification, and stock-media providers.
+- Neural voice acting, voice cloning, transcription, and word-level alignment.
+- AI video generation and frame-accurate multitrack editing.
+- YouTube Reporting API bulk ingestion, detailed referrers, geography/demographic/device reports, revenue, thumbnail experiments, and automatic content optimization.
+- Live website and social-network dispatch, and browser-initiated YouTube upload. YouTube upload is an approval-gated CLI operation.
+- Paid prices, payment collection, invoices, taxes, renewals, and refunds.
+- MFA, password recovery, encrypted off-site backup automation, and Telegram integration.
 
 ## 7. Editorial quality review
 
@@ -140,8 +144,9 @@ The initial transfer is deterministic and offline (outline-v1). Existing
 document revisions freeze the script, citations, evidence passages, and
 bibliography. Approval requires non-empty sections and evidence passages for
 all cited claims. This is an evidence-presence check, not a truth verdict.
-Finished narration generation, translation, AI integration, and automated
-editorial/scientific review remain unimplemented.
+Optional AI narration drafts arrived in Phase 12 and advisory AI review in
+Phase 22. Translation and automated scientific verification remain
+unimplemented.
 
 
 ## Audio and narration
@@ -179,8 +184,8 @@ existing output and removes partial output on failure. FFmpeg is an optional
 system executable and is not a Python runtime dependency.
 
 The adapter produces H.264/AAC MP4 with SRT subtitles. It does not generate
-media, interpret animation briefs, add motion graphics/transitions/music/effects,
-download remote assets, or publish. Output is reproducible from its manifest
+media, interpret animation briefs, download remote assets, or publish. Motion,
+transitions, effects, and music come from an optional Phase 18 timeline. Output is reproducible from its manifest
 and inputs, but not promised bit-identical across different FFmpeg/codec builds.
 See [video-rendering.md](video-rendering.md).
 
@@ -242,7 +247,7 @@ The following phases are merged to `main`:
   speed/pitch controls, WAV generation, measured segment timing, full-track
   playback, and selected-segment regeneration.
 
-**Current main baseline:** schema v20. Phase 16 adds a data-preserving v19-to-v20
+**Phase 16 schema:** v20. Phase 16 adds a data-preserving v19-to-v20
 migration that records TTS-derived subtitle timing separately from manually
 reviewed timing. TTS timing must be manually confirmed before narration approval
 or render-manifest creation.
@@ -250,7 +255,21 @@ or render-manifest creation.
 This is a local single-host product baseline, not a production security
 certification. Deployment still requires installation of eSpeak NG for speech
 generation, restore drills, host-level controls, TLS/reverse-proxy validation,
-persistent keyring/secrets, monitoring, and security review. When encrypted
-file storage is enabled, audio playback decrypts through the managed-file API;
-the existing FFmpeg renderer does not yet decrypt encrypted media inputs, so
-those assets are not render-ready in encrypted-storage deployments.
+persistent keyring/secrets, monitoring, and security review.
+
+## 13. Phases 17–24 and web completion
+
+Phases 17–24 are merged to `main` (PRs #60–#67): visual generation, motion
+graphics, the editing studio, team workspaces, templates, advanced AI,
+multi-platform distribution, and product economics. Their contracts are linked
+from the [roadmap](../ROADMAP.md).
+
+The Phase 14 completion work (PR #68) closes the remaining web-workspace gaps:
+
+- `release_workspace.py` builds and verifies project-scoped YouTube packages in
+  managed storage; the web workspace also shows local upload state.
+- Project analytics can be imported, inspected, and compared in the browser.
+- Queued renders can be cancelled, which releases their render-minute
+  reservation. Running renders are not interrupted.
+- Rendering resolves managed relative paths (used by generated visuals) and
+  decrypts encrypted managed inputs into a private temporary directory.

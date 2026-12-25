@@ -506,6 +506,22 @@ class FileStore:
         except FileNotFoundError:
             return False
 
+    def resolve_media_path(self, path: str | Path) -> Path:
+        """Resolve registered media, including root-relative managed paths."""
+        candidate = Path(path).expanduser()
+        if not candidate.is_absolute():
+            try:
+                managed = self._safe_path(candidate)
+            except UnsafePathError:
+                managed = None
+            if managed is not None and managed.is_file():
+                candidate = managed
+        return candidate.resolve(strict=True)
+
+    def read_protected(self, path: Path) -> bytes | None:
+        """Return plaintext for encrypted managed files; None for ordinary files."""
+        return None
+
 
 def _cleanup_temp_file(path: str | Path) -> None:
     """Best-effort cleanup for Windows antivirus/indexer file-handle delays."""
@@ -534,6 +550,7 @@ class DatabaseBackup:
         ".ai.sqlite3",
         ".documents.sqlite3",
         ".economy.sqlite3",
+        ".youtube.sqlite3",
     )
 
     @classmethod
@@ -958,6 +975,17 @@ class JobQueue:
             )
         return terminal
 
+    def cancel(self, job_id: str, *, queue_name: str) -> bool:
+        """Cancel a job that is waiting to run; running jobs are never interrupted."""
+        with self._connect() as db:
+            cursor = db.execute(
+                """UPDATE jobs SET status='failed',last_error='cancelled by user',
+                idempotency_key=NULL,updated_at=?
+                WHERE job_id=? AND queue_name=? AND status='queued'""",
+                (time.time(), job_id, queue_name),
+            )
+        return cursor.rowcount == 1
+
     def _finish(
         self, job_id: str, worker_id: str, status: str, error: str | None
     ) -> None:
@@ -1143,6 +1171,31 @@ class EncryptedFileStore(FileStore):
                 "decrypted file exceeds configured storage size limit"
             )
         return plaintext
+
+    def read_protected(self, path: Path) -> bytes | None:
+        """Decrypt a managed file, leaving external or legacy plaintext files alone."""
+        try:
+            relative = path.relative_to(self.root)
+        except ValueError:
+            return None
+        with path.open("rb") as stream:
+            # Every Fernet token starts with this version/timestamp prefix. Media
+            # stored before encryption was enabled does not and stays usable.
+            if stream.read(5) != b"gAAAA":
+                return None
+        return self.read(relative)
+
+
+def open_file_store(database_path: str | Path) -> FileStore:
+    """Open the managed store shared by the web application and render workers."""
+    database = Path(database_path)
+    root = os.environ.get("WANGER_FILE_STORAGE_ROOT") or database.with_name(
+        database.name + ".files"
+    )
+    encryption_key = os.environ.get("WANGER_FILE_ENCRYPTION_KEY")
+    if encryption_key:
+        return EncryptedFileStore(root, encryption_key.encode("ascii"))
+    return FileStore(root)
 
 
 class JobWorker:

@@ -131,3 +131,17 @@ The package workflow is complete, deterministic, secure, documented, and tested.
   `youtube.force-ssl` OAuth scope and may require a new consent grant. Caption
   reconciliation uses a deterministic track name derived from the subtitle
   content hash, so a retry can detect an already-created track.
+
+## Web workspace
+
+The YouTube release screen lists finished renders for a project and builds a
+review package under `projects/<project-id>/releases/` in managed storage. The
+subtitles come from the render manifest; a thumbnail must be a rights-cleared
+image from the same project. Opening a package re-verifies every file hash and
+shows upload state recorded on this machine.
+
+The browser never uploads. The screen prints the CLI command, which still needs
+OAuth client secrets and the explicit `--approve` flag. `--state-db` is optional
+and defaults to `<database>.youtube.sqlite3`, the sidecar the web screen reads
+and `infra backup-bundle` includes. Uploads recorded in another state database
+are not shown; keep passing that path to resume them.
