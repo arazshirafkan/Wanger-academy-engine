@@ -5,12 +5,14 @@ import json
 import sys
 from pathlib import Path
 
+from wanger_academy_engine.storage import default_database_path
 from wanger_academy_engine.youtube_packaging import build_release_package
 from wanger_academy_engine.youtube_publishing import (
     GoogleYouTubeProvider,
     PublishingError,
     get_upload_state,
     start_upload,
+    upload_state_database_path,
 )
 
 
@@ -30,10 +32,11 @@ def add_youtube_parser(commands: argparse._SubParsersAction) -> None:
     package.add_argument("--subtitles", type=Path)
     upload = actions.add_parser("upload", help="upload an approved package to YouTube")
     upload_actions = upload.add_subparsers(dest="upload_command", required=True)
+    state_db_help = "upload-state database (default: DATABASE.youtube.sqlite3)"
     start = upload_actions.add_parser("start", help="start or resume an upload")
     start.add_argument("package", type=Path)
     start.add_argument("--client-secrets", type=Path, required=True)
-    start.add_argument("--state-db", type=Path, required=True)
+    start.add_argument("--state-db", type=Path, help=state_db_help)
     start.add_argument(
         "--visibility",
         choices=("private", "unlisted", "public"),
@@ -60,14 +63,17 @@ def add_youtube_parser(commands: argparse._SubParsersAction) -> None:
         "status", help="inspect local upload state without contacting YouTube"
     )
     status.add_argument("package", type=Path)
-    status.add_argument("--state-db", type=Path, required=True)
+    status.add_argument("--state-db", type=Path, help=state_db_help)
 
 
 def handle_youtube_command(args: argparse.Namespace) -> int:
     try:
         if args.youtube_command == "upload":
+            state_db = args.state_db or upload_state_database_path(
+                args.database or default_database_path()
+            )
             if args.upload_command == "status":
-                state = get_upload_state(args.package, args.state_db)
+                state = get_upload_state(args.package, state_db)
                 if state is None:
                     print("Upload status: not started")
                     return 0
@@ -95,7 +101,7 @@ def handle_youtube_command(args: argparse.Namespace) -> int:
             )
             state = start_upload(
                 args.package,
-                args.state_db,
+                state_db,
                 provider,
                 approved=True,
                 visibility=args.visibility,

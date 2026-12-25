@@ -370,7 +370,7 @@ documentation matches the shipped behavior. A branch, draft PR, or green CI
 run alone does not mean a feature is part of the released main branch.
 
 
-## 15. Phase 12.5: Local Web Application
+## Phase 12.5: Local Web Application
 
 **Status: merged to main via PR #53 (2026-12-23).**
 
@@ -400,7 +400,7 @@ The first increment provides a dashboard, project lifecycle endpoints, research-
 Delivery and acceptance details: [Phase 12.5 specification](superpowers/specs/2026-12-23-web-interface-design.md).
 
 
-## 16. Phase 13: Runtime Infrastructure and User Security
+## Phase 13: Runtime Infrastructure and User Security
 
 **Status: merged to main via PR #54 (2026-12-23).**
 
@@ -434,9 +434,11 @@ queues, encrypted off-site backup automation, or production security
 certification. See [Phase 13 architecture](architecture/phase-13-infrastructure.md).
 
 
-## 17. Phase 14: Complete Web Workspace Integration
+## Phase 14: Complete Web Workspace Integration
 
-**Status: implementation in progress on `feat/phase-14-product-integration`.**
+**Status: core merged to `main` via PR #56; the release, analytics, and
+cancellation workstreams are implemented on a completion branch pending review
+and merge.**
 
 Phase 12.5 delivered the initial bilingual web foundation: dashboard, project lifecycle, workflow views, research-source listing, and the optional local web server. It did not complete script editing, storyboard/media workflows, rendered-video preview, release/publishing management, or reports/analytics screens. Phase 13 added account/session security, workspace roles, managed-file primitives, backup/restore, a durable single-host job queue and render worker, resource controls, logging, provider key management, usage budgets, and guarded remote binding.
 
@@ -449,11 +451,26 @@ No broad rewrite or schema migration is presumed. Existing CLI and domain servic
 Delivery details: [Phase 14 specification](superpowers/specs/2026-12-23-phase-14-web-workspace-integration.md).
 
 
-### Phase 14 implementation progress (2026-12-23)
+### Phase 14 core delivery (PR #56)
 
-The implementation branch now exposes service-backed project workspace APIs for content plans, documents, script drafts and lifecycle, immutable revisions, quality reports, storyboards/scenes/readiness, media asset registration and rights review, narration tracks/segments/timing/status/subtitle export, DOI metadata intake, settings, and managed render-job enqueue/status. The browser navigation no longer advertises the unfinished publishing and reports placeholders; it exposes narration, render, and settings instead.
+The merged core exposes service-backed project workspace APIs for content plans, documents, script drafts and lifecycle, immutable revisions, quality reports, storyboards/scenes/readiness, media asset registration and rights review, narration tracks/segments/timing/status/subtitle export, DOI metadata intake, settings, and managed render-job enqueue/status. Unfinished publishing and reports placeholders were removed at that point.
 
-Automated integration tests have been added for project workspace aggregation, document editing/revisions/quality, domain-guarded narration creation, project status/settings, render queue confinement/idempotency, and media rights. These tests are not yet reported as passing; GitHub Actions must run on the implementation PR before any completion claim. Full browser-level acceptance and a real FFmpeg worker run remain separate gates.
+Automated integration tests have been added for project workspace aggregation, document editing/revisions/quality, domain-guarded narration creation, project status/settings, render queue confinement/idempotency, and media rights. 
+
+### Phase 14 completion
+
+- YouTube release screen: package a finished project render with its own
+  subtitles and an optional rights-cleared thumbnail, verify every packaged
+  file, and show locally recorded upload state. Live upload stays in the
+  approval-gated CLI because it needs interactive OAuth on the host.
+- Analytics screen: import daily CSV data, inspect immutable reports, compare
+  equal-length periods, and read audience snapshots, all scoped to a project.
+- Cancel renders that are still queued and release their reserved minutes.
+- Render encrypted managed media and generated visuals registered by relative
+  path. Rendered MP4 files and release packages are stored as plaintext.
+- Upload state defaults to a `.youtube.sqlite3` sidecar included in backup
+  bundles.
+- The CI matrix installs the web extra so web tests run on every platform.
 
 
 ## Phase 15: Document management

@@ -10,7 +10,7 @@ import sqlite3
 import subprocess
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 from uuid import UUID, uuid4
 
 from wanger_academy_engine.motion_graphics import (
@@ -37,6 +37,14 @@ class RenderExecutionError(RuntimeError):
     """The local rendering process failed or produced an invalid output."""
 
 
+class ManagedMediaStore(Protocol):
+    """Access to registered media that may be root-relative or encrypted at rest."""
+
+    def resolve_media_path(self, path: str | Path) -> Path: ...
+
+    def read_protected(self, path: Path) -> bytes | None: ...
+
+
 def _canonical_json(value: dict[str, Any]) -> str:
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
@@ -56,7 +64,49 @@ def _sha256_file(path: Path, *, limit: int) -> tuple[str, int]:
     return digest.hexdigest(), size
 
 
-def _verified_asset(row: Any, *, expected_type: str | None = None) -> dict[str, Any]:
+def _media_fingerprint(
+    path: Path, media_store: ManagedMediaStore | None
+) -> tuple[str, int, bytes | None]:
+    """Hash the usable media bytes, decrypting protected managed files in memory."""
+    if media_store is not None:
+        content = media_store.read_protected(path)
+        if content is not None:
+            if not content:
+                raise RenderPlanningError(f"media input is empty: {path}")
+            return hashlib.sha256(content).hexdigest(), len(content), content
+    digest, size = _sha256_file(path, limit=MAX_MEDIA_FILE_BYTES)
+    return digest, size, None
+
+
+def _prepare_input(
+    asset: dict[str, Any],
+    label: str,
+    media_store: ManagedMediaStore | None,
+    directory: Path,
+) -> Path:
+    """Verify one manifest input and return a path FFmpeg can read directly."""
+    source = Path(asset["path"])
+    try:
+        digest, size, content = _media_fingerprint(source, media_store)
+    except RenderPlanningError:
+        raise
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise RenderExecutionError(f"could not read {label}: {source}: {exc}") from exc
+    if digest != asset["sha256"] or size != asset["size_bytes"]:
+        raise RenderExecutionError(f"{label} changed since planning: {source}")
+    if content is None:
+        return source
+    plaintext = directory / (uuid4().hex + source.suffix)
+    plaintext.write_bytes(content)
+    return plaintext
+
+
+def _verified_asset(
+    row: Any,
+    *,
+    expected_type: str | None = None,
+    media_store: ManagedMediaStore | None = None,
+) -> dict[str, Any]:
     if row["rights_status"] != "cleared":
         raise RenderPlanningError(
             f"asset {row['title']!r} does not have human-cleared usage rights"
@@ -73,8 +123,17 @@ def _verified_asset(row: Any, *, expected_type: str | None = None) -> dict[str, 
         raise RenderPlanningError(
             f"asset {row['title']!r} has no local file; remote URIs are never fetched"
         )
-    path = Path(row["local_path"]).expanduser().resolve(strict=True)
-    digest, size = _sha256_file(path, limit=MAX_MEDIA_FILE_BYTES)
+    try:
+        path = (
+            media_store.resolve_media_path(row["local_path"])
+            if media_store is not None
+            else Path(row["local_path"]).expanduser().resolve(strict=True)
+        )
+        digest, size, _content = _media_fingerprint(path, media_store)
+    except RuntimeError as exc:
+        raise RenderPlanningError(
+            f"asset {row['title']!r} could not be read from managed storage: {exc}"
+        ) from exc
     if row["sha256"] and row["sha256"] != digest:
         raise RenderPlanningError(
             f"asset {row['title']!r} does not match its registered SHA-256"
@@ -102,6 +161,7 @@ def build_render_manifest(
     height: int = 1080,
     fps: int = 30,
     motion_timeline: dict[str, Any] | None = None,
+    media_store: ManagedMediaStore | None = None,
 ) -> dict[str, Any]:
     """Build a canonical render manifest from approved, traceable project inputs."""
     initialize_database(database_path)
@@ -257,7 +317,9 @@ def build_render_manifest(
             raise RenderPlanningError(
                 "narration audio asset was not found in the storyboard project"
             )
-        audio_asset = _verified_asset(audio_row, expected_type="audio")
+        audio_asset = _verified_asset(
+            audio_row, expected_type="audio", media_store=media_store
+        )
 
         scene_groups: dict[str, list[Any]] = {}
         for scene in scenes:
@@ -298,7 +360,7 @@ def build_render_manifest(
                     raise RenderPlanningError(
                         f"scene {scene['scene_key']!r} needs exactly one primary asset"
                     )
-                asset = _verified_asset(asset_rows[0])
+                asset = _verified_asset(asset_rows[0], media_store=media_store)
                 if asset["asset_type"] not in (
                     "image",
                     "diagram",
@@ -413,7 +475,9 @@ def build_render_manifest(
                 ).fetchone()
             if music_row is None:
                 raise RenderPlanningError("background music asset was not found")
-            music_asset = _verified_asset(music_row, expected_type="audio")
+            music_asset = _verified_asset(
+                music_row, expected_type="audio", media_store=media_store
+            )
             if total_media_bytes + music_asset["size_bytes"] > MAX_TOTAL_MEDIA_BYTES:
                 raise RenderPlanningError(
                     "combined render inputs exceed the eight-GiB limit"
@@ -626,8 +690,33 @@ def execute_render_manifest(
     ffmpeg_executable: str = "ffmpeg",
     timeout_seconds: int = 3600,
     threads: int = 2,
+    media_store: ManagedMediaStore | None = None,
 ) -> Path:
-    """Execute a verified manifest with a local FFmpeg binary and bounded resources."""
+    """Execute a verified manifest with a local FFmpeg binary and bounded resources.
+
+    Encrypted managed inputs are decrypted into a private temporary directory that
+    is removed when rendering ends, whether or not it succeeds.
+    """
+    with tempfile.TemporaryDirectory(prefix="wanger-render-") as directory:
+        return _execute_render_manifest(
+            manifest_path,
+            ffmpeg_executable=ffmpeg_executable,
+            timeout_seconds=timeout_seconds,
+            threads=threads,
+            media_store=media_store,
+            plaintext_directory=Path(directory),
+        )
+
+
+def _execute_render_manifest(
+    manifest_path: str | Path,
+    *,
+    ffmpeg_executable: str,
+    timeout_seconds: int,
+    threads: int,
+    media_store: ManagedMediaStore | None,
+    plaintext_directory: Path,
+) -> Path:
     if type(timeout_seconds) is not int or not 1 <= timeout_seconds <= 86_400:
         raise RenderExecutionError("timeout must be between 1 and 86400 seconds")
     if type(threads) is not int or not 1 <= threads <= 16:
@@ -665,10 +754,7 @@ def execute_render_manifest(
     }
     for index, scene in enumerate(scenes):
         asset = scene["asset"]
-        source = Path(asset["path"])
-        digest, size = _sha256_file(source, limit=MAX_MEDIA_FILE_BYTES)
-        if digest != asset["sha256"] or size != asset["size_bytes"]:
-            raise RenderExecutionError(f"scene media changed since planning: {source}")
+        source = _prepare_input(asset, "scene media", media_store, plaintext_directory)
         duration_ms = scene["duration_ms"]
         duration_seconds = duration_ms / 1000
         frame_count = max(1, round(duration_ms * fps / 1000))
@@ -803,26 +889,17 @@ def execute_render_manifest(
         filters.append(f"[{composed_label}]null[vout]")
 
     audio = manifest["narration_audio"]
-    audio_path = Path(audio["path"])
-    digest, size = _sha256_file(audio_path, limit=MAX_MEDIA_FILE_BYTES)
-    if digest != audio["sha256"] or size != audio["size_bytes"]:
-        raise RenderExecutionError(
-            f"narration audio changed since planning: {audio_path}"
-        )
+    audio_path = _prepare_input(
+        audio, "narration audio", media_store, plaintext_directory
+    )
     audio_index = len(scenes)
     input_args.extend(["-i", str(audio_path)])
     background_music = manifest.get("background_music")
     music_index: int | None = None
     if background_music is not None:
-        music_path = Path(background_music["path"])
-        digest, size = _sha256_file(music_path, limit=MAX_MEDIA_FILE_BYTES)
-        if (
-            digest != background_music["sha256"]
-            or size != background_music["size_bytes"]
-        ):
-            raise RenderExecutionError(
-                f"background music changed since planning: {music_path}"
-            )
+        music_path = _prepare_input(
+            background_music, "background music", media_store, plaintext_directory
+        )
         music_index = audio_index + 1
         input_args.extend(["-stream_loop", "-1", "-i", str(music_path)])
         filters.append(

@@ -25,6 +25,7 @@ from wanger_academy_engine.infrastructure import (
     ResourceGovernor,
     ResourceLimits,
     UsageLedger,
+    open_file_store,
 )
 from wanger_academy_engine.models import ProjectStatus, SourceRelevance, SourceType
 from wanger_academy_engine.narration_cli import (
@@ -499,6 +500,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             from wanger_academy_engine.rendering import execute_render_manifest
 
             governor = ResourceGovernor(ResourceLimits(max_parallel_jobs=1))
+            media_store = open_file_store(database)
             economy_store = EconomyStore(
                 database.with_name(database.name + ".economy.sqlite3")
             )
@@ -515,6 +517,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                         manifest_path,
                         timeout_seconds=timeout,
                         threads=payload.get("threads", 2),
+                        media_store=media_store,
                     )
                     try:
                         governor.validate_output(output.stat().st_size)

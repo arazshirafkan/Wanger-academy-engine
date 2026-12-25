@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 from datetime import date
 from pathlib import Path
 from urllib.parse import quote, urlparse
@@ -29,7 +30,6 @@ from wanger_academy_engine.infrastructure import (
     AuthenticationError,
     BudgetExceededError,
     EncryptedFileStore,
-    FileStore,
     IdentityStore,
     InfrastructureError,
     JobQueue,
@@ -39,6 +39,7 @@ from wanger_academy_engine.infrastructure import (
     UnsafePathError,
     UsageLedger,
     configure_logging,
+    open_file_store,
 )
 from wanger_academy_engine.models import DocumentaryProject, ProjectStatus, StageType
 from wanger_academy_engine.motion_graphics import (
@@ -62,6 +63,7 @@ from wanger_academy_engine.narration_repositories import NarrationRepository
 from wanger_academy_engine.narration_services import NarrationService
 from wanger_academy_engine.planning_repositories import ContentPlanningRepository
 from wanger_academy_engine.quality_services import EditorialQualityService
+from wanger_academy_engine.release_workspace import ReleaseWorkspace
 from wanger_academy_engine.rendering import (
     RenderPlanningError,
     build_render_manifest,
@@ -103,6 +105,22 @@ from wanger_academy_engine.workflow import (
     WorkflowRepository,
     WorkflowService,
 )
+from wanger_academy_engine.youtube_analytics import (
+    AnalyticsError,
+    AnalyticsReport,
+    compare_reports,
+    get_report,
+    import_csv_report,
+    list_reports,
+    summarize_report,
+)
+from wanger_academy_engine.youtube_audience import (
+    AudienceAnalyticsError,
+    get_audience_report,
+    list_audience_reports,
+)
+from wanger_academy_engine.youtube_packaging import ReleasePackageError
+from wanger_academy_engine.youtube_publishing import upload_state_database_path
 
 
 class AuthCredentials(BaseModel):
@@ -361,6 +379,27 @@ class RenderEnqueue(BaseModel):
     manifest_path: str = Field(min_length=1, max_length=500)
     idempotency_key: str | None = Field(default=None, max_length=200)
     priority: int = Field(default=0, ge=-100, le=100)
+
+
+class ReleaseCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    manifest_id: UUID
+    title: str = Field(min_length=1, max_length=100)
+    description: str = Field(default="", max_length=5000)
+    language: str = Field(pattern="^(fa|en)$")
+    category_id: str = Field(default="27", pattern=r"^\d{1,2}$")
+    tags: list[str] = Field(default_factory=list, max_length=30)
+    thumbnail_asset_id: UUID | None = None
+
+
+class AnalyticsImport(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    channel_id: str = Field(min_length=1, max_length=128)
+    start_date: date
+    end_date: date
+    csv_text: str = Field(min_length=1, max_length=20 * 1024 * 1024)
 
 
 class SectionUpdate(BaseModel):
@@ -691,17 +730,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             max_job_seconds=180,
         )
     )
-    storage_root = Path(
-        os.environ.get(
-            "WANGER_FILE_STORAGE_ROOT",
-            str(domain_database.with_name(domain_database.name + ".files")),
-        )
-    )
-    encryption_key = os.environ.get("WANGER_FILE_ENCRYPTION_KEY")
-    files = (
-        EncryptedFileStore(storage_root, encryption_key.encode("ascii"))
-        if encryption_key
-        else FileStore(storage_root)
+    files = open_file_store(domain_database)
+    release_workspace = ReleaseWorkspace(
+        files, upload_state_database_path(domain_database)
     )
     document_store = DocumentStore(
         domain_database.with_name(domain_database.name + ".documents.sqlite3"), files
@@ -2999,6 +3030,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 height=payload.height,
                 fps=payload.fps,
                 motion_timeline=motion_timeline,
+                media_store=files,
             )
             save_render_manifest(manifest, manifest_path)
             if os.name == "posix":
@@ -3297,6 +3329,128 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             {"project_id": project_id},
         )
         return {"job_id": job_id, "status": "queued"}
+
+    @app.post("/api/render/jobs/{job_id}/cancel")
+    def cancel_render(job_id: UUID, request: Request):
+        identifier = str(job_id)
+        if identifier not in team_store.render_job_ids(request.state.workspace_id):
+            raise HTTPException(status_code=404, detail="Render job not found")
+        reservation = job_queue.get_payload(identifier).get("economy_reservation_id")
+        if not job_queue.cancel(identifier, queue_name="render"):
+            raise HTTPException(
+                status_code=409,
+                detail="Only jobs waiting in the queue can be cancelled",
+            )
+        if reservation:
+            economy_store.release_render_minutes(reservation)
+        return {"job_id": identifier, "status": "cancelled"}
+
+    @app.get("/api/projects/{project_id}/releases")
+    def list_releases(project_id: UUID):
+        _project_or_404(project_id)
+        return {
+            "renders": release_workspace.candidates(project_id),
+            "releases": release_workspace.list(project_id),
+        }
+
+    @app.post("/api/projects/{project_id}/releases", status_code=201)
+    def create_release(project_id: UUID, payload: ReleaseCreate):
+        _project_or_404(project_id)
+        thumbnail = None
+        if payload.thumbnail_asset_id is not None:
+            thumbnail = visual_repository.get_asset(payload.thumbnail_asset_id)
+            if thumbnail is None:
+                raise HTTPException(status_code=404, detail="Thumbnail not found")
+        try:
+            return release_workspace.create(
+                project_id,
+                payload.manifest_id,
+                payload.model_dump(exclude={"manifest_id", "thumbnail_asset_id"}),
+                thumbnail=thumbnail,
+            )
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ReleasePackageError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except (OSError, InfrastructureError) as exc:
+            logger.warning("Release packaging failed: %s", type(exc).__name__)
+            raise HTTPException(
+                status_code=409, detail="Release files could not be read or written"
+            ) from exc
+
+    @app.get("/api/projects/{project_id}/releases/{release_id}")
+    def inspect_release(project_id: UUID, release_id: UUID):
+        _project_or_404(project_id)
+        try:
+            return release_workspace.get(project_id, release_id)
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    def _analytics_report_or_404(project_id: UUID, report_id: UUID) -> AnalyticsReport:
+        report = get_report(domain_database, str(report_id))
+        if report is None or report.project_id != str(project_id):
+            raise HTTPException(status_code=404, detail="Analytics report not found")
+        return report
+
+    @app.get("/api/projects/{project_id}/analytics")
+    def list_analytics(project_id: UUID):
+        _project_or_404(project_id)
+        identifier = str(project_id)
+        return {
+            "reports": list_reports(domain_database, project_id=identifier, limit=100),
+            "audience_reports": list_audience_reports(
+                domain_database, project_id=identifier
+            ),
+        }
+
+    @app.post("/api/projects/{project_id}/analytics/import", status_code=201)
+    def import_analytics(project_id: UUID, payload: AnalyticsImport):
+        _project_or_404(project_id)
+        try:
+            with tempfile.TemporaryDirectory(prefix="wanger-analytics-") as directory:
+                csv_path = Path(directory) / "import.csv"
+                csv_path.write_text(payload.csv_text, encoding="utf-8", newline="")
+                return import_csv_report(
+                    csv_path,
+                    domain_database,
+                    channel_id=payload.channel_id,
+                    start_date=payload.start_date,
+                    end_date=payload.end_date,
+                    project_id=str(project_id),
+                )
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.get("/api/projects/{project_id}/analytics/compare")
+    def compare_analytics(project_id: UUID, earlier: UUID, later: UUID):
+        _project_or_404(project_id)
+        _analytics_report_or_404(project_id, earlier)
+        _analytics_report_or_404(project_id, later)
+        try:
+            return compare_reports(domain_database, str(earlier), str(later))
+        except AnalyticsError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.get("/api/projects/{project_id}/analytics/audience/{report_id}")
+    def audience_analytics(project_id: UUID, report_id: UUID):
+        _project_or_404(project_id)
+        try:
+            report = get_audience_report(domain_database, str(report_id))
+        except AudienceAnalyticsError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        if report["project_id"] != str(project_id):
+            raise HTTPException(status_code=404, detail="Audience report not found")
+        return report
+
+    @app.get("/api/projects/{project_id}/analytics/{report_id}")
+    def analytics_report(project_id: UUID, report_id: UUID):
+        _project_or_404(project_id)
+        report = _analytics_report_or_404(project_id, report_id)
+        try:
+            summary = summarize_report(domain_database, str(report_id))
+        except AnalyticsError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"report": report, "summary": summary}
 
     @app.get("/api/projects/{project_id}/distribution")
     def distribution_status(project_id: str, request: Request):

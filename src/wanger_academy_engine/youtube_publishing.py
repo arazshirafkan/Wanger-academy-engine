@@ -521,10 +521,22 @@ def _load_release(package: Path) -> tuple[dict[str, Any], str]:
             raise PublishingError(f"release file is missing or unsafe: {name}")
         if not isinstance(info, dict) or not isinstance(info.get("sha256"), str):
             raise PublishingError(f"invalid release file record: {name}")
-        actual = hashlib.sha256(candidate.read_bytes()).hexdigest()
+        with candidate.open("rb") as stream:
+            actual = hashlib.file_digest(stream, "sha256").hexdigest()
         if actual != info.get("sha256"):
             raise PublishingError(f"release file hash mismatch: {name}")
     return release, digest
+
+
+def upload_state_database_path(database_path: str | Path) -> Path:
+    """Return the default upload-state sidecar beside the domain database."""
+    database = Path(database_path)
+    return database.with_name(database.name + ".youtube.sqlite3")
+
+
+def verify_release_package(package_path: str | Path) -> tuple[dict[str, Any], str]:
+    """Verify every file in a release package and return its metadata and digest."""
+    return _load_release(Path(package_path).resolve(strict=True))
 
 
 def get_upload_state(

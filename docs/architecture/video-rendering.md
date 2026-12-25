@@ -132,3 +132,20 @@ need separate designs and explicit approval.
 
 FFmpeg is an optional system executable, not a Python runtime dependency. The
 core application and manifest tests remain usable without FFmpeg installed.
+
+## Managed and encrypted media
+
+Relative asset paths are resolved against the managed file root when the file
+exists there. If `WANGER_FILE_ENCRYPTION_KEY` is set, managed inputs are
+decrypted, checked against the manifest's plaintext SHA-256, and written to a
+private temporary directory that is deleted when rendering ends. Media stored
+before encryption was enabled remains usable. Run the CLI and worker with the
+same `--database`, `WANGER_FILE_STORAGE_ROOT`, and `WANGER_FILE_ENCRYPTION_KEY`
+values as the web application.
+
+The rendered MP4 itself is not encrypted, and decrypted inputs exist on disk
+while FFmpeg runs. Keep the storage root and the system temporary directory on
+an encrypted volume when that matters.
+
+A render that is still queued can be cancelled from the web workspace. A running
+FFmpeg process is not interrupted.

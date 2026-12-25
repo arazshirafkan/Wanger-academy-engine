@@ -4,12 +4,14 @@ import argparse
 from pathlib import Path
 from uuid import UUID
 
+from wanger_academy_engine.infrastructure import open_file_store
 from wanger_academy_engine.motion_graphics import load_motion_timeline
 from wanger_academy_engine.rendering import (
     build_render_manifest,
     execute_render_manifest,
     save_render_manifest,
 )
+from wanger_academy_engine.storage import default_database_path
 
 
 def add_render_parser(commands: argparse._SubParsersAction) -> None:
@@ -48,6 +50,7 @@ def add_render_parser(commands: argparse._SubParsersAction) -> None:
 
 def handle_render_command(args: argparse.Namespace) -> int:
     try:
+        media_store = open_file_store(args.database or default_database_path())
         if args.render_command == "plan":
             manifest = build_render_manifest(
                 args.database,
@@ -63,6 +66,7 @@ def handle_render_command(args: argparse.Namespace) -> int:
                     if args.motion_timeline
                     else None
                 ),
+                media_store=media_store,
             )
             manifest_path = args.manifest or args.output.with_suffix(".render.json")
             saved = save_render_manifest(manifest, manifest_path)
@@ -79,6 +83,7 @@ def handle_render_command(args: argparse.Namespace) -> int:
             ffmpeg_executable=args.ffmpeg,
             timeout_seconds=args.timeout_seconds,
             threads=args.threads,
+            media_store=media_store,
         )
         print(f"Video rendered: {output}")
         print(f"Size: {output.stat().st_size} bytes")

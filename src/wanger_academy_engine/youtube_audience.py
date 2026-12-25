@@ -253,6 +253,29 @@ def fetch_audience_report(
     )
 
 
+def list_audience_reports(
+    database_path: str | Path, *, project_id: str, limit: int = 100
+) -> tuple[AudienceReport, ...]:
+    """List a project's stored audience snapshots, newest first."""
+    if not 1 <= limit <= 100:
+        raise AudienceAnalyticsError("report limit must be between 1 and 100")
+    initialize_database(database_path)
+    with database_connection(database_path) as connection:
+        rows = connection.execute(
+            """SELECT report_id, channel_id, video_id, kind, period_start,
+                      period_end, fetched_at, row_count, data_sha256, project_id
+               FROM youtube_audience_snapshots WHERE project_id=?
+               ORDER BY fetched_at DESC, report_id DESC LIMIT ?""",
+            (project_id, limit),
+        ).fetchall()
+    return tuple(
+        AudienceReport(
+            *row[:4], date.fromisoformat(row[4]), date.fromisoformat(row[5]), *row[6:]
+        )
+        for row in rows
+    )
+
+
 def get_audience_report(database_path: str | Path, report_id: str) -> dict[str, Any]:
     initialize_database(database_path)
     with database_connection(database_path) as connection:
