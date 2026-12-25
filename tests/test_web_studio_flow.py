@@ -1,5 +1,6 @@
 """Full browser-API production flow from a fresh account to a finished package."""
 
+import base64
 import io
 import json
 import re
@@ -18,6 +19,10 @@ from wanger_academy_engine.web import create_app
 
 ORIGIN = {"origin": "http://testserver"}
 PASSWORD = "correct horse battery"
+PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9"
+    "awAAAABJRU5ErkJggg=="
+)
 SECTION = (
     "A bridge deck carries traffic and passes its load to the girders below. "
     "The girders bend slightly and send the load to the piers. "
@@ -368,12 +373,12 @@ def test_new_routes_respect_projects_roles_and_workspaces(client, monkeypatch):
     project, other = new_project(client), new_project(client, "Other")
     script = approved_script(client, project)
     base = f"/api/projects/{project}"
-    asset = call(
-        client,
-        "POST",
-        base + "/media-cards",
-        {"kind": "title", "title": "Card", "language": "en"},
-    )["id"]
+    # An upload, not a generated card: this test must also run without FFmpeg.
+    uploaded = client.post(
+        base + "/media", params={"filename": "a.png", "own_work": True}, content=PNG
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    asset = uploaded.json()["id"]
     content = client.get(f"{base}/media/{asset}/content")
     assert content.headers["content-type"] == "image/png"
     assert "script-src" not in content.headers["content-security-policy"]
