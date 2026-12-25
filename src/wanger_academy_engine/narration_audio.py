@@ -2,6 +2,7 @@
 
 import io
 import json
+import re
 import wave
 from uuid import UUID, uuid4
 
@@ -73,6 +74,43 @@ def _concat_wav(parts: list[bytes]) -> bytes:
     return output.getvalue()
 
 
+def _append_silence(content: bytes, milliseconds: int) -> bytes:
+    """Add a natural pause to the end of one PCM WAV segment."""
+    with wave.open(io.BytesIO(content), "rb") as source:
+        params = source.getparams()
+        frames = source.readframes(source.getnframes())
+    count = params.framerate * milliseconds // 1000
+    # Eight-bit WAV audio is unsigned, so its silence is 128 rather than zero.
+    silent = b"\x80" if params.sampwidth == 1 else b"\0"
+    frames += silent * (count * params.nchannels * params.sampwidth)
+    output = io.BytesIO()
+    with wave.open(output, "wb") as target:
+        target.setparams(params)
+        target.writeframes(frames)
+    return output.getvalue()
+
+
+def _wav_duration_ms(content: bytes) -> int:
+    with wave.open(io.BytesIO(content), "rb") as source:
+        return -(-source.getnframes() * 1000 // source.getframerate())
+
+
+def spoken_text(narration: NarrationService, track_id: UUID, text: str) -> str:
+    """Apply reviewed respellings to speech without changing captions or script."""
+    for entry in narration.list_track_pronunciations(track_id):
+        if entry.notation.value == "respelling" and (
+            entry.review_status.value == "reviewed"
+        ):
+            pattern = r"(?<!\w)" + re.escape(entry.term) + r"(?!\w)"
+            text = re.sub(
+                pattern,
+                lambda _match, value=entry.pronunciation: value,
+                text,
+                flags=re.IGNORECASE,
+            )
+    return text
+
+
 def synthesize_narration_track(
     *,
     narration: NarrationService,
@@ -84,7 +122,11 @@ def synthesize_narration_track(
     speed: float,
     tone: str,
     segment_id: UUID | None = None,
+    pitch: int = 0,
+    pause_ms: int = 0,
 ) -> dict:
+    if not 0 <= pause_ms <= 3000:
+        raise ValueError("pause must be between 0 and 3000 milliseconds")
     track = narration.get_track(track_id)
     if track is None:
         raise LookupError("Narration track not found")
@@ -109,10 +151,13 @@ def synthesize_narration_track(
                 metadata.get("voice") != voice
                 or float(metadata.get("speed", 1.0)) != speed
                 or metadata.get("tone") != tone
+                or metadata.get("pitch", 0) != pitch
+                or metadata.get("pause_ms", 0) != pause_ms
             ):
                 raise ValueError(
                     "A partial regeneration must keep the existing voice, speed, "
-                    "and tone. Regenerate the full track to change these settings."
+                    "tone, pitch, and pause. Regenerate the full track to change "
+                    "these settings."
                 )
     generated: dict[str, dict] = {}
     ordered_audio: list[bytes] = []
@@ -125,25 +170,30 @@ def synthesize_narration_track(
                 SpeechSynthesisRequest(
                     track_id=track_id,
                     language=track.language,
-                    text=segment.text,
+                    text=spoken_text(narration, track_id, segment.text),
                     voice=voice,
                     speed=speed,
                     tone=tone,
                     words_per_minute=track.words_per_minute,
+                    pitch=pitch,
                 )
             )
             if result.media_type != "audio/wav":
                 raise TTSSynthesisError(
                     f"Unsupported TTS media type: {result.media_type}"
                 )
+            audio_bytes, duration_ms = result.audio_bytes, result.duration_ms
+            if pause_ms:
+                audio_bytes = _append_silence(audio_bytes, pause_ms)
+                duration_ms = _wav_duration_ms(audio_bytes)
             generated[key] = {
-                "audio_bytes": result.audio_bytes,
-                "duration_ms": result.duration_ms,
+                "audio_bytes": audio_bytes,
+                "duration_ms": duration_ms,
                 "provider_id": result.provider_id,
                 "model_id": result.model_id,
             }
-            ordered_audio.append(result.audio_bytes)
-            ordered_durations.append(result.duration_ms)
+            ordered_audio.append(audio_bytes)
+            ordered_durations.append(duration_ms)
         else:
             metadata = previous.get(key)
             if metadata is None:
@@ -188,6 +238,8 @@ def synthesize_narration_track(
                 "voice": voice,
                 "speed": speed,
                 "tone": tone,
+                "pitch": pitch,
+                "pause_ms": pause_ms,
             }
             narration.record_audio_event(
                 track_id,
@@ -248,6 +300,8 @@ def synthesize_narration_track(
         "voice": voice,
         "speed": speed,
         "tone": tone,
+        "pitch": pitch,
+        "pause_ms": pause_ms,
     }
     narration.record_audio_event(
         track_id,

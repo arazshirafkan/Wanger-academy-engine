@@ -144,12 +144,8 @@ class OpenAICompatibleProvider:
         self._api_key = api_key.strip() if api_key else None
         self._timeout_seconds = float(timeout_seconds)
 
-    def generate(self, request: TextGenerationRequest) -> TextGenerationResult:
-        if request.model_id != self.model_id:
-            raise ProviderConfigurationError(
-                "request model_id must match the configured provider model"
-            )
-        payload = {
+    def _payload(self, request: TextGenerationRequest) -> dict[str, object]:
+        return {
             "model": self.model_id,
             "messages": [
                 {"role": "system", "content": request.system_prompt},
@@ -158,6 +154,13 @@ class OpenAICompatibleProvider:
             "temperature": request.temperature,
             "max_tokens": request.max_output_tokens,
         }
+
+    def generate(self, request: TextGenerationRequest) -> TextGenerationResult:
+        if request.model_id != self.model_id:
+            raise ProviderConfigurationError(
+                "request model_id must match the configured provider model"
+            )
+        payload = self._payload(request)
         headers = {"Content-Type": "application/json", "Accept": "application/json"}
         if self._api_key:
             headers["Authorization"] = f"Bearer {self._api_key}"
