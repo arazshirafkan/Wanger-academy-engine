@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import quote, urlparse
 from uuid import UUID, uuid4
 
@@ -22,6 +23,7 @@ from wanger_academy_engine.ai_assistant import AIAssistant, AIAssistantError
 from wanger_academy_engine.citation_repositories import CitationRepository
 from wanger_academy_engine.citation_services import CitationService
 from wanger_academy_engine.claim_repositories import ClaimRepository
+from wanger_academy_engine.claim_services import ClaimService
 from wanger_academy_engine.distribution import DistributionError, DistributionStore
 from wanger_academy_engine.document_management import DocumentError, DocumentStore
 from wanger_academy_engine.economy import EconomyError, EconomyStore
@@ -34,6 +36,7 @@ from wanger_academy_engine.infrastructure import (
     InfrastructureError,
     JobQueue,
     PermissionDeniedError,
+    RateLimiter,
     ResourceGovernor,
     ResourceLimits,
     UnsafePathError,
@@ -41,6 +44,7 @@ from wanger_academy_engine.infrastructure import (
     configure_logging,
     open_file_store,
 )
+from wanger_academy_engine.job_runtime import EmbeddedWorkers, sidecar
 from wanger_academy_engine.models import DocumentaryProject, ProjectStatus, StageType
 from wanger_academy_engine.motion_graphics import (
     MotionTimelineError,
@@ -62,6 +66,9 @@ from wanger_academy_engine.narration_providers import (
 from wanger_academy_engine.narration_repositories import NarrationRepository
 from wanger_academy_engine.narration_services import NarrationService
 from wanger_academy_engine.planning_repositories import ContentPlanningRepository
+from wanger_academy_engine.planning_services import ContentPlanningService
+from wanger_academy_engine.production_studio import ProductionStudio
+from wanger_academy_engine.publishing_center import PublishingCenter
 from wanger_academy_engine.quality_services import EditorialQualityService
 from wanger_academy_engine.release_workspace import ReleaseWorkspace
 from wanger_academy_engine.rendering import (
@@ -73,19 +80,30 @@ from wanger_academy_engine.repositories import (
     ProjectRepository,
     ResearchSourceRepository,
 )
+from wanger_academy_engine.repurposing import DraftStore
 from wanger_academy_engine.research_intake_repositories import ResearchIntakeRepository
 from wanger_academy_engine.research_intake_services import ResearchIntakeService
+from wanger_academy_engine.script_generation_repositories import (
+    ScriptGenerationRepository,
+)
 from wanger_academy_engine.script_models import ScriptDraftStatus
 from wanger_academy_engine.script_repositories import ScriptDevelopmentRepository
 from wanger_academy_engine.script_services import ScriptDevelopmentService
+from wanger_academy_engine.secret_vault import SecretVault, VaultKeyStore
 from wanger_academy_engine.services import (
     ProjectNotFoundError,
     ProjectService,
     ResearchService,
 )
+from wanger_academy_engine.speech_providers import (
+    CompatibleSpeechProvider,
+    PiperProvider,
+    SpeechRouter,
+)
 from wanger_academy_engine.storage import default_database_path
 from wanger_academy_engine.team_management import TeamError, TeamStore
 from wanger_academy_engine.templates import TemplateError, TemplateStore
+from wanger_academy_engine.timeline_editor import TimelineStore
 from wanger_academy_engine.visual_generation import (
     ComfyUIProvider,
     VisualGenerationError,
@@ -98,6 +116,8 @@ from wanger_academy_engine.visual_generation import (
 from wanger_academy_engine.visual_models import RightsStatus, VisualAssetType
 from wanger_academy_engine.visual_repositories import VisualRepository
 from wanger_academy_engine.visual_services import VisualPlanningService
+from wanger_academy_engine.web_platform_routes import register_platform_routes
+from wanger_academy_engine.web_studio_routes import register_studio_routes
 from wanger_academy_engine.workflow import (
     TaskPriority,
     TaskStatus,
@@ -139,7 +159,7 @@ class APIKeyInput(BaseModel):
 class PlanRequestInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    plan_id: str = Field(pattern="^(pro|team)$")
+    plan_id: str = Field(pattern="^(student|professional|studio|enterprise)$")
 
 
 class ProcessingRecordInput(BaseModel):
@@ -474,6 +494,8 @@ class NarrationAudioGenerate(BaseModel):
     voice: str = Field(min_length=1, max_length=150)
     speed: float = Field(default=1.0, ge=0.75, le=1.25)
     tone: str = Field(default="neutral", pattern="^(neutral|warm|energetic)$")
+    pitch: int = Field(default=0, ge=-30, le=30)
+    pause_ms: int = Field(default=0, ge=0, le=3000)
     segment_id: UUID | None = None
 
 
@@ -542,7 +564,9 @@ class WorkflowStageUpdate(BaseModel):
 
 class AIProviderUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    provider_id: str = Field(pattern="^(local_rules|openai_compatible)$")
+    provider_id: str = Field(
+        pattern="^(local_rules|gemini|openai|local|openai_compatible)$"
+    )
     model_id: str = Field(min_length=1, max_length=128)
     base_url: str | None = Field(default=None, max_length=500)
 
@@ -550,6 +574,9 @@ class AIProviderUpdate(BaseModel):
 class AIKeyUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     api_key: str = Field(min_length=1, max_length=4096)
+    provider_id: str = Field(
+        default="openai_compatible", pattern="^(gemini|openai|openai_compatible)$"
+    )
 
 
 class AIAnalysisRequest(BaseModel):
@@ -672,14 +699,16 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     workflow = WorkflowService(WorkflowRepository(database_path))
     planning_repository = ContentPlanningRepository(database_path)
     citation_repository = CitationRepository(database_path)
+    claim_repository = ClaimRepository(database_path)
     citation_service = CitationService(
         citation_repository,
-        ClaimRepository(database_path),
+        claim_repository,
         ResearchSourceRepository(database_path),
     )
     script_service = ScriptDevelopmentService(
         ScriptDevelopmentRepository(database_path), planning_repository
     )
+    studio = ProductionStudio(database_path)
     visual_repository = VisualRepository(database_path)
     visual_service = VisualPlanningService(visual_repository)
     narration_service = NarrationService(NarrationRepository(database_path))
@@ -710,7 +739,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     ]
     team_store.ensure_personal_workspaces(identity.list_accounts(), legacy_projects)
     app.state.team_store = team_store
-    api_keys = APIKeyStore()
+    vault = SecretVault(sidecar(domain_database, "secrets"))
+    api_keys = VaultKeyStore(vault, APIKeyStore())
+    limiter = RateLimiter()
     runtime_database = domain_database.with_name(
         domain_database.name + ".runtime.sqlite3"
     )
@@ -737,6 +768,25 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     document_store = DocumentStore(
         domain_database.with_name(domain_database.name + ".documents.sqlite3"), files
     )
+    publishing_center = PublishingCenter(
+        sidecar(domain_database, "publishing"), vault, files
+    )
+    timeline_store = TimelineStore(sidecar(domain_database, "editor"))
+
+    def _render_finished(payload: dict, succeeded: bool) -> None:
+        if payload.get("workspace_id"):
+            publishing_center.notify(
+                payload["workspace_id"],
+                "render_ready" if succeeded else "render_failed",
+                "Your video is ready." if succeeded else "A video export stopped.",
+                "render",
+            )
+
+    app.state.vault = vault
+    app.state.publishing_center = publishing_center
+    app.state.workers = EmbeddedWorkers(
+        domain_database, publisher=publishing_center, notifier=_render_finished
+    )
     app.state.identity_store = identity
     app.state.file_store = files
     app.state.document_store = document_store
@@ -761,7 +811,20 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             "/api/auth/bootstrap",
             "/api/auth/bootstrap/status",
             "/api/auth/login",
+            "/api/auth/options",
+            "/api/auth/signup",
+            "/api/auth/reset",
+            # Verified by its single-use state and a browser-bound cookie.
+            "/api/publishing/oauth/callback",
         }
+        if (
+            request.method == "POST"
+            and path.startswith("/api/auth/")
+            and path != "/api/auth/logout"
+        ):
+            client = request.client.host if request.client else "unknown"
+            if not limiter.allow(f"auth:{client}", limit=60, window_seconds=60):
+                return Response(status_code=429, content="Too many attempts")
         invitation_accept = path.startswith("/api/team/invitations/") and path.endswith(
             "/accept"
         )
@@ -774,8 +837,13 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             if account is None:
                 return Response(status_code=401, content="Authentication required")
             is_read = request.method in {"GET", "HEAD", "OPTIONS"}
-            is_logout = path == "/api/auth/logout"
-            permission = "read" if is_read or is_logout else "write"
+            # Every member may manage their own session, password, and inbox.
+            is_personal = path in {
+                "/api/auth/logout",
+                "/api/auth/password",
+                "/api/notifications/read",
+            }
+            permission = "read" if is_read or is_personal else "write"
             try:
                 identity.authorize(account, permission)
             except PermissionDeniedError:
@@ -791,7 +859,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             if membership is None:
                 return Response(status_code=403, content="Workspace access denied")
             workspace_role = membership["role"]
-            if not is_read:
+            if not is_read and not is_personal:
                 is_approval = path.endswith("/approvals")
                 is_comment = "/comments" in path or path.endswith("/resolve")
                 is_team_admin = path.startswith("/api/team/")
@@ -799,9 +867,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                     return Response(
                         status_code=403, content="Workspace role is read-only"
                     )
-                if workspace_role == "reviewer" and not (
-                    is_approval or is_comment or path.startswith("/api/auth/logout")
-                ):
+                if workspace_role == "reviewer" and not (is_approval or is_comment):
                     return Response(
                         status_code=403,
                         content="Reviewer role cannot edit production content",
@@ -892,6 +958,27 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 type(exc).__name__,
             )
             raise
+
+    @app.middleware("http")
+    async def add_security_headers(request: Request, call_next):
+        result = await call_next(request)
+        headers = result.headers
+        headers.setdefault("X-Content-Type-Options", "nosniff")
+        headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+        headers.setdefault("Referrer-Policy", "same-origin")
+        headers.setdefault(
+            "Permissions-Policy", "camera=(), microphone=(), geolocation=()"
+        )
+        headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data: blob:; media-src 'self' blob:; "
+            "frame-src 'self' blob:; object-src 'none'; base-uri 'none'; "
+            "form-action 'self'; frame-ancestors 'self'",
+        )
+        if public_origin:
+            headers.setdefault("Strict-Transport-Security", "max-age=31536000")
+        return result
 
     @app.get("/api/health")
     def health():
@@ -1893,9 +1980,23 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         }
 
     @app.get("/api/research/sources")
-    def list_research_sources(query: str = "", limit: int = 50, offset: int = 0):
+    def list_research_sources(
+        request: Request, query: str = "", limit: int = 50, offset: int = 0
+    ):
         if not 1 <= limit <= 100 or offset < 0:
             raise HTTPException(status_code=422, detail="Invalid pagination")
+        visible = studio.visible_sources(
+            team_store.list_project_ids(request.state.workspace_id),
+            # Sources imported before projects existed belong to the operator.
+            include_unlinked=request.state.account["role"] in {"owner", "admin"},
+        )
+        found, position = [], 0
+        while len(found) < offset + limit:
+            page = research.search_sources(query, limit=100, offset=position)
+            found += [item for item in page if str(item.source_id) in visible]
+            position += 100
+            if len(page) < 100:
+                break
         return [
             {
                 "id": str(item.source_id),
@@ -1907,11 +2008,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 "url": item.url,
                 "language": item.language,
             }
-            for item in research.search_sources(
-                query,
-                limit=limit,
-                offset=offset,
-            )
+            for item in found[offset : offset + limit]
         ]
 
     # Product workspace APIs. These deliberately delegate all domain rules to
@@ -2611,14 +2708,31 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             ],
         }
 
+    def _speech(request: Request, project_id: UUID | None) -> SpeechRouter:
+        others = {}
+        if os.environ.get("WANGER_PIPER_VOICES"):
+            others["piper"] = PiperProvider()
+        if project_id is not None:
+            try:
+                details = ai_assistant.credentials(
+                    request.state.workspace_id, str(project_id)
+                )
+                if details["provider_id"] in {"openai", "openai_compatible"}:
+                    others["cloud"] = CompatibleSpeechProvider(
+                        "cloud", details["base_url"], details["api_key"]
+                    )
+            except (AIAssistantError, InfrastructureError):
+                pass
+        return SpeechRouter(app.state.tts_provider_factory(), others)
+
     @app.get("/api/narration/{track_id}/voices")
-    def list_narration_voices(track_id: UUID):
+    def list_narration_voices(track_id: UUID, request: Request):
         track = narration_service.get_track(track_id)
         if track is None:
             raise HTTPException(status_code=404, detail="Narration track not found")
         _project_or_404(track.project_id)
         try:
-            provider = app.state.tts_provider_factory()
+            provider = _speech(request, track.project_id)
             voices = provider.list_voices(track.language)
         except TTSUnavailableError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
@@ -2631,20 +2745,38 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         }
 
     @app.post("/api/narration/{track_id}/synthesize")
-    def synthesize_narration(track_id: UUID, payload: NarrationAudioGenerate):
+    def synthesize_narration(
+        track_id: UUID, payload: NarrationAudioGenerate, request: Request
+    ):
         track = narration_service.get_track(track_id)
         if track is None:
             raise HTTPException(status_code=404, detail="Narration track not found")
         _project_or_404(track.project_id)
+        reservation = None
+        if payload.voice.startswith("cloud:"):
+            characters = sum(
+                len(item.text)
+                for item in narration_service.list_segments(track_id)
+                if payload.segment_id in {None, item.segment_id}
+            )
+            try:
+                reservation = economy_store.reserve_ai_credits(
+                    request.state.workspace_id, max(1, characters)
+                )
+            except EconomyError as exc:
+                raise HTTPException(status_code=429, detail=str(exc)) from exc
         if not audio_governor.acquire():
+            if reservation:
+                economy_store.release_ai_credits(reservation)
             raise HTTPException(
                 status_code=429,
                 detail="Another narration synthesis is already running.",
             )
+        completed = False
         try:
             result = synthesize_narration_track(
                 narration=narration_service,
-                provider=app.state.tts_provider_factory(),
+                provider=_speech(request, track.project_id),
                 files=files,
                 visual_service=visual_service,
                 track_id=track_id,
@@ -2652,7 +2784,10 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 speed=payload.speed,
                 tone=payload.tone,
                 segment_id=payload.segment_id,
+                pitch=payload.pitch,
+                pause_ms=payload.pause_ms,
             )
+            completed = True
         except TTSUnavailableError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         except TTSSynthesisError as exc:
@@ -2667,6 +2802,12 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             ) from exc
         finally:
             audio_governor.release()
+            if reservation and completed:
+                economy_store.settle_ai_credits(
+                    reservation, actual_tokens=max(1, characters)
+                )
+            elif reservation:
+                economy_store.release_ai_credits(reservation)
         return result
 
     @app.get("/api/narration/{track_id}/audio/{asset_id}")
@@ -3306,6 +3447,8 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                     "timeout_seconds": 3600,
                     "threads": 2,
                     "economy_reservation_id": render_reservation,
+                    "workspace_id": request.state.workspace_id,
+                    "project_id": project_id,
                 },
                 priority=payload.priority,
                 idempotency_key=payload.idempotency_key,
@@ -3336,14 +3479,16 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         if identifier not in team_store.render_job_ids(request.state.workspace_id):
             raise HTTPException(status_code=404, detail="Render job not found")
         reservation = job_queue.get_payload(identifier).get("economy_reservation_id")
-        if not job_queue.cancel(identifier, queue_name="render"):
+        outcome = job_queue.request_cancel(identifier, queue_name="render")
+        if outcome is None:
             raise HTTPException(
                 status_code=409,
-                detail="Only jobs waiting in the queue can be cancelled",
+                detail="Only waiting or running jobs can be cancelled",
             )
-        if reservation:
+        # The worker releases the reservation itself when it stops a running job.
+        if reservation and outcome == "cancelled":
             economy_store.release_render_minutes(reservation)
-        return {"job_id": identifier, "status": "cancelled"}
+        return {"job_id": identifier, "status": outcome}
 
     @app.get("/api/projects/{project_id}/releases")
     def list_releases(project_id: UUID):
@@ -3650,9 +3795,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     def ai_key(project_id: str, payload: AIKeyUpdate, request: Request):
         try:
             request.app.state.ai_assistant.set_api_key(
-                request.state.workspace_id, payload.api_key
+                request.state.workspace_id, payload.api_key, payload.provider_id
             )
-        except (AIAssistantError, InfrastructureError) as exc:
+        except (AIAssistantError, InfrastructureError, ValueError) as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         return Response(status_code=204)
 
@@ -3763,6 +3908,45 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Project memory not found")
         return {"deleted": True}
 
+    ctx = SimpleNamespace(
+        database=domain_database,
+        public_origin=public_origin,
+        project_or_404=_project_or_404,
+        team_require=_team_require,
+        issue_session=_issue_session,
+        speech=_speech,
+        worker_running=lambda: app.state.workers.running,
+        studio=studio,
+        research=research,
+        claims=ClaimService(claim_repository),
+        claim_repository=claim_repository,
+        planning=ContentPlanningService(
+            planning_repository, ProjectRepository(database_path)
+        ),
+        planning_repository=planning_repository,
+        scripts=script_service,
+        generations=ScriptGenerationRepository(database_path),
+        citations=citation_service,
+        citation_repository=citation_repository,
+        visuals=visual_service,
+        visual_repository=visual_repository,
+        narration=narration_service,
+        files=files,
+        economy=economy_store,
+        team_store=team_store,
+        identity=identity,
+        ai=ai_assistant,
+        usage=usage_ledger,
+        jobs=job_queue,
+        limiter=limiter,
+        vault=vault,
+        publishing=publishing_center,
+        timelines=timeline_store,
+        drafts=DraftStore(timeline_store),
+    )
+    register_studio_routes(app, ctx)
+    register_platform_routes(app, ctx)
+
     static_dir = Path(__file__).with_name("web_static")
     app.mount("/static", StaticFiles(directory=static_dir), name="static")
 
@@ -3774,7 +3958,12 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
 
 
 def run_web_server(
-    *, host: str, port: int, database_path: str | Path | None = None
+    *,
+    host: str,
+    port: int,
+    database_path: str | Path | None = None,
+    worker: bool = True,
+    open_browser: bool = False,
 ) -> int:
     """Start the optional local web server; remote binding is blocked."""
     if host not in {"127.0.0.1", "localhost", "::1"}:
@@ -3790,5 +3979,21 @@ def run_web_server(
         raise ValueError("port must be between 1 and 65535")
     import uvicorn
 
-    uvicorn.run(create_app(database_path), host=host, port=port, log_level="info")
+    if not os.environ.get("WANGER_PUBLIC_ORIGIN"):
+        # Someone running their own private copy should not meet hosted-tier limits.
+        os.environ.setdefault("WANGER_DEFAULT_PLAN", "studio")
+    app = create_app(database_path)
+    if worker:
+        app.state.workers.start()
+    if open_browser:
+        import threading
+        import webbrowser
+
+        timer = threading.Timer(1.5, webbrowser.open, [f"http://{host}:{port}/"])
+        timer.daemon = True
+        timer.start()
+    try:
+        uvicorn.run(app, host=host, port=port, log_level="info")
+    finally:
+        app.state.workers.stop()
     return 0
