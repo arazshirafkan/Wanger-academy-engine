@@ -1,7 +1,7 @@
 # Wanger Academy Engine: Current Architecture and Capability Baseline
 
 **Baseline date:** 2026-12-25  
-**Default branch baseline:** `main` after Phases 0–24; section 13 describes work that still needs review and merge  
+**Default branch baseline:** `main` after Phases 0–24 and the Phase 14 completion in PR #68  
 **Current database schema:** v21  
 **Runtime:** Python 3.11+, SQLite, `pypdf`, `python-docx`, `tzdata`, and optional local eSpeak NG executable for TTS
 
@@ -264,7 +264,7 @@ graphics, the editing studio, team workspaces, templates, advanced AI,
 multi-platform distribution, and product economics. Their contracts are linked
 from the [roadmap](../ROADMAP.md).
 
-The Phase 14 completion work closes the remaining web-workspace gaps:
+The Phase 14 completion work (PR #68) closes the remaining web-workspace gaps:
 
 - `release_workspace.py` builds and verifies project-scoped YouTube packages in
   managed storage; the web workspace also shows local upload state.

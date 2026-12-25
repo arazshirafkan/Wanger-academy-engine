@@ -437,8 +437,7 @@ certification. See [Phase 13 architecture](architecture/phase-13-infrastructure.
 ## Phase 14: Complete Web Workspace Integration
 
 **Status: core merged to `main` via PR #56; the release, analytics, and
-cancellation workstreams are implemented on a completion branch pending review
-and merge.**
+cancellation workstreams completed via PR #68.**
 
 Phase 12.5 delivered the initial bilingual web foundation: dashboard, project lifecycle, workflow views, research-source listing, and the optional local web server. It did not complete script editing, storyboard/media workflows, rendered-video preview, release/publishing management, or reports/analytics screens. Phase 13 added account/session security, workspace roles, managed-file primitives, backup/restore, a durable single-host job queue and render worker, resource controls, logging, provider key management, usage budgets, and guarded remote binding.
 
