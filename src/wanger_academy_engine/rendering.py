@@ -7,12 +7,17 @@ import json
 import os
 import shutil
 import sqlite3
-import subprocess
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Protocol
 from uuid import UUID, uuid4
 
+from wanger_academy_engine.media_process import (
+    MediaProcessCancelled,
+    MediaProcessError,
+    run_ffmpeg,
+)
 from wanger_academy_engine.motion_graphics import (
     MotionTimelineError,
     validate_motion_timeline,
@@ -691,6 +696,8 @@ def execute_render_manifest(
     timeout_seconds: int = 3600,
     threads: int = 2,
     media_store: ManagedMediaStore | None = None,
+    on_progress: Callable[[int], None] | None = None,
+    should_cancel: Callable[[], bool] | None = None,
 ) -> Path:
     """Execute a verified manifest with a local FFmpeg binary and bounded resources.
 
@@ -705,6 +712,8 @@ def execute_render_manifest(
             threads=threads,
             media_store=media_store,
             plaintext_directory=Path(directory),
+            on_progress=on_progress,
+            should_cancel=should_cancel,
         )
 
 
@@ -716,6 +725,8 @@ def _execute_render_manifest(
     threads: int,
     media_store: ManagedMediaStore | None,
     plaintext_directory: Path,
+    on_progress: Callable[[int], None] | None = None,
+    should_cancel: Callable[[], bool] | None = None,
 ) -> Path:
     if type(timeout_seconds) is not int or not 1 <= timeout_seconds <= 86_400:
         raise RenderExecutionError("timeout must be between 1 and 86400 seconds")
@@ -739,7 +750,6 @@ def _execute_render_manifest(
         raise RenderExecutionError("manifest must contain at least one scene")
     input_args: list[str] = []
     filters: list[str] = []
-    overlap_total_ms = 0
     motion_scenes = (
         manifest.get("motion_timeline", {}).get("scenes")
         if manifest.get("motion_timeline")
@@ -755,7 +765,14 @@ def _execute_render_manifest(
     for index, scene in enumerate(scenes):
         asset = scene["asset"]
         source = _prepare_input(asset, "scene media", media_store, plaintext_directory)
-        duration_ms = scene["duration_ms"]
+        # The outgoing clip keeps playing underneath the next transition. This keeps
+        # every scene start, and therefore the picture, aligned with the narration.
+        tail_ms = (
+            motion_scenes[index + 1]["transition_ms"]
+            if motion_scenes and index + 1 < len(scenes)
+            else 0
+        )
+        duration_ms = scene["duration_ms"] + tail_ms
         duration_seconds = duration_ms / 1000
         frame_count = max(1, round(duration_ms * fps / 1000))
         if asset["asset_type"] in ("video", "animation"):
@@ -852,7 +869,6 @@ def _execute_render_manifest(
         filters.append(chain)
 
     composed_label = "v0"
-    composed_duration_ms = scenes[0]["duration_ms"]
     for index in range(1, len(scenes)):
         motion = (
             motion_scenes[index]
@@ -868,25 +884,14 @@ def _execute_render_manifest(
             )
         else:
             transition_seconds = transition_ms / 1000
-            offset_seconds = (composed_duration_ms - transition_ms) / 1000
+            offset_seconds = scenes[index]["start_ms"] / 1000
             filters.append(
                 f"[{composed_label}][v{index}]"
                 f"xfade=transition={transition}:duration={transition_seconds:.3f}:"
                 f"offset={offset_seconds:.3f}[{next_label}]"
             )
-            overlap_total_ms += transition_ms
-            composed_duration_ms -= transition_ms
-        composed_duration_ms += scenes[index]["duration_ms"]
         composed_label = next_label
-    if overlap_total_ms:
-        filters.append(
-            f"[{composed_label}]tpad=stop_mode=clone:"
-            f"stop_duration={overlap_total_ms / 1000:.3f},"
-            f"trim=duration={manifest['duration_ms'] / 1000:.3f},"
-            "setpts=PTS-STARTPTS[vout]"
-        )
-    else:
-        filters.append(f"[{composed_label}]null[vout]")
+    filters.append(f"[{composed_label}]null[vout]")
 
     audio = manifest["narration_audio"]
     audio_path = _prepare_input(
@@ -978,25 +983,17 @@ def _execute_render_manifest(
             command.extend(["-map", f"{subtitle_index}:s:0", "-c:s", "mov_text"])
         command.append(str(temporary_output))
         try:
-            result = subprocess.run(
+            run_ffmpeg(
                 command,
-                capture_output=True,
-                text=True,
-                timeout=timeout_seconds,
-                check=False,
-                shell=False,
+                duration_ms=manifest["duration_ms"],
+                timeout_seconds=timeout_seconds,
+                on_progress=on_progress,
+                should_cancel=should_cancel,
             )
-        except subprocess.TimeoutExpired as exc:
-            raise RenderExecutionError(
-                f"FFmpeg exceeded the {timeout_seconds}-second timeout"
-            ) from exc
-        except OSError as exc:
-            raise RenderExecutionError(f"could not start FFmpeg: {exc}") from exc
-        if result.returncode != 0:
-            detail = (result.stderr or result.stdout or "no diagnostic output").strip()
-            raise RenderExecutionError(
-                f"FFmpeg failed with exit code {result.returncode}: {detail[-4000:]}"
-            )
+        except MediaProcessCancelled:
+            raise
+        except MediaProcessError as exc:
+            raise RenderExecutionError(str(exc)) from exc
         if not temporary_output.is_file() or temporary_output.stat().st_size == 0:
             raise RenderExecutionError(
                 "FFmpeg reported success but produced no video file"

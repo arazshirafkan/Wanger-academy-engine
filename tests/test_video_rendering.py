@@ -3,7 +3,6 @@
 import hashlib
 import json
 from pathlib import Path
-from types import SimpleNamespace
 from uuid import UUID
 
 import pytest
@@ -287,13 +286,12 @@ def test_manifest_save_is_no_replace_and_execution_uses_safe_subprocess(
         captured["command"] = command
         captured["kwargs"] = kwargs
         Path(command[-1]).write_bytes(b"rendered mp4")
-        return SimpleNamespace(returncode=0, stdout="", stderr="")
 
-    monkeypatch.setattr("wanger_academy_engine.rendering.subprocess.run", fake_run)
+    monkeypatch.setattr("wanger_academy_engine.rendering.run_ffmpeg", fake_run)
     result = execute_render_manifest(manifest_path, threads=3)
     assert result.read_bytes() == b"rendered mp4"
-    assert captured["kwargs"]["shell"] is False
-    assert captured["kwargs"]["timeout"] == 3600
+    assert "shell" not in captured["kwargs"]
+    assert captured["kwargs"]["timeout_seconds"] == 3600
     assert "-y" in captured["command"]
     assert captured["command"][-1] != manifest["output_path"]
     assert "-filter_complex" in captured["command"]
@@ -444,9 +442,8 @@ def test_motion_timeline_renders_camera_transitions_construction_and_ducked_musi
         captured["command"] = command
         captured["kwargs"] = kwargs
         Path(command[-1]).write_bytes(b"motion rendered mp4")
-        return SimpleNamespace(returncode=0, stdout="", stderr="")
 
-    monkeypatch.setattr("wanger_academy_engine.rendering.subprocess.run", fake_run)
+    monkeypatch.setattr("wanger_academy_engine.rendering.run_ffmpeg", fake_run)
     result = execute_render_manifest(manifest_path)
     graph = captured["command"][captured["command"].index("-filter_complex") + 1]
     assert result.read_bytes() == b"motion rendered mp4"
@@ -455,7 +452,7 @@ def test_motion_timeline_renders_camera_transitions_construction_and_ducked_musi
     assert "drawbox=" in graph
     assert "sidechaincompress" in graph
     assert "amix=inputs=2" in graph
-    assert captured["kwargs"]["shell"] is False
+    assert "shell" not in captured["kwargs"]
 
 
 def test_web_motion_timeline_is_project_scoped_and_embedded_in_render_manifest(

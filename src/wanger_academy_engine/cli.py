@@ -15,17 +15,12 @@ from wanger_academy_engine.citation_cli import (
     handle_document_command,
 )
 from wanger_academy_engine.claim_cli import add_claim_parser, handle_claim_command
-from wanger_academy_engine.economy import EconomyStore
 from wanger_academy_engine.infrastructure import (
     APIKeyStore,
     DatabaseBackup,
     InfrastructureError,
     JobQueue,
-    JobWorker,
-    ResourceGovernor,
-    ResourceLimits,
     UsageLedger,
-    open_file_store,
 )
 from wanger_academy_engine.models import ProjectStatus, SourceRelevance, SourceType
 from wanger_academy_engine.narration_cli import (
@@ -112,6 +107,14 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     web_parser.add_argument("--host", default="127.0.0.1")
     web_parser.add_argument("--port", type=int, default=8765)
+    web_parser.add_argument(
+        "--no-worker",
+        action="store_true",
+        help="do not render or publish inside this process",
+    )
+    web_parser.add_argument(
+        "--open-browser", action="store_true", help="open the interface when ready"
+    )
 
     infra_parser = top_level_commands.add_parser(
         "infra", help="manage backups and background workers"
@@ -497,52 +500,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"Render job queued: {job_id}")
             return 0
         if parsed_arguments.infra_command == "worker":
-            from wanger_academy_engine.rendering import execute_render_manifest
+            from wanger_academy_engine.job_runtime import build_media_worker
 
-            governor = ResourceGovernor(ResourceLimits(max_parallel_jobs=1))
-            media_store = open_file_store(database)
-            economy_store = EconomyStore(
-                database.with_name(database.name + ".economy.sqlite3")
-            )
-
-            def render_handler(payload):
-                manifest_path = Path(payload["manifest_path"])
-                governor.validate_input(manifest_path)
-                timeout = payload.get("timeout_seconds", 3600)
-                governor.validate_duration(timeout)
-                if not governor.acquire():
-                    raise RuntimeError("render worker resource slot is unavailable")
-                try:
-                    output = execute_render_manifest(
-                        manifest_path,
-                        timeout_seconds=timeout,
-                        threads=payload.get("threads", 2),
-                        media_store=media_store,
-                    )
-                    try:
-                        governor.validate_output(output.stat().st_size)
-                    except ValueError:
-                        output.unlink(missing_ok=True)
-                        raise
-                finally:
-                    governor.release()
-
-            def settle_render_quota(payload):
-                reservation_id = payload.get("economy_reservation_id")
-                if reservation_id:
-                    economy_store.complete_render_minutes(reservation_id)
-
-            def release_render_quota(payload):
-                reservation_id = payload.get("economy_reservation_id")
-                if reservation_id:
-                    economy_store.release_render_minutes(reservation_id)
-
-            worker = JobWorker(
-                queue,
-                {"render": render_handler},
-                on_success=settle_render_quota,
-                on_terminal_failure=release_render_quota,
-            )
+            worker = build_media_worker(database)
             if parsed_arguments.once:
                 message = (
                     "Processed a job."
@@ -569,6 +529,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             host=parsed_arguments.host,
             port=parsed_arguments.port,
             database_path=parsed_arguments.database,
+            worker=not parsed_arguments.no_worker,
+            open_browser=parsed_arguments.open_browser,
         )
     if (
         parsed_arguments.command == "research"
