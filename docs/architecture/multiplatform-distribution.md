@@ -1,5 +1,8 @@
 # Multi-platform Distribution
 
+> Direct publishing to connected accounts is handled by the publishing center; see
+> [Production platform](production-platform.md). This page covers versioned export bundles.
+
 ## Scope
 
 The distribution catalogue is workspace- and project-scoped. It separates a
