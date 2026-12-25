@@ -710,13 +710,6 @@ class DatabaseBackup:
                     if stale_sidecar.name not in restored_names:
                         stale_sidecar.unlink(missing_ok=True)
                 for staged_file, destination in staged:
-                    # A leftover write-ahead log belongs to the replaced database,
-                    # whose state is already in the safety bundle. SQLite would
-                    # otherwise replay it into the restored database.
-                    for log_suffix in ("-wal", "-shm"):
-                        destination.with_name(destination.name + log_suffix).unlink(
-                            missing_ok=True
-                        )
                     os.replace(staged_file, destination)
         return {
             "path": str(target),

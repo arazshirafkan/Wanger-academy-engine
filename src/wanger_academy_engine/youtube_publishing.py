@@ -173,7 +173,7 @@ class UploadStateStore:
     def reserve(
         self, digest: str, package: Path, visibility: str, scheduled_at: str | None
     ) -> UploadState:
-        with self._connect() as db:
+        with self._session() as db:
             db.execute(
                 """INSERT OR IGNORE INTO youtube_uploads
                 (
@@ -215,7 +215,7 @@ class UploadStateStore:
             "needs_reconciliation",
         }:
             raise PublishingError("invalid upload state")
-        with self._connect() as db:
+        with self._session() as db:
             db.execute(
                 """UPDATE youtube_uploads SET status=?,
                 bytes_uploaded=COALESCE(?,bytes_uploaded),
