@@ -408,6 +408,46 @@ def test_new_routes_respect_projects_roles_and_workspaces(client, monkeypatch):
     call(outsider, "GET", "/api/admin/backup", status=403)
 
 
+def test_script_citations_references_and_revisions(client):
+    bootstrap(client)
+    project = new_project(client)
+    script = approved_script(client, project)
+    document = call(client, "GET", f"/api/documents/{script['document_id']}")
+    base = f"/api/projects/{project}"
+    claim = call(client, "GET", base + "/research")["claims"][0]["id"]
+    section = document["sections"][0]
+    citation = {"claim_id": claim, "locator": "p. 12"}
+    url = f"/api/sections/{section['id']}/citations"
+    document_url = f"/api/documents/{script['document_id']}"
+    call(client, "POST", url, citation, status=201)
+    cited = call(client, "GET", document_url)["sections"][0]["citations"]
+    added = next(item for item in cited if item["locator"] == "p. 12")
+    call(client, "DELETE", f"{url}/{added['id']}", status=204)
+    left = call(client, "GET", document_url)["sections"][0]["citations"]
+    assert left == section["citations"]
+    references = call(client, "GET", document_url + "/references")
+    assert references["sources"][0]["title"] == "Bridge Engineering Handbook"
+    revisions = f"/api/documents/{script['document_id']}/revisions"
+    first = call(client, "POST", revisions, {"change_note": "one"})
+    second = call(client, "POST", revisions, {"change_note": "two"})
+    shown = call(client, "GET", f"/api/revisions/{second['id']}")
+    assert (
+        shown["number"]
+        == call(client, "GET", f"/api/revisions/{first['id']}")["number"] + 1
+    )
+    assert [item["title"] for item in shown["sections"]] == [
+        item["title"] for item in document["sections"]
+    ]
+    missing = "00000000-0000-4000-8000-000000000000"
+    call(client, "GET", f"/api/revisions/{missing}", status=404)
+    approve_script(client, project, script)
+    # Any change to an approved script sends it back to draft for a new review.
+    call(client, "POST", url, citation, status=201)
+    assert call(client, "GET", f"/api/projects/{project}/scripts")[0]["status"] == (
+        "draft"
+    )
+
+
 def test_accounts_recovery_plans_and_system_pages(client):
     bootstrap(client)
     assert call(client, "GET", "/api/auth/options") == {"signup": False}

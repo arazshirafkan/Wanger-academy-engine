@@ -18,6 +18,7 @@ from wanger_academy_engine.claim_cli import add_claim_parser, handle_claim_comma
 from wanger_academy_engine.infrastructure import (
     APIKeyStore,
     DatabaseBackup,
+    IdentityStore,
     InfrastructureError,
     JobQueue,
     UsageLedger,
@@ -150,6 +151,12 @@ def _build_parser() -> argparse.ArgumentParser:
             "required when the target database exists; preserves its pre-restore state"
         ),
     )
+    recover_parser = infra_commands.add_parser(
+        "recover-account",
+        help="print a one-hour link that sets a new web password",
+    )
+    recover_parser.add_argument("email")
+    recover_parser.add_argument("--origin", default="http://127.0.0.1:8765")
     enqueue_parser = infra_commands.add_parser(
         "render-enqueue", help="queue a verified render manifest"
     )
@@ -402,6 +409,19 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"Backup created: {result['path']}")
             print(f"SHA-256: {result['sha256']}")
             return 0
+        if parsed_arguments.infra_command == "recover-account":
+            identity = IdentityStore(
+                database.with_name(database.name + ".identity.sqlite3")
+            )
+            email = parsed_arguments.email.strip().casefold()
+            for account in identity.list_accounts():
+                if account["email"].casefold() == email:
+                    token = identity.create_reset_token(account["user_id"])
+                    print(f"{parsed_arguments.origin.rstrip('/')}/?reset={token}")
+                    print("The link works once and expires in one hour.")
+                    return 0
+            print("No account uses this email.")
+            return 1
         if parsed_arguments.infra_command == "backup-bundle":
             result = DatabaseBackup.backup_bundle(
                 database, parsed_arguments.destination

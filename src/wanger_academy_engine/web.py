@@ -673,6 +673,20 @@ def _project_json(
     }
 
 
+def _manifest_asset_ids(value) -> set[str]:
+    """Collect every media asset that a render manifest refers to."""
+    if isinstance(value, dict):
+        found = {
+            str(item)
+            for key, item in value.items()
+            if key.endswith("asset_id") and item
+        }
+        return found.union(*map(_manifest_asset_ids, value.values()))
+    if isinstance(value, (list, tuple)):
+        return set().union(*map(_manifest_asset_ids, value))
+    return set()
+
+
 def create_app(database_path: str | Path | None = None) -> FastAPI:
     """Create an app instance; isolated database paths make tests deterministic."""
     app = FastAPI(title="Wanger Academy", docs_url=None, redoc_url=None)
@@ -2788,6 +2802,11 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 pause_ms=payload.pause_ms,
             )
             completed = True
+            studio.save_asset_details(
+                UUID(result["asset_id"]),
+                mime_type="audio/wav",
+                duration_ms=result["duration_ms"],
+            )
         except TTSUnavailableError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         except TTSSynthesisError as exc:
@@ -3173,6 +3192,12 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 motion_timeline=motion_timeline,
                 media_store=files,
             )
+            expired = studio.expired_assets(sorted(_manifest_asset_ids(manifest)))
+            if expired:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Usage rights expired for: " + ", ".join(expired[:5]),
+                )
             save_render_manifest(manifest, manifest_path)
             if os.name == "posix":
                 os.chmod(manifest_path, 0o600)
@@ -3918,6 +3943,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         worker_running=lambda: app.state.workers.running,
         studio=studio,
         research=research,
+        research_intake=research_intake,
         claims=ClaimService(claim_repository),
         claim_repository=claim_repository,
         planning=ContentPlanningService(

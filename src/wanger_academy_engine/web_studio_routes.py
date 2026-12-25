@@ -48,6 +48,16 @@ class SourceInput(_Input):
     rationale: str | None = Field(default=None, max_length=2000)
 
 
+class DOIInput(_Input):
+    doi: str = Field(min_length=3, max_length=300)
+
+
+class CitationInput(_Input):
+    claim_id: UUID
+    locator: str = Field(default="", max_length=300)
+    note: str | None = Field(default=None, max_length=1000)
+
+
 class ClaimInput(_Input):
     statement: str = Field(min_length=1, max_length=4000)
     context: str | None = Field(default=None, max_length=4000)
@@ -198,6 +208,21 @@ def register_studio_routes(app: FastAPI, ctx: SimpleNamespace) -> None:
         if payload.reliability != "unrated" and not (payload.rationale or "").strip():
             raise StudioError("Explain why this source has that reliability rating.")
         return _guard(action)
+
+    @app.post("/api/projects/{project_id}/research/doi", status_code=201)
+    def import_doi(project_id: UUID, payload: DOIInput):
+        """Fetch public metadata for a DOI and add it to this project."""
+        ctx.project_or_404(project_id)
+        try:
+            intake = ctx.research_intake.import_doi(payload.doi)
+        except (LookupError, TypeError, ValueError, RuntimeError) as exc:
+            raise HTTPException(422, str(exc)) from exc
+        _guard(
+            lambda: ctx.research.attach_source(
+                project_id, intake.source_id, relevance=SourceRelevance.SUPPORTING
+            )
+        )
+        return {"id": str(intake.source_id), "provider": intake.provider}
 
     @app.patch("/api/projects/{project_id}/research/sources/{source_id}")
     def edit_source(
@@ -456,6 +481,98 @@ def register_studio_routes(app: FastAPI, ctx: SimpleNamespace) -> None:
     def unlink_claim(plan_id: UUID, chapter_id: UUID, claim_id: UUID):
         studio.unlink_claim(plan_id, chapter_id, claim_id)
         return Response(status_code=204)
+
+    # Citations ----------------------------------------------------------------
+
+    def _section_project(section_id: UUID) -> UUID:
+        section = ctx.citation_repository.get_section(section_id)
+        if section is None:
+            raise HTTPException(404, "Section not found")
+        return ctx.citations.get_document(section.document_id).project_id
+
+    @app.post("/api/sections/{section_id}/citations", status_code=201)
+    def cite_claim(section_id: UUID, payload: CitationInput):
+        studio.require_claim(_section_project(section_id), payload.claim_id)
+        used = ctx.citations.list_citations(section_id)
+        item = _guard(
+            lambda: ctx.citations.attach(
+                section_id,
+                payload.claim_id,
+                locator=payload.locator,
+                note=payload.note or None,
+                position=max((c.position for c in used), default=-1) + 1,
+            )
+        )
+        return {"id": str(item.citation_id)}
+
+    @app.delete("/api/sections/{section_id}/citations/{citation_id}", status_code=204)
+    def remove_citation(section_id: UUID, citation_id: UUID):
+        used = {c.citation_id for c in ctx.citations.list_citations(section_id)}
+        if citation_id not in used:
+            raise HTTPException(404, "Citation not found")
+        _guard(lambda: ctx.citations.detach(citation_id))
+        return Response(status_code=204)
+
+    @app.get("/api/documents/{document_id}/references")
+    def document_references(document_id: UUID):
+        """List cited sources and integrity findings for one script."""
+        sources = ctx.citations.bibliography(document_id)
+        if sources is None:
+            raise HTTPException(404, "Document not found")
+        return {
+            "sources": [
+                {
+                    "id": str(item.source_id),
+                    "title": item.title,
+                    "authors": list(item.authors),
+                    "publisher": item.publisher,
+                    "doi": item.doi,
+                    "url": item.url,
+                }
+                for item in sources
+            ],
+            "findings": [
+                {"code": f.code, "severity": f.severity, "message": f.message}
+                for f in ctx.citations.validate(document_id)
+            ],
+        }
+
+    @app.get("/api/revisions/{revision_id}")
+    def read_revision(revision_id: UUID):
+        """Return one immutable script revision and what changed before it."""
+        revision = ctx.citations.get_revision(revision_id)
+        if revision is None:
+            raise HTTPException(404, "Revision not found")
+        previous = next(
+            (
+                item
+                for item in ctx.citations.list_revisions(revision.document_id)
+                if item.revision_number == revision.revision_number - 1
+            ),
+            None,
+        )
+        return {
+            "id": str(revision_id),
+            "number": revision.revision_number,
+            "title": revision.title,
+            "language": revision.language,
+            "sections": [
+                {"key": s.section_key, "title": s.title, "body": s.body}
+                for s in revision.sections
+            ],
+            "changes": [
+                {
+                    "kind": change.entity,
+                    "change": change.action,
+                    "section": change.section_key,
+                }
+                for change in (
+                    ctx.citations.compare_revisions(previous.revision_id, revision_id)
+                    if previous
+                    else ()
+                )
+            ],
+        }
 
     # Media --------------------------------------------------------------------
 

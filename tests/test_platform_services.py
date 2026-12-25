@@ -381,3 +381,17 @@ def test_text_drafts_quote_the_script_and_escape_markup():
     page = markdown_to_html("# Title\n\n<script>alert(1)</script>\n\n- one\n- two")
     assert "<h1>Title</h1>" in page and "<li>one</li>" in page
     assert "<script>" not in page
+
+
+def test_recover_account_command_prints_a_working_link(tmp_path, capsys):
+    from wanger_academy_engine.cli import main
+
+    database = tmp_path / "w.db"
+    identity = IdentityStore(tmp_path / "w.db.identity.sqlite3")
+    identity.create_account("owner@example.com", PASSWORD)
+    base = ["--database", str(database), "infra", "recover-account"]
+    assert main([*base, "nobody@example.com"]) == 1
+    assert main([*base, "Owner@Example.com"]) == 0
+    token = capsys.readouterr().out.split("?reset=")[1].split()[0]
+    identity.reset_password(token, "a brand new password")
+    assert identity.authenticate("owner@example.com", "a brand new password")
