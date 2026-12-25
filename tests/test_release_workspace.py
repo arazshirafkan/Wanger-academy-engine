@@ -139,9 +139,8 @@ def test_managed_media_is_readable_by_ffmpeg_and_plaintext_is_removed(
         assert inputs[0].read_bytes() == _png()
         assert inputs[1].read_bytes().startswith(b"RIFF")
         Path(command[-1]).write_bytes(b"video")
-        return type("Result", (), {"returncode": 0, "stdout": "", "stderr": ""})()
 
-    monkeypatch.setattr("wanger_academy_engine.rendering.subprocess.run", fake_run)
+    monkeypatch.setattr("wanger_academy_engine.rendering.run_ffmpeg", fake_run)
     execute_render_manifest(path, media_store=production[4])
     root = production[4].root
     for item in inputs[:2]:
