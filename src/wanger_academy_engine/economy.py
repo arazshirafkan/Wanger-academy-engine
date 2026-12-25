@@ -9,11 +9,15 @@ from __future__ import annotations
 
 import math
 import os
+import re
 import sqlite3
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Protocol
 from uuid import uuid4
 
+# Limits are product defaults, not prices. Prices stay unset until the owner
+# decides them; ``None`` is shown to users as "not announced".
 PLANS = {
     "free": {
         "name": "Free",
@@ -21,32 +25,116 @@ PLANS = {
         "max_projects": 3,
         "max_members": 3,
         "monthly_render_minutes": 60,
+        "storage_mb": 2_048,
+        "max_publishing_accounts": 2,
+        "max_render_height": 1080,
         "price_minor": None,
-        "features": ["Core project workflow", "Basic exports", "100 AI credits/month"],
+        "entitlements": ("core_workflow", "publishing"),
+        "features": ["Core project workflow", "Full HD exports", "100 AI credits"],
     },
-    "pro": {
+    "student": {
+        "name": "Student",
+        "monthly_ai_credits": 400,
+        "max_projects": 10,
+        "max_members": 3,
+        "monthly_render_minutes": 180,
+        "storage_mb": 10_240,
+        "max_publishing_accounts": 4,
+        "max_render_height": 1080,
+        "price_minor": None,
+        "entitlements": ("core_workflow", "publishing", "repurposing"),
+        "features": ["10 projects", "180 render minutes", "Content repurposing"],
+    },
+    "professional": {
         "name": "Professional",
         "monthly_ai_credits": 1000,
         "max_projects": 25,
         "max_members": 5,
         "monthly_render_minutes": 600,
+        "storage_mb": 51_200,
+        "max_publishing_accounts": 10,
+        "max_render_height": 2160,
         "price_minor": None,
-        "features": [
-            "Advanced AI allowance",
-            "25 projects",
-            "600 render minutes/month",
-        ],
+        "entitlements": ("core_workflow", "publishing", "repurposing", "render_4k"),
+        "features": ["25 projects", "600 render minutes", "4K exports"],
     },
-    "team": {
-        "name": "Team",
+    "studio": {
+        "name": "Studio",
         "monthly_ai_credits": 5000,
         "max_projects": 100,
         "max_members": 10,
         "monthly_render_minutes": 3000,
+        "storage_mb": 204_800,
+        "max_publishing_accounts": 30,
+        "max_render_height": 2160,
         "price_minor": None,
-        "features": ["Shared workspace", "Up to 10 members", "5,000 AI credits/month"],
+        "entitlements": ("core_workflow", "publishing", "repurposing", "render_4k"),
+        "features": ["Shared workspace", "Up to 10 members", "5,000 AI credits"],
+    },
+    "enterprise": {
+        "name": "Enterprise",
+        "monthly_ai_credits": 50_000,
+        "max_projects": 1000,
+        "max_members": 200,
+        "monthly_render_minutes": 30_000,
+        "storage_mb": 2_048_000,
+        "max_publishing_accounts": 200,
+        "max_render_height": 2160,
+        "price_minor": None,
+        "entitlements": ("core_workflow", "publishing", "repurposing", "render_4k"),
+        "features": ["Up to 200 members", "Highest quotas", "Assigned by operator"],
     },
 }
+_LIMIT_KEYS = (
+    "monthly_ai_credits",
+    "max_projects",
+    "max_members",
+    "monthly_render_minutes",
+    "storage_mb",
+    "max_publishing_accounts",
+    "max_render_height",
+)
+# Plan IDs used before the five-tier catalogue; stored rows are migrated once.
+LEGACY_PLAN_IDS = {"pro": "professional", "team": "studio"}
+
+
+def canonical_plan_id(plan_id: str) -> str:
+    return LEGACY_PLAN_IDS.get(plan_id, plan_id)
+
+
+def default_plan_id() -> str:
+    """Plan for new workspaces; the operator may choose it for the installation."""
+    configured = canonical_plan_id(os.environ.get("WANGER_DEFAULT_PLAN", "free"))
+    return configured if configured in PLANS else "free"
+
+
+class PaymentProvider(Protocol):
+    """Contract a future payment gateway must satisfy.
+
+    ``start_checkout`` returns a hosted-payment URL. ``verify_event`` must check
+    the gateway signature before returning ``{"workspace_id", "plan_id",
+    "status"}``; only verified events may change a subscription.
+    """
+
+    provider_id: str
+    enabled: bool
+
+    def start_checkout(self, workspace_id: str, plan_id: str) -> str: ...
+
+    def verify_event(self, body: bytes, signature: str) -> dict[str, str]: ...
+
+
+class DisabledPaymentProvider:
+    """Default gateway: never collects money or activates a paid plan."""
+
+    provider_id = "disabled"
+    enabled = False
+
+    def start_checkout(self, workspace_id: str, plan_id: str) -> str:
+        raise EconomyError("No payment provider is configured")
+
+    def verify_event(self, body: bytes, signature: str) -> dict[str, str]:
+        raise EconomyError("No payment provider is configured")
 
 
 class EconomyError(ValueError):
@@ -85,16 +173,15 @@ class EconomyStore:
                 """
                 CREATE TABLE IF NOT EXISTS workspace_plans (
                     workspace_id TEXT PRIMARY KEY,
-                    plan_id TEXT NOT NULL CHECK(plan_id IN ('free','pro','team')),
-                    status TEXT NOT NULL CHECK(status IN ('active','pending')),
+                    plan_id TEXT NOT NULL,
+                    status TEXT NOT NULL CHECK(status IN
+                        ('active','pending','past_due','cancelled')),
                     updated_at TEXT NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS plan_requests (
                     request_id TEXT PRIMARY KEY,
                     workspace_id TEXT NOT NULL,
-                    requested_plan TEXT NOT NULL CHECK(
-                        requested_plan IN ('pro','team')
-                    ),
+                    requested_plan TEXT NOT NULL,
                     requested_by TEXT NOT NULL,
                     status TEXT NOT NULL CHECK(
                         status IN ('pending','approved','rejected')
@@ -124,8 +211,49 @@ class EconomyStore:
                     ON economy_events(workspace_id, month, event_type, status);
                 """
             )
+            self._migrate_plan_tables(db)
         if os.name == "posix":
             os.chmod(self.path, 0o600)
+
+    @staticmethod
+    def _migrate_plan_tables(db: sqlite3.Connection) -> None:
+        """Rebuild three-tier tables whose CHECK constraints reject new plans."""
+        rename = "CASE {0} WHEN 'pro' THEN 'professional' WHEN 'team' THEN 'studio' "
+        rename += "ELSE {0} END"
+        for table, column in (
+            ("workspace_plans", "plan_id"),
+            ("plan_requests", "requested_plan"),
+        ):
+            sql = db.execute(
+                "SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (table,)
+            ).fetchone()[0]
+            if "'team'" not in sql:
+                continue
+            columns = [row[1] for row in db.execute(f"PRAGMA table_info({table})")]
+            clean = re.sub(
+                rf"({column} TEXT NOT NULL)\s+CHECK\(\s*{column} IN \([^)]*\)\s*\)",
+                r"\1",
+                sql,
+            ).replace(
+                "('active','pending')", "('active','pending','past_due','cancelled')"
+            )
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                db.execute(f"ALTER TABLE {table} RENAME TO {table}_v1")
+                db.execute(clean)
+                values = ",".join(
+                    rename.format(name) if name == column else name for name in columns
+                )
+                db.execute(f"INSERT INTO {table} SELECT {values} FROM {table}_v1")
+                db.execute(f"DROP TABLE {table}_v1")
+                db.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_plan_requests_workspace "
+                    "ON plan_requests(workspace_id, created_at DESC)"
+                )
+                db.commit()
+            except Exception:
+                db.rollback()
+                raise
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.path, timeout=15)
@@ -146,8 +274,8 @@ class EconomyStore:
 
     def _ensure_plan(self, db: sqlite3.Connection, workspace_id: str) -> sqlite3.Row:
         db.execute(
-            "INSERT OR IGNORE INTO workspace_plans VALUES (?, 'free', 'active', ?)",
-            (workspace_id, _stamp()),
+            "INSERT OR IGNORE INTO workspace_plans VALUES (?, ?, 'active', ?)",
+            (workspace_id, default_plan_id(), _stamp()),
         )
         return db.execute(
             "SELECT * FROM workspace_plans WHERE workspace_id=?", (workspace_id,)
@@ -193,20 +321,16 @@ class EconomyStore:
                 ORDER BY created_at DESC LIMIT 1""",
                 (workspace_id,),
             ).fetchone()
-        definition = PLANS[plan["plan_id"]]
+        definition = self.effective_plan(plan)
         used = int(totals["ai_credits_used"])
         return {
             "workspace_id": workspace_id,
             "plan_id": plan["plan_id"],
-            "plan_name": definition["name"],
+            "plan_name": PLANS[plan["plan_id"]]["name"],
             "status": plan["status"],
             "month": month,
-            "limits": {
-                "monthly_ai_credits": definition["monthly_ai_credits"],
-                "max_projects": definition["max_projects"],
-                "max_members": definition["max_members"],
-                "monthly_render_minutes": definition["monthly_render_minutes"],
-            },
+            "limits": {key: definition[key] for key in _LIMIT_KEYS},
+            "entitlements": list(definition["entitlements"]),
             "usage": {
                 "ai_credits_used": used,
                 "ai_credits_remaining": max(0, definition["monthly_ai_credits"] - used),
@@ -230,8 +354,9 @@ class EconomyStore:
 
     def request_plan(self, workspace_id: str, plan_id: str, requested_by: str) -> dict:
         workspace_id = self._workspace(workspace_id)
-        if plan_id not in {"pro", "team"}:
-            raise EconomyError("only Pro or Team plans can be requested")
+        plan_id = canonical_plan_id(plan_id)
+        if plan_id not in PLANS or plan_id == "free":
+            raise EconomyError("choose one of the paid plans")
         if not isinstance(requested_by, str) or not requested_by.strip():
             raise EconomyError("requesting user is required")
         with self._connect() as db:
@@ -265,6 +390,7 @@ class EconomyStore:
     def set_plan(self, workspace_id: str, plan_id: str) -> None:
         """Operator-only assignment hook; API routes must not expose this to users."""
         workspace_id = self._workspace(workspace_id)
+        plan_id = canonical_plan_id(plan_id)
         if plan_id not in PLANS:
             raise EconomyError("unknown plan")
         with self._connect() as db:
@@ -285,6 +411,37 @@ class EconomyStore:
                 (plan_id, _stamp(), workspace_id),
             )
 
+    def set_status(self, workspace_id: str, status: str) -> None:
+        """Operator-only subscription status change."""
+        if status not in {"active", "past_due", "cancelled"}:
+            raise EconomyError("unsupported subscription status")
+        workspace_id = self._workspace(workspace_id)
+        with self._connect() as db:
+            self._ensure_plan(db, workspace_id)
+            db.execute(
+                "UPDATE workspace_plans SET status=?, updated_at=? "
+                "WHERE workspace_id=?",
+                (status, _stamp(), workspace_id),
+            )
+
+    def reject_request(self, workspace_id: str) -> None:
+        with self._connect() as db:
+            db.execute(
+                """UPDATE plan_requests SET status='rejected', resolved_at=?
+                WHERE workspace_id=? AND status='pending'""",
+                (_stamp(), self._workspace(workspace_id)),
+            )
+
+    def effective_plan(self, plan: sqlite3.Row) -> dict:
+        """A lapsed subscription falls back to free limits; no data is removed."""
+        lapsed = plan["status"] in {"past_due", "cancelled"}
+        return PLANS["free" if lapsed else plan["plan_id"]]
+
+    def allows(self, workspace_id: str, entitlement: str) -> bool:
+        with self._connect() as db:
+            plan = self._ensure_plan(db, self._workspace(workspace_id))
+        return entitlement in self.effective_plan(plan)["entitlements"]
+
     def reserve_ai_credits(self, workspace_id: str, estimated_tokens: int) -> str:
         workspace_id = self._workspace(workspace_id)
         if type(estimated_tokens) is not int or estimated_tokens < 1:
@@ -302,7 +459,7 @@ class EconomyStore:
                 (_stamp(), workspace_id, stale_before),
             )
             plan = self._ensure_plan(db, workspace_id)
-            allowance = PLANS[plan["plan_id"]]["monthly_ai_credits"]
+            allowance = self.effective_plan(plan)["monthly_ai_credits"]
             row = db.execute(
                 """SELECT COALESCE(SUM(credits),0) AS used FROM economy_events
                 WHERE workspace_id=? AND month=? AND event_type='ai_credit'
@@ -391,7 +548,7 @@ class EconomyStore:
                 (_stamp(), workspace_id, stale_before),
             )
             plan = self._ensure_plan(db, workspace_id)
-            allowance_seconds = PLANS[plan["plan_id"]]["monthly_render_minutes"] * 60
+            allowance_seconds = self.effective_plan(plan)["monthly_render_minutes"] * 60
             used = db.execute(
                 """SELECT COALESCE(SUM(quantity),0) AS seconds
                 FROM economy_events WHERE workspace_id=? AND month=?

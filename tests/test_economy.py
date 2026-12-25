@@ -57,7 +57,7 @@ def test_pro_plan_has_higher_limits_and_financial_report(tmp_path: Path):
         "workspace-a", category="render", seconds=90, cost_usd=0.004
     )
     summary = store.summary("workspace-a")
-    assert summary["plan_id"] == "pro"
+    assert summary["plan_id"] == "professional"
     assert summary["limits"]["monthly_ai_credits"] == 1000
     report = store.financial_report("workspace-a")
     assert report["currency"] == "USD"
@@ -107,7 +107,7 @@ def test_financial_report_validates_month_and_is_workspace_scoped(tmp_path: Path
 def test_invalid_values_are_rejected(tmp_path: Path):
     store = EconomyStore(tmp_path / "economy.sqlite3")
     with pytest.raises(EconomyError):
-        store.set_plan("workspace-a", "enterprise")
+        store.set_plan("workspace-a", "unknown")
     with pytest.raises(EconomyError):
         store.record_processing("workspace-a", category="render", seconds=-1)
     with pytest.raises(EconomyError):
