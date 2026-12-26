@@ -1,7 +1,7 @@
 # Wanger Academy Engine: Current Architecture and Capability Baseline
 
 **Baseline date:** 2026-12-25  
-**Default branch baseline:** `main` after Phases 0–24; Phase 25 is described here and takes effect when its pull request merges  
+**Default branch baseline:** `main` after Phases 0–25 (PR #69)
 **Current database schema:** v22  
 **Runtime:** Python 3.11+, SQLite, `pypdf`, `python-docx`, `tzdata`, and optional local eSpeak NG executable for TTS
 

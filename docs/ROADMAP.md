@@ -1,8 +1,8 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–24 merged to main; Phase 25 implemented, pending merge  
+**Roadmap status:** Phases 0–25 implemented and merged to main  
 **Current schema:** v22  
-**Current implementation baseline:** main after Phase 24 plans and product economics  
+**Current implementation baseline:** main after the Phase 25 production platform  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
 
@@ -708,7 +708,7 @@ require separate backup handling. See
 
 ## Phase 25: Production platform and multi-platform publishing
 
-**Implementation status: implemented on its feature branch; pending review and merge.**
+**Implementation status: complete and merged to main via PR #69 (2026-12-26).**
 
 Delivered:
 
