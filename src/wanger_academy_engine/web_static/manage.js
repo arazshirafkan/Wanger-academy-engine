@@ -191,9 +191,9 @@ async function renderProject() {
   actions(root, {
     projects: () => go("projects"), go: data => go(data.viewName),
     status: async form => { await send("PATCH", P(), form); showToast(L("ذخیره شد", "Saved")); },
-    task: async data => { if (data.id) await send("PATCH", "/api/tasks/" + data.id, { status: data.status }); else await send("POST", P() + "/tasks", data); again(); },
-    blocker: async form => { await send("POST", P() + "/blockers", form); again(); },
-    resolve: async data => { await send("POST", `/api/blockers/${data.id}/resolve`, { resolution_note: L("از رابط وب حل شد", "Resolved in the web interface") }); again(); },
+    task: async data => { if (data.id) await send("PATCH", "/api/tasks/" + data.id, { status: data.status }); else await send("POST", P() + "/tasks", data); await again(); },
+    blocker: async form => { await send("POST", P() + "/blockers", form); await again(); },
+    resolve: async data => { await send("POST", `/api/blockers/${data.id}/resolve`, { resolution_note: L("از رابط وب حل شد", "Resolved in the web interface") }); await again(); },
   });
   $("#steps").outerHTML = stepList(await projectSteps());
 }

@@ -91,7 +91,9 @@ class EmbeddedWorkers:
         notifier=None,
         backups=None,
         backup_failed=None,
+        cleanup=None,
     ):
+        self._cleanup = cleanup
         self._backups = backups
         self._backup_failed = backup_failed
         self._database = database
@@ -118,6 +120,8 @@ class EmbeddedWorkers:
             targets.append(self._publishing_loop)
         if self._backups is not None:
             targets.append(self._backup_loop)
+        if self._cleanup is not None:
+            targets.append(self._cleanup_loop)
         self._threads = [
             threading.Thread(target=target, daemon=True, name=target.__name__)
             for target in targets
@@ -141,6 +145,15 @@ class EmbeddedWorkers:
                 busy = False
             if not busy:
                 self._stop.wait(1.0)
+
+    def _cleanup_loop(self) -> None:
+        wait = 30.0
+        while not self._stop.wait(wait):
+            wait = 6 * 3600.0
+            try:
+                self._cleanup()
+            except Exception:
+                logger.exception("Cleaning up unfinished files failed")
 
     def _backup_loop(self) -> None:
         while not self._stop.wait(60.0):

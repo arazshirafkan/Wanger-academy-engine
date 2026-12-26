@@ -896,6 +896,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         notifier=_render_finished,
         backups=backups,
         backup_failed=_backup_failed,
+        cleanup=files.remove_leftovers,
     )
     app.state.identity_store = identity
     app.state.file_store = files
@@ -1691,6 +1692,8 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     @app.get("/api/files/{relative_path:path}")
     def download_managed_file(relative_path: str):
         try:
+            if plain := files.plain_file(relative_path):
+                return FileResponse(plain, media_type="application/octet-stream")
             data = files.read(relative_path)
         except UnsafePathError as exc:
             raise HTTPException(status_code=400, detail="Unsafe file path") from exc

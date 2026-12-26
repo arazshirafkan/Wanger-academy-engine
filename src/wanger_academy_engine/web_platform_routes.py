@@ -644,9 +644,14 @@ def register_platform_routes(app: FastAPI, ctx: SimpleNamespace) -> None:
             directory = files.root / folder
             if not directory.is_dir():
                 continue
+            # Parsing every plan is slow in old projects; the name is in the text.
+            name = json.dumps(relative.rsplit("/", 1)[-1])[1:-1]
             for item in sorted(directory.glob("*.json")):
                 try:
-                    data = json.loads(item.read_text(encoding="utf-8"))
+                    text = item.read_text(encoding="utf-8")
+                    if name not in text and relative.rsplit("/", 1)[-1] not in text:
+                        continue
+                    data = json.loads(text)
                 except (OSError, ValueError):
                     continue
                 if (

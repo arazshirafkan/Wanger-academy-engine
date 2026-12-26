@@ -709,6 +709,32 @@ class FileStore:
             raise ValueError("stored file exceeds configured read limit")
         return target.read_bytes()
 
+    def plain_file(self, relative_path: str | Path) -> Path | None:
+        """Return a file that may be sent straight from disk, if it is readable."""
+        target = self._safe_path(relative_path)
+        return target if target.is_file() else None
+
+    def remove_leftovers(self, *, older_than_seconds: float = 24 * 3600) -> int:
+        """Delete unfinished uploads and unfinished videos of stopped programs.
+
+        Only names that this program gives to unfinished work are touched.
+        """
+        limit = time.time() - older_than_seconds
+        removed = 0
+        for pattern in (".incoming/*", "**/.wanger-*", "**/.*.partial.mp4"):
+            for item in self.root.glob(pattern):
+                try:
+                    if (
+                        not item.is_symlink()
+                        and item.is_file()
+                        and item.stat().st_mtime < limit
+                    ):
+                        item.unlink()
+                        removed += 1
+                except OSError:
+                    continue
+        return removed
+
     def delete(self, relative_path: str | Path) -> bool:
         target = self._safe_path(relative_path)
         try:
@@ -1083,6 +1109,8 @@ class JobQueue:
         job_id = str(uuid4())
         with self._connect() as db:
             if idempotency_key:
+                # Two requests with one key must agree instead of colliding.
+                db.execute("BEGIN IMMEDIATE")
                 existing = db.execute(
                     "SELECT job_id FROM jobs WHERE idempotency_key=?",
                     (idempotency_key,),
@@ -1467,6 +1495,15 @@ def configure_logging(
     logger = logging.getLogger(logger_name)
     logger.setLevel(level)
     logger.propagate = False
+    target = os.path.abspath(path)
+    for handler in tuple(logger.handlers):
+        # A second application in this process must not write to the first one's log.
+        if (
+            isinstance(handler, _SecureRotatingFileHandler)
+            and handler.baseFilename != target
+        ):
+            logger.removeHandler(handler)
+            handler.close()
     if not logger.handlers:
         handler = _SecureRotatingFileHandler(
             path, maxBytes=5_000_000, backupCount=5, encoding="utf-8"
@@ -1534,6 +1571,9 @@ class EncryptedFileStore(FileStore):
                 "decrypted file exceeds configured storage size limit"
             )
         return plaintext
+
+    def plain_file(self, relative_path: str | Path) -> Path | None:
+        return None
 
     def read_protected(self, path: Path) -> bytes | None:
         """Decrypt a managed file, leaving external or legacy plaintext files alone."""

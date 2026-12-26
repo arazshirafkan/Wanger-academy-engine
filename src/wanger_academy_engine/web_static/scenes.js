@@ -39,7 +39,7 @@ async function renderStoryboard() {
       <div class="row">${btn("up", "↑", "", `data-id="${scene.id}" ${index ? "" : "disabled"} aria-label="${L("بالاتر", "Move up")}"`)}${btn("down", "↓", "", `data-id="${scene.id}" ${index < board.scenes.length - 1 ? "" : "disabled"} aria-label="${L("پایین‌تر", "Move down")}"`)}${btn("scene", L("ویرایش", "Edit"), "", `data-id="${scene.id}"`)}${btn("drop", L("حذف", "Delete"), "danger", `data-id="${scene.id}"`)}</div></article>`;
     }).join("")}</div>`);
   const again = () => renderStoryboard();
-  const order = async ids => { await send("POST", `/api/storyboards/${id}/order`, { scene_ids: ids }); again(); };
+  const order = async ids => { await send("POST", `/api/storyboards/${id}/order`, { scene_ids: ids }); await again(); };
   const move = (key, step) => { const ids = board.scenes.map(s => s.id), at = ids.indexOf(key); ids.splice(at + step, 0, ids.splice(at, 1)[0]); return order(ids); };
   if ($("#pick")) $("#pick").onchange = event => { openBoard = event.target.value; again(); };
   let dragged = null;
@@ -59,10 +59,10 @@ async function renderStoryboard() {
   });
   actions(root, {
     create, editor: () => go("editor"),
-    generate: async () => { await send("POST", `/api/storyboards/${id}/generate`); again(); },
-    cards: async () => { await send("POST", `/api/storyboards/${id}/cards`); again(); },
+    generate: async () => { await send("POST", `/api/storyboards/${id}/generate`); await again(); },
+    cards: async () => { await send("POST", `/api/storyboards/${id}/cards`); await again(); },
     up: data => move(data.id, -1), down: data => move(data.id, 1),
-    drop: async data => { if (await sure(L("این صحنه حذف شود؟", "Delete this scene?"))) { await send("DELETE", `/api/storyboards/${id}/scenes/${data.id}`); again(); } },
+    drop: async data => { if (await sure(L("این صحنه حذف شود؟", "Delete this scene?"))) { await send("DELETE", `/api/storyboards/${id}/scenes/${data.id}`); await again(); } },
     scene: async data => {
       const scene = board.scenes.find(s => s.id === data.id);
       await ask({
@@ -115,8 +115,8 @@ async function renderVideos() {
     cancel: data => send("POST", `/api/render/jobs/${data.id}/cancel`), retry: async data => { await send("POST", `/api/render/jobs/${data.id}/retry`); renderVideos(); },
     save: data => { const link = document.createElement("a"); link.href = `${P()}/renders/download?path=${enc(data.path)}`; link.download = ""; link.click(); },
     srt: data => download(`${P()}/renders/captions?path=${enc(data.path)}`, "captions.srt"),
-    publish: data => { postDraft = { media_path: data.path, project_id: selectedProject }; go("publishing"); },
-    repurpose: data => { clipSource = data.path; go("repurpose"); },
+    publish: data => { postDraft = { media_path: data.path, project_id: selectedProject }; return go("publishing"); },
+    repurpose: data => { clipSource = data.path; return go("repurpose"); },
     check: async data => {
       const report = await api("/api/render/quality/" + data.path.split("/").map(enc).join("/"));
       await ask({ title: L("بررسی فنی ویدیو", "Technical check"), submit: L("بستن", "Close"), intro: report.checks.map(c => `<div class="row">${pill(c.passed ? "done" : "failed", c.passed ? "✓" : "✕")} ${esc(c.code)} <span class="muted">${esc(c.detail)}</span></div>`).join("") });
