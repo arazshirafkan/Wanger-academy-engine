@@ -86,6 +86,12 @@ def test_updates_moves_and_broken_environments_install_again(launcher, monkeypat
     assert calls[-1][-3:] == ("--port", "9000", "--open-browser")
 
 
+def test_help_installs_nothing(launcher, monkeypatch, capsys):
+    monkeypatch.setattr(launcher, "run", lambda *_a, **_k: pytest.fail("must not run"))
+    assert launcher.main(["--help"]) == 0
+    assert "--check" in capsys.readouterr().out
+
+
 def test_missing_venv_support_is_explained(launcher, monkeypatch, capsys):
     monkeypatch.setattr(launcher, "run", lambda *a, **k: _result(1, "ensurepip"))
     assert launcher.main([]) == 1

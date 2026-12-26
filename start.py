@@ -165,10 +165,20 @@ def install_packages() -> None:
         )
 
 
+USAGE = """Start Wanger Academy. The first start installs it.
+
+  --check        install or repair, report what works, and stop
+  --no-browser   do not open the browser
+  --port NUMBER  use this port instead of the first free one from 8765"""
+
+
 def main(arguments: list[str]) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="backslashreplace")
+    if {"-h", "--help"} & set(arguments):
+        say(USAGE)
+        return 0
     only_check = "--check" in arguments
     arguments = [item for item in arguments if item != "--check"]
     if sys.version_info < MINIMUM:
