@@ -1,7 +1,7 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–24 implemented and merged to main  
-**Current schema:** v21  
+**Roadmap status:** Phases 0–24 merged to main; Phase 25 implemented, pending merge  
+**Current schema:** v22  
 **Current implementation baseline:** main after Phase 24 plans and product economics  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
@@ -705,3 +705,30 @@ refunds are not implemented. Verified `infra backup-bundle` and
 SQLite sidecars, including the economy ledger; external media and secrets still
 require separate backup handling. See
 [Product Plans and Economics](architecture/product-economics.md).
+
+## Phase 25: Production platform and multi-platform publishing
+
+**Implementation status: implemented on its feature branch; pending review and merge.**
+
+Delivered:
+
+- Schema v22: project research links, source reliability, media-library details, and
+  scene media, with migration and rollback tests.
+- Browser studios for research, planning, scripts, narration, media, and storyboards.
+- Multi-track timeline editor with autosave, versions, crash recovery, and MP4 export.
+- Provider-independent AI (Gemini, OpenAI, compatible, local) with encrypted keys,
+  health checks, retries, fallback, and mandatory human review of generated scripts.
+- Publishing center with nine destination adapters, approval, scheduling, retries,
+  duplicate prevention, and an audit trail; content repurposing.
+- Five plan tiers, manual assignment, account recovery, rate limits, embedded worker,
+  one-click start scripts, and Persian/English guides.
+
+Not delivered: live acceptance of any platform or cloud provider, payments and prices,
+email delivery, multi-host execution, and an independent security review. Details are in
+[Production platform](architecture/production-platform.md).
+
+### Next priorities
+
+1. Live acceptance: a private YouTube upload with the owner's OAuth app.
+2. Independent security review before any public installation.
+3. Payment provider and prices, after an explicit owner decision.

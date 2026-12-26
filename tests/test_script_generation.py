@@ -388,7 +388,7 @@ def test_v13_database_migrates_to_v21_and_preserves_existing_script_draft(tmp_pa
                 "SELECT name FROM sqlite_master WHERE type='table'"
             )
         }
-    assert version == 21
+    assert version == 22
     assert preserved[0] == str(draft.script_id)
     assert {"script_generations", "script_generation_sections"} <= tables
     assert generations.list_for_script(draft.script_id) == ()

@@ -6,19 +6,25 @@ intentionally separate from the project domain schema and uses
 
 ## Plans
 
-| Entitlement | Free | Professional | Team |
-|---|---:|---:|---:|
-| Monthly AI credits | 100 | 1,000 | 5,000 |
-| Projects per workspace | 3 | 25 | 100 |
-| Workspace members | 3 | 5 | 10 |
-| Render output allowance | 60 min | 600 min | 3,000 min |
+| Entitlement | Free | Student | Professional | Studio | Enterprise |
+|---|---:|---:|---:|---:|---:|
+| Monthly AI credits | 100 | 400 | 1,000 | 5,000 | 50,000 |
+| Projects per workspace | 3 | 10 | 25 | 100 | 1,000 |
+| Workspace members | 3 | 3 | 5 | 10 | 200 |
+| Render output (minutes) | 60 | 180 | 600 | 3,000 | 30,000 |
+| Media storage (MB) | 2,048 | 10,240 | 51,200 | 204,800 | 2,048,000 |
+| Publishing accounts | 2 | 4 | 10 | 30 | 200 |
+| Maximum video height | 1,080 | 1,080 | 2,160 | 2,160 | 2,160 |
+
+Earlier `pro` and `team` records are migrated to `professional` and `studio`.
 
 These are initial product defaults, not researched market prices or a promise
-that remote compute is free. Paid plan prices remain unset. A Pro/Team request
+that remote compute is free. Paid plan prices remain unset. An upgrade request
 is recorded as pending; it does not change entitlements, collect payment, or
-create a subscription. An operator can assign a plan through the internal
-`EconomyStore.set_plan` hook only after the commercial and payment decisions
-have been made.
+create a subscription. The installation operator assigns plans on the Plan & usage page or through
+`PUT /api/admin/workspaces/{id}/plan`. This collects no payment. `PaymentProvider`
+is the contract a future gateway adapter must satisfy; none is included. Local
+installations start new workspaces on `studio` unless `WANGER_DEFAULT_PLAN` is set.
 
 ## AI credits and cost controls
 
@@ -39,7 +45,7 @@ cost reporting without pretending the application can infer cloud invoices.
 
 - `GET /api/economy/plans`: plan catalogue and entitlements.
 - `GET /api/economy`: active workspace plan, limits, and current-month usage.
-- `POST /api/economy/plan-requests`: owner/admin request for Pro or Team.
+- `POST /api/economy/plan-requests`: owner/admin upgrade request.
 - `GET /api/economy/financial-report?month=YYYY-MM`: workspace-scoped cost report.
 - `POST /api/economy/processing`: owner/admin records a processing-cost event.
 

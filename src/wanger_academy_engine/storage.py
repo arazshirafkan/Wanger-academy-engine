@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
 
-SCHEMA_VERSION = 21
+SCHEMA_VERSION = 22
 
 
 class UnsupportedSchemaVersionError(RuntimeError):
@@ -108,7 +108,7 @@ def database_connection(
 
 
 def initialize_database(database_path: str | Path | None = None) -> None:
-    """Create schema version 21 or atomically upgrade a supported older database.
+    """Create schema version 22 or atomically upgrade a supported older database.
 
     Raises:
         DatabaseMigrationError: A legacy database cannot be migrated safely.
@@ -185,6 +185,9 @@ def initialize_database(database_path: str | Path | None = None) -> None:
             if SCHEMA_VERSION >= 21:
                 _migrate_v20_to_v21(connection)
                 connection.execute("PRAGMA user_version = 21")
+            if SCHEMA_VERSION >= 22:
+                _migrate_v21_to_v22(connection)
+                connection.execute("PRAGMA user_version = 22")
             return
 
         if current_version == 1:
@@ -285,6 +288,11 @@ def initialize_database(database_path: str | Path | None = None) -> None:
         if current_version == 20:
             _migrate_v20_to_v21(connection)
             connection.execute("PRAGMA user_version = 21")
+            current_version = 21
+
+        if current_version == 21:
+            _migrate_v21_to_v22(connection)
+            connection.execute("PRAGMA user_version = 22")
 
 
 def _migrate_v2_to_v3(connection: sqlite3.Connection) -> None:
@@ -2674,3 +2682,51 @@ def _migrate_v20_to_v21(connection: sqlite3.Connection) -> None:
             "Foreign-key integrity check failed during schema v21 migration: "
             f"{violations!r}"
         )
+
+
+def _migrate_v21_to_v22(connection: sqlite3.Connection) -> None:
+    """Add web production details without altering any existing table."""
+    for statement in (
+        """
+        CREATE TABLE IF NOT EXISTS research_source_details (
+            project_id TEXT NOT NULL,
+            source_id TEXT NOT NULL,
+            isbn TEXT,
+            reliability TEXT NOT NULL DEFAULT 'unrated' CHECK (
+                reliability IN ('unrated', 'high', 'medium', 'low')
+            ),
+            rationale TEXT,
+            assessed_by TEXT,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (project_id, source_id),
+            FOREIGN KEY (project_id, source_id)
+                REFERENCES project_sources(project_id, source_id) ON DELETE CASCADE
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS visual_asset_details (
+            asset_id TEXT PRIMARY KEY,
+            folder TEXT NOT NULL DEFAULT '',
+            tags_json TEXT NOT NULL DEFAULT '[]',
+            rights_expires_on TEXT,
+            mime_type TEXT,
+            size_bytes INTEGER CHECK (size_bytes IS NULL OR size_bytes >= 0),
+            duration_ms INTEGER CHECK (duration_ms IS NULL OR duration_ms >= 0),
+            width INTEGER,
+            height INTEGER,
+            updated_at TEXT NOT NULL,
+            FOREIGN KEY (asset_id) REFERENCES visual_assets(asset_id) ON DELETE CASCADE
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS content_plan_versions (
+            plan_id TEXT PRIMARY KEY,
+            parent_plan_id TEXT,
+            version INTEGER NOT NULL CHECK (version >= 1),
+            FOREIGN KEY (plan_id) REFERENCES content_plans(plan_id) ON DELETE CASCADE,
+            FOREIGN KEY (parent_plan_id)
+                REFERENCES content_plans(plan_id) ON DELETE SET NULL
+        )
+        """,
+    ):
+        connection.execute(statement)

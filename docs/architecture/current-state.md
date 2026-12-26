@@ -1,8 +1,8 @@
 # Wanger Academy Engine: Current Architecture and Capability Baseline
 
 **Baseline date:** 2026-12-25  
-**Default branch baseline:** `main` after Phases 0–24 and the Phase 14 completion in PR #68  
-**Current database schema:** v21  
+**Default branch baseline:** `main` after Phases 0–24; Phase 25 is described here and takes effect when its pull request merges  
+**Current database schema:** v22  
 **Runtime:** Python 3.11+, SQLite, `pypdf`, `python-docx`, `tzdata`, and optional local eSpeak NG executable for TTS
 
 This document is the authoritative snapshot of what exists in the repository. It distinguishes implemented behavior from planned product capabilities. A design document, open pull request, or roadmap item is not an implemented feature.
@@ -36,7 +36,8 @@ The engine should remain modular and provider-independent. AI, research retrieva
 | YouTube release packaging | Phase 9 implemented on main via PR #49 | Offline packaging, guarded OAuth publishing, scheduling, thumbnails, captions, and safe reconciliation are available; live OAuth acceptance remains operator-opt-in |
 | YouTube analytics | Phases 10–11 implemented on main via PRs #50 and #51 | Immutable daily and audience snapshots, normalized CSV import, read-only Analytics API v2 per-video fetch, traffic-source categories, sampled retention curves, weighted summaries, comparisons, and cautious diagnostics; live OAuth acceptance remains operator-opt-in |
 | Editorial quality review | Deterministic, read-only checks over immutable revisions for evidence gaps, contradictions, traceability, repetition, supplied term variants, bilingual structure/claim parity, and approximate pacing | No truth verdict, source credibility score, semantic translation assessment, or automatic approval |
-| Local web workspace | Bilingual FastAPI dashboard integrating project lifecycle, research intake, document editing/library, script development, quality review, storyboard, media, narration/TTS, settings, and render queue; account/session roles, managed files, backup/restore, durable single-host jobs, resource limits, logs, keyring-backed provider keys, and usage budgets | No live YouTube upload from the browser, production security certification, or distributed multi-host execution |
+| Local web workspace | Bilingual FastAPI dashboard integrating project lifecycle, research intake, document editing/library, script development, quality review, storyboard, media, narration/TTS, settings, and render queue; account/session roles, managed files, backup/restore, durable single-host jobs, resource limits, logs, keyring-backed provider keys, and usage budgets | No production security certification or distributed multi-host execution |
+| Production platform (Phase 25) | Browser workflow from research to finished video: evidence coverage, planning, script editing with AI drafts and review, narration controls, media uploads with rights expiry, storyboard builder, multi-track timeline editor, repurposing, publishing center for nine destinations, five-tier plans, account recovery, embedded worker; see [production-platform.md](production-platform.md) | No platform or cloud AI provider has been accepted live in this repository; no payments, email delivery, or multi-host execution |
 | Quality automation | Ruff lint/format and pytest in GitHub Actions | No automated scientific fact-checking or grammar correction |
 
 ### Revision export package

@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
 import re
 import sqlite3
 import urllib.error
@@ -19,9 +20,22 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
+from wanger_academy_engine.ai_providers import (
+    PRESETS,
+    ChatProvider,
+    RetryingProvider,
+    detect_capabilities,
+    environment_defaults,
+    environment_key,
+)
 from wanger_academy_engine.infrastructure import (
     APIKeyStore,
+    InfrastructureError,
     UsageLedger,
+)
+from wanger_academy_engine.publishing_platforms import (
+    PublishError,
+    require_public_host,
 )
 
 _MAX_TEXT = 80_000
@@ -43,8 +57,10 @@ def _workspace_provider_id(workspace_id: str) -> str:
     return "ai-" + hashlib.sha256(workspace_id.encode()).hexdigest()[:20]
 
 
-def _keyring_id(workspace_id: str) -> str:
-    return "ai-" + hashlib.sha256(workspace_id.encode()).hexdigest()[:20]
+def _keyring_id(workspace_id: str, provider_id: str = "openai_compatible") -> str:
+    """Name one key per workspace and provider, so keys never cross providers."""
+    name = "ai-" + hashlib.sha256(workspace_id.encode()).hexdigest()[:20]
+    return name if provider_id == "openai_compatible" else f"{name}-{provider_id}"
 
 
 def _validate_endpoint(value: str) -> str:
@@ -68,8 +84,15 @@ def _validate_endpoint(value: str) -> str:
         port = parsed.port
     except ValueError as exc:
         raise AIAssistantError("Provider endpoint has an invalid port.") from exc
-    if port not in (None, 80, 443, 11434, 1234):
+    # An endpoint the operator configured may use any port.
+    operator_choice = value.strip() == os.environ.get("WANGER_AI_BASE_URL")
+    if port not in (None, 80, 443, 11434, 1234) and not operator_choice:
         raise AIAssistantError("Provider endpoint uses a disallowed port.")
+    if not loopback and not operator_choice:
+        try:
+            require_public_host(host)
+        except PublishError as exc:
+            raise AIAssistantError(str(exc)) from exc
     return value.rstrip("/")
 
 
@@ -137,21 +160,86 @@ class AIAssistant:
                 (workspace_id, project_id),
             ).fetchone()
         if row is None:
-            return {
-                "provider_id": "local_rules",
-                "model_id": "deterministic-v1",
-                "base_url": None,
-                "api_key_configured": False,
-            }
-        result = dict(row)
-        result["api_key_configured"] = (
-            bool(self.key_store.get(_keyring_id(workspace_id)))
-            if result["provider_id"] == "openai_compatible"
-            else False
-        )
+            result = environment_defaults()
+            if result is None:
+                return {
+                    "provider_id": "local_rules",
+                    "model_id": "deterministic-v1",
+                    "base_url": None,
+                    "api_key_configured": False,
+                }
+        else:
+            result = dict(row)
+        try:
+            result["api_key_configured"] = bool(
+                self._api_key(workspace_id, result["provider_id"], result["base_url"])
+            )
+        except InfrastructureError:
+            result["api_key_configured"] = False
         result.pop("workspace_id", None)
         result.pop("project_id", None)
         return result
+
+    def _api_key(
+        self, workspace_id: str, provider_id: str, base_url: str | None
+    ) -> str | None:
+        if not PRESETS[provider_id].requires_key:
+            return None
+        stored = self.key_store.get(_keyring_id(workspace_id, provider_id))
+        if stored:
+            return stored
+        # An operator key may only travel to the endpoint the operator chose.
+        if PRESETS[provider_id].editable_url and base_url != os.environ.get(
+            "WANGER_AI_BASE_URL"
+        ):
+            return None
+        return environment_key(provider_id)
+
+    def credentials(self, workspace_id: str, project_id: str) -> dict:
+        """Return server-side connection details; never expose this over HTTP."""
+        settings = self.settings(workspace_id, project_id)
+        provider_id = settings["provider_id"]
+        if provider_id == "local_rules":
+            raise AIAssistantError(
+                "Choose an AI provider in the AI settings page first."
+            )
+        key = self._api_key(workspace_id, provider_id, settings["base_url"])
+        if PRESETS[provider_id].requires_key and not key:
+            raise AIAssistantError(
+                "Save an API key for this provider in the AI settings page first."
+            )
+        return {**settings, "api_key": key}
+
+    def text_provider(self, workspace_id: str, project_id: str) -> RetryingProvider:
+        """Build the project's selected text provider with bounded retries."""
+        details = self.credentials(workspace_id, project_id)
+        return RetryingProvider(
+            ChatProvider(
+                provider_id=details["provider_id"],
+                base_url=details["base_url"],
+                model_id=details["model_id"],
+                api_key=details["api_key"],
+            ),
+            fallback=self._fallback(workspace_id, details["provider_id"]),
+        )
+
+    def _fallback(self, workspace_id: str, provider_id: str) -> ChatProvider | None:
+        """Use the administrator default when a different provider is selected."""
+        default = environment_defaults()
+        if default is None or default["provider_id"] == provider_id:
+            return None
+        key = self._api_key(workspace_id, default["provider_id"], default["base_url"])
+        if PRESETS[default["provider_id"]].requires_key and not key:
+            return None
+        return ChatProvider(
+            provider_id=default["provider_id"],
+            base_url=default["base_url"],
+            model_id=default["model_id"],
+            api_key=key,
+        )
+
+    def usage_provider_id(self, workspace_id: str) -> str:
+        return _workspace_provider_id(workspace_id)
 
     def configure(
         self,
@@ -163,7 +251,7 @@ class AIAssistant:
         base_url: str | None = None,
     ) -> dict:
         workspace_id, project_id = self._scope(workspace_id, project_id)
-        if provider_id not in {"local_rules", "openai_compatible"}:
+        if provider_id not in PRESETS:
             raise AIAssistantError("Unsupported provider.")
         if not isinstance(model_id, str) or not _MODEL_RE.fullmatch(model_id):
             raise AIAssistantError("Invalid model identifier.")
@@ -174,9 +262,28 @@ class AIAssistant:
                 )
             base_url = None
         else:
+            preset = PRESETS[provider_id]
+            if not preset.editable_url:
+                base_url = preset.base_url
+            base_url = base_url or preset.base_url
             if not base_url:
                 raise AIAssistantError("An OpenAI-compatible endpoint is required.")
             base_url = _validate_endpoint(base_url)
+            loopback = urllib.parse.urlsplit(base_url).hostname in {
+                "localhost",
+                "127.0.0.1",
+                "::1",
+            }
+            if provider_id == "local" and not loopback:
+                raise AIAssistantError("A local model must run on this computer.")
+            if (
+                loopback
+                and os.environ.get("WANGER_PUBLIC_ORIGIN")
+                and os.environ.get("WANGER_ALLOW_LOCAL_AI") != "1"
+            ):
+                raise AIAssistantError(
+                    "The server operator has not enabled local models."
+                )
         with self._connect() as db:
             db.execute(
                 """INSERT INTO project_ai_settings
@@ -189,10 +296,14 @@ class AIAssistant:
             )
         return self.settings(workspace_id, project_id)
 
-    def set_api_key(self, workspace_id: str, api_key: str) -> None:
+    def set_api_key(
+        self, workspace_id: str, api_key: str, provider_id: str = "openai_compatible"
+    ) -> None:
+        if provider_id not in PRESETS or not PRESETS[provider_id].requires_key:
+            raise AIAssistantError("This provider does not use an API key.")
         if not isinstance(api_key, str) or not api_key.strip() or len(api_key) > 4096:
             raise AIAssistantError("Invalid API key.")
-        self.key_store.set(_keyring_id(workspace_id), api_key.strip())
+        self.key_store.set(_keyring_id(workspace_id, provider_id), api_key.strip())
 
     def set_budget(
         self,
@@ -325,11 +436,21 @@ class AIAssistant:
                 "usage": {"input_tokens": 0, "output_tokens": 0, "cost_usd": 0},
                 "advisory": True,
             }
-        api_key = self.key_store.get(_keyring_id(workspace_id))
-        if not api_key:
+        api_key = self._api_key(
+            workspace_id, settings["provider_id"], settings["base_url"]
+        )
+        if PRESETS[settings["provider_id"]].requires_key and not api_key:
             raise AIAssistantError(
                 "Configure an API key in the operating-system keyring first."
             )
+        if (
+            image_url
+            and settings["provider_id"] != "openai_compatible"
+            and not detect_capabilities(settings["provider_id"], settings["model_id"])[
+                "vision"
+            ]
+        ):
+            raise AIAssistantError("The selected model is not known to read images.")
         prompt = self._prompt(mode, text, memory)
         estimated_input = max(
             1, (len(prompt) + (len(image_base64 or "") * 3 // 4)) // 4
@@ -459,6 +580,13 @@ class AIAssistant:
         content = [{"type": "text", "text": prompt}]
         if image_url:
             content.append({"type": "image_url", "image_url": {"url": image_url}})
+        # OpenAI's current models use a different token parameter.
+        hosted_openai = urllib.parse.urlsplit(url).hostname == "api.openai.com"
+        limits = (
+            {"max_completion_tokens": max_tokens}
+            if hosted_openai
+            else {"max_tokens": max_tokens, "temperature": 0.2}
+        )
         body = json.dumps(
             {
                 "model": model,
@@ -469,16 +597,15 @@ class AIAssistant:
                     },
                     {"role": "user", "content": content if image_url else prompt},
                 ],
-                "max_tokens": max_tokens,
-                "temperature": 0.2,
+                **limits,
             }
         ).encode("utf-8")
         request = urllib.request.Request(
             url,
             data=body,
             headers={
-                "Authorization": "Bearer " + api_key,
                 "Content-Type": "application/json",
+                **({"Authorization": "Bearer " + api_key} if api_key else {}),
             },
             method="POST",
         )

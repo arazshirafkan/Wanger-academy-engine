@@ -15,17 +15,13 @@ from wanger_academy_engine.citation_cli import (
     handle_document_command,
 )
 from wanger_academy_engine.claim_cli import add_claim_parser, handle_claim_command
-from wanger_academy_engine.economy import EconomyStore
 from wanger_academy_engine.infrastructure import (
     APIKeyStore,
     DatabaseBackup,
+    IdentityStore,
     InfrastructureError,
     JobQueue,
-    JobWorker,
-    ResourceGovernor,
-    ResourceLimits,
     UsageLedger,
-    open_file_store,
 )
 from wanger_academy_engine.models import ProjectStatus, SourceRelevance, SourceType
 from wanger_academy_engine.narration_cli import (
@@ -112,6 +108,14 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     web_parser.add_argument("--host", default="127.0.0.1")
     web_parser.add_argument("--port", type=int, default=8765)
+    web_parser.add_argument(
+        "--no-worker",
+        action="store_true",
+        help="do not render or publish inside this process",
+    )
+    web_parser.add_argument(
+        "--open-browser", action="store_true", help="open the interface when ready"
+    )
 
     infra_parser = top_level_commands.add_parser(
         "infra", help="manage backups and background workers"
@@ -147,6 +151,12 @@ def _build_parser() -> argparse.ArgumentParser:
             "required when the target database exists; preserves its pre-restore state"
         ),
     )
+    recover_parser = infra_commands.add_parser(
+        "recover-account",
+        help="print a one-hour link that sets a new web password",
+    )
+    recover_parser.add_argument("email")
+    recover_parser.add_argument("--origin", default="http://127.0.0.1:8765")
     enqueue_parser = infra_commands.add_parser(
         "render-enqueue", help="queue a verified render manifest"
     )
@@ -399,6 +409,19 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"Backup created: {result['path']}")
             print(f"SHA-256: {result['sha256']}")
             return 0
+        if parsed_arguments.infra_command == "recover-account":
+            identity = IdentityStore(
+                database.with_name(database.name + ".identity.sqlite3")
+            )
+            email = parsed_arguments.email.strip().casefold()
+            for account in identity.list_accounts():
+                if account["email"].casefold() == email:
+                    token = identity.create_reset_token(account["user_id"])
+                    print(f"{parsed_arguments.origin.rstrip('/')}/?reset={token}")
+                    print("The link works once and expires in one hour.")
+                    return 0
+            print("No account uses this email.")
+            return 1
         if parsed_arguments.infra_command == "backup-bundle":
             result = DatabaseBackup.backup_bundle(
                 database, parsed_arguments.destination
@@ -497,52 +520,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"Render job queued: {job_id}")
             return 0
         if parsed_arguments.infra_command == "worker":
-            from wanger_academy_engine.rendering import execute_render_manifest
+            from wanger_academy_engine.job_runtime import build_media_worker
 
-            governor = ResourceGovernor(ResourceLimits(max_parallel_jobs=1))
-            media_store = open_file_store(database)
-            economy_store = EconomyStore(
-                database.with_name(database.name + ".economy.sqlite3")
-            )
-
-            def render_handler(payload):
-                manifest_path = Path(payload["manifest_path"])
-                governor.validate_input(manifest_path)
-                timeout = payload.get("timeout_seconds", 3600)
-                governor.validate_duration(timeout)
-                if not governor.acquire():
-                    raise RuntimeError("render worker resource slot is unavailable")
-                try:
-                    output = execute_render_manifest(
-                        manifest_path,
-                        timeout_seconds=timeout,
-                        threads=payload.get("threads", 2),
-                        media_store=media_store,
-                    )
-                    try:
-                        governor.validate_output(output.stat().st_size)
-                    except ValueError:
-                        output.unlink(missing_ok=True)
-                        raise
-                finally:
-                    governor.release()
-
-            def settle_render_quota(payload):
-                reservation_id = payload.get("economy_reservation_id")
-                if reservation_id:
-                    economy_store.complete_render_minutes(reservation_id)
-
-            def release_render_quota(payload):
-                reservation_id = payload.get("economy_reservation_id")
-                if reservation_id:
-                    economy_store.release_render_minutes(reservation_id)
-
-            worker = JobWorker(
-                queue,
-                {"render": render_handler},
-                on_success=settle_render_quota,
-                on_terminal_failure=release_render_quota,
-            )
+            worker = build_media_worker(database)
             if parsed_arguments.once:
                 message = (
                     "Processed a job."
@@ -569,6 +549,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             host=parsed_arguments.host,
             port=parsed_arguments.port,
             database_path=parsed_arguments.database,
+            worker=not parsed_arguments.no_worker,
+            open_browser=parsed_arguments.open_browser,
         )
     if (
         parsed_arguments.command == "research"

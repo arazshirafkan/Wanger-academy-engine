@@ -28,6 +28,8 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from wanger_academy_engine.media_process import MediaProcessCancelled
+
 
 class InfrastructureError(RuntimeError):
     """Base error for infrastructure operations."""
@@ -339,6 +341,78 @@ class IdentityStore:
                 (_utc_text(_now()), hashlib.sha256(token.encode()).hexdigest()),
             )
 
+    def _set_password(self, db: sqlite3.Connection, user_id: str, value: str) -> None:
+        """Store a new password and end every existing session."""
+        self._validate_password(value)
+        salt = secrets.token_bytes(16)
+        db.execute(
+            "UPDATE accounts SET password_salt=?, password_hash=?, "
+            "failed_attempts=0, locked_until=NULL WHERE user_id=?",
+            (salt, _password_digest(value, salt), user_id),
+        )
+        db.execute(
+            "UPDATE sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL",
+            (_utc_text(_now()), user_id),
+        )
+
+    def change_password(self, email: str, current: str, new: str) -> None:
+        account = self.authenticate(email, current)
+        with self._connect() as db:
+            self._set_password(db, account["user_id"], new)
+            db.execute(
+                "INSERT INTO account_events(target_user_id,event_type,occurred_at) "
+                "VALUES (?,?,?)",
+                (account["user_id"], "password_changed", _utc_text(_now())),
+            )
+
+    def create_reset_token(self, user_id: str) -> str:
+        """Issue a one-hour, single-use recovery token; only its hash is stored."""
+        token = secrets.token_urlsafe(32)
+        with self._connect() as db:
+            self._reset_table(db)
+            if not db.execute(
+                "SELECT 1 FROM accounts WHERE user_id=? AND active=1", (user_id,)
+            ).fetchone():
+                raise LookupError("account not found")
+            db.execute("DELETE FROM password_resets WHERE user_id=?", (user_id,))
+            db.execute(
+                "INSERT INTO password_resets VALUES (?,?,?)",
+                (
+                    hashlib.sha256(token.encode()).hexdigest(),
+                    user_id,
+                    _utc_text(_now() + timedelta(hours=1)),
+                ),
+            )
+        return token
+
+    @staticmethod
+    def _reset_table(db: sqlite3.Connection) -> None:
+        db.execute(
+            """CREATE TABLE IF NOT EXISTS password_resets (
+            token_hash TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL REFERENCES accounts(user_id) ON DELETE CASCADE,
+            expires_at TEXT NOT NULL)"""
+        )
+
+    def reset_password(self, token: str, new: str) -> None:
+        digest = hashlib.sha256(str(token).encode()).hexdigest()
+        with self._connect() as db:
+            self._reset_table(db)
+            row = db.execute(
+                "SELECT user_id FROM password_resets "
+                "WHERE token_hash=? AND expires_at>?",
+                (digest, _utc_text(_now())),
+            ).fetchone()
+            if row is None:
+                raise AuthenticationError("the recovery link is invalid or expired")
+            self._set_password(db, row["user_id"], new)
+            db.execute("DELETE FROM password_resets WHERE token_hash=?", (digest,))
+            db.execute(
+                "INSERT INTO account_events(target_user_id,event_type,occurred_at) "
+                "VALUES (?,?,?)",
+                (row["user_id"], "password_reset", _utc_text(_now())),
+            )
+
     def list_accounts(self) -> list[dict[str, str]]:
         with self._connect() as db:
             rows = db.execute(
@@ -551,6 +625,9 @@ class DatabaseBackup:
         ".documents.sqlite3",
         ".economy.sqlite3",
         ".youtube.sqlite3",
+        ".secrets.sqlite3",
+        ".publishing.sqlite3",
+        ".editor.sqlite3",
     )
 
     @classmethod
@@ -825,6 +902,12 @@ class JobQueue:
                 "CREATE INDEX IF NOT EXISTS idx_jobs_ready "
                 "ON jobs(status,queue_name,priority,available_at)"
             )
+            db.execute(
+                """CREATE TABLE IF NOT EXISTS job_runtime (
+                job_id TEXT PRIMARY KEY REFERENCES jobs(job_id),
+                progress INTEGER NOT NULL DEFAULT 0,
+                cancel_requested INTEGER NOT NULL DEFAULT 0)"""
+            )
         if os.name == "posix":
             os.chmod(self.path, 0o600)
 
@@ -947,6 +1030,7 @@ class JobQueue:
         error: str,
         *,
         retry_delay_seconds: float = 30,
+        terminal: bool = False,
     ) -> bool:
         safe_error = re.sub(
             r"(?i)(api[_-]?key|token|password|secret)\s*[:=]\s*\S+",
@@ -961,7 +1045,7 @@ class JobQueue:
             ).fetchone()
             if row is None:
                 raise QueueConflictError("job is not leased to this worker")
-            terminal = int(row["attempts"]) >= int(row["max_attempts"])
+            terminal = terminal or int(row["attempts"]) >= int(row["max_attempts"])
             db.execute(
                 """UPDATE jobs SET status=?,worker_id=NULL,lease_until=NULL,
                 available_at=?,last_error=?,updated_at=? WHERE job_id=?""",
@@ -975,8 +1059,55 @@ class JobQueue:
             )
         return terminal
 
+    def set_progress(self, job_id: str, percent: int) -> None:
+        with self._connect() as db:
+            db.execute(
+                """INSERT INTO job_runtime(job_id,progress) VALUES (?,?)
+                ON CONFLICT(job_id) DO UPDATE SET progress=excluded.progress""",
+                (job_id, max(0, min(100, int(percent)))),
+            )
+
+    def request_cancel(self, job_id: str, *, queue_name: str) -> str | None:
+        """Cancel waiting work now, or ask its worker to stop running work."""
+        if self.cancel(job_id, queue_name=queue_name):
+            return "cancelled"
+        with self._connect() as db:
+            running = db.execute(
+                "SELECT 1 FROM jobs WHERE job_id=? AND queue_name=? "
+                "AND status='running'",
+                (job_id, queue_name),
+            ).fetchone()
+            if running is None:
+                return None
+            db.execute(
+                """INSERT INTO job_runtime(job_id,cancel_requested) VALUES (?,1)
+                ON CONFLICT(job_id) DO UPDATE SET cancel_requested=1""",
+                (job_id,),
+            )
+        return "cancelling"
+
+    def cancel_requested(self, job_id: str) -> bool:
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT cancel_requested FROM job_runtime WHERE job_id=?", (job_id,)
+            ).fetchone()
+        return bool(row and row[0])
+
+    def get(self, job_id: str) -> dict[str, Any] | None:
+        """Return one job without its payload."""
+        with self._connect() as db:
+            row = db.execute(
+                """SELECT j.job_id,queue_name,status,priority,attempts,max_attempts,
+                last_error,created_at,updated_at,COALESCE(r.progress,0) AS progress,
+                COALESCE(r.cancel_requested,0) AS cancel_requested
+                FROM jobs j LEFT JOIN job_runtime r USING(job_id)
+                WHERE j.job_id=?""",
+                (job_id,),
+            ).fetchone()
+        return dict(row) if row else None
+
     def cancel(self, job_id: str, *, queue_name: str) -> bool:
-        """Cancel a job that is waiting to run; running jobs are never interrupted."""
+        """Cancel a job that is waiting to run; see request_cancel for running jobs."""
         with self._connect() as db:
             cursor = db.execute(
                 """UPDATE jobs SET status='failed',last_error='cancelled by user',
@@ -1013,9 +1144,12 @@ class JobQueue:
         with self._connect() as db:
             rows = db.execute(
                 """
-                SELECT job_id, queue_name, status, priority, attempts,
-                       max_attempts, last_error, created_at, updated_at
-                FROM jobs ORDER BY created_at DESC LIMIT ?
+                SELECT j.job_id, queue_name, status, priority, attempts,
+                       max_attempts, last_error, created_at, updated_at,
+                       COALESCE(r.progress, 0) AS progress,
+                       COALESCE(r.cancel_requested, 0) AS cancel_requested
+                FROM jobs j LEFT JOIN job_runtime r USING(job_id)
+                ORDER BY created_at DESC LIMIT ?
                 """,
                 (limit,),
             ).fetchall()
@@ -1034,6 +1168,34 @@ class ResourceLimits:
             raise ValueError("max_parallel_jobs must be between 1 and 64")
         if min(self.max_input_bytes, self.max_output_bytes, self.max_job_seconds) <= 0:
             raise ValueError("resource limits must be positive")
+
+
+class RateLimiter:
+    """Process-local sliding-window limiter for expensive or sensitive routes."""
+
+    def __init__(self) -> None:
+        self._events: dict[str, list[float]] = {}
+        self._lock = threading.Lock()
+
+    def allow(self, key: str, *, limit: int, window_seconds: float) -> bool:
+        now = time.monotonic()
+        with self._lock:
+            if len(self._events) > 10_000:
+                self._events = {
+                    name: events
+                    for name, events in self._events.items()
+                    if events and now - events[-1] < 3600
+                }
+            recent = [
+                item
+                for item in self._events.get(key, [])
+                if now - item < window_seconds
+            ]
+            allowed = len(recent) < limit
+            if allowed:
+                recent.append(now)
+            self._events[key] = recent
+        return allowed
 
 
 class ResourceGovernor:
@@ -1209,12 +1371,15 @@ class JobWorker:
         worker_id: str | None = None,
         on_success: Any | None = None,
         on_terminal_failure: Any | None = None,
+        pass_context: bool = False,
     ):
         self.queue = queue
         self.handlers = dict(handlers)
         self.worker_id = worker_id or f"worker-{uuid4()}"
         self.on_success = on_success
         self.on_terminal_failure = on_terminal_failure
+        # Context-aware handlers also receive the job ID for progress and cancel.
+        self.pass_context = pass_context
 
     def run_once(
         self, *, queue_name: str = "default", lease_seconds: int = 300
@@ -1233,12 +1398,19 @@ class JobWorker:
                 self.on_terminal_failure(job["payload"])
             return True
         try:
-            handler(job["payload"])
+            if self.pass_context:
+                handler(job["payload"], job["job_id"])
+            else:
+                handler(job["payload"])
             if self.on_success is not None:
                 self.on_success(job["payload"])
         except Exception as exc:
+            cancelled = isinstance(exc, MediaProcessCancelled)
             terminal = self.queue.fail(
-                job["job_id"], self.worker_id, f"{type(exc).__name__}: {exc}"
+                job["job_id"],
+                self.worker_id,
+                str(exc) if cancelled else f"{type(exc).__name__}: {exc}",
+                terminal=cancelled,
             )
             if terminal and self.on_terminal_failure is not None:
                 self.on_terminal_failure(job["payload"])

@@ -532,7 +532,13 @@ def test_workspace_plan_economy_api_and_project_quota(tmp_path):
     assert status.status_code == 200
     assert status.json()["plan_id"] == "free"
     plans = client.get("/api/economy/plans").json()["plans"]
-    assert {item["plan_id"] for item in plans} == {"free", "pro", "team"}
+    assert {item["plan_id"] for item in plans} == {
+        "free",
+        "student",
+        "professional",
+        "studio",
+        "enterprise",
+    }
 
     for index in range(3):
         created = client.post(
@@ -552,7 +558,7 @@ def test_workspace_plan_economy_api_and_project_quota(tmp_path):
     requested = client.post(
         "/api/economy/plan-requests",
         headers={"origin": "http://testserver"},
-        json={"plan_id": "pro"},
+        json={"plan_id": "professional"},
     )
     assert requested.status_code == 201
     assert requested.json()["status"] == "pending"

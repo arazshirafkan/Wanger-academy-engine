@@ -244,6 +244,20 @@ class TeamStore:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def list_all_workspaces(self) -> list[dict]:
+        """Return every workspace with its owner for the installation operator."""
+        with self._connect() as db:
+            rows = db.execute(
+                """SELECT w.workspace_id,w.name,w.created_at,
+                (SELECT x.user_id FROM workspace_memberships x
+                 WHERE x.workspace_id=w.workspace_id AND x.role='owner'
+                 ORDER BY x.user_id LIMIT 1) owner_id,
+                (SELECT COUNT(*) FROM workspace_memberships x
+                 WHERE x.workspace_id=w.workspace_id) member_count
+                FROM workspaces w ORDER BY w.created_at,w.name"""
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def default_workspace(self, user_id: str) -> str:
         with self._connect() as db:
             row = db.execute(

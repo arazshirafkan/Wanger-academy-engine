@@ -187,7 +187,7 @@ def test_schema_v4_migrates_to_v12_and_preserves_existing_records(tmp_path):
         connection.execute("PRAGMA user_version = 4")
     initialize_database(path)
     with sqlite3.connect(path) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 21
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 22
         assert (
             connection.execute(
                 "SELECT title FROM projects WHERE project_id = ?",
@@ -203,7 +203,7 @@ def test_schema_v4_migrates_to_v12_and_preserves_existing_records(tmp_path):
             == "Evidence source"
         )
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
-    assert SCHEMA_VERSION == 21
+    assert SCHEMA_VERSION == 22
 
 
 def test_claim_repository_round_trip_search_and_timestamp_preservation(tmp_path):

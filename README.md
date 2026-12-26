@@ -4,6 +4,18 @@ An open-source, modular Python engine for organizing the research, writing,
 production, quality review, and publishing workflows for bilingual engineering
 documentaries.
 
+**New here?** Follow the [Persian guide](docs/guide/user-guide.fa.md) or the
+[English guide](docs/guide/user-guide.md). Double-click `start-windows.bat`, or run
+`./start.sh` on macOS and Linux. The whole workflow, from research to a finished video,
+runs in the browser; the command line stays available for developers and administrators.
+
+| Guide | For |
+|---|---|
+| [User guide](docs/guide/user-guide.md) · [راهنمای فارسی](docs/guide/user-guide.fa.md) | Making and publishing a video |
+| [Platform connections](docs/guide/platform-connections.md) | YouTube, Instagram, TikTok, and others |
+| [Deployment](docs/guide/deployment.md) | Settings, servers, backup, account recovery |
+| [Production platform](docs/architecture/production-platform.md) | Architecture and exact limits |
+
 The current release includes project and workflow management; a reusable
 research-source catalogue; bilingual scholarly discovery; guarded PDF acquisition;
 page-addressable claim/evidence extraction; contradiction review and source
@@ -20,9 +32,9 @@ and a recorded narration track.
 
 Bilingual TTS audio generation is now available through an optional provider adapter. Local visual generation is available through a ComfyUI adapter and deterministic SVG diagrams/infographics; see the visual-generation guide. Offline YouTube release packaging and an optional approval-gated uploader are available. Uploads require a configured Google OAuth desktop client, local OS keyring, and explicit operator approval.
 
-Multi-platform distribution now includes project-scoped YouTube, website, and social destination channels; immutable channel-specific content versions; timezone-aware release scheduling; and downloadable review bundles. Live YouTube uploads continue through the existing approval-gated uploader. Website and other social destinations currently export deploy/manual-publish packages; remote deployment and social API dispatch require their own provider credentials and adapters. See the [multi-platform distribution guide](docs/architecture/multiplatform-distribution.md).
+Multi-platform distribution now includes project-scoped YouTube, website, and social destination channels; immutable channel-specific content versions; timezone-aware release scheduling; and downloadable review bundles. The publishing center can also send approved posts to YouTube, Instagram, Facebook, TikTok, LinkedIn, X, Pinterest, WordPress, or a signed webhook, using the owner's own developer apps. These adapters are tested against simulated servers only; none has been accepted live yet. See the [multi-platform distribution guide](docs/architecture/multiplatform-distribution.md).
 
-Workspace product economics now includes Free, Professional, and Team entitlements; project/member limits; monthly AI credits; monthly render-minute reservations; provider-cost estimates;
+Workspace product economics now includes Free, Student, Professional, Studio, and Enterprise entitlements; project/member limits; monthly AI credits; monthly render-minute reservations; provider-cost estimates;
 processing-cost entries; and workspace-scoped financial reports. Paid prices and payment processing are intentionally not configured: upgrade requests remain pending until an operator makes a separate commercial/payment decision. See the [product plans and economics guide](docs/architecture/product-economics.md). Use `wanger infra backup-bundle backup.zip` and
 `wanger infra restore-bundle backup.zip --safety-backup before.zip` to preserve
 the domain database and all recognized SQLite sidecars together; external media
@@ -30,7 +42,7 @@ files and secrets still require separate backup handling.
 
 Motion graphics are available through a storyboard-linked timeline with camera moves, crossfades and wipe transitions, color effects, progressive construction overlays, and optional rights-cleared background music ducked under narration. Timelines are validated, hashed into render manifests, and executed locally with FFmpeg; see the [motion graphics guide](docs/architecture/motion-graphics.md).
 
-The bilingual editing studio brings scene editing, narration-cue timing, approved subtitle export, versioned motion-timeline management, multiple MP4 output profiles (HD, Full HD, 4K, vertical, and square), render-queue status, managed video preview, and optional FFprobe-based output checks into one workspace. Render jobs still require the local worker to be running; technical stream inspection requires FFprobe. See the [editing studio guide](docs/architecture/editing-studio.md).
+The bilingual editing studio brings scene editing, narration-cue timing, approved subtitle export, versioned motion-timeline management, multiple MP4 output profiles (HD, Full HD, 4K, vertical, and square), render-queue status, managed video preview, and optional FFprobe-based output checks into one workspace. `wanger-academy web` runs the render and publishing worker itself; technical stream inspection requires FFprobe. See the [editing studio guide](docs/architecture/editing-studio.md).
 
 ## Requirements
 
@@ -281,6 +293,7 @@ Architecture and product planning:
 - [Video Rendering](docs/architecture/video-rendering.md)
 - [YouTube Packaging and Publishing design](docs/architecture/youtube-packaging-publishing.md)
 - [Advanced AI assistance](docs/architecture/advanced-ai.md)
+- [Production platform](docs/architecture/production-platform.md)
 - [Development roadmap](docs/ROADMAP.md)
 
 ## Current limitations
@@ -697,7 +710,7 @@ wanger-academy web
 
 Open http://127.0.0.1:8765 in a browser. The server binds to loopback only; non-loopback binding is intentionally rejected. The web interface uses the same local SQLite database as the CLI. The web extra is optional, so CLI-only installations do not need FastAPI or Uvicorn.
 
-Phase 12.5 delivered the dashboard, project lifecycle, workflow views, and research-source catalogue. Phase 14 connects the document, script, storyboard, media, narration, research-intake, settings, render-queue, YouTube release-packaging, and analytics services to authenticated web workflows. Live YouTube upload and analytics fetching use OAuth and remain CLI operations. See [Phase 14 specification](docs/superpowers/specs/2026-12-23-phase-14-web-workspace-integration.md).
+Phase 12.5 delivered the dashboard, project lifecycle, workflow views, and research-source catalogue. Phase 14 connects the document, script, storyboard, media, narration, research-intake, settings, render-queue, YouTube release-packaging, and analytics services to authenticated web workflows. The CLI keeps its own YouTube upload and analytics commands. See [Phase 14 specification](docs/superpowers/specs/2026-12-23-phase-14-web-workspace-integration.md).
 
 
 ## Runtime infrastructure and user security (Phase 13, merged)

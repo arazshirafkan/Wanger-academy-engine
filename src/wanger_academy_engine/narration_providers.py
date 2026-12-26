@@ -32,6 +32,7 @@ class SpeechSynthesisRequest:
     speed: float = 1.0
     tone: str = "neutral"
     words_per_minute: int = 130
+    pitch: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,6 +54,19 @@ class SpeechSynthesisProvider(Protocol):
     def synthesize(self, request: SpeechSynthesisRequest) -> SpeechSynthesisResult:
         """Return generated audio and measured duration."""
         ...
+
+
+def _mbrola_installed(voice_id: str) -> bool:
+    """eSpeak lists MBROLA voices even when their separate data is missing."""
+    name = voice_id.removeprefix("mb/mb-").split("-")[0]
+    return shutil.which("mbrola") is not None and any(
+        os.path.isfile(path)
+        for path in (
+            f"/usr/share/mbrola/{name}",
+            f"/usr/share/mbrola/{name}/{name}",
+            f"/usr/share/mbrola/voices/{name}",
+        )
+    )
 
 
 class EspeakNGProvider:
@@ -106,6 +120,8 @@ class EspeakNGProvider:
             if not locale.startswith("fa" if language == "fa" else "en"):
                 continue
             voice_id = columns[4]
+            if voice_id.startswith("mb/") and not _mbrola_installed(voice_id):
+                continue
             voices.append(
                 {
                     "id": voice_id,
@@ -114,7 +130,17 @@ class EspeakNGProvider:
                     "gender": columns[2],
                 }
             )
-        available = tuple(sorted(voices, key=lambda item: (item["locale"], item["id"])))
+        available = tuple(
+            sorted(
+                voices,
+                key=lambda item: (
+                    item["locale"] not in {"fa", "en-us"},
+                    item["locale"],
+                    item["id"].startswith("mb/"),
+                    item["id"],
+                ),
+            )
+        )
         self._voice_cache[language] = available
         return available
 
@@ -138,7 +164,10 @@ class EspeakNGProvider:
             raise ValueError("selected voice is not available for this language")
 
         speed = max(80, min(450, round(request.words_per_minute * request.speed)))
+        if type(request.pitch) is not int or not -30 <= request.pitch <= 30:
+            raise ValueError("pitch must be an integer from -30 to 30")
         pitch = {"neutral": 50, "warm": 45, "energetic": 55}[request.tone]
+        pitch += request.pitch
         executable = self._executable()
         with tempfile.TemporaryDirectory(prefix="wanger-espeak-") as directory:
             output = os.path.join(directory, "speech.wav")
