@@ -16,6 +16,7 @@ from uuid import UUID, uuid4
 from wanger_academy_engine.media_process import (
     MediaProcessCancelled,
     MediaProcessError,
+    level_loudness,
     run_ffmpeg,
 )
 from wanger_academy_engine.motion_graphics import (
@@ -717,6 +718,19 @@ def execute_render_manifest(
         )
 
 
+def _publish_without_overwrite(source: Path, output: Path) -> None:
+    """Give the finished file its name in one step, never replacing another."""
+    try:
+        os.link(source, output)
+    except FileExistsError:
+        raise
+    except OSError:
+        # exFAT and some network folders have no hard links. Reserve the name first.
+        with output.open("xb"):
+            pass
+        os.replace(source, output)
+
+
 def _execute_render_manifest(
     manifest_path: str | Path,
     *,
@@ -913,7 +927,7 @@ def _execute_render_manifest(
             f"[music][{audio_index}:a]sidechaincompress=threshold=0.03:"
             "ratio=8:attack=20:release=250[ducked];"
             f"[{audio_index}:a][ducked]amix=inputs=2:duration=first:"
-            "dropout_transition=2,alimiter=limit=0.95,apad[aout]"
+            "dropout_transition=0:normalize=0,alimiter=limit=0.95,apad[aout]"
         )
 
     temporary_output = output.with_name(f".{output.stem}.{uuid4().hex}.partial.mp4")
@@ -970,6 +984,10 @@ def _execute_render_manifest(
             "aac",
             "-b:a",
             "192k",
+            "-ar",
+            "48000",
+            "-ac",
+            "2",
             "-t",
             f"{manifest['duration_ms'] / 1000:.3f}",
             "-threads",
@@ -990,6 +1008,7 @@ def _execute_render_manifest(
                 on_progress=on_progress,
                 should_cancel=should_cancel,
             )
+            level_loudness(executable, temporary_output, should_cancel=should_cancel)
         except MediaProcessCancelled:
             raise
         except MediaProcessError as exc:
@@ -999,7 +1018,7 @@ def _execute_render_manifest(
                 "FFmpeg reported success but produced no video file"
             )
         try:
-            os.link(temporary_output, output)
+            _publish_without_overwrite(temporary_output, output)
         except FileExistsError as exc:
             raise RenderExecutionError(
                 "render output appeared before publication; refusing overwrite: "

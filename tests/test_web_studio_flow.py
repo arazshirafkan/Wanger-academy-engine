@@ -411,7 +411,7 @@ def test_new_routes_respect_projects_roles_and_workspaces(client, monkeypatch):
     assert call(outsider, "GET", "/api/research/sources") == []
     assert call(outsider, "GET", "/api/publishing/posts")["posts"] == []
     call(outsider, "GET", "/api/admin/workspaces", status=403)
-    call(outsider, "GET", "/api/admin/backup", status=403)
+    call(outsider, "GET", "/api/admin/backups", status=403)
 
 
 def test_every_resource_route_is_closed_to_other_workspaces(client, monkeypatch):
@@ -536,7 +536,8 @@ def test_accounts_recovery_plans_and_system_pages(client):
     call(client, "POST", f"/api/projects/{project}/clips", clip, status=402)
     status = call(client, "GET", "/api/system/status")
     assert status["secure_storage"] is True and status["worker_running"] is False
-    backup = client.get("/api/admin/backup")
+    created = call(client, "POST", "/api/admin/backups")
+    backup = client.get("/api/admin/backups/" + created["name"])
     with zipfile.ZipFile(io.BytesIO(backup.content)) as bundle:
         assert bundle.testzip() is None
 

@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,7 +8,12 @@ version = "0.1.0"
 description = "A modular foundation for bilingual engineering documentary workflows"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { file = "LICENSE" }
+license = "MIT"
+license-files = [
+  "LICENSE",
+  "src/wanger_academy_engine/fonts/*-OFL.txt",
+  "src/wanger_academy_engine/web_static/*-LICENSE.txt",
+]
 authors = [{ name = "Arazshirafkan" }]
 dependencies = ["pypdf>=5.0,<7.0", "tzdata>=2024.1", "python-docx>=1.1,<2"]
 
@@ -42,4 +47,4 @@ quote-style = "double"
 indent-style = "space"
 
 [tool.setuptools.package-data]
-wanger_academy_engine = ["web_static/*"]
+wanger_academy_engine = ["web_static/*", "fonts/*"]

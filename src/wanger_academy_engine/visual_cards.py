@@ -13,6 +13,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from wanger_academy_engine.media_tools import ass_filter
 from wanger_academy_engine.timeline_editor import (
     build_ass,
     empty_timeline,
@@ -114,7 +115,7 @@ def make_card(
                     "-i",
                     source,
                     "-vf",
-                    "ass=overlay.ass",
+                    ass_filter(directory),
                     "-frames:v",
                     "1",
                     "card.png",

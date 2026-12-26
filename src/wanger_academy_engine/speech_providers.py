@@ -92,14 +92,15 @@ class PiperProvider:
             try:
                 completed = subprocess.run(
                     [
-                        shutil.which(self._binary),
+                        os.path.abspath(shutil.which(self._binary)),
                         "--model",
-                        str(model),
+                        str(model.resolve()),
                         "--length_scale",
                         f"{1 / request.speed:.3f}",
                         "--output_file",
-                        str(output),
+                        output.name,
                     ],
+                    cwd=directory,
                     # Piper reads one utterance per line.
                     input=re.sub(r"\s+", " ", request.text).encode("utf-8"),
                     capture_output=True,

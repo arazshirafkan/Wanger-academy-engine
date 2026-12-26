@@ -1,13 +1,13 @@
 #!/bin/sh
-# Install on first run, then open Wanger Academy (macOS and Linux).
-set -e
-cd "$(dirname "$0")"
-if [ ! -f .venv/wanger-ready ]; then
-  echo "Preparing Wanger Academy. This happens once and needs the internet..."
-  "${PYTHON:-python3}" -c 'import sys; sys.exit("Python 3.11 or newer is required." if sys.version_info < (3, 11) else 0)'
-  "${PYTHON:-python3}" -m venv .venv
-  .venv/bin/python -m pip install --quiet -e ".[web,security]"
-  touch .venv/wanger-ready
-fi
-echo "Wanger Academy opens in your browser. Keep this window open while you work."
-exec .venv/bin/wanger-academy web --open-browser "$@"
+# Install when needed, then open Wanger Academy (macOS and Linux).
+# "./start.sh --check" only installs and reports what works on this computer.
+cd "$(dirname "$0")" || exit 1
+for candidate in "$PYTHON" python3 python3.14 python3.13 python3.12 python3.11 python; do
+  [ -n "$candidate" ] || continue
+  if "$candidate" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then
+    exec "$candidate" -I start.py "$@"
+  fi
+done
+echo "Wanger Academy needs Python 3.11 or newer, and it was not found."
+echo "Install it from python.org (macOS) or with your package manager (Linux)."
+exit 1

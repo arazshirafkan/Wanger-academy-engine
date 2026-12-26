@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import re
 import subprocess
 import tempfile
 import threading
@@ -87,3 +89,101 @@ def run_ffmpeg(
             )
     if on_progress is not None:
         on_progress(100)
+
+
+_LOUDNESS_TARGET = -16.0
+
+
+def measure_loudness(executable: str, path: str | Path) -> float | None:
+    """Return integrated loudness in LUFS, or None for silence or failure."""
+    try:
+        result = subprocess.run(
+            [
+                executable,
+                "-nostdin",
+                "-hide_banner",
+                "-nostats",
+                "-i",
+                str(path),
+                "-map",
+                "0:a:0",
+                "-af",
+                "ebur128=framelog=verbose",
+                "-f",
+                "null",
+                "-",
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=1800,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    found = re.findall(r"^\s+I:\s+(-?\d+(?:\.\d+)?) LUFS", result.stderr, re.MULTILINE)
+    # The gate reports -70 LUFS when there is nothing audible.
+    if result.returncode or not found or float(found[-1]) <= -60:
+        return None
+    return float(found[-1])
+
+
+def level_loudness(
+    executable: str,
+    path: Path,
+    *,
+    should_cancel: Callable[[], bool] | None = None,
+) -> None:
+    """Bring a finished MP4 to an even speaking level without touching the picture.
+
+    One constant gain keeps the mix the user made; a limiter prevents clipping.
+    ``WANGER_LOUDNESS_LUFS`` changes the target and ``off`` disables this step.
+    """
+    configured = os.environ.get("WANGER_LOUDNESS_LUFS", "").strip().lower()
+    if configured == "off":
+        return
+    try:
+        target = float(configured) if configured else _LOUDNESS_TARGET
+    except ValueError:
+        target = _LOUDNESS_TARGET
+    target = max(-30.0, min(-9.0, target))
+    measured = measure_loudness(executable, path)
+    if measured is None or abs(target - measured) < 1:
+        return
+    gain = max(-24.0, min(24.0, target - measured))
+    levelled = path.with_name(path.name.removesuffix(".mp4") + ".level.partial.mp4")
+    try:
+        run_ffmpeg(
+            [
+                executable,
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-y",
+                "-i",
+                str(path),
+                "-map",
+                "0",
+                "-c",
+                "copy",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "192k",
+                "-ar",
+                "48000",
+                "-ac",
+                "2",
+                "-af",
+                f"volume={gain:.2f}dB,alimiter=limit=0.89:level=0",
+                "-movflags",
+                "+faststart",
+                str(levelled),
+            ],
+            duration_ms=1,
+            should_cancel=should_cancel,
+        )
+        os.replace(levelled, path)
+    finally:
+        levelled.unlink(missing_ok=True)

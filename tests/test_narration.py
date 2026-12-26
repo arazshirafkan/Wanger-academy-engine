@@ -1,6 +1,7 @@
 """Tests for revision-bound narration, pronunciation review, and subtitles."""
 
 import io
+import os
 import sqlite3
 import wave
 
@@ -478,7 +479,7 @@ def test_espeak_adapter_discovers_local_voices_and_generates_measured_wav(
             )
         calls["synthesis"] = args
         calls["input"] = kwargs.get("input")
-        output_path = args[args.index("-w") + 1]
+        output_path = os.path.join(kwargs["cwd"], args[args.index("-w") + 1])
         with wave.open(output_path, "wb") as stream:
             stream.setnchannels(1)
             stream.setsampwidth(2)

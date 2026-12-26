@@ -11,7 +11,6 @@ import hashlib
 import json
 import math
 import os
-import platform
 import re
 import shutil
 import sqlite3
@@ -27,8 +26,10 @@ from uuid import UUID, uuid4
 from wanger_academy_engine.media_process import (
     MediaProcessCancelled,
     MediaProcessError,
+    level_loudness,
     run_ffmpeg,
 )
+from wanger_academy_engine.media_tools import ass_filter
 
 SCHEMA_VERSION = 1
 MAX_DURATION_MS = 2 * 60 * 60 * 1000
@@ -677,8 +678,8 @@ def subtitle_font() -> str:
     configured = os.environ.get("WANGER_SUBTITLE_FONT", "").strip()
     if configured and re.fullmatch(r"[\w .-]{1,80}", configured):
         return configured
-    # These system fonts contain Persian glyphs on each supported platform.
-    return "DejaVu Sans" if platform.system() == "Linux" else "Tahoma"
+    # Bundled with the application and used by the editor preview as well.
+    return "Vazirmatn"
 
 
 def _ass_color(value: str, alpha: str = "00") -> str:
@@ -1025,7 +1026,7 @@ def render_timeline(
         ass = build_ass(document, include_subtitles=document["burn_subtitles"])
         if ass:
             (workspace / "overlay.ass").write_text(ass, encoding="utf-8")
-            filters.append(f"[{current}]ass=overlay.ass[titled]")
+            filters.append(f"[{current}]{ass_filter(workspace)}[titled]")
             current = "titled"
         filters.append(f"[{current}]format=yuv420p[vout]")
 
@@ -1113,6 +1114,7 @@ def render_timeline(
                 should_cancel=should_cancel,
                 cwd=workspace,
             )
+            level_loudness(executable, partial, should_cancel=should_cancel)
             os.replace(partial, output)
         except (MediaProcessCancelled, MediaProcessError):
             partial.unlink(missing_ok=True)

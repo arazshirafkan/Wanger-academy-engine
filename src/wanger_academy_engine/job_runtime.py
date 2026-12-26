@@ -83,7 +83,17 @@ def build_media_worker(database: Path, *, notifier=None) -> JobWorker:
 class EmbeddedWorkers:
     """Background threads so a local installation needs no second terminal."""
 
-    def __init__(self, database: Path, *, publisher=None, notifier=None):
+    def __init__(
+        self,
+        database: Path,
+        *,
+        publisher=None,
+        notifier=None,
+        backups=None,
+        backup_failed=None,
+    ):
+        self._backups = backups
+        self._backup_failed = backup_failed
         self._database = database
         self._publisher = publisher
         self._notifier = notifier
@@ -101,6 +111,8 @@ class EmbeddedWorkers:
         targets = [self._media_loop]
         if self._publisher is not None:
             targets.append(self._publishing_loop)
+        if self._backups is not None:
+            targets.append(self._backup_loop)
         self._threads = [
             threading.Thread(target=target, daemon=True, name=target.__name__)
             for target in targets
@@ -123,6 +135,16 @@ class EmbeddedWorkers:
                 busy = False
             if not busy:
                 self._stop.wait(1.0)
+
+    def _backup_loop(self) -> None:
+        while not self._stop.wait(60.0):
+            try:
+                if self._backups.due():
+                    self._backups.create()
+            except Exception as exc:
+                logger.exception("Scheduled backup failed")
+                if self._backup_failed is not None:
+                    self._backup_failed(f"The scheduled backup failed: {exc}"[:300])
 
     def _publishing_loop(self) -> None:
         while not self._stop.is_set():

@@ -1,11 +1,13 @@
 """Optional local web application for Wanger Academy Engine."""
 
 import hashlib
+import http.client
 import json
 import os
 import re
 import secrets
 import shutil
+import socket
 import subprocess
 import tempfile
 from datetime import date
@@ -21,6 +23,11 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from wanger_academy_engine.ai_assistant import AIAssistant, AIAssistantError
+from wanger_academy_engine.backup import (
+    BackupManager,
+    finish_restore,
+    relocate_media,
+)
 from wanger_academy_engine.citation_repositories import CitationRepository
 from wanger_academy_engine.citation_services import CitationService
 from wanger_academy_engine.claim_repositories import ClaimRepository
@@ -819,6 +826,8 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             status_code=503,
         )
 
+    # The installation folder may have been moved since the last start.
+    relocate_media(domain_database, files.root)
     release_workspace = ReleaseWorkspace(
         files, upload_state_database_path(domain_database)
     )
@@ -841,8 +850,25 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
 
     app.state.vault = vault
     app.state.publishing_center = publishing_center
+    backups = BackupManager(domain_database, vault)
+
+    def _backup_failed(message: str) -> None:
+        for account in identity.list_accounts():
+            if account["role"] == "owner" and account["active"] == "true":
+                publishing_center.notify(
+                    team_store.default_workspace(account["user_id"]),
+                    "backup_failed",
+                    message,
+                    "settings",
+                )
+
+    app.state.backups = backups
     app.state.workers = EmbeddedWorkers(
-        domain_database, publisher=publishing_center, notifier=_render_finished
+        domain_database,
+        publisher=publishing_center,
+        notifier=_render_finished,
+        backups=backups,
+        backup_failed=_backup_failed,
     )
     app.state.identity_store = identity
     app.state.file_store = files
@@ -1083,6 +1109,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         return {
             "required": identity.account_count() == 0,
             "code_required": app.state.setup_code is not None,
+            "instance": _instance_id(domain_database),
         }
 
     @app.post("/api/auth/bootstrap", status_code=201)
@@ -4047,6 +4074,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         narration=narration_service,
         files=files,
         scanner=scanner,
+        backups=backups,
         economy=economy_store,
         team_store=team_store,
         identity=identity,
@@ -4072,10 +4100,50 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     return app
 
 
+def _instance_id(database: Path) -> str:
+    """Identify an installation without revealing where it is stored."""
+    return hashlib.sha256(str(database.resolve()).encode()).hexdigest()[:12]
+
+
+def _choose_port(host: str, port: int | None, instance: str) -> tuple[int, bool]:
+    """Return a usable port and whether this installation already runs there."""
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    candidates = [port] if port is not None else list(range(8765, 8776))
+    for candidate in candidates:
+        with socket.socket(family, socket.SOCK_STREAM) as probe:
+            if os.name == "posix":
+                probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            else:
+                probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            try:
+                probe.bind((host, candidate))
+                return candidate, False
+            except OSError:
+                pass
+        if _same_instance(host, candidate, instance):
+            return candidate, True
+    raise ValueError(
+        f"Port {candidates[0]} is used by another program. "
+        "Close it, or choose another port with --port."
+    )
+
+
+def _same_instance(host: str, port: int, instance: str) -> bool:
+    connection = http.client.HTTPConnection(host, port, timeout=3)
+    try:
+        connection.request("GET", "/api/auth/bootstrap/status")
+        response = connection.getresponse()
+        return json.loads(response.read(4096))["instance"] == instance
+    except (OSError, ValueError, TypeError, KeyError, http.client.HTTPException):
+        return False
+    finally:
+        connection.close()
+
+
 def run_web_server(
     *,
     host: str,
-    port: int,
+    port: int | None = None,
     database_path: str | Path | None = None,
     worker: bool = True,
     open_browser: bool = False,
@@ -4090,13 +4158,30 @@ def run_web_server(
                 "Remote binding requires WANGER_ALLOW_REMOTE=1 and an HTTPS "
                 "WANGER_PUBLIC_ORIGIN behind a TLS-terminating reverse proxy."
             )
-    if not 1 <= port <= 65535:
+    if port is not None and not 1 <= port <= 65535:
         raise ValueError("port must be between 1 and 65535")
     import uvicorn
 
     if not os.environ.get("WANGER_PUBLIC_ORIGIN"):
         # Someone running their own private copy should not meet hosted-tier limits.
         os.environ.setdefault("WANGER_DEFAULT_PLAN", "studio")
+    database = Path(
+        database_path if database_path is not None else default_database_path()
+    ).expanduser()
+    port, running = _choose_port(host, port, _instance_id(database))
+    if running:
+        print(f"Wanger Academy is already running at http://{host}:{port}/", flush=True)
+        if open_browser:
+            import webbrowser
+
+            webbrowser.open(f"http://{host}:{port}/")
+        return 0
+    print(f"Wanger Academy: http://{host}:{port}/", flush=True)
+    restored = finish_restore(database)
+    if restored:
+        print(f"Backup restored. Earlier data: {restored['previous_data']}", flush=True)
+        if not restored["saved_keys_usable"]:
+            print("Saved API keys and accounts must be connected again.", flush=True)
     app = create_app(database_path)
     if not os.environ.get("WANGER_PUBLIC_ORIGIN") and host != "::1":
         # Refuse foreign host names that resolve to this computer (DNS rebinding).

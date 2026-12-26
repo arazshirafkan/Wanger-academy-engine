@@ -8,7 +8,6 @@ import os
 import re
 import shutil
 import sqlite3
-import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -20,6 +19,7 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.background import BackgroundTask
+from starlette.concurrency import run_in_threadpool
 
 from wanger_academy_engine.ai_assistant import AIAssistantError
 from wanger_academy_engine.ai_providers import (
@@ -30,12 +30,18 @@ from wanger_academy_engine.ai_providers import (
     detect_capabilities,
     environment_defaults,
 )
+from wanger_academy_engine.backup import (
+    BackupError,
+    is_encrypted,
+    managed_tail,
+    prepare_restore,
+    verify_backup,
+)
 from wanger_academy_engine.economy import PLANS, EconomyError
 from wanger_academy_engine.infrastructure import (
     AuthenticationError,
     BudgetedProvider,
     BudgetExceededError,
-    DatabaseBackup,
     InfrastructureError,
     PermissionDeniedError,
 )
@@ -247,6 +253,16 @@ class NoteInput(_Input):
     note: str = Field(min_length=1, max_length=1000)
 
 
+class BackupSettings(_Input):
+    every_hours: int = Field(ge=0, le=168)
+    keep: int = Field(ge=1, le=60)
+    passphrase: str | None = Field(default=None, max_length=1000)
+
+
+class BackupRestore(_Input):
+    passphrase: str = Field(default="", max_length=1000)
+
+
 class PasswordChange(_Input):
     current_password: str = Field(min_length=1, max_length=1024)
     new_password: str = Field(min_length=12, max_length=1024)
@@ -329,6 +345,7 @@ def register_platform_routes(app: FastAPI, ctx: SimpleNamespace) -> None:
         (RenderPlanningError, 409),
         (EconomyError, 429),
         (BudgetExceededError, 429),
+        (BackupError, 409),
         (InfrastructureError, 503),
     ):
         app.add_exception_handler(kind, _error(status))
@@ -596,7 +613,6 @@ def register_platform_routes(app: FastAPI, ctx: SimpleNamespace) -> None:
 
     def _render_source(project_id: UUID, relative: str) -> dict[str, Any] | None:
         """Find the frozen plan that produced one video, for its captions."""
-        target = str(files.root / relative)
         for folder in (".timeline-jobs", ".render-manifests"):
             directory = files.root / folder
             if not directory.is_dir():
@@ -606,9 +622,10 @@ def register_platform_routes(app: FastAPI, ctx: SimpleNamespace) -> None:
                     data = json.loads(item.read_text(encoding="utf-8"))
                 except (OSError, ValueError):
                     continue
-                if data.get("project_id") == str(project_id) and Path(
-                    data.get("output_path", "")
-                ) == Path(target):
+                if (
+                    data.get("project_id") == str(project_id)
+                    and managed_tail(data.get("output_path", "")) == relative
+                ):
                     return data
         return None
 
@@ -1669,24 +1686,89 @@ def register_platform_routes(app: FastAPI, ctx: SimpleNamespace) -> None:
         ctx.economy.set_status(workspace_id, payload.status)
         return ctx.economy.summary(workspace_id)
 
-    @app.get("/api/admin/backup")
-    def download_backup(request: Request):
-        """Databases only: media files live in the managed folder beside them."""
+    def _owner(request: Request) -> None:
         if request.state.account["role"] != "owner":
-            raise HTTPException(403, "Only the owner can download a backup")
-        folder = Path(tempfile.mkdtemp(prefix="wanger-backup-"))
-        target = folder / "wanger-backup.zip"
+            raise HTTPException(403, "Only the owner can manage backups")
+
+    @app.get("/api/admin/backups")
+    def list_backups(request: Request):
+        _owner(request)
+        return {
+            **ctx.backups.state(),
+            "backups": ctx.backups.list(),
+            "folder": str(ctx.backups.folder),
+            "running": ctx.backups.busy,
+            "encrypted": ctx.backups.encrypts(),
+            "restore_waiting": _restore_waiting(),
+        }
+
+    def _restore_waiting() -> bool:
+        staging = ctx.database.with_name(ctx.database.name + ".restoring")
+        return (staging / "journal.json").is_file()
+
+    @app.post("/api/admin/backups", status_code=201)
+    def create_backup_now(request: Request):
+        """Databases and media in one verified archive."""
+        _owner(request)
+        return ctx.backups.create()
+
+    @app.put("/api/admin/backups/settings")
+    def backup_settings(payload: BackupSettings, request: Request):
+        _owner(request)
         try:
-            DatabaseBackup.backup_bundle(ctx.database, target)
-        except Exception:
-            shutil.rmtree(folder, ignore_errors=True)
-            raise
+            return ctx.backups.configure(**payload.model_dump())
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    @app.get("/api/admin/backups/{name}")
+    def download_backup(name: str, request: Request):
+        _owner(request)
+        path = _found(lambda: ctx.backups.path(name))
         return FileResponse(
-            target,
-            media_type="application/zip",
-            filename=f"wanger-backup-{datetime.now(UTC):%Y%m%d-%H%M}.zip",
-            background=BackgroundTask(shutil.rmtree, folder, ignore_errors=True),
+            path, media_type="application/octet-stream", filename=path.name
         )
+
+    @app.delete("/api/admin/backups/{name}", status_code=204)
+    def delete_backup(name: str, request: Request):
+        _owner(request)
+        _found(lambda: ctx.backups.path(name)).unlink()
+        return Response(status_code=204)
+
+    @app.post("/api/admin/backups/{name}/restore")
+    def restore_backup(name: str, payload: BackupRestore, request: Request):
+        """Verify and unpack now; the swap happens at the next start."""
+        _owner(request)
+        return prepare_restore(
+            _found(lambda: ctx.backups.path(name)),
+            ctx.database,
+            passphrase=payload.passphrase or None,
+        )
+
+    @app.post("/api/admin/backup-upload", status_code=201)
+    async def upload_backup(request: Request, encrypted: bool = False):
+        """Receive a backup made on another computer."""
+        _owner(request)
+        ctx.backups.folder.mkdir(parents=True, exist_ok=True)
+        extension = ".wbk" if encrypted else ".zip"
+        name = f"wanger-{datetime.now(UTC):%Y%m%d-%H%M%S}-{uuid4().int % 10**6}"
+        temporary = ctx.backups.folder / f".{name}.part"
+        free = shutil.disk_usage(ctx.backups.folder).free - 256 * 1024 * 1024
+        size = 0
+        try:
+            with temporary.open("wb") as stream:
+                async for chunk in request.stream():
+                    size += len(chunk)
+                    if size > free:
+                        raise HTTPException(413, "There is not enough free disk space")
+                    await run_in_threadpool(stream.write, chunk)
+            if is_encrypted(temporary) != encrypted:
+                raise BackupError("This file is not a readable backup.")
+            if not encrypted:
+                await run_in_threadpool(verify_backup, temporary)
+            os.replace(temporary, ctx.backups.folder / (name + extension))
+        finally:
+            temporary.unlink(missing_ok=True)
+        return {"name": name + extension}
 
     @app.get("/api/system/status")
     def system_status(request: Request):
