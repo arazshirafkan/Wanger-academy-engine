@@ -27,6 +27,8 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from wanger_academy_engine.http_safety import CONNECTION_ERRORS, read_whole
+
 CHUNK = 8 * 1024 * 1024
 GRAPH = "https://graph.facebook.com/v25.0"
 
@@ -87,7 +89,7 @@ class HttpTransport:
                 return HttpResponse(
                     response.status,
                     {k.lower(): v for k, v in response.headers.items()},
-                    response.read(16 * 1024 * 1024),
+                    read_whole(response, 16 * 1024 * 1024),
                 )
         except urllib.error.HTTPError as exc:
             return HttpResponse(
@@ -95,7 +97,7 @@ class HttpTransport:
                 {k.lower(): v for k, v in exc.headers.items()},
                 exc.read(1024 * 1024),
             )
-        except OSError as exc:
+        except CONNECTION_ERRORS as exc:
             raise PublishError(
                 "The service could not be reached.", code="network", retryable=True
             ) from exc

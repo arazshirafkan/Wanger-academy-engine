@@ -13,7 +13,11 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from wanger_academy_engine.http_safety import open_without_redirects
+from wanger_academy_engine.http_safety import (
+    CONNECTION_ERRORS,
+    open_without_redirects,
+    read_whole,
+)
 from wanger_academy_engine.media_tools import ass_filter
 from wanger_academy_engine.timeline_editor import (
     build_ass,
@@ -155,11 +159,11 @@ def generate_image(
     )
     try:
         with open_without_redirects(request, timeout=240) as response:
-            data = json.loads(response.read(64 * 1024 * 1024))
+            data = json.loads(read_whole(response, 64 * 1024 * 1024))
         return base64.b64decode(data["data"][0]["b64_json"], validate=True)
     except urllib.error.HTTPError as exc:
         raise VisualCardError(f"The image service returned HTTP {exc.code}.") from exc
-    except OSError as exc:
+    except CONNECTION_ERRORS as exc:
         raise VisualCardError("The image service is unreachable.") from exc
     except (ValueError, KeyError, IndexError, TypeError, binascii.Error) as exc:
         raise VisualCardError("The image service returned no image.") from exc

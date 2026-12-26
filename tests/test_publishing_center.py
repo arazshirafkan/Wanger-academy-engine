@@ -570,3 +570,95 @@ def test_x_counts_emoji_double_and_persian_single():
     assert x_length("پل") == 2 and x_length("🌉") == 2
     context = SimpleNamespace(description="🌉" * 200, title="", tags=[])
     assert x_length(ADAPTERS["x"]._text(context)) <= 280
+
+
+def _x(center):
+    http = center.http
+    http.on(
+        "POST",
+        "api.x.com/2/oauth2/token",
+        (200, {"access_token": "A1", "refresh_token": "R1", "expires_in": 7200}),
+    )
+    http.on(
+        "GET", "/2/users/me", (200, {"data": {"id": "42", "username": "wanger_test"}})
+    )
+    http.on("POST", "/media/upload/initialize", (200, {"data": {"id": "m1"}}))
+    http.on("POST", "/media/upload/m1/append", (200, {}))
+    http.on("POST", "/media/upload/m1/finalize", (200, {}))
+    http.on(
+        "GET",
+        "command=STATUS&media_id=m1",
+        (200, {"data": {"processing_info": {"state": "in_progress"}}}),
+        (200, {"data": {"processing_info": {"state": "succeeded"}}}),
+    )
+    http.on("POST", "/2/tweets", (201, {"data": {"id": "777"}}))
+    return _connect(center, "x")
+
+
+def test_x_uploads_in_parts_waits_and_then_posts_once(center):
+    """Simulated platform: scripted answers in the documented shape."""
+    account = _x(center)
+    post = _post(center, account)
+    center.send("w1", post["id"], "u")
+    center.process_next()
+    done = center.get("w1", post["id"])
+    assert (done["status"], done["remote_id"]) == ("published", "777"), done["error"]
+    assert done["remote_url"] == "https://x.com/i/status/777"
+    assert center.http.count("/2/tweets") == 1
+    sent = next(c for c in center.http.calls if c[1].endswith("/2/tweets"))
+    assert json.loads(sent[3])["media"] == {"media_ids": ["m1"]}
+    parts = [c for c in center.http.calls if c[1].endswith("/append")]
+    assert VIDEO in b"".join(call[3] for call in parts)
+
+
+def test_one_time_refresh_tokens_are_renewed_by_one_caller_only(center):
+    from concurrent.futures import ThreadPoolExecutor
+
+    account_id = _x(center)
+    name = f"oauth:{account_id}"
+    token = json.loads(center.vault.get(name))
+    center.vault.set(name, json.dumps({**token, "expires_at": 1}))
+    center.http.on(
+        "POST",
+        "api.x.com/2/oauth2/token",
+        (200, {"access_token": "A2", "refresh_token": "R2", "expires_in": 7200}),
+        (400, {"error": "invalid_grant"}),
+    )
+    before = center.http.count("oauth2/token")
+    account = center._account("w1", account_id)
+    with ThreadPoolExecutor(4) as pool:
+        tokens = list(pool.map(lambda _n: center._token(account), range(4)))
+    assert {item["access_token"] for item in tokens} == {"A2"}
+    assert center.http.count("oauth2/token") == before + 1
+    assert json.loads(center.vault.get(name))["refresh_token"] == "R2"
+
+
+@pytest.mark.parametrize(
+    ("answer", "status"),
+    [
+        ((200, {"id": "9", "url": "https://site/9"}), "published"),
+        ((200, {}), "failed"),
+        ((401, {"message": "bad signature"}), "failed"),
+    ],
+)
+def test_signed_webhook_reports_what_the_endpoint_confirmed(center, answer, status):
+    center.http.on("POST", "https://hook.example.com/in", answer)
+    center.connect_credentials(
+        "w1",
+        "u",
+        "webhook",
+        {"url": "https://hook.example.com/in", "password": "a-long-signing-secret"},
+        10,
+    )
+    post = _post(center, center.accounts("w1")[0]["id"])
+    center.send("w1", post["id"], "u")
+    center.process_next()
+    done = center.get("w1", post["id"])
+    assert done["status"] == status
+    call = next(c for c in center.http.calls if c[1] == "https://hook.example.com/in")
+    assert call[2]["Idempotency-Key"]
+    assert b"a-long-signing-secret" not in call[3]
+    if status == "failed":
+        _wake(center)
+        center.process_next()
+        assert center.http.count("hook.example.com") == 1  # Never sent twice by itself.

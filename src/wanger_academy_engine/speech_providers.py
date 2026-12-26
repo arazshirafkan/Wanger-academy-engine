@@ -15,7 +15,11 @@ import urllib.request
 import wave
 from pathlib import Path
 
-from wanger_academy_engine.http_safety import open_without_redirects
+from wanger_academy_engine.http_safety import (
+    CONNECTION_ERRORS,
+    open_without_redirects,
+    read_whole,
+)
 from wanger_academy_engine.narration_providers import (
     SpeechSynthesisProvider,
     SpeechSynthesisRequest,
@@ -148,12 +152,12 @@ class CompatibleSpeechProvider:
         call = urllib.request.Request(self._url, data=body, headers=headers)
         try:
             with open_without_redirects(call, timeout=180) as response:
-                content = response.read(100 * 1024 * 1024)
+                content = read_whole(response, 100 * 1024 * 1024)
         except urllib.error.HTTPError as exc:
             raise TTSSynthesisError(
                 f"The speech service returned HTTP {exc.code}."
             ) from exc
-        except OSError as exc:
+        except CONNECTION_ERRORS as exc:
             raise TTSSynthesisError("The speech service is unreachable.") from exc
         return _result(self.provider_id, request.voice, content)
 

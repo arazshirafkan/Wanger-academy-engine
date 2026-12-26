@@ -28,7 +28,11 @@ from wanger_academy_engine.ai_providers import (
     environment_defaults,
     environment_key,
 )
-from wanger_academy_engine.http_safety import open_without_redirects
+from wanger_academy_engine.http_safety import (
+    CONNECTION_ERRORS,
+    open_without_redirects,
+    read_whole,
+)
 from wanger_academy_engine.infrastructure import (
     APIKeyStore,
     InfrastructureError,
@@ -617,8 +621,8 @@ class AIAssistant:
         )
         try:
             with open_without_redirects(request, timeout=45) as response:
-                raw = response.read(_MAX_RESPONSE_BYTES + 1)
-        except (urllib.error.URLError, TimeoutError) as exc:
+                raw = read_whole(response, _MAX_RESPONSE_BYTES + 1)
+        except CONNECTION_ERRORS as exc:
             raise AIAssistantError("AI provider request failed or timed out.") from exc
         if len(raw) > _MAX_RESPONSE_BYTES:
             raise AIAssistantError("AI provider response exceeded the size limit.")
