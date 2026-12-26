@@ -74,9 +74,7 @@ def installed() -> bool:
         recorded = json.loads(READY.read_text(encoding="utf-8"))["fingerprint"]
     except (OSError, ValueError, KeyError, TypeError):
         return False
-    return recorded == fingerprint() and works(
-        venv_python(), "-c", IMPORTS + ", wanger_academy_engine.web"
-    )
+    return recorded == fingerprint() and imports_work()
 
 
 def create_environment() -> None:
@@ -91,13 +89,7 @@ def create_environment() -> None:
     ):
         say("The earlier installation is incomplete or uses another Python.")
         say("Building it again. Your projects are not affected.")
-        try:
-            shutil.rmtree(VENV)
-        except OSError as exc:
-            raise SetupError(
-                f"The folder {VENV} is in use. Close other Wanger Academy windows "
-                "and try again."
-            ) from exc
+        remove_environment()
     if not VENV.exists():
         result = run(
             sys.executable,
@@ -130,6 +122,36 @@ def install() -> None:
             "Move the program to a folder of your own, such as Documents."
         ) from exc
     say("Preparing Wanger Academy. This needs the internet and a few minutes...")
+    install_packages()
+    if not imports_work():
+        # pip trusts its own records, so damaged files need a new environment.
+        say("Some installed files are damaged. Installing everything again...")
+        remove_environment()
+        install_packages()
+    if not imports_work():
+        raise SetupError(
+            "The packages were installed but do not work on this computer.\n"
+            f"Delete the folder {VENV} and start again."
+        )
+    READY.write_text(json.dumps({"fingerprint": fingerprint()}), encoding="utf-8")
+    say("Installation finished.")
+
+
+def imports_work() -> bool:
+    return works(venv_python(), "-c", IMPORTS + ", wanger_academy_engine.web")
+
+
+def remove_environment() -> None:
+    try:
+        shutil.rmtree(VENV)
+    except OSError as exc:
+        raise SetupError(
+            f"The folder {VENV} is in use. Close other Wanger Academy windows "
+            "and try again."
+        ) from exc
+
+
+def install_packages() -> None:
     create_environment()
     READY.unlink(missing_ok=True)
     # The web extra holds everything the browser application uses, including
@@ -141,13 +163,6 @@ def install() -> None:
             "The required packages could not be installed (details above).\n"
             "Check the internet connection, then start again. Nothing was lost."
         )
-    if not works(venv_python(), "-c", IMPORTS + ", wanger_academy_engine.web"):
-        raise SetupError(
-            "The packages were installed but do not work on this computer.\n"
-            f"Delete the folder {VENV} and start again."
-        )
-    READY.write_text(json.dumps({"fingerprint": fingerprint()}), encoding="utf-8")
-    say("Installation finished.")
 
 
 def main(arguments: list[str]) -> int:

@@ -28,6 +28,7 @@ from wanger_academy_engine.ai_providers import (
     environment_defaults,
     environment_key,
 )
+from wanger_academy_engine.http_safety import open_without_redirects
 from wanger_academy_engine.infrastructure import (
     APIKeyStore,
     InfrastructureError,
@@ -88,6 +89,11 @@ def _validate_endpoint(value: str) -> str:
     operator_choice = value.strip() == os.environ.get("WANGER_AI_BASE_URL")
     if port not in (None, 80, 443, 11434, 1234) and not operator_choice:
         raise AIAssistantError("Provider endpoint uses a disallowed port.")
+    if loopback and not operator_choice and os.environ.get("WANGER_PUBLIC_ORIGIN"):
+        # On a hosted server, loopback is the operator's network, not the user's.
+        raise AIAssistantError(
+            "Only the server operator can connect a model on this server."
+        )
     if not loopback and not operator_choice:
         try:
             require_public_host(host)
@@ -610,7 +616,7 @@ class AIAssistant:
             method="POST",
         )
         try:
-            with urllib.request.urlopen(request, timeout=45) as response:
+            with open_without_redirects(request, timeout=45) as response:
                 raw = response.read(_MAX_RESPONSE_BYTES + 1)
         except (urllib.error.URLError, TimeoutError) as exc:
             raise AIAssistantError("AI provider request failed or timed out.") from exc

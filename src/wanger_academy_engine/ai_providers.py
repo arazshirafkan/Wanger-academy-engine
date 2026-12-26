@@ -17,6 +17,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from wanger_academy_engine.http_safety import open_without_redirects
 from wanger_academy_engine.script_providers import (
     OpenAICompatibleProvider,
     ProviderRequestError,
@@ -197,7 +198,7 @@ def check_provider(
     request = urllib.request.Request(base_url.rstrip("/") + "/models", headers=headers)
     started = time.monotonic()
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with open_without_redirects(request, timeout=timeout) as response:
             data = json.loads(response.read(4 * 1024 * 1024))
     except urllib.error.HTTPError as exc:
         reasons = {

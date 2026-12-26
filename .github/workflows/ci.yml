@@ -199,6 +199,7 @@ jobs:
       - name: Check dependencies for known vulnerabilities
         run: |
           python -m venv "$RUNNER_TEMP/audit"
+          "$RUNNER_TEMP/audit/bin/pip" install --quiet --upgrade pip setuptools
           "$RUNNER_TEMP/audit/bin/pip" install --quiet ".[web,security,youtube]" pip-audit
           "$RUNNER_TEMP/audit/bin/pip-audit" --local --skip-editable
       - name: Build the release files

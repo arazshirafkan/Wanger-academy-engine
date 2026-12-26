@@ -9,7 +9,9 @@ from dataclasses import dataclass
 from typing import Protocol
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import Request
+
+from wanger_academy_engine.http_safety import open_without_redirects
 
 
 class ProviderConfigurationError(ValueError):
@@ -171,7 +173,9 @@ class OpenAICompatibleProvider:
             method="POST",
         )
         try:
-            with urlopen(http_request, timeout=self._timeout_seconds) as response:
+            with open_without_redirects(
+                http_request, timeout=self._timeout_seconds
+            ) as response:
                 raw = response.read(2_000_001)
         except HTTPError as exc:
             code = "rate_limited" if exc.code == 429 else "http_error"

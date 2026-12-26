@@ -482,3 +482,91 @@ def test_every_adapter_documents_limits_and_rejects_unsuitable_media():
 def test_transport_refuses_plain_http():
     with pytest.raises(PublishError):
         HttpTransport().request("GET", "http://example.com/")
+
+
+def test_large_videos_are_streamed_and_signed_like_small_ones(tmp_path, monkeypatch):
+    """A real local server checks the length, content, and signature."""
+    import hashlib
+    import hmac
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    from wanger_academy_engine import publishing_platforms as platforms
+
+    seen = {}
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = self.rfile.read(int(self.headers["Content-Length"]))
+            seen.update(body=body, headers=dict(self.headers))
+            answer = b'{"id": "1"}'
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(answer)))
+            self.end_headers()
+            self.wfile.write(answer)
+
+        def log_message(self, *_):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    video = tmp_path / "v.mp4"
+    video.write_bytes(bytes(range(256)) * 9000)
+    secret = "a-long-signing-secret"
+    context = platforms.PublishContext(
+        token={
+            "access_token": secret,
+            "site": f"http://127.0.0.1:{server.server_port}/hook",
+        },
+        account={},
+        media_path=video,
+        media={"size_bytes": video.stat().st_size},
+        title="پل",
+        description="",
+        tags=[],
+        options={},
+        http=platforms.HttpTransport(),
+    )
+    try:
+        for limit in (10, 32 * 1024 * 1024):
+            monkeypatch.setattr(platforms, "_IN_MEMORY", limit)
+            result = platforms.ADAPTERS["webhook"].publish(context)
+            assert result.status == "published"
+            stamp = seen["headers"]["X-Wanger-Timestamp"].encode()
+            expected = hmac.new(
+                secret.encode(), stamp + b"." + seen["body"], hashlib.sha256
+            ).hexdigest()
+            assert seen["headers"]["X-Wanger-Signature"] == "sha256=" + expected
+            assert video.read_bytes() in seen["body"]
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_hosted_servers_recheck_destinations_when_publishing(monkeypatch):
+    from types import SimpleNamespace
+
+    from wanger_academy_engine.publishing_platforms import ADAPTERS, PublishError
+
+    monkeypatch.setenv("WANGER_PUBLIC_ORIGIN", "https://studio.example.com")
+    context = SimpleNamespace(
+        token={"site": "https://127.0.0.1/hook", "access_token": "x"},
+        checkpoint={},
+        title="t",
+        description="",
+        tags=[],
+        options={},
+    )
+    for platform in ("wordpress", "webhook"):
+        with pytest.raises(PublishError, match="not a public"):
+            ADAPTERS[platform].publish(context)
+
+
+def test_x_counts_emoji_double_and_persian_single():
+    from types import SimpleNamespace
+
+    from wanger_academy_engine.publishing_platforms import ADAPTERS, x_length
+
+    assert x_length("پل") == 2 and x_length("🌉") == 2
+    context = SimpleNamespace(description="🌉" * 200, title="", tags=[])
+    assert x_length(ADAPTERS["x"]._text(context)) <= 280

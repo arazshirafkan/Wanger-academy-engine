@@ -15,6 +15,7 @@ import urllib.request
 import wave
 from pathlib import Path
 
+from wanger_academy_engine.http_safety import open_without_redirects
 from wanger_academy_engine.narration_providers import (
     SpeechSynthesisProvider,
     SpeechSynthesisRequest,
@@ -146,7 +147,7 @@ class CompatibleSpeechProvider:
             headers["Authorization"] = "Bearer " + self._key
         call = urllib.request.Request(self._url, data=body, headers=headers)
         try:
-            with urllib.request.urlopen(call, timeout=180) as response:
+            with open_without_redirects(call, timeout=180) as response:
                 content = response.read(100 * 1024 * 1024)
         except urllib.error.HTTPError as exc:
             raise TTSSynthesisError(
