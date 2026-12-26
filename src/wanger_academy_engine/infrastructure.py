@@ -405,6 +405,102 @@ class IdentityStore:
             )
         return token
 
+    def begin_signup(self, email: str, password: str) -> str | None:
+        """Hold a signup until its address is confirmed; None if already used."""
+        email = self._normalize_email(email)
+        self._validate_password(password)
+        salt, token = secrets.token_bytes(16), secrets.token_urlsafe(32)
+        digest = _password_digest(password, salt)
+        with self._connect() as db:
+            self._signup_table(db)
+            db.execute(
+                "DELETE FROM pending_signups WHERE expires_at<=? OR email=?",
+                (_utc_text(_now()), email),
+            )
+            if db.execute("SELECT 1 FROM accounts WHERE email=?", (email,)).fetchone():
+                return None
+            db.execute(
+                "INSERT INTO pending_signups VALUES (?,?,?,?,?)",
+                (
+                    hashlib.sha256(token.encode()).hexdigest(),
+                    email,
+                    salt,
+                    digest,
+                    _utc_text(_now() + timedelta(hours=24)),
+                ),
+            )
+        return token
+
+    def finish_signup(self, token: str) -> dict[str, str]:
+        """Create the editor account whose owner opened the emailed link."""
+        digest = hashlib.sha256(str(token).encode()).hexdigest()
+        with self._connect() as db:
+            self._signup_table(db)
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT * FROM pending_signups WHERE token_hash=? AND expires_at>?",
+                (digest, _utc_text(_now())),
+            ).fetchone()
+            if row is None:
+                raise AuthenticationError("the link is invalid or expired")
+            user_id = str(uuid4())
+            db.execute("DELETE FROM pending_signups WHERE token_hash=?", (digest,))
+            try:
+                db.execute(
+                    """INSERT INTO accounts
+                    (user_id,email,password_salt,password_hash,role,created_at)
+                    VALUES (?,?,?,?,'editor',?)""",
+                    (
+                        user_id,
+                        row["email"],
+                        row["password_salt"],
+                        row["password_hash"],
+                        _utc_text(_now()),
+                    ),
+                )
+            except sqlite3.IntegrityError as exc:
+                raise AuthenticationError("the link is invalid or expired") from exc
+            db.execute(
+                "INSERT INTO account_events(target_user_id,event_type,occurred_at) "
+                "VALUES (?,?,?)",
+                (user_id, "account_created", _utc_text(_now())),
+            )
+        return {"user_id": user_id, "email": row["email"], "role": "editor"}
+
+    @staticmethod
+    def _signup_table(db: sqlite3.Connection) -> None:
+        db.execute(
+            """CREATE TABLE IF NOT EXISTS pending_signups (
+            token_hash TEXT PRIMARY KEY, email TEXT NOT NULL,
+            password_salt BLOB NOT NULL, password_hash BLOB NOT NULL,
+            expires_at TEXT NOT NULL)"""
+        )
+
+    def wants_email(self, user_id: str) -> bool:
+        with self._connect() as db:
+            self._preference_table(db)
+            return (
+                db.execute(
+                    "SELECT 1 FROM email_preferences WHERE user_id=?", (user_id,)
+                ).fetchone()
+                is not None
+            )
+
+    def set_wants_email(self, user_id: str, wanted: bool) -> None:
+        """Remember who asked to receive work notifications by email."""
+        with self._connect() as db:
+            self._preference_table(db)
+            db.execute("DELETE FROM email_preferences WHERE user_id=?", (user_id,))
+            if wanted:
+                db.execute("INSERT INTO email_preferences VALUES (?)", (user_id,))
+
+    @staticmethod
+    def _preference_table(db: sqlite3.Connection) -> None:
+        db.execute(
+            """CREATE TABLE IF NOT EXISTS email_preferences (
+            user_id TEXT PRIMARY KEY REFERENCES accounts(user_id) ON DELETE CASCADE)"""
+        )
+
     @staticmethod
     def _reset_table(db: sqlite3.Connection) -> None:
         db.execute(
@@ -1321,13 +1417,40 @@ class _RedactionFilter(logging.Filter):
         ),
     )
 
+    @classmethod
+    def clean(cls, text: str) -> str:
+        for pattern, replacement in cls._patterns:
+            text = pattern.sub(replacement, text)
+        return text
+
     def filter(self, record: logging.LogRecord) -> bool:
-        message = record.getMessage()
-        for pattern, replacement in self._patterns:
-            message = pattern.sub(replacement, message)
-        record.msg = message
+        record.msg = self.clean(record.getMessage())
         record.args = ()
         return True
+
+
+class _LogFormatter(logging.Formatter):
+    """Readable lines, or one JSON object per line; both hide secrets."""
+
+    def __init__(self, *, as_json: bool):
+        super().__init__("%(asctime)s %(levelname)s %(name)s %(message)s")
+        self._as_json = as_json
+
+    def formatException(self, exc_info) -> str:
+        return _RedactionFilter.clean(super().formatException(exc_info))
+
+    def format(self, record: logging.LogRecord) -> str:
+        if not self._as_json:
+            return super().format(record)
+        value = {
+            "time": datetime.fromtimestamp(record.created, UTC).isoformat(),
+            "level": record.levelname,
+            "logger": record.name.split(".web.")[0],
+            "message": _RedactionFilter.clean(record.getMessage()),
+        }
+        if record.exc_info:
+            value["exception"] = self.formatException(record.exc_info)
+        return json.dumps(value, ensure_ascii=False)
 
 
 def configure_logging(
@@ -1349,7 +1472,7 @@ def configure_logging(
             path, maxBytes=5_000_000, backupCount=5, encoding="utf-8"
         )
         handler.setFormatter(
-            logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s")
+            _LogFormatter(as_json=os.environ.get("WANGER_LOG_FORMAT") == "json")
         )
         handler.addFilter(_RedactionFilter())
         logger.addHandler(handler)

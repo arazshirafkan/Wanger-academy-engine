@@ -506,7 +506,10 @@ def test_script_citations_references_and_revisions(client):
 
 def test_accounts_recovery_plans_and_system_pages(client):
     bootstrap(client)
-    assert call(client, "GET", "/api/auth/options") == {"signup": False}
+    assert call(client, "GET", "/api/auth/options") == {
+        "signup": False,
+        "email": False,
+    }
     account = {"email": "x@example.com", "password": PASSWORD}
     call(client, "POST", "/api/auth/signup", account, status=403)
     changed = {"current_password": PASSWORD, "new_password": "a new long password"}

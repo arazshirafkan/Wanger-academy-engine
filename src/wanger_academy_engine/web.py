@@ -35,6 +35,11 @@ from wanger_academy_engine.claim_services import ClaimService
 from wanger_academy_engine.distribution import DistributionError, DistributionStore
 from wanger_academy_engine.document_management import DocumentError, DocumentStore
 from wanger_academy_engine.economy import EconomyError, EconomyStore
+from wanger_academy_engine.email_delivery import (
+    Mailer,
+    event_message,
+    invitation_message,
+)
 from wanger_academy_engine.infrastructure import (
     APIKeyStore,
     AuthenticationError,
@@ -837,6 +842,28 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     publishing_center = PublishingCenter(
         sidecar(domain_database, "publishing"), vault, files
     )
+    mailer = Mailer.from_environment(
+        domain_database.with_name(domain_database.name + ".outbox")
+    )
+    app.state.mailer = mailer
+
+    def _email_event(workspace: str, kind: str, detail: str) -> None:
+        """Email members who asked for it; owners always hear of failed backups."""
+        if not mailer.enabled:
+            return
+        members = {item["user_id"] for item in team_store.list_members(workspace)}
+        link = public_origin or "http://127.0.0.1:8765"
+        for account in identity.list_accounts():
+            if (
+                account["user_id"] in members
+                and account["active"] == "true"
+                and (
+                    kind == "backup_failed" or identity.wants_email(account["user_id"])
+                )
+            ):
+                mailer.send(account["email"], *event_message(kind, detail, link))
+
+    publishing_center.on_notify = _email_event
     timeline_store = TimelineStore(sidecar(domain_database, "editor"))
 
     def _render_finished(payload: dict, succeeded: bool) -> None:
@@ -874,6 +901,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     app.state.file_store = files
     app.state.document_store = document_store
     app.state.tts_provider_factory = tts_provider_factory
+    # Workers, backups, email, and the scanner share the application log.
+    log_folder = domain_database.with_name(domain_database.name + ".logs")
+    configure_logging(log_folder / "application.log")
     logger = configure_logging(
         domain_database.with_name(domain_database.name + ".logs") / "web.log",
         logger_name="wanger_academy.web." + str(domain_database.resolve()),
@@ -898,12 +928,17 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             "/api/auth/options",
             "/api/auth/signup",
             "/api/auth/reset",
+            "/api/auth/forgot",
+            "/api/auth/verify",
+            "/api/health/ready",
+            # Closed unless the operator set a token, which it checks itself.
+            "/api/metrics",
             # Verified by its single-use state and a browser-bound cookie.
             "/api/publishing/oauth/callback",
         }
         if (
             request.method == "POST"
-            and path.startswith("/api/auth/")
+            and path.startswith(("/api/auth/", "/api/team/invitations/"))
             and path != "/api/auth/logout"
         ):
             client = request.client.host if request.client else "unknown"
@@ -926,6 +961,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 "/api/auth/logout",
                 "/api/auth/password",
                 "/api/notifications/read",
+                "/api/settings/email",
             }
             permission = "read" if is_read or is_personal else "write"
             try:
@@ -1326,7 +1362,15 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             )
         except TeamError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
-        return result
+        origin = public_origin or str(request.base_url).rstrip("/")
+        name = team_store.membership(
+            request.state.workspace_id, request.state.account["user_id"]
+        )["name"]
+        link = f"{origin}/?invite={result['token']}"
+        emailed = mailer.enabled and mailer.send(
+            invited_email, *invitation_message(name, link)
+        )
+        return {**result, "emailed": bool(emailed and mailer.backend.delivers)}
 
     @app.post("/api/team/invitations/{token}/accept", status_code=200)
     def accept_team_invitation(
@@ -1335,6 +1379,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         account = None
         try:
             email = identity._normalize_email(payload.email)
+            if not team_store.invitation_is_open(token, email):
+                # Without this check any made-up link would create an account.
+                raise TeamError("Invitation is invalid, expired, or already used")
             try:
                 account = identity.authenticate(email, payload.password)
             except AuthenticationError:
@@ -3113,7 +3160,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 "role": account["role"],
                 "workspace_role": request.state.workspace_role,
                 "workspace_id": request.state.workspace_id,
+                "wants_email": identity.wants_email(account["user_id"]),
             },
+            "email": mailer.enabled,
             "web": {
                 "mode": "local" if not public_origin else "remote_https",
                 "remote_binding_enabled": os.environ.get("WANGER_ALLOW_REMOTE") == "1",
@@ -4056,6 +4105,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         issue_session=_issue_session,
         speech=_speech,
         worker_running=lambda: app.state.workers.running,
+        workers_healthy=lambda: app.state.workers.healthy,
         studio=studio,
         research=research,
         research_intake=research_intake,
@@ -4075,6 +4125,8 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         files=files,
         scanner=scanner,
         backups=backups,
+        mailer=mailer,
+        log_folder=log_folder,
         economy=economy_store,
         team_store=team_store,
         identity=identity,

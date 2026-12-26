@@ -104,6 +104,11 @@ class EmbeddedWorkers:
     def running(self) -> bool:
         return any(thread.is_alive() for thread in self._threads)
 
+    @property
+    def healthy(self) -> bool:
+        """False only when a worker that should run in this process has died."""
+        return all(thread.is_alive() for thread in self._threads)
+
     def start(self) -> None:
         if self.running:
             return
@@ -124,6 +129,7 @@ class EmbeddedWorkers:
         self._stop.set()
         for thread in self._threads:
             thread.join(timeout=2)
+        self._threads = []
 
     def _media_loop(self) -> None:
         worker = build_media_worker(self._database, notifier=self._notifier)

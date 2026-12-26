@@ -30,9 +30,25 @@ async function renderAuth() {
   if (query.has("reset")) return authForm(L("گذرواژهٔ جدید", "New password"), L("پس از ثبت، همهٔ نشست‌های قبلی بسته می‌شوند.", "All earlier sessions are signed out."), [passwordField(true, "new_password")], L("ثبت گذرواژه", "Save password"), async form => { await send("POST", "/api/auth/reset", { token: query.get("reset"), ...form }); clean(); showToast(L("گذرواژه عوض شد. وارد شوید.", "Password changed. Sign in.")); await render(); });
   const [status, options] = await Promise.all([api("/api/auth/bootstrap/status"), api("/api/auth/options")]);
   if (status.required) return authForm(L("ساخت حساب مالک", "Create owner account"), L("این اولین حساب و مدیر اصلی برنامه خواهد بود.", "This first account owns and administers the application."), [emailField(), passwordField(true), ...(status.code_required ? [{ name: "setup_code", label: L("کد راه‌اندازی (در پنجرهٔ سرور نوشته شده)", "Setup code (printed in the server window)"), required: true, max: 200, attrs: 'autocomplete="off" dir="ltr"' }] : [])], L("ایجاد حساب مالک", "Create owner account"), async form => { await send("POST", "/api/auth/bootstrap", form); await render(); });
+  if (query.has("verify")) {
+    const token = query.get("verify"); clean();
+    try { await send("POST", "/api/auth/verify", { token }); showToast(L("حساب شما ساخته شد.", "Your account was created.")); return render(); }
+    catch (error) { showToast(error, true); }
+  }
   const root = authForm(L("ورود به وانگر آکادمی", "Sign in to Wanger Academy"), L("برای ادامه وارد حساب خود شوید.", "Sign in to continue."), [emailField(), passwordField(false)], L("ورود", "Sign in"), async form => { await send("POST", "/api/auth/login", form); await render(); },
-    `<p class="muted">${L("گذرواژه را فراموش کرده‌اید؟ از مدیر برنامه لینک بازیابی بگیرید. اگر خودتان مالک هستید، راهنمای بازیابی را در مستندات ببینید.", "Forgot your password? Ask the administrator for a recovery link. If you are the owner, see the recovery guide.")}</p>${options.signup ? btn("signup", L("ساخت حساب جدید", "Create an account")) : ""}`);
-  actions(root, { signup: () => authForm(L("ساخت حساب جدید", "Create an account"), "", [emailField(), passwordField(true)], L("ساخت حساب", "Create account"), async form => { await send("POST", "/api/auth/signup", form); await render(); }) });
+    options.email ? `<div class="row">${btn("forgot", L("گذرواژه را فراموش کرده‌ام", "I forgot my password"))}${options.signup ? btn("signup", L("ساخت حساب جدید", "Create an account")) : ""}</div>` : `<p class="muted">${L("گذرواژه را فراموش کرده‌اید؟ از مدیر برنامه لینک بازیابی بگیرید. اگر خودتان مالک هستید، راهنمای بازیابی را در مستندات ببینید.", "Forgot your password? Ask the administrator for a recovery link. If you are the owner, see the recovery guide.")}</p>${options.signup ? btn("signup", L("ساخت حساب جدید", "Create an account")) : ""}`);
+  const back = () => btn("back", L("بازگشت به ورود", "Back to sign in")), sent = message => { mount(card(L("ایمیل خود را ببینید", "Check your email"), `<p>${message}</p>${back()}`)); actions($("#content"), { back: renderAuth }); };
+  actions(root, {
+    signup: () => actions(authForm(L("ساخت حساب جدید", "Create an account"), "", [emailField(), passwordField(true)], L("ساخت حساب", "Create account"), async form => {
+      const result = await send("POST", "/api/auth/signup", form);
+      if (result.status === "check_email") sent(L("یک لینک برایتان فرستادیم. تا ۲۴ ساعت آن را باز کنید تا حساب ساخته شود. پوشهٔ هرزنامه را هم ببینید.", "We sent you a link. Open it within 24 hours to create the account. Check the spam folder too."));
+      else await render();
+    }, back()), { back: renderAuth }),
+    forgot: () => actions(authForm(L("بازیابی گذرواژه", "Reset password"), L("اگر این ایمیل حساب داشته باشد، لینک بازیابی به آن فرستاده می‌شود.", "If this address has an account, a recovery link is sent to it."), [emailField()], L("فرستادن لینک", "Send the link"), async form => {
+      await send("POST", "/api/auth/forgot", form);
+      sent(L("اگر این ایمیل حساب داشته باشد، لینک بازیابی تا چند دقیقهٔ دیگر می‌رسد و ۶۰ دقیقه اعتبار دارد.", "If this address has an account, the recovery link arrives within minutes and works for 60 minutes."));
+    }, back()), { back: renderAuth }),
+  });
 }
 
 /* AI connection -------------------------------------------------------------- */
@@ -142,10 +158,14 @@ async function renderSettings() {
   const [settings, system] = await Promise.all([api("/api/settings"), api("/api/system/status")]), role = settings.account.role, admin = ["owner", "admin"].includes(role);
   const users = admin ? await api("/api/admin/users") : [];
   const roles = [["admin", L("مدیر", "Administrator")], ["editor", L("ویرایشگر", "Editor")], ["viewer", L("بیننده", "Viewer")]];
-  const root = mount(card(L("حساب من", "My account"), `<p dir="ltr" style="text-align:start">${esc(settings.account.email)} ${pill("", role)}</p><form data-form="password" class="toolbar">${field(passwordField(false, "current_password", L("گذرواژهٔ فعلی", "Current password")))}${field(passwordField(true, "new_password", L("گذرواژهٔ جدید", "New password")))}<button class="primary">${L("تغییر گذرواژه", "Change password")}</button></form><p class="muted">${L("با تغییر گذرواژه، دستگاه‌های دیگر خارج می‌شوند.", "Changing the password signs out other devices.")}</p>`) +
-    card(L("وضعیت برنامه", "System status"), `<div class="row">${[["FFmpeg", system.ffmpeg && system.ffprobe], [L("صدای فارسی", "Persian voice"), system.voices.fa], [L("صدای انگلیسی", "English voice"), system.voices.en], [L("انبار امن", "Secure storage"), system.secure_storage], [L("پردازشگر", "Worker"), system.worker_running]].map(([name, good]) => pill(good ? "done" : "failed", (good ? "✓ " : "✕ ") + name)).join("")}<span class="muted">${L("فضای آزاد", "Free space")}: ${bytes(system.free_disk_bytes)}</span></div>`) +
+  const root = mount(card(L("حساب من", "My account"), `<p dir="ltr" style="text-align:start">${esc(settings.account.email)} ${pill("", role)}</p><form data-form="password" class="toolbar">${field(passwordField(false, "current_password", L("گذرواژهٔ فعلی", "Current password")))}${field(passwordField(true, "new_password", L("گذرواژهٔ جدید", "New password")))}<button class="primary">${L("تغییر گذرواژه", "Change password")}</button></form><p class="muted">${L("با تغییر گذرواژه، دستگاه‌های دیگر خارج می‌شوند.", "Changing the password signs out other devices.")}</p>${settings.email ? `<label class="check"><input type="checkbox" id="wants-email" ${settings.account.wants_email ? "checked" : ""}> ${L("پایان یا خطای ساخت ویدیو و انتشار را به من ایمیل کن", "Email me when a video or post finishes or fails")}</label>` : ""}`) +
+    card(L("وضعیت برنامه", "System status"), `<div class="row">${[["FFmpeg", system.ffmpeg && system.ffprobe], [L("صدای فارسی", "Persian voice"), system.voices.fa], [L("صدای انگلیسی", "English voice"), system.voices.en], [L("انبار امن", "Secure storage"), system.secure_storage], [L("پردازشگر", "Worker"), system.worker_running]].map(([name, good]) => pill(good ? "done" : "failed", (good ? "✓ " : "✕ ") + name)).join("")}<span class="muted">${L("فضای آزاد", "Free space")}: ${bytes(system.free_disk_bytes)}</span></div>
+      <p class="muted">${system.scanner.working ? L("فایل‌های بارگذاری‌شده با ضدبدافزار بررسی می‌شوند.", "Uploaded files are checked by a malware scanner.") : system.scanner.configured ? L("ضدبدافزار تنظیم شده ولی پاسخ نمی‌دهد.", "The malware scanner is configured but not answering.") : L("ضدبدافزاری تنظیم نشده است؛ فایل‌ها از نظر بدافزار بررسی نمی‌شوند.", "No malware scanner is configured; uploads are not checked for malware.")} ${system.email ? "" : L("ارسال ایمیل خاموش است.", "Email is off.")}</p>
+      ${admin ? `<div class="row">${btn("diagnostics", L("گزارش عیب‌یابی", "Diagnostic report"))}${system.email ? btn("testEmail", L("ایمیل آزمایشی", "Send a test email")) : ""}</div>` : ""}`) +
     (admin ? card(L("کاربران", "Users"), `<table class="table"><tbody>${users.map(u => `<tr><td dir="ltr">${esc(u.email)}</td><td>${u.role === "owner" ? pill("", "owner") : `<select data-role="${u.user_id}" aria-label="${L("نقش", "Role")}">${choice(roles, u.role)}</select>`}</td><td>${pill(u.active === "true" ? "active" : "failed", u.active === "true" ? undefined : L("غیرفعال", "Disabled"))}</td><td class="row">${btn("recover", L("لینک بازیابی", "Recovery link"), "", `data-id="${u.user_id}"`)}${u.role !== "owner" && u.active === "true" ? btn("disable", L("غیرفعال‌کردن", "Disable"), "danger", `data-id="${u.user_id}"`) : ""}</td></tr>`).join("")}</tbody></table>`, btn("user", L("کاربر جدید", "New user"), "primary")) : "") +
     (role === "owner" ? await backupCard() : ""));
+  const wants = $("#wants-email");
+  if (wants) wants.onchange = () => busy(wants, async () => { await send("PUT", "/api/settings/email", { enabled: wants.checked }); showToast(L("ذخیره شد", "Saved")); });
   root.querySelectorAll("[data-role]").forEach(node => { node.onchange = () => busy(node, async () => { await send("PATCH", `/api/admin/users/${node.dataset.role}/role`, { role: node.value }); showToast(L("ذخیره شد", "Saved")); }); });
   actions(root, {
     password: async (form, node) => { await send("POST", "/api/auth/password", form); node.reset(); showToast(L("گذرواژه عوض شد.", "Password changed.")); },
@@ -153,6 +173,8 @@ async function renderSettings() {
     disable: async data => { if (await sure(L("این کاربر غیرفعال شود؟", "Disable this user?"))) { await send("POST", `/api/admin/users/${data.id}/disable`); renderSettings(); } },
     recover: async data => { const link = await send("POST", `/api/admin/users/${data.id}/recovery-link`); await ask({ title: L("لینک بازیابی", "Recovery link"), intro: `<p>${L("این لینک یک‌بارمصرف است و ۶۰ دقیقه اعتبار دارد. از راه امن برای خود کاربر بفرستید.", "This single-use link is valid for 60 minutes. Send it to the user privately.")}</p>`, fields: [{ name: "link", label: L("لینک", "Link"), value: location.origin + link.path, attrs: 'readonly dir="ltr"' }], submit: L("کپی", "Copy"), onSubmit: form => navigator.clipboard.writeText(form.link) }); },
     ...backupActions,
+    diagnostics: () => download("/api/admin/diagnostics", "wanger-diagnostics.json"),
+    testEmail: async () => { const state = await send("POST", "/api/admin/email/test"); showToast(state.delivers ? L("سرور ایمیل پیام را پذیرفت. صندوق خود را ببینید.", "The mail server accepted the message. Check your inbox.") : L("پیام فقط در پوشهٔ آزمایشی نوشته شد و فرستاده نشد.", "The message was only written to the development folder, not sent.")); },
   });
 }
 

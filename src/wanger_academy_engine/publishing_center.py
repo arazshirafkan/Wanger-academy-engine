@@ -86,6 +86,7 @@ class PublishingCenter:
         self.http = http or HttpTransport()
         self.adapters = adapters or ADAPTERS
         self._sleep = sleep
+        self.on_notify: Callable[[str, str, str], None] | None = None
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._db() as db:
             db.executescript(
@@ -185,6 +186,8 @@ class PublishingCenter:
                 "VALUES (?,?,?,?,?)",
                 (workspace, kind, message[:500], link, _stamp()),
             )
+        if self.on_notify is not None:
+            self.on_notify(workspace, kind, message[:500])
 
     def notifications(self, workspace: str) -> dict[str, Any]:
         with self._db() as db:

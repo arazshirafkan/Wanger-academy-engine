@@ -378,6 +378,18 @@ class TeamStore:
             "expires_at": _stamp(expires),
         }
 
+    def invitation_is_open(self, token: str, email: str) -> bool:
+        """Check a link before any account is created for it."""
+        if not isinstance(token, str) or not 20 <= len(token) <= 256:
+            return False
+        with self._connect() as db:
+            row = db.execute(
+                """SELECT expires_at FROM workspace_invitations WHERE token_hash=?
+                AND lower(email)=? AND accepted_at IS NULL AND revoked_at IS NULL""",
+                (hashlib.sha256(token.encode()).hexdigest(), _email(email)),
+            ).fetchone()
+        return row is not None and datetime.fromisoformat(row["expires_at"]) > _now()
+
     def accept_invitation(self, token: str, email: str, user_id: str) -> dict:
         if not isinstance(token, str) or not 20 <= len(token) <= 256:
             raise TeamError("Invitation token is invalid")
