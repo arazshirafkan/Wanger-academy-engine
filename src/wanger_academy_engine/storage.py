@@ -117,7 +117,7 @@ def database_connection(
     path = Path(database_path) if database_path is not None else default_database_path()
     path.parent.mkdir(parents=True, exist_ok=True)
 
-    connection = sqlite3.connect(path)
+    connection = sqlite3.connect(path, timeout=30)
     try:
         connection.execute("PRAGMA foreign_keys = ON")
         with connection:
@@ -136,6 +136,11 @@ def initialize_database(database_path: str | Path | None = None) -> None:
             schema version than this application supports.
     """
     with database_connection(database_path) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+    if version == SCHEMA_VERSION:
+        return
+    # A second program starting now waits here and then finds the finished upgrade.
+    with database_connection(database_path, immediate=True) as connection:
         current_version = connection.execute("PRAGMA user_version").fetchone()[0]
         if current_version < 0 or current_version > SCHEMA_VERSION:
             raise UnsupportedSchemaVersionError(

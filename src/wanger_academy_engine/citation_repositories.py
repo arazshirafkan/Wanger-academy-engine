@@ -39,7 +39,7 @@ class CitationRepository:
         initialize_database(database_path)
 
     def create_document(self, document: ContentDocument) -> ContentDocument:
-        with database_connection(self._database_path) as connection:
+        with database_connection(self._database_path, immediate=True) as connection:
             exists = connection.execute(
                 "SELECT 1 FROM projects WHERE project_id=?", (str(document.project_id),)
             ).fetchone()
@@ -75,7 +75,7 @@ class CitationRepository:
 
     def update_document(self, document: ContentDocument) -> ContentDocument:
         """Update editable document metadata without changing its identity."""
-        with database_connection(self._database_path) as connection:
+        with database_connection(self._database_path, immediate=True) as connection:
             connection.row_factory = sqlite3.Row
             cursor = connection.execute(
                 """UPDATE content_documents
@@ -112,7 +112,7 @@ class CitationRepository:
         return tuple(_document(row) for row in rows)
 
     def add_section(self, section: DocumentSection) -> DocumentSection:
-        with database_connection(self._database_path) as connection:
+        with database_connection(self._database_path, immediate=True) as connection:
             if (
                 connection.execute(
                     "SELECT 1 FROM content_documents WHERE document_id=?",
@@ -153,7 +153,7 @@ class CitationRepository:
         self, section: DocumentSection, *, reorder: bool = False
     ) -> DocumentSection:
         """Update section content and optionally reorder siblings safely."""
-        with database_connection(self._database_path) as connection:
+        with database_connection(self._database_path, immediate=True) as connection:
             connection.row_factory = sqlite3.Row
             row = connection.execute(
                 """SELECT document_id, position FROM document_sections
@@ -232,7 +232,7 @@ class CitationRepository:
         return tuple(_section(row) for row in rows)
 
     def attach_citation(self, citation: Citation) -> Citation:
-        with database_connection(self._database_path) as connection:
+        with database_connection(self._database_path, immediate=True) as connection:
             if (
                 connection.execute(
                     "SELECT 1 FROM document_sections WHERE section_id=?",
@@ -292,7 +292,7 @@ class CitationRepository:
         return tuple(_citation(row) for row in rows)
 
     def detach_citation(self, citation_id: UUID) -> bool:
-        with database_connection(self._database_path) as connection:
+        with database_connection(self._database_path, immediate=True) as connection:
             cursor = connection.execute(
                 "DELETE FROM citations WHERE citation_id=?", (str(citation_id),)
             )

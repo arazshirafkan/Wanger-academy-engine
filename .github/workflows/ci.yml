@@ -74,6 +74,8 @@ jobs:
           NODE_PATH="$RUNNER_TEMP/e2e/node_modules" BASE=http://127.0.0.1:8765 \
             SHOTS="$RUNNER_TEMP/shots" OUTPUT="$RUNNER_TEMP/video.mp4" \
             node tests/e2e/studio_flow.js
+          NODE_PATH="$RUNNER_TEMP/e2e/node_modules" BASE=http://127.0.0.1:8765 \
+            SHOTS="$RUNNER_TEMP/shots" node tests/e2e/editor_flow.js
           ffprobe -v error -show_entries stream=codec_type -of csv=p=0 "$RUNNER_TEMP/video.mp4" | sort | tr '\n' ' ' | grep -q "audio subtitle video"
       - name: Keep screenshots when the workflow fails
         if: failure()
@@ -143,6 +145,8 @@ jobs:
           $env:SHOTS = "$env:RUNNER_TEMP\shots"; $env:OUTPUT = "$env:RUNNER_TEMP\video.mp4"
           node tests/e2e/studio_flow.js
           if ($LASTEXITCODE -ne 0) { throw "the browser workflow failed" }
+          node tests/e2e/editor_flow.js
+          if ($LASTEXITCODE -ne 0) { throw "the editor workflow failed" }
           $streams = (ffprobe -v error -show_entries stream=codec_type -of csv=p=0 $env:OUTPUT | Sort-Object) -join " "
           if ($streams -ne "audio subtitle video") { throw "unexpected streams: $streams" }
       - name: Back up and restore into a clean folder

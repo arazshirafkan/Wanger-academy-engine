@@ -91,7 +91,7 @@ class DocumentStore:
 
     @contextmanager
     def _connect(self):
-        db = sqlite3.connect(self.database_path)
+        db = sqlite3.connect(self.database_path, timeout=30)
         try:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA foreign_keys = ON")

@@ -52,19 +52,23 @@ def test_people_working_at_once_lose_nothing(tmp_path):
     from wanger_academy_engine.web import create_app
 
     app = create_app(tmp_path / "w.db")
-    client = TestClient(app, base_url="http://localhost")
+    client = TestClient(
+        app, base_url="http://localhost", headers={"Origin": "http://localhost"}
+    )
     owner = {"email": "owner@example.org", "password": "a-long-password-1"}
     assert client.post("/api/auth/bootstrap", json=owner).status_code == 201
 
+    project = client.post("/api/projects", json={"title": "Shared"}).json()["id"]
+    claims = f"/api/projects/{project}/research/claims"
+
     def create(number: int) -> int:
-        return client.post(
-            "/api/projects", json={"title": f"Project {number}"}
-        ).status_code
+        return client.post(claims, json={"statement": f"Claim {number}"}).status_code
 
     with ThreadPoolExecutor(8) as pool:
         assert set(pool.map(create, range(40))) == {201}
-    titles = {item["title"] for item in client.get("/api/projects").json()}
-    assert titles == {f"Project {number}" for number in range(40)}
+    research = client.get(f"/api/projects/{project}/research").json()
+    statements = {item["statement"] for item in research["claims"]}
+    assert statements == {f"Claim {number}" for number in range(40)}
 
 
 def test_only_old_unfinished_files_are_removed(tmp_path):
@@ -98,7 +102,9 @@ def test_managed_downloads_support_ranges(tmp_path):
     from wanger_academy_engine.web import create_app
 
     app = create_app(tmp_path / "w.db")
-    client = TestClient(app, base_url="http://localhost")
+    client = TestClient(
+        app, base_url="http://localhost", headers={"Origin": "http://localhost"}
+    )
     owner = {"email": "owner@example.org", "password": "a-long-password-1"}
     client.post("/api/auth/bootstrap", json=owner)
     project = client.post("/api/projects", json={"title": "P"}).json()["id"]
@@ -107,3 +113,28 @@ def test_managed_downloads_support_ranges(tmp_path):
     (folder / "a.bin").write_bytes(b"0123456789")
     answer = client.get(f"/api/files/{project}/a.bin", headers={"Range": "bytes=2-4"})
     assert (answer.status_code, answer.content) == (206, b"234")
+
+
+def test_every_write_takes_its_lock_first():
+    """Reading first and locking later fails at once when two people save."""
+    import ast
+
+    import wanger_academy_engine
+
+    writes = ("INSERT ", "UPDATE ", "DELETE FROM")
+    for path in Path(wanger_academy_engine.__file__).parent.glob("*.py"):
+        source = path.read_text(encoding="utf-8")
+        for node in ast.walk(ast.parse(source)):
+            if not isinstance(node, ast.With):
+                continue
+            for item in node.items:
+                call = item.context_expr
+                if (
+                    isinstance(call, ast.Call)
+                    and getattr(call.func, "id", "") == "database_connection"
+                    and not call.keywords
+                ):
+                    body = ast.get_source_segment(source, node) or ""
+                    assert not any(word in body for word in writes), (
+                        f"{path.name}:{node.lineno} needs immediate=True"
+                    )

@@ -793,9 +793,13 @@ def test_v1_migration_rolls_back_after_success_before_commit(
     original_database_connection = storage.database_connection
 
     @contextmanager
-    def fail_before_commit(database_path: Path | None = None):
-        with original_database_connection(database_path) as connection:
+    def fail_before_commit(database_path: Path | None = None, *, immediate=False):
+        with original_database_connection(
+            database_path, immediate=immediate
+        ) as connection:
             yield connection
+            if not immediate:  # The version check before the migration.
+                return
             columns = {
                 row[1] for row in connection.execute("PRAGMA table_info(projects)")
             }

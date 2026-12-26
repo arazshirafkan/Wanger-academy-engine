@@ -47,7 +47,7 @@ class ResearchIntakeRepository:
     def save(self, intake: ResearchIntake) -> ResearchIntake:
         if not isinstance(intake, ResearchIntake):
             raise TypeError("intake must be a ResearchIntake")
-        with database_connection(self._database_path) as connection:
+        with database_connection(self._database_path, immediate=True) as connection:
             connection.execute(
                 """
                 INSERT INTO research_intakes (
@@ -98,7 +98,7 @@ class ResearchIntakeRepository:
             raise TypeError("decision must be a ResearchReviewStatus")
         if not isinstance(reviewed_at, datetime) or reviewed_at.tzinfo is None:
             raise ValueError("reviewed_at must be timezone-aware")
-        with database_connection(self._database_path) as connection:
+        with database_connection(self._database_path, immediate=True) as connection:
             connection.execute(
                 """
                 UPDATE research_intakes

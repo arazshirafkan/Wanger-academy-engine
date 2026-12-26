@@ -1504,7 +1504,7 @@ def configure_logging(
         ):
             logger.removeHandler(handler)
             handler.close()
-    if not logger.handlers:
+    if not any(isinstance(h, _SecureRotatingFileHandler) for h in logger.handlers):
         handler = _SecureRotatingFileHandler(
             path, maxBytes=5_000_000, backupCount=5, encoding="utf-8"
         )
