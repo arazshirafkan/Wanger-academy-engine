@@ -218,6 +218,16 @@ jobs:
         run: |
           python -m pip install build
           python -m build --outdir "$RUNNER_TEMP/dist"
+          version=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
+          git archive --format=zip --prefix="Wanger Academy $version/" \
+            --output "$RUNNER_TEMP/dist/WangerAcademy-$version.zip" HEAD \
+            start-windows.bat start.sh start.py pyproject.toml README.md CHANGELOG.md LICENSE src docs
+          cd "$RUNNER_TEMP/dist" && sha256sum -- * > SHA256SUMS && cat SHA256SUMS
+      - name: Install from the package that people download
+        run: |
+          mkdir "$RUNNER_TEMP/download" && cd "$RUNNER_TEMP/download"
+          unzip -q "$RUNNER_TEMP"/dist/WangerAcademy-*.zip && cd Wanger*
+          ./start.sh --check
       - name: Start the installed wheel outside the source folder
         run: |
           python -m venv "$RUNNER_TEMP/clean"
@@ -229,3 +239,9 @@ jobs:
           for _ in $(seq 60); do curl -sf http://127.0.0.1:8790/api/health/ready && break; sleep 1; done
           curl -sf http://127.0.0.1:8790/ | grep -q "<html"
           test -f "$HOME/.local/share/WangerAcademy/wanger_academy.db"
+      - name: Keep the release files for review; this publishes nothing
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-files
+          path: ${{ runner.temp }}/dist
+          retention-days: 14

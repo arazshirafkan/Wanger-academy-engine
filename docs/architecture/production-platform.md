@@ -1,4 +1,4 @@
-# Production platform (Phase 25)
+# Production platform
 
 The browser covers research, planning, scripts, narration, media, storyboards, editing,
 rendering, repurposing, and publishing. Existing CLI commands and stored data keep working.
@@ -12,7 +12,8 @@ rendering, repurposing, and publishing. Existing CLI commands and stored data ke
 | AI and speech adapters | `ai_providers.py`, `ai_assistant.py`, `speech_providers.py` |
 | Publishing | `publishing_platforms.py` (adapters), `publishing_center.py` (state machine) |
 | Repurposing | `repurposing.py`, `visual_cards.py` |
-| Security | `secret_vault.py`, `infrastructure.py` (sessions, recovery, rate limits) |
+| Security | `secret_vault.py`, `infrastructure.py` (sessions, recovery, rate limits), `upload_scanner.py`, `http_safety.py` |
+| Operation | `backup.py`, `diagnostics.py`, `media_tools.py`, `email_delivery.py`, `start.py` |
 | Interface | `web_static/`: plain JavaScript, no build step, no third-party scripts |
 
 Timelines, publishing, and secrets live in SQLite sidecars beside the main database and are
@@ -47,10 +48,16 @@ text with evidence saved in the project; it never declares a fact true.
 - The browser preview approximates the FFmpeg output. Blur, fonts, and ducking can differ.
 - Lower thirds, titles, camera moves, transitions, and effects are supported. Keyframed object
   animation, masks, chroma key, and frame-accurate multi-camera editing are not.
-- Backups exclude media files. There is no email, payment, or malware scanning of uploads.
+- Email and malware scanning work only after the operator connects a mail server or scanner.
+  Payments do not exist.
+- Larger installations: [scaling design](scaling-design.md). All limits for users:
+  [known limitations](../guide/known-limitations.md).
 
 ## Tests
 
 `tests/test_web_studio_flow.py` runs the API workflow with real eSpeak NG and FFmpeg and simulated
 publishing. `tests/e2e/studio_flow.js` clicks through the same workflow in Chromium from an empty
-installation and downloads the finished video. Platform tests use simulated HTTP servers.
+installation and downloads the finished video; `editor_flow.js` then checks editing, saving, a lost
+connection, and recovery. `upgrade_check.sh` does the same on data from an older version.
+`tests/performance/measure.py` measures speed and memory. Platform, AI, and voice service tests use
+simulated HTTP servers.

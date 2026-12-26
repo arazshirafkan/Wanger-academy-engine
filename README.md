@@ -12,8 +12,13 @@ runs in the browser; the command line stays available for developers and adminis
 | Guide | For |
 |---|---|
 | [User guide](docs/guide/user-guide.md) · [راهنمای فارسی](docs/guide/user-guide.fa.md) | Making and publishing a video |
-| [Platform connections](docs/guide/platform-connections.md) | YouTube, Instagram, TikTok, and others |
-| [Deployment](docs/guide/deployment.md) | Settings, servers, backup, account recovery |
+| [Backup and restore](docs/guide/backup-and-restore.md) · [فارسی](docs/guide/backup-and-restore.fa.md) | Keeping your work safe |
+| [AI and voices](docs/guide/ai-and-voices.md) · [فارسی](docs/guide/ai-and-voices.fa.md) | Optional AI, narration voices, costs |
+| [Platform connections](docs/guide/platform-connections.md) · [فارسی](docs/guide/platform-connections.fa.md) | YouTube, Instagram, TikTok, and others |
+| [Security and accounts](docs/guide/security.md) · [فارسی](docs/guide/security.fa.md) | Privacy, lost passwords, uploads |
+| [Deployment](docs/guide/deployment.md) · [فارسی](docs/guide/deployment.fa.md) | Servers, all settings, email, monitoring |
+| [Known limitations](docs/guide/known-limitations.md) · [فارسی](docs/guide/known-limitations.fa.md) | What is not included or not proven |
+| [Changelog](CHANGELOG.md) · [Release checklist](docs/release/checklist.md) | Version 1.0 release candidate |
 | [Production platform](docs/architecture/production-platform.md) | Architecture and exact limits |
 
 The current release includes project and workflow management; a reusable
@@ -35,10 +40,7 @@ Bilingual TTS audio generation is now available through an optional provider ada
 Multi-platform distribution now includes project-scoped YouTube, website, and social destination channels; immutable channel-specific content versions; timezone-aware release scheduling; and downloadable review bundles. The publishing center can also send approved posts to YouTube, Instagram, Facebook, TikTok, LinkedIn, X, Pinterest, WordPress, or a signed webhook, using the owner's own developer apps. These adapters are tested against simulated servers only; none has been accepted live yet. See the [multi-platform distribution guide](docs/architecture/multiplatform-distribution.md).
 
 Workspace product economics now includes Free, Student, Professional, Studio, and Enterprise entitlements; project/member limits; monthly AI credits; monthly render-minute reservations; provider-cost estimates;
-processing-cost entries; and workspace-scoped financial reports. Paid prices and payment processing are intentionally not configured: upgrade requests remain pending until an operator makes a separate commercial/payment decision. See the [product plans and economics guide](docs/architecture/product-economics.md). Use `wanger infra backup-bundle backup.zip` and
-`wanger infra restore-bundle backup.zip --safety-backup before.zip` to preserve
-the domain database and all recognized SQLite sidecars together; external media
-files and secrets still require separate backup handling.
+processing-cost entries; and workspace-scoped financial reports. Paid prices and payment processing are intentionally not configured: upgrade requests remain pending until an operator makes a separate commercial/payment decision. See the [product plans and economics guide](docs/architecture/product-economics.md). Full backups contain databases and media in one verified file; see [Backup and restore](docs/guide/backup-and-restore.md).
 
 Motion graphics are available through a storyboard-linked timeline with camera moves, crossfades and wipe transitions, color effects, progressive construction overlays, and optional rights-cleared background music ducked under narration. Timelines are validated, hashed into render manifests, and executed locally with FFmpeg; see the [motion graphics guide](docs/architecture/motion-graphics.md).
 

@@ -454,13 +454,30 @@ def test_api_keys_never_follow_a_redirect(monkeypatch):
     assert leaked == []
 
 
-def test_hosted_users_cannot_reach_services_inside_the_server(tmp_path, monkeypatch):
-    from wanger_academy_engine.ai_assistant import AIAssistantError, _validate_endpoint
+def test_hosted_users_reach_local_models_only_when_the_operator_allows(
+    tmp_path, monkeypatch
+):
+    from wanger_academy_engine.ai_assistant import AIAssistant, AIAssistantError
+    from wanger_academy_engine.infrastructure import APIKeyStore, UsageLedger
 
-    url = "http://127.0.0.1:11434/v1"
-    assert _validate_endpoint(url) == url
+    assistant = AIAssistant(
+        tmp_path / "ai.sqlite3",
+        APIKeyStore(service_name="wanger-ai-tests"),
+        UsageLedger(tmp_path / "usage.sqlite3"),
+    )
+
+    def connect():
+        assistant.configure(
+            "w",
+            "p",
+            provider_id="local",
+            model_id="tiny",
+            base_url="http://127.0.0.1:11434/v1",
+        )
+
+    connect()
     monkeypatch.setenv("WANGER_PUBLIC_ORIGIN", "https://studio.example.com")
-    with pytest.raises(AIAssistantError):
-        _validate_endpoint(url)
-    monkeypatch.setenv("WANGER_AI_BASE_URL", url)
-    assert _validate_endpoint(url) == url
+    with pytest.raises(AIAssistantError, match="operator"):
+        connect()
+    monkeypatch.setenv("WANGER_ALLOW_LOCAL_AI", "1")
+    connect()
