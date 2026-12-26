@@ -11,6 +11,7 @@ from uuid import UUID
 
 import pytest
 
+from wanger_academy_engine import __version__
 from wanger_academy_engine import cli as cli_module
 from wanger_academy_engine.cli import _build_parser, main
 from wanger_academy_engine.models import (
@@ -83,7 +84,7 @@ def _update_test_project() -> DocumentaryProject:
 
 def test_main_prints_name_and_version(capsys) -> None:
     assert main([]) == 0
-    assert capsys.readouterr().out == "Wanger Academy Engine 0.1.0\n"
+    assert capsys.readouterr().out == f"Wanger Academy Engine {__version__}\n"
 
 
 def test_module_entry_point_runs_successfully() -> None:
@@ -95,7 +96,7 @@ def test_module_entry_point_runs_successfully() -> None:
     )
 
     assert result.returncode == 0
-    assert result.stdout == "Wanger Academy Engine 0.1.0\n"
+    assert result.stdout == f"Wanger Academy Engine {__version__}\n"
 
 
 def test_version_option_prints_name_and_version(capsys) -> None:
@@ -103,7 +104,7 @@ def test_version_option_prints_name_and_version(capsys) -> None:
         main(["--version"])
 
     assert result.value.code == 0
-    assert capsys.readouterr().out == "Wanger Academy Engine 0.1.0\n"
+    assert capsys.readouterr().out == f"Wanger Academy Engine {__version__}\n"
 
 
 def test_parser_recognizes_project_create_and_its_arguments(tmp_path: Path) -> None:

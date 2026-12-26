@@ -14,10 +14,13 @@ from typing import Any, Protocol
 from uuid import UUID, uuid4
 
 from wanger_academy_engine.media_process import (
+    COLOR_TAGS,
+    STILL_TO_VIDEO,
     MediaProcessCancelled,
     MediaProcessError,
     level_loudness,
     run_ffmpeg,
+    verify_video,
 )
 from wanger_academy_engine.motion_graphics import (
     MotionTimelineError,
@@ -815,8 +818,13 @@ def _execute_render_manifest(
                 "transition_ms": 0,
             }
         )
+        picture = (
+            ""
+            if asset["asset_type"] in ("video", "animation")
+            else STILL_TO_VIDEO + ","
+        )
         chain = (
-            f"[{index}:v:0]scale={width}:{height}:"
+            f"[{index}:v:0]{picture}scale={width}:{height}:"
             f"force_original_aspect_ratio=decrease,"
             f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps}"
         )
@@ -980,6 +988,7 @@ def _execute_render_manifest(
             "20",
             "-pix_fmt",
             profile["pixel_format"],
+            *COLOR_TAGS,
             "-c:a",
             "aac",
             "-b:a",
@@ -1008,6 +1017,7 @@ def _execute_render_manifest(
                 on_progress=on_progress,
                 should_cancel=should_cancel,
             )
+            verify_video(temporary_output, manifest["duration_ms"])
             level_loudness(executable, temporary_output, should_cancel=should_cancel)
         except MediaProcessCancelled:
             raise

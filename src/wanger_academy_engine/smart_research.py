@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Protocol
 
+from wanger_academy_engine import __version__
 from wanger_academy_engine.models import ResearchSource, SourceType, normalize_doi
 
 MAX_SEARCH_RESPONSE_BYTES = 2 * 1024 * 1024
@@ -386,7 +387,7 @@ def _http_get(url: str) -> bytes:
         url,
         headers={
             "Accept": "application/json",
-            "User-Agent": "WangerAcademyEngine/0.1.0 (scholarly discovery)",
+            "User-Agent": f"WangerAcademyEngine/{__version__} (scholarly discovery)",
         },
         method="GET",
     )

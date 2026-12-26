@@ -9,6 +9,7 @@ import ssl
 from collections.abc import Callable
 from urllib.parse import urlsplit
 
+from wanger_academy_engine import __version__
 from wanger_academy_engine.smart_research import SmartResearchError
 
 MAX_OPEN_ACCESS_PDF_BYTES = 50 * 1024 * 1024
@@ -129,7 +130,9 @@ def download_open_access_pdf(
             headers={
                 "Host": host,
                 "Accept": "application/pdf",
-                "User-Agent": "WangerAcademyEngine/0.1.0 (open-access research intake)",
+                "User-Agent": (
+                    f"WangerAcademyEngine/{__version__} (open-access research intake)"
+                ),
             },
         )
         response = connection.getresponse()

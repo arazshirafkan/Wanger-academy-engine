@@ -33,9 +33,8 @@ def _install_hint(tool: str) -> str:
         package = {"ffmpeg": "Gyan.FFmpeg", "espeak": "eSpeak-NG.eSpeak-NG"}[tool]
         return f"winget install {package}"
     if system == "Darwin":
-        return {"ffmpeg": "brew install ffmpeg", "espeak": "brew install espeak-ng"}[
-            tool
-        ]
+        package = {"ffmpeg": "ffmpeg-full", "espeak": "espeak-ng"}[tool]
+        return f"brew install {package}"
     return {
         "ffmpeg": "sudo apt install ffmpeg",
         "espeak": "sudo apt install espeak-ng",

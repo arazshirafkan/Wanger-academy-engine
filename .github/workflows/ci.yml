@@ -1,6 +1,6 @@
 name: CI
 
-# Validate lint, formatting, and tests on supported Python versions.
+# Validate lint, formatting, tests, installation, and real media production.
 
 on:
   push:
@@ -48,8 +48,8 @@ jobs:
           for file in src/wanger_academy_engine/web_static/*.js tests/e2e/*.js; do
             node --check "$file"
           done
-      - name: Run web integration tests
-        run: pytest tests/test_web.py tests/test_web_product_integration.py tests/test_video_rendering.py tests/test_release_workspace.py tests/test_platform_services.py tests/test_web_studio_flow.py tests/test_timeline_editor.py tests/test_publishing_center.py
+      - name: Run every test with real media tools
+        run: pytest
 
   browser-workflow:
     runs-on: ubuntu-latest
@@ -82,3 +82,137 @@ jobs:
           name: browser-screenshots
           path: ${{ runner.temp }}/shots
           retention-days: 3
+
+  windows-installation:
+    # Runs the real start-windows.bat in a folder with spaces and Persian letters.
+    runs-on: windows-latest
+    env:
+      WANGER_NO_PAUSE: "1"
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install FFmpeg and eSpeak NG the way a person would
+        run: |
+          choco install ffmpeg --yes --no-progress
+          curl.exe -fsSL --retry 5 -o "$env:RUNNER_TEMP\espeak-ng.msi" https://github.com/espeak-ng/espeak-ng/releases/download/1.52.0/espeak-ng.msi
+          Start-Process msiexec.exe -Wait -ArgumentList "/i `"$env:RUNNER_TEMP\espeak-ng.msi`" /qn"
+      - name: Copy the program to a difficult folder
+        run: |
+          $app = Join-Path $env:USERPROFILE "پروژهٔ من (test)\Wanger Academy"
+          New-Item -ItemType Directory -Force $app | Out-Null
+          Copy-Item -Recurse -Force * $app
+          "APP=$app" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: First start installs and reports what works
+        run: |
+          & cmd.exe /d /c "`"$env:APP\start-windows.bat`" --check"
+          if ($LASTEXITCODE -ne 0) { throw "start-windows.bat failed with $LASTEXITCODE" }
+          & "$env:APP\.venv\Scripts\python.exe" -m wanger_academy_engine doctor --strict
+          if ($LASTEXITCODE -ne 0) { throw "a feature is missing" }
+      - name: Second start does not install again
+        run: |
+          $marker = (Get-Item "$env:APP\.venv\wanger-ready").LastWriteTimeUtc
+          & cmd.exe /d /c "`"$env:APP\start-windows.bat`" --check"
+          if ($LASTEXITCODE -ne 0) { throw "the second start failed" }
+          if ((Get-Item "$env:APP\.venv\wanger-ready").LastWriteTimeUtc -ne $marker) { throw "it installed again" }
+      - name: A broken installation is repaired
+        run: |
+          Remove-Item -Recurse -Force "$env:APP\.venv\Lib\site-packages\fastapi"
+          & cmd.exe /d /c "`"$env:APP\start-windows.bat`" --check"
+          if ($LASTEXITCODE -ne 0) { throw "the repair failed" }
+      - name: Missing Python is explained
+        run: |
+          $path = $env:PATH; $env:PATH = "$env:SystemRoot\System32"
+          $text = & "$env:SystemRoot\System32\cmd.exe" /d /c "`"$env:APP\start-windows.bat`" --check" | Out-String
+          $code = $LASTEXITCODE; $env:PATH = $path
+          $text
+          if (Get-Command py -ErrorAction SilentlyContinue | Where-Object Source -like "$env:SystemRoot*") { "The py launcher is in the Windows folder here."; exit 0 }
+          if ($code -ne 1 -or $text -notmatch "needs Python 3.11") { throw "no clear message" }
+      - name: Produce a video through the installed program and a browser
+        run: |
+          npm install --prefix "$env:RUNNER_TEMP\e2e" playwright@1
+          & "$env:RUNNER_TEMP\e2e\node_modules\.bin\playwright.cmd" install chromium
+          Start-Process cmd.exe -ArgumentList "/d /c `"`"$env:APP\start-windows.bat`" --port 8765 --no-browser`"" -RedirectStandardOutput "$env:RUNNER_TEMP\server.log" -RedirectStandardError "$env:RUNNER_TEMP\server.err"
+          foreach ($i in 1..90) { try { Invoke-RestMethod http://127.0.0.1:8765/api/auth/bootstrap/status; break } catch { Start-Sleep 1 } }
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\shots" | Out-Null
+          $env:NODE_PATH = "$env:RUNNER_TEMP\e2e\node_modules"; $env:BASE = "http://127.0.0.1:8765"
+          $env:SHOTS = "$env:RUNNER_TEMP\shots"; $env:OUTPUT = "$env:RUNNER_TEMP\video.mp4"
+          node tests/e2e/studio_flow.js
+          if ($LASTEXITCODE -ne 0) { throw "the browser workflow failed" }
+          $streams = (ffprobe -v error -show_entries stream=codec_type -of csv=p=0 $env:OUTPUT | Sort-Object) -join " "
+          if ($streams -ne "audio subtitle video") { throw "unexpected streams: $streams" }
+      - name: Back up and restore into a clean folder
+        run: |
+          $python = "$env:APP\.venv\Scripts\python.exe"
+          $target = Join-Path $env:RUNNER_TEMP "بازیابی شده\w.db"
+          & $python -m wanger_academy_engine infra backup-full "$env:RUNNER_TEMP\نسخهٔ پشتیبان.zip"
+          if ($LASTEXITCODE -ne 0) { throw "backup failed" }
+          & $python -m wanger_academy_engine infra backup-verify "$env:RUNNER_TEMP\نسخهٔ پشتیبان.zip"
+          if ($LASTEXITCODE -ne 0) { throw "verification failed" }
+          & $python -m wanger_academy_engine --database $target infra backup-restore "$env:RUNNER_TEMP\نسخهٔ پشتیبان.zip"
+          if ($LASTEXITCODE -ne 0) { throw "restore failed" }
+          & $python -m wanger_academy_engine --database $target project list
+          if ($LASTEXITCODE -ne 0) { throw "the restored projects do not open" }
+      - name: Show the server output when something fails
+        if: failure()
+        run: Get-Content "$env:RUNNER_TEMP\server.log", "$env:RUNNER_TEMP\server.err" -ErrorAction SilentlyContinue
+      - name: Keep screenshots when the workflow fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-screenshots
+          path: ${{ runner.temp }}/shots
+          retention-days: 3
+
+  macos-installation:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install FFmpeg and eSpeak NG
+        run: brew install ffmpeg-full espeak-ng
+      - name: Install in a folder with spaces and Persian letters, then check
+        run: |
+          app="$HOME/پروژهٔ من (test)/Wanger Academy"
+          mkdir -p "$app"
+          cp -R . "$app/"
+          cd "$app"
+          export WANGER_SECRETS_KEY="$(python3 -c 'import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())')"
+          sh ./start.sh --check
+          .venv/bin/python -m wanger_academy_engine doctor --strict
+          .venv/bin/python -m pip install --quiet -e ".[dev]"
+          .venv/bin/python -m pytest -q tests/test_video_quality.py tests/test_backup_restore.py tests/test_installation.py tests/test_web_studio_flow.py
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Check dependencies for known vulnerabilities
+        run: |
+          python -m venv "$RUNNER_TEMP/audit"
+          "$RUNNER_TEMP/audit/bin/pip" install --quiet ".[web,security,youtube]" pip-audit
+          "$RUNNER_TEMP/audit/bin/pip-audit" --local --skip-editable
+      - name: Build the release files
+        run: |
+          python -m pip install build
+          python -m build --outdir "$RUNNER_TEMP/dist"
+      - name: Start the installed wheel outside the source folder
+        run: |
+          python -m venv "$RUNNER_TEMP/clean"
+          "$RUNNER_TEMP/clean/bin/pip" install --quiet "$(ls "$RUNNER_TEMP"/dist/*.whl)[web]"
+          cd "$RUNNER_TEMP"
+          export HOME="$RUNNER_TEMP/home" WANGER_SECRETS_KEY=unused
+          "$RUNNER_TEMP/clean/bin/wanger-academy" --version
+          "$RUNNER_TEMP/clean/bin/wanger-academy" web --port 8790 &
+          for _ in $(seq 60); do curl -sf http://127.0.0.1:8790/api/health/ready && break; sleep 1; done
+          curl -sf http://127.0.0.1:8790/ | grep -q "<html"
+          test -f "$HOME/.local/share/WangerAcademy/wanger_academy.db"

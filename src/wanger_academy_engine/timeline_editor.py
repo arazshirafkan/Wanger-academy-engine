@@ -24,10 +24,13 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from wanger_academy_engine.media_process import (
+    COLOR_TAGS,
+    STILL_TO_VIDEO,
     MediaProcessCancelled,
     MediaProcessError,
     level_loudness,
     run_ffmpeg,
+    verify_video,
 )
 from wanger_academy_engine.media_tools import ass_filter
 
@@ -820,6 +823,8 @@ def _visual_filters(
     label = f"c{number}"
     filters = []
     source = f"[{index}:v:0]"
+    if asset["asset_type"] in {"image", "diagram", "other"}:
+        source += STILL_TO_VIDEO + ","
     size = f"{box_w}:{box_h}"
     if clip["fit"] == "cover":
         filters.append(
@@ -989,7 +994,8 @@ def render_timeline(
         filters = [
             f"color=c=0x{document['background'][1:]}:"
             f"s={document['width']}x{document['height']}:r={fps}:"
-            f"d={_seconds(duration)}[base]"
+            f"d={_seconds(duration)},format=gbrp,{STILL_TO_VIDEO},"
+            "format=yuv420p[base]"
         ]
         current, count, number = "base", 0, 0
         voices: list[str] = []
@@ -1089,6 +1095,7 @@ def render_timeline(
             str(crf),
             "-pix_fmt",
             "yuv420p",
+            *COLOR_TAGS,
             "-r",
             str(fps),
             "-c:a",
@@ -1114,6 +1121,7 @@ def render_timeline(
                 should_cancel=should_cancel,
                 cwd=workspace,
             )
+            verify_video(partial, duration)
             level_loudness(executable, partial, should_cancel=should_cancel)
             os.replace(partial, output)
         except (MediaProcessCancelled, MediaProcessError):

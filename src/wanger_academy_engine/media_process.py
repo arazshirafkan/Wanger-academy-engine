@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -92,6 +94,60 @@ def run_ffmpeg(
 
 
 _LOUDNESS_TARGET = -16.0
+
+# Pictures are RGB. Players read HD video as BT.709, so convert with that matrix
+# and say so in the stream; otherwise reds and greens shift visibly.
+STILL_TO_VIDEO = "scale=out_color_matrix=bt709:out_range=tv,format=yuva444p"
+COLOR_TAGS = (
+    "-bsf:v",
+    "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1",
+)
+
+
+def verify_video(path: Path, duration_ms: int) -> None:
+    """Refuse a file that is truncated or lacks a playable stream."""
+    executable = shutil.which("ffprobe")
+    if executable is None:
+        return
+    try:
+        result = subprocess.run(
+            [
+                executable,
+                "-v",
+                "error",
+                "-show_entries",
+                "stream=codec_type:format=duration",
+                "-of",
+                "json",
+                str(path),
+            ],
+            capture_output=True,
+            timeout=120,
+            check=False,
+        )
+        data = json.loads(result.stdout)
+        kinds = {stream["codec_type"] for stream in data["streams"]}
+        length = float(data["format"]["duration"]) * 1000
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError) as exc:
+        raise MediaProcessError("the finished video could not be read back") from exc
+    if not {"video", "audio"} <= kinds or abs(length - duration_ms) > max(
+        500, duration_ms * 0.01
+    ):
+        raise MediaProcessError("the finished video is incomplete")
+    # The index at the front survives truncation, so decode the last moment too.
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg is None:
+        return
+    start = max(0.0, length / 1000 - 1)
+    ending = subprocess.run(
+        [ffmpeg, "-nostdin", "-v", "error", "-ss", f"{start:.3f}", "-i", str(path)]
+        + ["-map", "0:v:0", "-map", "0:a:0", "-f", "null", "-"],
+        capture_output=True,
+        timeout=600,
+        check=False,
+    )
+    if ending.returncode or ending.stderr.strip():
+        raise MediaProcessError("the finished video is damaged")
 
 
 def measure_loudness(executable: str, path: str | Path) -> float | None:

@@ -288,6 +288,9 @@ def test_manifest_save_is_no_replace_and_execution_uses_safe_subprocess(
         Path(command[-1]).write_bytes(b"rendered mp4")
 
     monkeypatch.setattr("wanger_academy_engine.rendering.run_ffmpeg", fake_run)
+    monkeypatch.setattr(
+        "wanger_academy_engine.rendering.verify_video", lambda *_args: None
+    )
     result = execute_render_manifest(manifest_path, threads=3)
     assert result.read_bytes() == b"rendered mp4"
     assert "shell" not in captured["kwargs"]
@@ -444,6 +447,9 @@ def test_motion_timeline_renders_camera_transitions_construction_and_ducked_musi
         Path(command[-1]).write_bytes(b"motion rendered mp4")
 
     monkeypatch.setattr("wanger_academy_engine.rendering.run_ffmpeg", fake_run)
+    monkeypatch.setattr(
+        "wanger_academy_engine.rendering.verify_video", lambda *_args: None
+    )
     result = execute_render_manifest(manifest_path)
     graph = captured["command"][captured["command"].index("-filter_complex") + 1]
     assert result.read_bytes() == b"motion rendered mp4"

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "wanger-academy-engine"
-version = "0.1.0"
+version = "1.0.0rc1"
 description = "A modular foundation for bilingual engineering documentary workflows"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -15,7 +15,7 @@ license-files = [
   "src/wanger_academy_engine/web_static/*-LICENSE.txt",
 ]
 authors = [{ name = "Arazshirafkan" }]
-dependencies = ["pypdf>=5.0,<7.0", "tzdata>=2024.1", "python-docx>=1.1,<2"]
+dependencies = ["pypdf>=7.2,<8", "tzdata>=2024.1", "python-docx>=1.1,<2"]
 
 [project.scripts]
 wanger-academy = "wanger_academy_engine.cli:main"
@@ -23,9 +23,9 @@ wanger-academy = "wanger_academy_engine.cli:main"
 [project.optional-dependencies]
 youtube = ["google-api-python-client>=2.150", "google-auth-oauthlib>=1.2", "keyring>=25.0"]
 dev = ["pytest>=8.0", "ruff>=0.6", "httpx>=0.27,<1.0"]
-web = ["fastapi>=0.115,<1.0", "uvicorn>=0.30,<1.0", "keyring>=25.0", "cryptography>=43,<47"]
-ocr = ["Pillow>=10,<13", "pytesseract>=0.3.13,<1", "pypdfium2>=4.30,<5"]
-security = ["cryptography>=43,<47", "keyring>=25.0"]
+web = ["fastapi>=0.115,<1.0", "uvicorn>=0.30,<1.0", "keyring>=25.0", "cryptography>=50,<53"]
+ocr = ["Pillow>=13,<14", "pytesseract>=0.3.13,<1", "pypdfium2>=4.30,<5"]
+security = ["cryptography>=50,<53", "keyring>=25.0"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

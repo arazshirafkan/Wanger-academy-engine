@@ -32,14 +32,24 @@ def extend_tool_path() -> None:
     else:
         folders = ["/opt/homebrew/bin", "/usr/local/bin"]
     current = os.environ.get("PATH", "").split(os.pathsep)
+    # Homebrew's plain ffmpeg cannot draw text; the full build can, and it is
+    # installed outside PATH.
+    full = [
+        folder
+        for folder in (
+            "/opt/homebrew/opt/ffmpeg-full/bin",
+            "/usr/local/opt/ffmpeg-full/bin",
+        )
+        if os.path.isdir(folder) and folder not in current
+    ]
     known = {os.path.normcase(item) for item in current}
     added = [
         folder
         for folder in folders
         if os.path.normcase(folder) not in known and os.path.isdir(folder)
     ]
-    if added:
-        os.environ["PATH"] = os.pathsep.join([*filter(None, current), *added])
+    if added or full:
+        os.environ["PATH"] = os.pathsep.join([*full, *filter(None, current), *added])
 
 
 def ass_filter(workspace: str | Path) -> str:
