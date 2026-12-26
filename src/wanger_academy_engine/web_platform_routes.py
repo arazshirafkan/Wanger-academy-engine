@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import os
+import platform
 import re
 import shutil
 import sqlite3
-import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -17,10 +18,17 @@ from urllib.parse import urlencode
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import (
+    FileResponse,
+    JSONResponse,
+    PlainTextResponse,
+    RedirectResponse,
+)
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.background import BackgroundTask
+from starlette.concurrency import run_in_threadpool
 
+from wanger_academy_engine import __version__
 from wanger_academy_engine.ai_assistant import AIAssistantError
 from wanger_academy_engine.ai_providers import (
     PRESETS,
@@ -30,12 +38,24 @@ from wanger_academy_engine.ai_providers import (
     detect_capabilities,
     environment_defaults,
 )
+from wanger_academy_engine.backup import (
+    BackupError,
+    is_encrypted,
+    managed_tail,
+    prepare_restore,
+    verify_backup,
+)
 from wanger_academy_engine.economy import PLANS, EconomyError
+from wanger_academy_engine.email_delivery import (
+    EmailError,
+    existing_account_message,
+    recovery_message,
+    verification_message,
+)
 from wanger_academy_engine.infrastructure import (
     AuthenticationError,
     BudgetedProvider,
     BudgetExceededError,
-    DatabaseBackup,
     InfrastructureError,
     PermissionDeniedError,
 )
@@ -62,6 +82,7 @@ from wanger_academy_engine.script_generation import (
     ScriptGenerationService,
 )
 from wanger_academy_engine.script_providers import ProviderRequestError
+from wanger_academy_engine.storage import SCHEMA_VERSION
 from wanger_academy_engine.timeline_editor import (
     FORMATS,
     TimelineConflictError,
@@ -247,6 +268,16 @@ class NoteInput(_Input):
     note: str = Field(min_length=1, max_length=1000)
 
 
+class BackupSettings(_Input):
+    every_hours: int = Field(ge=0, le=168)
+    keep: int = Field(ge=1, le=60)
+    passphrase: str | None = Field(default=None, max_length=1000)
+
+
+class BackupRestore(_Input):
+    passphrase: str = Field(default="", max_length=1000)
+
+
 class PasswordChange(_Input):
     current_password: str = Field(min_length=1, max_length=1024)
     new_password: str = Field(min_length=12, max_length=1024)
@@ -260,6 +291,18 @@ class PasswordReset(_Input):
 class Signup(_Input):
     email: str = Field(max_length=254)
     password: str = Field(min_length=12, max_length=1024)
+
+
+class EmailOnly(_Input):
+    email: str = Field(min_length=3, max_length=254)
+
+
+class SignupToken(_Input):
+    token: str = Field(min_length=20, max_length=200)
+
+
+class EmailPreference(_Input):
+    enabled: bool
 
 
 _OPTION_KEYS = {
@@ -329,6 +372,7 @@ def register_platform_routes(app: FastAPI, ctx: SimpleNamespace) -> None:
         (RenderPlanningError, 409),
         (EconomyError, 429),
         (BudgetExceededError, 429),
+        (BackupError, 409),
         (InfrastructureError, 503),
     ):
         app.add_exception_handler(kind, _error(status))
@@ -596,19 +640,24 @@ def register_platform_routes(app: FastAPI, ctx: SimpleNamespace) -> None:
 
     def _render_source(project_id: UUID, relative: str) -> dict[str, Any] | None:
         """Find the frozen plan that produced one video, for its captions."""
-        target = str(files.root / relative)
         for folder in (".timeline-jobs", ".render-manifests"):
             directory = files.root / folder
             if not directory.is_dir():
                 continue
+            # Parsing every plan is slow in old projects; the name is in the text.
+            name = json.dumps(relative.rsplit("/", 1)[-1])[1:-1]
             for item in sorted(directory.glob("*.json")):
                 try:
-                    data = json.loads(item.read_text(encoding="utf-8"))
+                    text = item.read_text(encoding="utf-8")
+                    if name not in text and relative.rsplit("/", 1)[-1] not in text:
+                        continue
+                    data = json.loads(text)
                 except (OSError, ValueError):
                     continue
-                if data.get("project_id") == str(project_id) and Path(
-                    data.get("output_path", "")
-                ) == Path(target):
+                if (
+                    data.get("project_id") == str(project_id)
+                    and managed_tail(data.get("output_path", "")) == relative
+                ):
                     return data
         return None
 
@@ -1599,7 +1648,62 @@ def register_platform_routes(app: FastAPI, ctx: SimpleNamespace) -> None:
 
     @app.get("/api/auth/options")
     def auth_options():
-        return {"signup": os.environ.get("WANGER_ALLOW_SIGNUP") == "1"}
+        return {
+            "signup": os.environ.get("WANGER_ALLOW_SIGNUP") == "1",
+            "email": ctx.mailer.enabled,
+        }
+
+    def _origin(request: Request) -> str:
+        return ctx.public_origin or str(request.base_url).rstrip("/")
+
+    @app.post("/api/auth/forgot", status_code=202)
+    def forgot_password(payload: EmailOnly, request: Request):
+        """Answer the same way whether or not the account exists."""
+        if not ctx.mailer.enabled:
+            raise HTTPException(409, "Email is not configured on this server")
+        email = payload.email.strip().lower()
+        if ctx.limiter.allow("forgot:" + email, limit=3, window_seconds=3600):
+            account = next(
+                (
+                    item
+                    for item in ctx.identity.list_accounts()
+                    if item["email"] == email and item["active"] == "true"
+                ),
+                None,
+            )
+            if account:
+                token = ctx.identity.create_reset_token(account["user_id"])
+                link = f"{_origin(request)}/?reset={token}"
+                ctx.mailer.send(email, *recovery_message(link))
+        return {"status": "sent_if_account_exists"}
+
+    @app.post("/api/auth/verify", status_code=201)
+    def verify_signup(payload: SignupToken, request: Request, response: Response):
+        try:
+            account = ctx.identity.finish_signup(payload.token)
+        except AuthenticationError as exc:
+            raise HTTPException(400, "The link is invalid or expired") from exc
+        ctx.team_store.ensure_personal_workspaces([account], [])
+        return ctx.issue_session(response, account, request)
+
+    @app.put("/api/settings/email", status_code=204)
+    def email_preference(payload: EmailPreference, request: Request):
+        ctx.identity.set_wants_email(request.state.account["user_id"], payload.enabled)
+        return Response(status_code=204)
+
+    @app.post("/api/admin/email/test")
+    def test_email(request: Request):
+        """Send one message to the administrator who asked, and report the truth."""
+        _operator(request)
+        try:
+            ctx.mailer.send_now(
+                request.state.account["email"],
+                "آزمایش ایمیل / Email test",
+                "وانگر آکادمی می‌تواند ایمیل بفرستد.\nWanger Academy can send email.\n",
+            )
+        except EmailError as exc:
+            raise HTTPException(502, f"The message was not accepted: {exc}") from exc
+        return ctx.mailer.status()
 
     @app.post("/api/auth/signup", status_code=201)
     def signup(payload: Signup, request: Request, response: Response):
@@ -1608,6 +1712,25 @@ def register_platform_routes(app: FastAPI, ctx: SimpleNamespace) -> None:
             or ctx.identity.account_count() == 0
         ):
             raise HTTPException(403, "New accounts are created by the administrator")
+        if ctx.mailer.enabled:
+            # With email available, an address must be proven before it counts.
+            try:
+                token = ctx.identity.begin_signup(payload.email, payload.password)
+            except ValueError as exc:
+                raise HTTPException(422, "This account could not be created") from exc
+            email = payload.email.strip().lower()
+            if ctx.limiter.allow("signup:" + email, limit=3, window_seconds=3600):
+                origin = _origin(request)
+                ctx.mailer.send(
+                    email,
+                    *(
+                        verification_message(f"{origin}/?verify={token}")
+                        if token
+                        else existing_account_message(origin)
+                    ),
+                )
+            response.status_code = 202
+            return {"status": "check_email"}
         try:
             account = ctx.identity.create_account(
                 payload.email, payload.password, role="editor"
@@ -1669,24 +1792,180 @@ def register_platform_routes(app: FastAPI, ctx: SimpleNamespace) -> None:
         ctx.economy.set_status(workspace_id, payload.status)
         return ctx.economy.summary(workspace_id)
 
-    @app.get("/api/admin/backup")
-    def download_backup(request: Request):
-        """Databases only: media files live in the managed folder beside them."""
+    def _owner(request: Request) -> None:
         if request.state.account["role"] != "owner":
-            raise HTTPException(403, "Only the owner can download a backup")
-        folder = Path(tempfile.mkdtemp(prefix="wanger-backup-"))
-        target = folder / "wanger-backup.zip"
+            raise HTTPException(403, "Only the owner can manage backups")
+
+    @app.get("/api/admin/backups")
+    def list_backups(request: Request):
+        _owner(request)
+        return {
+            **ctx.backups.state(),
+            "backups": ctx.backups.list(),
+            "folder": str(ctx.backups.folder),
+            "running": ctx.backups.busy,
+            "encrypted": ctx.backups.encrypts(),
+            "restore_waiting": _restore_waiting(),
+        }
+
+    def _restore_waiting() -> bool:
+        staging = ctx.database.with_name(ctx.database.name + ".restoring")
+        return (staging / "journal.json").is_file()
+
+    @app.post("/api/admin/backups", status_code=201)
+    def create_backup_now(request: Request):
+        """Databases and media in one verified archive."""
+        _owner(request)
+        return ctx.backups.create()
+
+    @app.put("/api/admin/backups/settings")
+    def backup_settings(payload: BackupSettings, request: Request):
+        _owner(request)
         try:
-            DatabaseBackup.backup_bundle(ctx.database, target)
-        except Exception:
-            shutil.rmtree(folder, ignore_errors=True)
-            raise
+            return ctx.backups.configure(**payload.model_dump())
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    @app.get("/api/admin/backups/{name}")
+    def download_backup(name: str, request: Request):
+        _owner(request)
+        path = _found(lambda: ctx.backups.path(name))
         return FileResponse(
-            target,
-            media_type="application/zip",
-            filename=f"wanger-backup-{datetime.now(UTC):%Y%m%d-%H%M}.zip",
-            background=BackgroundTask(shutil.rmtree, folder, ignore_errors=True),
+            path, media_type="application/octet-stream", filename=path.name
         )
+
+    @app.delete("/api/admin/backups/{name}", status_code=204)
+    def delete_backup(name: str, request: Request):
+        _owner(request)
+        _found(lambda: ctx.backups.path(name)).unlink()
+        return Response(status_code=204)
+
+    @app.post("/api/admin/backups/{name}/restore")
+    def restore_backup(name: str, payload: BackupRestore, request: Request):
+        """Verify and unpack now; the swap happens at the next start."""
+        _owner(request)
+        return prepare_restore(
+            _found(lambda: ctx.backups.path(name)),
+            ctx.database,
+            passphrase=payload.passphrase or None,
+        )
+
+    @app.post("/api/admin/backup-upload", status_code=201)
+    async def upload_backup(request: Request, encrypted: bool = False):
+        """Receive a backup made on another computer."""
+        _owner(request)
+        ctx.backups.folder.mkdir(parents=True, exist_ok=True)
+        extension = ".wbk" if encrypted else ".zip"
+        name = f"wanger-{datetime.now(UTC):%Y%m%d-%H%M%S}-{uuid4().int % 10**6}"
+        temporary = ctx.backups.folder / f".{name}.part"
+        free = shutil.disk_usage(ctx.backups.folder).free - 256 * 1024 * 1024
+        size = 0
+        try:
+            with temporary.open("wb") as stream:
+                async for chunk in request.stream():
+                    size += len(chunk)
+                    if size > free:
+                        raise HTTPException(413, "There is not enough free disk space")
+                    await run_in_threadpool(stream.write, chunk)
+            if is_encrypted(temporary) != encrypted:
+                raise BackupError("This file is not a readable backup.")
+            if not encrypted:
+                await run_in_threadpool(verify_backup, temporary)
+            os.replace(temporary, ctx.backups.folder / (name + extension))
+        finally:
+            temporary.unlink(missing_ok=True)
+        return {"name": name + extension}
+
+    def _ready() -> dict[str, bool]:
+        try:
+            ctx.jobs.counts()
+            ctx.identity.account_count()
+            databases = True
+        except (OSError, sqlite3.Error):
+            databases = False
+        return {
+            "databases": databases,
+            "worker": ctx.workers_healthy(),
+            "disk": shutil.disk_usage(files.root).free > 512 * 1024 * 1024,
+        }
+
+    @app.get("/api/health/ready")
+    def readiness():
+        """For load balancers and monitors: 503 when work cannot be done."""
+        ready = all(_ready().values())
+        return JSONResponse(
+            {"status": "ready" if ready else "not_ready"}, 200 if ready else 503
+        )
+
+    @app.get("/api/metrics")
+    def metrics(request: Request):
+        """Prometheus text, only with the operator's WANGER_METRICS_TOKEN."""
+        token = os.environ.get("WANGER_METRICS_TOKEN", "")
+        given = request.headers.get("authorization", "").removeprefix("Bearer ")
+        if len(token) < 16 or not hmac.compare_digest(given.encode(), token.encode()):
+            raise HTTPException(404, "Not Found")
+        backup = ctx.backups.state()
+        success = backup["last_success"]
+        lines = [
+            f'wanger_ready{{part="{name}"}} {int(good)}'
+            for name, good in _ready().items()
+        ]
+        lines += [
+            f'wanger_jobs{{status="{name}"}} {count}'
+            for name, count in sorted(ctx.jobs.counts().items())
+        ]
+        lines += [
+            f"wanger_free_disk_bytes {shutil.disk_usage(files.root).free}",
+            f"wanger_accounts {ctx.identity.account_count()}",
+            f"wanger_backup_failed {int(bool(backup['last_error']))}",
+            "wanger_backup_last_success_seconds "
+            + str(int(datetime.fromisoformat(success).timestamp()) if success else 0),
+            f"wanger_email_failed_total {ctx.mailer.status()['failed']}",
+        ]
+        return PlainTextResponse("\n".join(lines) + "\n")
+
+    @app.get("/api/admin/diagnostics")
+    def diagnostics(request: Request):
+        """A report for troubleshooting without secrets, addresses, or content."""
+        _operator(request)
+        from wanger_academy_engine.diagnostics import run_checks
+
+        databases = {
+            path.name.removeprefix(ctx.database.name) or "main": path.stat().st_size
+            for path in ctx.database.parent.glob(ctx.database.name + "*")
+            if path.is_file()
+        }
+        log = ctx.log_folder / "application.log"
+        recent = []
+        if log.is_file():
+            with log.open("rb") as stream:
+                stream.seek(max(0, log.stat().st_size - 200_000))
+                lines = stream.read().decode("utf-8", "replace").splitlines()
+            home = str(Path.home())
+            recent = [
+                line.replace(home, "~")[:500]
+                for line in lines
+                if "ERROR" in line or "WARNING" in line
+            ][-50:]
+        backup = ctx.backups.state()
+        return {
+            "version": __version__,
+            "schema_version": SCHEMA_VERSION,
+            "python": platform.python_version(),
+            "system": f"{platform.system()} {platform.release()}",
+            "ready": _ready(),
+            "checks": [
+                {"key": c.key, "ok": c.ok, "required": c.required, "fix": c.fix}
+                for c in run_checks(ctx.database)
+            ],
+            "database_bytes": databases,
+            "jobs": ctx.jobs.counts(),
+            "scanner": ctx.scanner.status(),
+            "email": ctx.mailer.status(),
+            "backup": backup,
+            "encrypted_media": bool(os.environ.get("WANGER_FILE_ENCRYPTION_KEY")),
+            "recent_problems": recent,
+        }
 
     @app.get("/api/system/status")
     def system_status(request: Request):
@@ -1709,5 +1988,7 @@ def register_platform_routes(app: FastAPI, ctx: SimpleNamespace) -> None:
             "secure_storage_reason": reason,
             "worker_running": ctx.worker_running(),
             "waiting_jobs": jobs.get("queued", 0),
+            "scanner": ctx.scanner.status(),
+            "email": ctx.mailer.enabled,
             "free_disk_bytes": shutil.disk_usage(files.root).free,
         }

@@ -16,6 +16,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
+from wanger_academy_engine.storage import ScopedConnection
+
 TEAM_ROLES = frozenset({"owner", "admin", "editor", "reviewer", "viewer"})
 _ROLE_CAPABILITIES = {
     "owner": frozenset({"read", "write", "manage_team", "approve", "manage_workspace"}),
@@ -146,7 +148,7 @@ class TeamStore:
             )
 
     def _connect(self) -> sqlite3.Connection:
-        db = sqlite3.connect(self.path, timeout=15)
+        db = sqlite3.connect(self.path, timeout=15, factory=ScopedConnection)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("PRAGMA busy_timeout=15000")
@@ -378,6 +380,18 @@ class TeamStore:
             "expires_at": _stamp(expires),
         }
 
+    def invitation_is_open(self, token: str, email: str) -> bool:
+        """Check a link before any account is created for it."""
+        if not isinstance(token, str) or not 20 <= len(token) <= 256:
+            return False
+        with self._connect() as db:
+            row = db.execute(
+                """SELECT expires_at FROM workspace_invitations WHERE token_hash=?
+                AND lower(email)=? AND accepted_at IS NULL AND revoked_at IS NULL""",
+                (hashlib.sha256(token.encode()).hexdigest(), _email(email)),
+            ).fetchone()
+        return row is not None and datetime.fromisoformat(row["expires_at"]) > _now()
+
     def accept_invitation(self, token: str, email: str, user_id: str) -> dict:
         if not isinstance(token, str) or not 20 <= len(token) <= 256:
             raise TeamError("Invitation token is invalid")
@@ -508,7 +522,7 @@ class TeamStore:
         catalogue = self.path.with_name(self.path.name + ".documents.sqlite3")
         if not catalogue.exists():
             return None
-        with sqlite3.connect(catalogue) as db:
+        with sqlite3.connect(catalogue, factory=ScopedConnection) as db:
             row = db.execute(
                 "SELECT project_id FROM managed_documents WHERE document_id=? "
                 "AND deleted_at IS NULL",

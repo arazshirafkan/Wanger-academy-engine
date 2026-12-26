@@ -83,7 +83,19 @@ def build_media_worker(database: Path, *, notifier=None) -> JobWorker:
 class EmbeddedWorkers:
     """Background threads so a local installation needs no second terminal."""
 
-    def __init__(self, database: Path, *, publisher=None, notifier=None):
+    def __init__(
+        self,
+        database: Path,
+        *,
+        publisher=None,
+        notifier=None,
+        backups=None,
+        backup_failed=None,
+        cleanup=None,
+    ):
+        self._cleanup = cleanup
+        self._backups = backups
+        self._backup_failed = backup_failed
         self._database = database
         self._publisher = publisher
         self._notifier = notifier
@@ -94,6 +106,11 @@ class EmbeddedWorkers:
     def running(self) -> bool:
         return any(thread.is_alive() for thread in self._threads)
 
+    @property
+    def healthy(self) -> bool:
+        """False only when a worker that should run in this process has died."""
+        return all(thread.is_alive() for thread in self._threads)
+
     def start(self) -> None:
         if self.running:
             return
@@ -101,6 +118,10 @@ class EmbeddedWorkers:
         targets = [self._media_loop]
         if self._publisher is not None:
             targets.append(self._publishing_loop)
+        if self._backups is not None:
+            targets.append(self._backup_loop)
+        if self._cleanup is not None:
+            targets.append(self._cleanup_loop)
         self._threads = [
             threading.Thread(target=target, daemon=True, name=target.__name__)
             for target in targets
@@ -112,17 +133,37 @@ class EmbeddedWorkers:
         self._stop.set()
         for thread in self._threads:
             thread.join(timeout=2)
+        self._threads = []
 
     def _media_loop(self) -> None:
         worker = build_media_worker(self._database, notifier=self._notifier)
         while not self._stop.is_set():
             try:
-                busy = worker.run_once(queue_name="render", lease_seconds=3700)
+                busy = worker.run_once(queue_name="render", lease_seconds=90)
             except Exception:
                 logger.exception("Media worker iteration failed")
                 busy = False
             if not busy:
                 self._stop.wait(1.0)
+
+    def _cleanup_loop(self) -> None:
+        wait = 30.0
+        while not self._stop.wait(wait):
+            wait = 6 * 3600.0
+            try:
+                self._cleanup()
+            except Exception:
+                logger.exception("Cleaning up unfinished files failed")
+
+    def _backup_loop(self) -> None:
+        while not self._stop.wait(60.0):
+            try:
+                if self._backups.due():
+                    self._backups.create()
+            except Exception as exc:
+                logger.exception("Scheduled backup failed")
+                if self._backup_failed is not None:
+                    self._backup_failed(f"The scheduled backup failed: {exc}"[:300])
 
     def _publishing_loop(self) -> None:
         while not self._stop.is_set():

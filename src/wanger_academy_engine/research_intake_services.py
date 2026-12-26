@@ -16,6 +16,7 @@ from uuid import UUID
 
 from pypdf import PdfReader
 
+from wanger_academy_engine import __version__
 from wanger_academy_engine.models import ResearchSource, SourceType, normalize_doi
 from wanger_academy_engine.repositories import (
     DuplicateDOIError,
@@ -93,7 +94,9 @@ def _default_http_get(url: str) -> bytes | None:
         url,
         headers={
             "Accept": "application/json",
-            "User-Agent": "WangerAcademyEngine/0.1.0 (public research metadata lookup)",
+            "User-Agent": (
+                f"WangerAcademyEngine/{__version__} (public research metadata lookup)"
+            ),
         },
         method="GET",
     )

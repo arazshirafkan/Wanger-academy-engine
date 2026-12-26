@@ -72,7 +72,7 @@ class TimelineEditor {
   note(text, bad) { const node = $("#saved"); if (node) { node.textContent = text; node.className = "pill " + (bad ? "bad" : ""); } }
   async save() {
     clearTimeout(this.saveTimer);
-    if (this.saving) { await this.saving; }
+    while (this.saving) await this.saving.catch(() => {});
     if (!this.dirty) return;
     this.dirty = false;
     this.note(L("در حال ذخیره…", "Saving…"));
@@ -82,6 +82,8 @@ class TimelineEditor {
       if (!this.dirty) { localStorage.removeItem(this.backupKey); this.note(L("ذخیره شد", "Saved")); }
     } catch (error) {
       this.dirty = true;
+      // A lost connection is tried again; a refused edit needs the person.
+      if (!error.status || error.status >= 500) this.saveTimer = setTimeout(() => this.save().catch(() => {}), 8000);
       this.note(L("ذخیره نشد: ", "Not saved: ") + explain(error), true);
       throw error;
     } finally { this.saving = null; }
@@ -145,7 +147,8 @@ class TimelineEditor {
     const keys = event => {
       if (!root.isConnected) { document.removeEventListener("keydown", keys); this.pause(); return; }
       if (event.target.closest("input,textarea,select,dialog") || $("#ask").open) return;
-      const key = event.key.toLowerCase(), mod = event.ctrlKey || event.metaKey;
+      // The physical key, so shortcuts also work while the keyboard is set to Persian.
+      const key = /^Key[A-Z]$/.test(event.code) ? event.code[3].toLowerCase() : event.key.toLowerCase(), mod = event.ctrlKey || event.metaKey;
       const run = mod && key === "z" ? () => event.shiftKey ? this.history("redo", "undo") : this.history("undo", "redo") : mod && key === "y" ? () => this.history("redo", "undo")
         : mod ? null : key === " " && !event.target.closest("button") ? () => this.playing ? this.pause() : this.play()
         : key === "s" ? () => this.split() : ["delete", "backspace"].includes(key) ? () => this.remove()

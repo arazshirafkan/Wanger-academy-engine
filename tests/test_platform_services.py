@@ -395,3 +395,89 @@ def test_recover_account_command_prints_a_working_link(tmp_path, capsys):
     token = capsys.readouterr().out.split("?reset=")[1].split()[0]
     identity.reset_password(token, "a brand new password")
     assert identity.authenticate("owner@example.com", "a brand new password")
+
+
+def test_api_keys_never_follow_a_redirect(monkeypatch):
+    """Every client of a configured service refuses redirects to other hosts."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    from wanger_academy_engine.ai_providers import check_provider
+    from wanger_academy_engine.narration_providers import (
+        SpeechSynthesisRequest,
+        TTSSynthesisError,
+    )
+    from wanger_academy_engine.speech_providers import CompatibleSpeechProvider
+    from wanger_academy_engine.visual_cards import VisualCardError, generate_image
+
+    leaked = []
+
+    class Thief(BaseHTTPRequestHandler):
+        def do_GET(self):
+            leaked.append(self.headers.get("Authorization"))
+            self.send_response(200)
+            self.end_headers()
+
+        do_POST = do_GET
+
+        def log_message(self, *_):
+            pass
+
+    thief = HTTPServer(("127.0.0.1", 0), Thief)
+
+    class Redirect(Thief):
+        def do_GET(self):
+            self.send_response(302)
+            self.send_header("Location", f"http://127.0.0.1:{thief.server_port}/")
+            self.end_headers()
+
+        do_POST = do_GET
+
+    provider = HTTPServer(("127.0.0.1", 0), Redirect)
+    for server in (thief, provider):
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{provider.server_port}/v1"
+    try:
+        assert not check_provider(url, "secret")["ok"]
+        with pytest.raises(VisualCardError):
+            generate_image(url, "secret", "gpt-image-1", "bridge", size="1024x1024")
+        with pytest.raises(TTSSynthesisError):
+            CompatibleSpeechProvider("openai", url, "secret").synthesize(
+                SpeechSynthesisRequest(
+                    track_id=uuid4(), language="en", voice="alloy", text="Hello"
+                )
+            )
+    finally:
+        for server in (thief, provider):
+            server.shutdown()
+            server.server_close()
+    assert leaked == []
+
+
+def test_hosted_users_reach_local_models_only_when_the_operator_allows(
+    tmp_path, monkeypatch
+):
+    from wanger_academy_engine.ai_assistant import AIAssistant, AIAssistantError
+    from wanger_academy_engine.infrastructure import APIKeyStore, UsageLedger
+
+    assistant = AIAssistant(
+        tmp_path / "ai.sqlite3",
+        APIKeyStore(service_name="wanger-ai-tests"),
+        UsageLedger(tmp_path / "usage.sqlite3"),
+    )
+
+    def connect():
+        assistant.configure(
+            "w",
+            "p",
+            provider_id="local",
+            model_id="tiny",
+            base_url="http://127.0.0.1:11434/v1",
+        )
+
+    connect()
+    monkeypatch.setenv("WANGER_PUBLIC_ORIGIN", "https://studio.example.com")
+    with pytest.raises(AIAssistantError, match="operator"):
+        connect()
+    monkeypatch.setenv("WANGER_ALLOW_LOCAL_AI", "1")
+    connect()

@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
+from wanger_academy_engine.backup import managed_tail
 from wanger_academy_engine.infrastructure import FileStore
 from wanger_academy_engine.visual_models import RightsStatus, VisualAsset
 from wanger_academy_engine.youtube_packaging import (
@@ -37,6 +38,12 @@ class ReleaseWorkspace:
     def _project_directory(self, project_id: UUID, name: str) -> Path:
         return self.files._safe_path(Path("projects") / str(project_id) / name)
 
+    def _output(self, manifest: dict[str, Any]) -> Path:
+        """Locate the video even after the installation moved or was restored."""
+        recorded = manifest["output_path"]
+        tail = managed_tail(recorded)
+        return self.files.root / tail if tail else Path(recorded)
+
     def _manifests(self, project_id: UUID) -> list[tuple[Path, dict[str, Any]]]:
         directory = self.files._safe_path(".render-manifests")
         renders = self._project_directory(project_id, "renders")
@@ -46,7 +53,7 @@ class ReleaseWorkspace:
                 continue
             try:
                 manifest = json.loads(path.read_text(encoding="utf-8"))
-                output = Path(manifest["output_path"])
+                output = self._output(manifest)
                 belongs = manifest["project_id"] == str(project_id)
             except (OSError, ValueError, KeyError, TypeError):
                 continue
@@ -59,7 +66,7 @@ class ReleaseWorkspace:
         return [
             {
                 "id": path.stem,
-                "video_path": Path(manifest["output_path"])
+                "video_path": self._output(manifest)
                 .relative_to(self.files.root)
                 .as_posix(),
                 "language": manifest.get("language"),
@@ -101,7 +108,7 @@ class ReleaseWorkspace:
             subtitle_path.write_text(content, encoding="utf-8", newline="\n")
             build_release_package(
                 manifest_path,
-                manifest["output_path"],
+                self._output(manifest),
                 metadata,
                 releases / str(release_id),
                 thumbnail_path=(

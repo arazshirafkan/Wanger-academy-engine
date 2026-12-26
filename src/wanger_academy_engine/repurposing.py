@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from wanger_academy_engine.media_tools import ass_filter
 from wanger_academy_engine.timeline_editor import (
     FORMATS,
     TimelineStore,
@@ -183,7 +184,7 @@ def make_thumbnail(
         )
         if overlay:
             Path(directory, "overlay.ass").write_text(overlay, encoding="utf-8")
-            graph += ",ass=overlay.ass"
+            graph += "," + ass_filter(directory)
         try:
             result = subprocess.run(
                 [

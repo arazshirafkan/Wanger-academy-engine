@@ -27,7 +27,7 @@ class ContentPlanningRepository:
         initialize_database(database_path)
 
     def create_plan(self, plan: ContentPlan) -> ContentPlan:
-        with database_connection(self._database_path) as connection:
+        with database_connection(self._database_path, immediate=True) as connection:
             if (
                 connection.execute(
                     "SELECT 1 FROM projects WHERE project_id = ?",
@@ -83,7 +83,7 @@ class ContentPlanningRepository:
         if existing is None:
             raise MissingContentPlanError(f"Content plan {plan_id} was not found.")
         updated_at = max(datetime.now(UTC), existing.updated_at)
-        with database_connection(self._database_path) as connection:
+        with database_connection(self._database_path, immediate=True) as connection:
             connection.execute(
                 """UPDATE content_plans SET status = ?, updated_at = ?
                 WHERE plan_id = ?""",
@@ -95,7 +95,7 @@ class ContentPlanningRepository:
         return updated
 
     def add_objective(self, objective: LearningObjective) -> LearningObjective:
-        with database_connection(self._database_path) as connection:
+        with database_connection(self._database_path, immediate=True) as connection:
             _require_plan(connection, objective.plan_id)
             connection.execute(
                 """INSERT INTO plan_learning_objectives
@@ -128,7 +128,7 @@ class ContentPlanningRepository:
         )
 
     def add_chapter(self, chapter: PlanChapter) -> PlanChapter:
-        with database_connection(self._database_path) as connection:
+        with database_connection(self._database_path, immediate=True) as connection:
             _require_plan(connection, chapter.plan_id)
             connection.execute(
                 """INSERT INTO plan_chapters
@@ -168,7 +168,7 @@ class ContentPlanningRepository:
         )
 
     def link_chapter_claim(self, chapter_id: UUID, claim_id: UUID) -> None:
-        with database_connection(self._database_path) as connection:
+        with database_connection(self._database_path, immediate=True) as connection:
             if (
                 connection.execute(
                     "SELECT 1 FROM plan_chapters WHERE chapter_id = ?",

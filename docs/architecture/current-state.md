@@ -1,7 +1,7 @@
 # Wanger Academy Engine: Current Architecture and Capability Baseline
 
-**Baseline date:** 2026-12-25  
-**Default branch baseline:** `main` after Phases 0–24; Phase 25 is described here and takes effect when its pull request merges  
+**Baseline date:** 2026-12-26  
+**Baseline:** Phases 0–25 plus the version 1.0 release-candidate hardening (PR #71)  
 **Current database schema:** v22  
 **Runtime:** Python 3.11+, SQLite, `pypdf`, `python-docx`, `tzdata`, and optional local eSpeak NG executable for TTS
 
@@ -37,7 +37,8 @@ The engine should remain modular and provider-independent. AI, research retrieva
 | YouTube analytics | Phases 10–11 implemented on main via PRs #50 and #51 | Immutable daily and audience snapshots, normalized CSV import, read-only Analytics API v2 per-video fetch, traffic-source categories, sampled retention curves, weighted summaries, comparisons, and cautious diagnostics; live OAuth acceptance remains operator-opt-in |
 | Editorial quality review | Deterministic, read-only checks over immutable revisions for evidence gaps, contradictions, traceability, repetition, supplied term variants, bilingual structure/claim parity, and approximate pacing | No truth verdict, source credibility score, semantic translation assessment, or automatic approval |
 | Local web workspace | Bilingual FastAPI dashboard integrating project lifecycle, research intake, document editing/library, script development, quality review, storyboard, media, narration/TTS, settings, and render queue; account/session roles, managed files, backup/restore, durable single-host jobs, resource limits, logs, keyring-backed provider keys, and usage budgets | No production security certification or distributed multi-host execution |
-| Production platform (Phase 25) | Browser workflow from research to finished video: evidence coverage, planning, script editing with AI drafts and review, narration controls, media uploads with rights expiry, storyboard builder, multi-track timeline editor, repurposing, publishing center for nine destinations, five-tier plans, account recovery, embedded worker; see [production-platform.md](production-platform.md) | No platform or cloud AI provider has been accepted live in this repository; no payments, email delivery, or multi-host execution |
+| Production platform (Phase 25) | Browser workflow from research to finished video: evidence coverage, planning, script editing with AI drafts and review, narration controls, media uploads with rights expiry, storyboard builder, multi-track timeline editor, repurposing, publishing center for nine destinations, five-tier plans, account recovery, embedded worker; see [production-platform.md](production-platform.md) | No platform or cloud AI provider has been accepted live in this repository; no payments or multi-host execution |
+| Operation (1.0 candidate) | Verified full backups with media, optional encryption and schedule, restore at the next start; self-repairing start scripts and `doctor`; SMTP email; optional malware scanner; readiness, metrics, and diagnostics | Mail server and scanner come from the operator; no independent security certification |
 | Quality automation | Ruff lint/format and pytest in GitHub Actions | No automated scientific fact-checking or grammar correction |
 
 ### Revision export package
@@ -68,7 +69,7 @@ The current layering is adequate for the next milestones. Do not perform a broad
 
 ## 4. Persistence and compatibility
 
-- Current schema version: **21**.
+- Current schema version: **22**.
 - Migration v19 → v20 records TTS-derived subtitle timing separately from manual timing. Migration v20 → v21 adds workspaces, memberships, invitations, comments, approvals, and activity, and backfills existing projects.
 - Migration v13 → v14 adds visual asset, storyboard, scene, scene-asset, scene-claim, and rights audit tables without rewriting existing records.
 - Migration v14 → v15 adds narration tracks, segments, pronunciation snapshots, and append-only narration events without rewriting existing records.
@@ -102,15 +103,15 @@ Each matrix job installs the project and development tools, runs `ruff check .`,
 
 - Arbitrary URL fetching/scraping, automatic PDF downloading, and source authenticity checks. Smart Research queries supported scholarly metadata providers only.
 - Automated scientific verification, source credibility scoring, semantic translation assessment, translation, and grammar correction. AI output is advisory.
-- Task assignment, notifications, email delivery, live co-editing, and distributed multi-host workers.
+- Task assignment, live co-editing, and distributed multi-host workers.
 - CAD geometry interpretation, structural calculation, and engineering-compliance checks.
 - License interpretation, automated rights verification, and stock-media providers.
 - Neural voice acting, voice cloning, transcription, and word-level alignment.
-- AI video generation and frame-accurate multitrack editing.
+- AI video generation, keyframed animation, masks, and green screen.
 - YouTube Reporting API bulk ingestion, detailed referrers, geography/demographic/device reports, revenue, thumbnail experiments, and automatic content optimization.
-- Live website and social-network dispatch, and browser-initiated YouTube upload. YouTube upload is an approval-gated CLI operation.
+- Live acceptance of the publishing connections with real accounts; they are tested against simulated servers only.
 - Paid prices, payment collection, invoices, taxes, renewals, and refunds.
-- MFA, password recovery, encrypted off-site backup automation, and Telegram integration.
+- MFA, automatic copying of backups to another machine, and Telegram integration.
 
 ## 7. Editorial quality review
 

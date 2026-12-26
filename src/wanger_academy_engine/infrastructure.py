@@ -29,6 +29,7 @@ from typing import Any
 from uuid import uuid4
 
 from wanger_academy_engine.media_process import MediaProcessCancelled
+from wanger_academy_engine.storage import ScopedConnection
 
 
 class InfrastructureError(RuntimeError):
@@ -67,7 +68,10 @@ _ROLE_PERMISSIONS = {
 }
 _PASSWORD_N = 1 << 14
 _PASSWORD_R = 8
-_PASSWORD_P = 1
+_PASSWORD_P = 5
+_LEGACY_PASSWORD_P = 1
+# Hashes written since version 1.0 carry this marker; older ones have none.
+_PASSWORD_V2 = b"v2:"
 _PASSWORD_LENGTH = 32
 _LOCK_THRESHOLD = 5
 _LOCK_SECONDS = 900
@@ -89,15 +93,26 @@ def _file_sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _password_digest(password: str, salt: bytes) -> bytes:
-    return hashlib.scrypt(
+def _password_digest(
+    password: str, salt: bytes, *, parallelism: int = _PASSWORD_P
+) -> bytes:
+    digest = hashlib.scrypt(
         password.encode("utf-8"),
         salt=salt,
         n=_PASSWORD_N,
         r=_PASSWORD_R,
-        p=_PASSWORD_P,
+        p=parallelism,
         dklen=_PASSWORD_LENGTH,
     )
+    return digest if parallelism == _LEGACY_PASSWORD_P else _PASSWORD_V2 + digest
+
+
+def _password_matches(password: str, salt: bytes, stored: bytes) -> bool:
+    current = stored.startswith(_PASSWORD_V2) and len(stored) > _PASSWORD_LENGTH
+    candidate = _password_digest(
+        password, salt, parallelism=_PASSWORD_P if current else _LEGACY_PASSWORD_P
+    )
+    return hmac.compare_digest(candidate, stored)
 
 
 class IdentityStore:
@@ -145,7 +160,7 @@ class IdentityStore:
             os.chmod(self.path, 0o600)
 
     def _connect(self) -> sqlite3.Connection:
-        db = sqlite3.connect(self.path, timeout=15)
+        db = sqlite3.connect(self.path, timeout=15, factory=ScopedConnection)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("PRAGMA busy_timeout=15000")
@@ -175,6 +190,8 @@ class IdentityStore:
         email = self._normalize_email(email)
         self._validate_password(password)
         with self._connect() as db:
+            # Two simultaneous first visits must not both become the owner.
+            db.execute("BEGIN IMMEDIATE")
             count = int(db.execute("SELECT COUNT(*) FROM accounts").fetchone()[0])
             if role is None and count > 0:
                 raise ValueError("initial owner bootstrap is already complete")
@@ -245,8 +262,9 @@ class IdentityStore:
                             (row["user_id"],),
                         )
                 if failure is None:
-                    candidate = _password_digest(password, row["password_salt"])
-                    if not hmac.compare_digest(candidate, row["password_hash"]):
+                    if not _password_matches(
+                        password, row["password_salt"], row["password_hash"]
+                    ):
                         attempts += 1
                         locked_until_text = (
                             _utc_text(now + timedelta(seconds=_LOCK_SECONDS))
@@ -266,10 +284,13 @@ class IdentityStore:
                             else AuthenticationError("invalid email or password")
                         )
                     else:
+                        stored = row["password_hash"]
+                        if not stored.startswith(_PASSWORD_V2):
+                            stored = _password_digest(password, row["password_salt"])
                         db.execute(
-                            "UPDATE accounts SET failed_attempts=0, locked_until=NULL "
-                            "WHERE user_id=?",
-                            (row["user_id"],),
+                            "UPDATE accounts SET failed_attempts=0, locked_until=NULL, "
+                            "password_hash=? WHERE user_id=?",
+                            (stored, row["user_id"]),
                         )
                         account = {
                             "user_id": row["user_id"],
@@ -384,6 +405,102 @@ class IdentityStore:
                 ),
             )
         return token
+
+    def begin_signup(self, email: str, password: str) -> str | None:
+        """Hold a signup until its address is confirmed; None if already used."""
+        email = self._normalize_email(email)
+        self._validate_password(password)
+        salt, token = secrets.token_bytes(16), secrets.token_urlsafe(32)
+        digest = _password_digest(password, salt)
+        with self._connect() as db:
+            self._signup_table(db)
+            db.execute(
+                "DELETE FROM pending_signups WHERE expires_at<=? OR email=?",
+                (_utc_text(_now()), email),
+            )
+            if db.execute("SELECT 1 FROM accounts WHERE email=?", (email,)).fetchone():
+                return None
+            db.execute(
+                "INSERT INTO pending_signups VALUES (?,?,?,?,?)",
+                (
+                    hashlib.sha256(token.encode()).hexdigest(),
+                    email,
+                    salt,
+                    digest,
+                    _utc_text(_now() + timedelta(hours=24)),
+                ),
+            )
+        return token
+
+    def finish_signup(self, token: str) -> dict[str, str]:
+        """Create the editor account whose owner opened the emailed link."""
+        digest = hashlib.sha256(str(token).encode()).hexdigest()
+        with self._connect() as db:
+            self._signup_table(db)
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT * FROM pending_signups WHERE token_hash=? AND expires_at>?",
+                (digest, _utc_text(_now())),
+            ).fetchone()
+            if row is None:
+                raise AuthenticationError("the link is invalid or expired")
+            user_id = str(uuid4())
+            db.execute("DELETE FROM pending_signups WHERE token_hash=?", (digest,))
+            try:
+                db.execute(
+                    """INSERT INTO accounts
+                    (user_id,email,password_salt,password_hash,role,created_at)
+                    VALUES (?,?,?,?,'editor',?)""",
+                    (
+                        user_id,
+                        row["email"],
+                        row["password_salt"],
+                        row["password_hash"],
+                        _utc_text(_now()),
+                    ),
+                )
+            except sqlite3.IntegrityError as exc:
+                raise AuthenticationError("the link is invalid or expired") from exc
+            db.execute(
+                "INSERT INTO account_events(target_user_id,event_type,occurred_at) "
+                "VALUES (?,?,?)",
+                (user_id, "account_created", _utc_text(_now())),
+            )
+        return {"user_id": user_id, "email": row["email"], "role": "editor"}
+
+    @staticmethod
+    def _signup_table(db: sqlite3.Connection) -> None:
+        db.execute(
+            """CREATE TABLE IF NOT EXISTS pending_signups (
+            token_hash TEXT PRIMARY KEY, email TEXT NOT NULL,
+            password_salt BLOB NOT NULL, password_hash BLOB NOT NULL,
+            expires_at TEXT NOT NULL)"""
+        )
+
+    def wants_email(self, user_id: str) -> bool:
+        with self._connect() as db:
+            self._preference_table(db)
+            return (
+                db.execute(
+                    "SELECT 1 FROM email_preferences WHERE user_id=?", (user_id,)
+                ).fetchone()
+                is not None
+            )
+
+    def set_wants_email(self, user_id: str, wanted: bool) -> None:
+        """Remember who asked to receive work notifications by email."""
+        with self._connect() as db:
+            self._preference_table(db)
+            db.execute("DELETE FROM email_preferences WHERE user_id=?", (user_id,))
+            if wanted:
+                db.execute("INSERT INTO email_preferences VALUES (?)", (user_id,))
+
+    @staticmethod
+    def _preference_table(db: sqlite3.Connection) -> None:
+        db.execute(
+            """CREATE TABLE IF NOT EXISTS email_preferences (
+            user_id TEXT PRIMARY KEY REFERENCES accounts(user_id) ON DELETE CASCADE)"""
+        )
 
     @staticmethod
     def _reset_table(db: sqlite3.Connection) -> None:
@@ -564,6 +681,27 @@ class FileStore:
             "sha256": hashlib.sha256(data).hexdigest(),
         }
 
+    def put_file(self, relative_path: str | Path, source: Path) -> dict[str, Any]:
+        """Move a completed temporary file into the store without loading it."""
+        size = source.stat().st_size
+        if size > self.max_file_bytes:
+            raise ValueError("file exceeds configured storage size limit")
+        digest = _file_sha256(source)
+        self._safe_path(relative_path).parent.mkdir(parents=True, exist_ok=True)
+        target = self._safe_path(relative_path)
+        if os.name == "posix":
+            os.chmod(source, 0o600)
+        os.replace(source, target)
+        return {"path": str(Path(relative_path)), "size": size, "sha256": digest}
+
+    def temporary_file(self) -> Path:
+        """Create an empty file on the same disk for an incoming upload."""
+        folder = self.root / ".incoming"
+        folder.mkdir(exist_ok=True)
+        handle, name = tempfile.mkstemp(dir=folder)
+        os.close(handle)
+        return Path(name)
+
     def read(self, relative_path: str | Path) -> bytes:
         target = self._safe_path(relative_path)
         if not target.is_file():
@@ -571,6 +709,32 @@ class FileStore:
         if target.stat().st_size > self.max_file_bytes:
             raise ValueError("stored file exceeds configured read limit")
         return target.read_bytes()
+
+    def plain_file(self, relative_path: str | Path) -> Path | None:
+        """Return a file that may be sent straight from disk, if it is readable."""
+        target = self._safe_path(relative_path)
+        return target if target.is_file() else None
+
+    def remove_leftovers(self, *, older_than_seconds: float = 24 * 3600) -> int:
+        """Delete unfinished uploads and unfinished videos of stopped programs.
+
+        Only names that this program gives to unfinished work are touched.
+        """
+        limit = time.time() - older_than_seconds
+        removed = 0
+        for pattern in (".incoming/*", "**/.wanger-*", "**/.*.partial.mp4"):
+            for item in self.root.glob(pattern):
+                try:
+                    if (
+                        not item.is_symlink()
+                        and item.is_file()
+                        and item.stat().st_mtime < limit
+                    ):
+                        item.unlink()
+                        removed += 1
+                except OSError:
+                    continue
+        return removed
 
     def delete(self, relative_path: str | Path) -> bool:
         target = self._safe_path(relative_path)
@@ -877,6 +1041,10 @@ class DatabaseBackup:
         }
 
 
+_ABANDONED = "abandoned"
+_INTERRUPTED = "The application stopped while this job was running."
+
+
 class JobQueue:
     """Durable SQLite queue with leases, idempotency, bounded retries, and recovery."""
 
@@ -912,7 +1080,7 @@ class JobQueue:
             os.chmod(self.path, 0o600)
 
     def _connect(self) -> sqlite3.Connection:
-        db = sqlite3.connect(self.path, timeout=15)
+        db = sqlite3.connect(self.path, timeout=15, factory=ScopedConnection)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA busy_timeout=15000")
         return db
@@ -942,6 +1110,8 @@ class JobQueue:
         job_id = str(uuid4())
         with self._connect() as db:
             if idempotency_key:
+                # Two requests with one key must agree instead of colliding.
+                db.execute("BEGIN IMMEDIATE")
                 existing = db.execute(
                     "SELECT job_id FROM jobs WHERE idempotency_key=?",
                     (idempotency_key,),
@@ -994,9 +1164,12 @@ class JobQueue:
                     WHEN attempts>=max_attempts THEN 'failed'
                     ELSE 'queued'
                 END,
+                last_error=CASE
+                    WHEN attempts>=max_attempts THEN ? ELSE last_error
+                END,
                 worker_id=NULL,lease_until=NULL,updated_at=?
                 WHERE status='running' AND lease_until<?""",
-                (now, now),
+                (_ABANDONED, now, now),
             )
             row = db.execute(
                 """SELECT * FROM jobs WHERE status='queued' AND queue_name=?
@@ -1019,6 +1192,31 @@ class JobQueue:
                 "attempt": int(row["attempts"]) + 1,
                 "worker_id": worker_id,
             }
+
+    def renew(self, job_id: str, worker_id: str, lease_seconds: int) -> bool:
+        """Extend a running lease; False means another worker owns the job now."""
+        with self._connect() as db:
+            cursor = db.execute(
+                "UPDATE jobs SET lease_until=? WHERE job_id=? AND worker_id=? "
+                "AND status='running'",
+                (time.time() + lease_seconds, job_id, worker_id),
+            )
+        return cursor.rowcount == 1
+
+    def take_abandoned(self, queue_name: str) -> list[dict[str, Any]]:
+        """Return payloads of jobs that ended because their worker disappeared."""
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            rows = db.execute(
+                "SELECT job_id,payload_json FROM jobs WHERE queue_name=? "
+                "AND status='failed' AND last_error=?",
+                (queue_name, _ABANDONED),
+            ).fetchall()
+            db.executemany(
+                "UPDATE jobs SET last_error=? WHERE job_id=?",
+                [(_INTERRUPTED, row["job_id"]) for row in rows],
+            )
+        return [json.loads(row["payload_json"]) for row in rows]
 
     def complete(self, job_id: str, worker_id: str) -> None:
         self._finish(job_id, worker_id, "done", None)
@@ -1248,13 +1446,40 @@ class _RedactionFilter(logging.Filter):
         ),
     )
 
+    @classmethod
+    def clean(cls, text: str) -> str:
+        for pattern, replacement in cls._patterns:
+            text = pattern.sub(replacement, text)
+        return text
+
     def filter(self, record: logging.LogRecord) -> bool:
-        message = record.getMessage()
-        for pattern, replacement in self._patterns:
-            message = pattern.sub(replacement, message)
-        record.msg = message
+        record.msg = self.clean(record.getMessage())
         record.args = ()
         return True
+
+
+class _LogFormatter(logging.Formatter):
+    """Readable lines, or one JSON object per line; both hide secrets."""
+
+    def __init__(self, *, as_json: bool):
+        super().__init__("%(asctime)s %(levelname)s %(name)s %(message)s")
+        self._as_json = as_json
+
+    def formatException(self, exc_info) -> str:
+        return _RedactionFilter.clean(super().formatException(exc_info))
+
+    def format(self, record: logging.LogRecord) -> str:
+        if not self._as_json:
+            return super().format(record)
+        value = {
+            "time": datetime.fromtimestamp(record.created, UTC).isoformat(),
+            "level": record.levelname,
+            "logger": record.name.split(".web.")[0],
+            "message": _RedactionFilter.clean(record.getMessage()),
+        }
+        if record.exc_info:
+            value["exception"] = self.formatException(record.exc_info)
+        return json.dumps(value, ensure_ascii=False)
 
 
 def configure_logging(
@@ -1271,18 +1496,41 @@ def configure_logging(
     logger = logging.getLogger(logger_name)
     logger.setLevel(level)
     logger.propagate = False
-    if not logger.handlers:
+    target = os.path.abspath(path)
+    for handler in tuple(logger.handlers):
+        # A second application in this process must not write to the first one's log.
+        if (
+            isinstance(handler, _SecureRotatingFileHandler)
+            and handler.baseFilename != target
+        ):
+            logger.removeHandler(handler)
+            handler.close()
+    if not any(isinstance(h, _SecureRotatingFileHandler) for h in logger.handlers):
         handler = _SecureRotatingFileHandler(
             path, maxBytes=5_000_000, backupCount=5, encoding="utf-8"
         )
         handler.setFormatter(
-            logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s")
+            _LogFormatter(as_json=os.environ.get("WANGER_LOG_FORMAT") == "json")
         )
         handler.addFilter(_RedactionFilter())
         logger.addHandler(handler)
         if os.name == "posix":
             os.chmod(path, 0o600)
     return logger
+
+
+def close_logs(folder: str | Path) -> None:
+    """Close the log files in one folder, for example before it is moved."""
+    target = os.path.abspath(folder)
+    for name in list(logging.root.manager.loggerDict):
+        logger = logging.getLogger(name)
+        for handler in tuple(logger.handlers):
+            if (
+                isinstance(handler, _SecureRotatingFileHandler)
+                and os.path.dirname(handler.baseFilename) == target
+            ):
+                logger.removeHandler(handler)
+                handler.close()
 
 
 class EncryptedFileStore(FileStore):
@@ -1321,6 +1569,11 @@ class EncryptedFileStore(FileStore):
             "encrypted": True,
         }
 
+    def put_file(self, relative_path: str | Path, source: Path) -> dict[str, Any]:
+        if source.stat().st_size > self._max_plaintext_bytes:
+            raise ValueError("file exceeds configured storage size limit")
+        return self.put(relative_path, source.read_bytes())
+
     def read(self, relative_path: str | Path) -> bytes:
         try:
             plaintext = self._fernet.decrypt(super().read(relative_path))
@@ -1333,6 +1586,9 @@ class EncryptedFileStore(FileStore):
                 "decrypted file exceeds configured storage size limit"
             )
         return plaintext
+
+    def plain_file(self, relative_path: str | Path) -> Path | None:
+        return None
 
     def read_protected(self, path: Path) -> bytes | None:
         """Decrypt a managed file, leaving external or legacy plaintext files alone."""
@@ -1355,9 +1611,20 @@ def open_file_store(database_path: str | Path) -> FileStore:
         database.name + ".files"
     )
     encryption_key = os.environ.get("WANGER_FILE_ENCRYPTION_KEY")
+    # Encryption works on whole files in memory, so its default stays small.
+    configured = os.environ.get("WANGER_MAX_UPLOAD_MB", "").strip()
+    try:
+        megabytes = int(configured or (100 if encryption_key else 1024))
+    except ValueError as exc:
+        raise ValueError("WANGER_MAX_UPLOAD_MB must be a whole number") from exc
+    if not 1 <= megabytes <= 20_480:
+        raise ValueError("WANGER_MAX_UPLOAD_MB must be between 1 and 20480")
+    limit = megabytes * 1024 * 1024
     if encryption_key:
-        return EncryptedFileStore(root, encryption_key.encode("ascii"))
-    return FileStore(root)
+        return EncryptedFileStore(
+            root, encryption_key.encode("ascii"), max_file_bytes=limit
+        )
+    return FileStore(root, max_file_bytes=limit)
 
 
 class JobWorker:
@@ -1387,6 +1654,9 @@ class JobWorker:
         job = self.queue.claim(
             self.worker_id, queue_name=queue_name, lease_seconds=lease_seconds
         )
+        for payload in self.queue.take_abandoned(queue_name):
+            if self.on_terminal_failure is not None:
+                self.on_terminal_failure(payload)
         if job is None:
             return False
         handler = self.handlers.get(job["queue_name"])
@@ -1397,11 +1667,27 @@ class JobWorker:
             if terminal and self.on_terminal_failure is not None:
                 self.on_terminal_failure(job["payload"])
             return True
+        finished = threading.Event()
+
+        def keep_lease() -> None:
+            while not finished.wait(lease_seconds / 3):
+                try:
+                    if not self.queue.renew(
+                        job["job_id"], self.worker_id, lease_seconds
+                    ):
+                        return
+                except sqlite3.Error:
+                    continue
+
+        threading.Thread(target=keep_lease, daemon=True, name="job-lease").start()
         try:
-            if self.pass_context:
-                handler(job["payload"], job["job_id"])
-            else:
-                handler(job["payload"])
+            try:
+                if self.pass_context:
+                    handler(job["payload"], job["job_id"])
+                else:
+                    handler(job["payload"])
+            finally:
+                finished.set()
             if self.on_success is not None:
                 self.on_success(job["payload"])
         except Exception as exc:
@@ -1479,7 +1765,7 @@ class UsageLedger:
             os.chmod(self.path, 0o600)
 
     def _connect(self) -> sqlite3.Connection:
-        db = sqlite3.connect(self.path, timeout=15)
+        db = sqlite3.connect(self.path, timeout=15, factory=ScopedConnection)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA busy_timeout=15000")
         return db

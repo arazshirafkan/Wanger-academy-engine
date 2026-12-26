@@ -1,6 +1,7 @@
 """Command-line parser and entry point."""
 
 import argparse
+import os
 import sys
 import threading
 from collections.abc import Sequence
@@ -15,6 +16,7 @@ from wanger_academy_engine.citation_cli import (
     handle_document_command,
 )
 from wanger_academy_engine.claim_cli import add_claim_parser, handle_claim_command
+from wanger_academy_engine.diagnostics import safe_console
 from wanger_academy_engine.infrastructure import (
     APIKeyStore,
     DatabaseBackup,
@@ -23,6 +25,7 @@ from wanger_academy_engine.infrastructure import (
     JobQueue,
     UsageLedger,
 )
+from wanger_academy_engine.media_tools import extend_tool_path
 from wanger_academy_engine.models import ProjectStatus, SourceRelevance, SourceType
 from wanger_academy_engine.narration_cli import (
     add_narration_parser,
@@ -107,7 +110,9 @@ def _build_parser() -> argparse.ArgumentParser:
         "web", help="run the local web interface"
     )
     web_parser.add_argument("--host", default="127.0.0.1")
-    web_parser.add_argument("--port", type=int, default=8765)
+    web_parser.add_argument(
+        "--port", type=int, help="default: 8765, or the next free port"
+    )
     web_parser.add_argument(
         "--no-worker",
         action="store_true",
@@ -115,6 +120,13 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     web_parser.add_argument(
         "--open-browser", action="store_true", help="open the interface when ready"
+    )
+
+    doctor_parser = top_level_commands.add_parser(
+        "doctor", help="check that this computer has everything the application needs"
+    )
+    doctor_parser.add_argument(
+        "--strict", action="store_true", help="fail when an optional tool is missing"
     )
 
     infra_parser = top_level_commands.add_parser(
@@ -151,6 +163,18 @@ def _build_parser() -> argparse.ArgumentParser:
             "required when the target database exists; preserves its pre-restore state"
         ),
     )
+    for name, text in (
+        ("backup-full", "back up databases and media into one verified file"),
+        ("backup-verify", "check every file and database in a full backup"),
+        ("backup-restore", "restore a full backup; stop the application first"),
+    ):
+        full_parser = infra_commands.add_parser(name, help=text)
+        full_parser.add_argument("file", type=Path)
+        full_parser.add_argument(
+            "--encrypted",
+            action="store_true",
+            help="ask for the backup passphrase (or read WANGER_BACKUP_PASSPHRASE)",
+        )
     recover_parser = infra_commands.add_parser(
         "recover-account",
         help="print a one-hour link that sets a new web password",
@@ -392,6 +416,43 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _full_backup_command(arguments: argparse.Namespace, database: Path) -> int:
+    from wanger_academy_engine import backup
+    from wanger_academy_engine.secret_vault import SecretVault
+
+    passphrase = None
+    if arguments.encrypted:
+        passphrase = os.environ.get("WANGER_BACKUP_PASSPHRASE")
+        if not passphrase:
+            from getpass import getpass
+
+            passphrase = getpass("Backup passphrase: ")
+    if arguments.infra_command == "backup-full":
+        vault = SecretVault(database.with_name(database.name + ".secrets.sqlite3"))
+        result = backup.create_backup(
+            database,
+            arguments.file,
+            passphrase=passphrase,
+            master_key=vault.export_key() if passphrase and vault.names() else None,
+        )
+        print(f"Backup created and verified: {result['path']}")
+    elif arguments.infra_command == "backup-verify":
+        result = backup.verify_backup(arguments.file, passphrase=passphrase)
+        print("The backup is complete and undamaged.")
+    else:
+        result = backup.prepare_restore(arguments.file, database, passphrase=passphrase)
+        done = backup.finish_restore(database)
+        print(f"Restored. The earlier data was kept in: {done['previous_data']}")
+        if not done["saved_keys_usable"]:
+            print("Saved API keys and accounts must be connected again.")
+        if not result["file_key_matches"]:
+            print("Media is encrypted: set the same WANGER_FILE_ENCRYPTION_KEY.")
+    print(f"Databases: {result['databases']}, media files: {result['media_files']}")
+    for name in result["missing_media"][:20]:
+        print(f"Missing when the backup was made: {name}")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Parse CLI arguments while preserving the original no-argument behavior."""
     arguments = list(sys.argv[1:] if argv is None else argv)
@@ -399,6 +460,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"Wanger Academy Engine {__version__}")
         return 0
 
+    safe_console()
+    extend_tool_path()
     parser = _build_parser()
     parsed_arguments = parser.parse_args(arguments)
     if parsed_arguments.command == "infra":
@@ -409,6 +472,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"Backup created: {result['path']}")
             print(f"SHA-256: {result['sha256']}")
             return 0
+        if parsed_arguments.infra_command in {
+            "backup-full",
+            "backup-verify",
+            "backup-restore",
+        }:
+            try:
+                return _full_backup_command(parsed_arguments, database)
+            except InfrastructureError as exc:
+                print(f"Error: {exc}", file=sys.stderr)
+                return 1
         if parsed_arguments.infra_command == "recover-account":
             identity = IdentityStore(
                 database.with_name(database.name + ".identity.sqlite3")
@@ -526,7 +599,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             if parsed_arguments.once:
                 message = (
                     "Processed a job."
-                    if worker.run_once(queue_name="render", lease_seconds=3700)
+                    if worker.run_once(queue_name="render", lease_seconds=90)
                     else "No ready jobs."
                 )
                 print(message)
@@ -536,12 +609,19 @@ def main(argv: Sequence[str] | None = None) -> int:
                     threading.Event(),
                     queue_name="render",
                     idle_sleep_seconds=parsed_arguments.idle_sleep,
-                    lease_seconds=3700,
+                    lease_seconds=90,
                 )
             except KeyboardInterrupt:
                 print("Worker stopped.")
             return 0
 
+    if parsed_arguments.command == "doctor":
+        from wanger_academy_engine.diagnostics import print_checks, run_checks
+
+        result = print_checks(
+            run_checks(parsed_arguments.database or default_database_path())
+        )
+        return result if result != 3 or parsed_arguments.strict else 0
     if parsed_arguments.command == "web":
         from wanger_academy_engine.web import run_web_server
 

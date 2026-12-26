@@ -50,7 +50,7 @@ class ProjectRepository:
             for language_code in sorted(project.languages)
         )
 
-        with database_connection(self._database_path) as connection:
+        with database_connection(self._database_path, immediate=True) as connection:
             existing_project = connection.execute(
                 "SELECT archived_at FROM projects WHERE project_id = ?",
                 (project_id,),
@@ -129,7 +129,7 @@ class ProjectRepository:
         occurred_at_text = _datetime_to_text(occurred_at)
         stored_project_id = str(project_id)
 
-        with database_connection(self._database_path) as connection:
+        with database_connection(self._database_path, immediate=True) as connection:
             connection.row_factory = sqlite3.Row
             if archived:
                 cursor = connection.execute(
@@ -654,7 +654,7 @@ class ResearchSourceRepository:
             _datetime_to_text(source.updated_at),
         )
         try:
-            with database_connection(self._database_path) as connection:
+            with database_connection(self._database_path, immediate=True) as connection:
                 connection.execute(
                     """
                     INSERT INTO research_sources (
@@ -757,7 +757,7 @@ class ResearchSourceRepository:
             notes=notes,
             added_at=added_at or datetime.now(UTC),
         )
-        with database_connection(self._database_path) as connection:
+        with database_connection(self._database_path, immediate=True) as connection:
             project_exists = connection.execute(
                 "SELECT 1 FROM projects WHERE project_id = ?", (str(project_id),)
             ).fetchone()
@@ -806,7 +806,7 @@ class ResearchSourceRepository:
     def detach_from_project(self, project_id: UUID, source_id: UUID) -> bool:
         if not isinstance(project_id, UUID) or not isinstance(source_id, UUID):
             raise TypeError("project_id and source_id must be UUID values")
-        with database_connection(self._database_path) as connection:
+        with database_connection(self._database_path, immediate=True) as connection:
             cursor = connection.execute(
                 "DELETE FROM project_sources WHERE project_id = ? AND source_id = ?",
                 (str(project_id), str(source_id)),

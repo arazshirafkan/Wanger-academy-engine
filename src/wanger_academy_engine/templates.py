@@ -14,6 +14,8 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from wanger_academy_engine.storage import ScopedConnection
+
 _SLUG = re.compile(r"^[a-z][a-z0-9_-]{1,63}$")
 _CHANNEL_KEYS = {
     "channel_name",
@@ -248,7 +250,7 @@ class TemplateStore:
 
     @contextmanager
     def _connect(self):
-        db = sqlite3.connect(self.path, timeout=10)
+        db = sqlite3.connect(self.path, timeout=10, factory=ScopedConnection)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
         try:

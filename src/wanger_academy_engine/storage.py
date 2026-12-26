@@ -1,6 +1,8 @@
 """SQLite connection and initial schema management."""
 
+import os
 import sqlite3
+import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -78,10 +80,42 @@ _SCHEMA_STATEMENTS = (
 )
 
 
+def _data_directory() -> Path:
+    """The per-user data folder for installations outside a source checkout."""
+    if os.name == "nt" and os.environ.get("LOCALAPPDATA"):
+        base = Path(os.environ["LOCALAPPDATA"])
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support"
+    else:
+        base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+    return base / "WangerAcademy"
+
+
 def default_database_path() -> Path:
-    """Return the default database path under the repository's data directory."""
-    project_root = Path(__file__).resolve().parents[2]
-    return project_root / "data" / "wanger_academy.db"
+    """Return the checkout's data folder, or the user's data folder when installed.
+
+    An installed wheel must not keep projects inside its Python environment,
+    where an upgrade or a new environment would lose them.
+    """
+    root = Path(__file__).resolve().parents[2]
+    local = root / "data" / "wanger_academy.db"
+    if (root / "pyproject.toml").is_file() or local.is_file():
+        return local
+    return _data_directory() / "wanger_academy.db"
+
+
+class ScopedConnection(sqlite3.Connection):
+    """A connection whose ``with`` block ends the transaction and closes it.
+
+    A plain connection stays open after ``with``. The files then remain in use
+    until Python happens to collect it, which blocks a restore on Windows.
+    """
+
+    def __exit__(self, *details):
+        try:
+            return super().__exit__(*details)
+        finally:
+            self.close()
 
 
 @contextmanager
@@ -97,7 +131,7 @@ def database_connection(
     path = Path(database_path) if database_path is not None else default_database_path()
     path.parent.mkdir(parents=True, exist_ok=True)
 
-    connection = sqlite3.connect(path)
+    connection = sqlite3.connect(path, timeout=30)
     try:
         connection.execute("PRAGMA foreign_keys = ON")
         with connection:
@@ -116,6 +150,11 @@ def initialize_database(database_path: str | Path | None = None) -> None:
             schema version than this application supports.
     """
     with database_connection(database_path) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+    if version == SCHEMA_VERSION:
+        return
+    # A second program starting now waits here and then finds the finished upgrade.
+    with database_connection(database_path, immediate=True) as connection:
         current_version = connection.execute("PRAGMA user_version").fetchone()[0]
         if current_version < 0 or current_version > SCHEMA_VERSION:
             raise UnsupportedSchemaVersionError(

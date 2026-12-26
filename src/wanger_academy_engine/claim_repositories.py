@@ -51,7 +51,7 @@ class ClaimRepository:
             _datetime_to_text(claim.created_at),
             _datetime_to_text(claim.updated_at),
         )
-        with database_connection(self._database_path) as connection:
+        with database_connection(self._database_path, immediate=True) as connection:
             connection.execute(
                 """
                 INSERT INTO claims (
@@ -129,7 +129,7 @@ class ClaimRepository:
             added_at=timestamp,
             updated_at=timestamp,
         )
-        with database_connection(self._database_path) as connection:
+        with database_connection(self._database_path, immediate=True) as connection:
             if (
                 connection.execute(
                     "SELECT 1 FROM claims WHERE claim_id = ?", (str(claim_id),)
@@ -218,7 +218,7 @@ class ClaimRepository:
             added_at=existing.added_at,
             updated_at=updated_at,
         )
-        with database_connection(self._database_path) as connection:
+        with database_connection(self._database_path, immediate=True) as connection:
             cursor = connection.execute(
                 """
                 UPDATE claim_evidence_passages
@@ -242,7 +242,7 @@ class ClaimRepository:
     def detach_evidence_passage(self, evidence_id: UUID) -> bool:
         if not isinstance(evidence_id, UUID):
             raise TypeError("evidence_id must be a UUID")
-        with database_connection(self._database_path) as connection:
+        with database_connection(self._database_path, immediate=True) as connection:
             cursor = connection.execute(
                 "DELETE FROM claim_evidence_passages WHERE evidence_id = ?",
                 (str(evidence_id),),
@@ -345,7 +345,7 @@ class ClaimRepository:
             notes=notes,
             added_at=added_at or datetime.now(UTC),
         )
-        with database_connection(self._database_path) as connection:
+        with database_connection(self._database_path, immediate=True) as connection:
             project_exists = connection.execute(
                 "SELECT 1 FROM projects WHERE project_id = ?",
                 (str(project_id),),
@@ -390,7 +390,7 @@ class ClaimRepository:
     def detach_from_project(self, project_id: UUID, claim_id: UUID) -> bool:
         if not isinstance(project_id, UUID) or not isinstance(claim_id, UUID):
             raise TypeError("project_id and claim_id must be UUID values")
-        with database_connection(self._database_path) as connection:
+        with database_connection(self._database_path, immediate=True) as connection:
             cursor = connection.execute(
                 """
                 DELETE FROM project_claims

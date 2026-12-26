@@ -16,6 +16,7 @@ import os
 import re
 import secrets
 import sqlite3
+import threading
 import time
 from collections.abc import Callable
 from contextlib import contextmanager
@@ -34,6 +35,7 @@ from wanger_academy_engine.publishing_platforms import (
     rfc3339,
 )
 from wanger_academy_engine.secret_vault import SecretVault
+from wanger_academy_engine.storage import ScopedConnection
 
 STATUSES = (
     "draft",
@@ -83,9 +85,11 @@ class PublishingCenter:
         self.path = Path(database_path)
         self.vault = vault
         self.files = files
+        self._renewing = threading.Lock()
         self.http = http or HttpTransport()
         self.adapters = adapters or ADAPTERS
         self._sleep = sleep
+        self.on_notify: Callable[[str, str, str], None] | None = None
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._db() as db:
             db.executescript(
@@ -158,7 +162,7 @@ class PublishingCenter:
 
     @contextmanager
     def _db(self):
-        db = sqlite3.connect(self.path, timeout=15)
+        db = sqlite3.connect(self.path, timeout=15, factory=ScopedConnection)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
         try:
@@ -185,6 +189,8 @@ class PublishingCenter:
                 "VALUES (?,?,?,?,?)",
                 (workspace, kind, message[:500], link, _stamp()),
             )
+        if self.on_notify is not None:
+            self.on_notify(workspace, kind, message[:500])
 
     def notifications(self, workspace: str) -> dict[str, Any]:
         with self._db() as db:
@@ -481,6 +487,11 @@ class PublishingCenter:
             )
 
     def _token(self, account: dict[str, Any], *, force: bool = False) -> dict:
+        # Some platforms accept a refresh token once, so only one caller renews it.
+        with self._renewing:
+            return self._current_token(account, force=force)
+
+    def _current_token(self, account: dict[str, Any], *, force: bool) -> dict:
         raw = self.vault.get(f"oauth:{account['account_id']}")
         if raw is None:
             raise PublishError("Reconnect this account.", code="auth")

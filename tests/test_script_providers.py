@@ -45,7 +45,7 @@ def test_provider_sends_auth_and_parses_usage(monkeypatch):
             }
         )
 
-    monkeypatch.setattr(providers, "urlopen", fake_urlopen)
+    monkeypatch.setattr(providers, "open_without_redirects", fake_urlopen)
     provider = OpenAICompatibleProvider(
         provider_id="test-provider",
         base_url="https://api.example.test/v1/",
@@ -74,7 +74,7 @@ def test_provider_sends_auth_and_parses_usage(monkeypatch):
 def test_local_http_endpoint_is_allowed_without_api_key(monkeypatch):
     monkeypatch.setattr(
         providers,
-        "urlopen",
+        "open_without_redirects",
         lambda request, timeout: FakeResponse(
             {"choices": [{"message": {"content": "Local draft"}}]}
         ),
@@ -110,7 +110,7 @@ def test_provider_maps_rate_limit_errors_without_leaking_response(monkeypatch):
     def fail(*args, **kwargs):
         raise HTTPError("https://api.example.test", 429, "Too Many Requests", {}, None)
 
-    monkeypatch.setattr(providers, "urlopen", fail)
+    monkeypatch.setattr(providers, "open_without_redirects", fail)
     provider = OpenAICompatibleProvider(
         provider_id="provider",
         base_url="https://api.example.test/v1",
@@ -130,13 +130,15 @@ def test_provider_rejects_malformed_and_empty_responses(monkeypatch):
         base_url="https://api.example.test/v1",
         model_id="model",
     )
-    monkeypatch.setattr(providers, "urlopen", lambda *args, **kwargs: FakeResponse({}))
+    monkeypatch.setattr(
+        providers, "open_without_redirects", lambda *args, **kwargs: FakeResponse({})
+    )
     with pytest.raises(ProviderRequestError, match="invalid"):
         provider.generate(TextGenerationRequest("System", "User", "model"))
 
     monkeypatch.setattr(
         providers,
-        "urlopen",
+        "open_without_redirects",
         lambda *args, **kwargs: FakeResponse(
             {"choices": [{"message": {"content": "  "}}]}
         ),

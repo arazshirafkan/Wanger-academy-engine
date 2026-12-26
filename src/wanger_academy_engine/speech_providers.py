@@ -15,6 +15,11 @@ import urllib.request
 import wave
 from pathlib import Path
 
+from wanger_academy_engine.http_safety import (
+    CONNECTION_ERRORS,
+    open_without_redirects,
+    read_whole,
+)
 from wanger_academy_engine.narration_providers import (
     SpeechSynthesisProvider,
     SpeechSynthesisRequest,
@@ -92,14 +97,15 @@ class PiperProvider:
             try:
                 completed = subprocess.run(
                     [
-                        shutil.which(self._binary),
+                        os.path.abspath(shutil.which(self._binary)),
                         "--model",
-                        str(model),
+                        str(model.resolve()),
                         "--length_scale",
                         f"{1 / request.speed:.3f}",
                         "--output_file",
-                        str(output),
+                        output.name,
                     ],
+                    cwd=directory,
                     # Piper reads one utterance per line.
                     input=re.sub(r"\s+", " ", request.text).encode("utf-8"),
                     capture_output=True,
@@ -145,13 +151,13 @@ class CompatibleSpeechProvider:
             headers["Authorization"] = "Bearer " + self._key
         call = urllib.request.Request(self._url, data=body, headers=headers)
         try:
-            with urllib.request.urlopen(call, timeout=180) as response:
-                content = response.read(100 * 1024 * 1024)
+            with open_without_redirects(call, timeout=180) as response:
+                content = read_whole(response, 100 * 1024 * 1024)
         except urllib.error.HTTPError as exc:
             raise TTSSynthesisError(
                 f"The speech service returned HTTP {exc.code}."
             ) from exc
-        except OSError as exc:
+        except CONNECTION_ERRORS as exc:
             raise TTSSynthesisError("The speech service is unreachable.") from exc
         return _result(self.provider_id, request.voice, content)
 

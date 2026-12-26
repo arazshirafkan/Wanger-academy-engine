@@ -139,9 +139,9 @@ async function renderResearch() {
     addSource: () => sourceForm(), editSource: data => sourceForm(sourceById[data.id]),
     doi: () => ask({ title: L("افزودن منبع با DOI", "Add a source by DOI"), intro: `<p class="muted">${L("مشخصات عمومی از Crossref دریافت می‌شود.", "Public metadata is fetched from Crossref.")}</p>`, fields: [{ name: "doi", label: "DOI", required: true, max: 300 }], onSubmit: form => send("POST", P() + "/research/doi", form) }).then(done => done && again()),
     addClaim: () => claimForm(), editClaim: data => claimForm(claimById[data.id]),
-    dropSource: async data => { if (await sure(L("این منبع از پروژه حذف شود؟", "Remove this source?"))) { await send("DELETE", P() + "/research/sources/" + data.id); again(); } },
-    dropClaim: async data => { if (await sure(L("این ادعا حذف شود؟", "Delete this claim?"))) { await send("DELETE", P() + "/research/claims/" + data.id); again(); } },
-    dropEvidence: async data => { if (await sure(L("این شاهد حذف شود؟", "Remove this evidence?"))) { await send("DELETE", `${P()}/research/claims/${data.claim}/evidence/${data.id}`); again(); } },
+    dropSource: async data => { if (await sure(L("این منبع از پروژه حذف شود؟", "Remove this source?"))) { await send("DELETE", P() + "/research/sources/" + data.id); await again(); } },
+    dropClaim: async data => { if (await sure(L("این ادعا حذف شود؟", "Delete this claim?"))) { await send("DELETE", P() + "/research/claims/" + data.id); await again(); } },
+    dropEvidence: async data => { if (await sure(L("این شاهد حذف شود؟", "Remove this evidence?"))) { await send("DELETE", `${P()}/research/claims/${data.claim}/evidence/${data.id}`); await again(); } },
     evidence: data => ask({
       title: L("افزودن شاهد", "Add evidence"), intro: `<p class="quote">${esc(claimById[data.claim].statement)}</p>`,
       fields: [
@@ -200,13 +200,13 @@ async function renderPlanning() {
       }) && again();
     },
     link: async data => await ask({ title: L("وصل‌کردن ادعا به فصل", "Link a claim"), fields: [{ name: "claim_id", label: L("ادعا", "Claim"), options: research.claims.map(c => [c.id, c.statement]) }], onSubmit: form => send("POST", `/api/plans/${data.plan}/chapters/${data.chapter}/claims`, form) }) && again(),
-    unlink: async data => { await send("DELETE", `/api/plans/${data.plan}/chapters/${data.chapter}/claims/${data.id}`); again(); },
-    dropObjective: async data => { await send("DELETE", `/api/plans/${data.plan}/objectives/${data.id}`); again(); },
-    dropChapter: async data => { if (await sure(L("این فصل حذف شود؟", "Delete this chapter?"))) { await send("DELETE", `/api/plans/${data.plan}/chapters/${data.id}`); again(); } },
-    status: async data => { await send("PATCH", `/api/plans/${data.plan}/status`, { status: data.status }); again(); },
-    version: async data => { await send("POST", `/api/plans/${data.plan}/versions`); again(); },
+    unlink: async data => { await send("DELETE", `/api/plans/${data.plan}/chapters/${data.chapter}/claims/${data.id}`); await again(); },
+    dropObjective: async data => { await send("DELETE", `/api/plans/${data.plan}/objectives/${data.id}`); await again(); },
+    dropChapter: async data => { if (await sure(L("این فصل حذف شود؟", "Delete this chapter?"))) { await send("DELETE", `/api/plans/${data.plan}/chapters/${data.id}`); await again(); } },
+    status: async data => { await send("PATCH", `/api/plans/${data.plan}/status`, { status: data.status }); await again(); },
+    version: async data => { await send("POST", `/api/plans/${data.plan}/versions`); await again(); },
     scripts: () => go("scripts"),
-    script: async data => { await send("POST", P() + "/scripts", { plan_id: data.plan }); go("scripts"); },
+    script: async data => { await send("POST", P() + "/scripts", { plan_id: data.plan }); await go("scripts"); },
   });
 }
 
@@ -267,12 +267,12 @@ async function renderScripts() {
   });
   if ($("#pick")) $("#pick").onchange = async event => { await flush(); openScript = event.target.value; again(); };
   actions(root, {
-    status: async data => { await flush(); await send("PATCH", `${P()}/scripts/${script.id}`, { status: data.status }); again(); },
+    status: async data => { await flush(); await send("PATCH", `${P()}/scripts/${script.id}`, { status: data.status }); await again(); },
     revision: async () => { await flush(); await ask({ title: L("ثبت نسخهٔ ثابت", "Save a fixed revision"), fields: [{ name: "change_note", label: L("چه چیزی تغییر کرده؟", "What changed?"), max: 1000 }], onSubmit: form => send("POST", `/api/documents/${script.document_id}/revisions`, { change_note: form.change_note || null }) }) && again(); },
     narrate: async () => {
       const revision = await send("POST", `/api/documents/${script.document_id}/revisions`, { change_note: L("نسخهٔ نریشن", "Narration revision") });
       openTrack = (await send("POST", P() + "/narration", { revision_id: revision.id })).id;
-      go("narration");
+      await go("narration");
     },
     read: async data => {
       const item = await api("/api/revisions/" + data.id);
@@ -283,7 +283,7 @@ async function renderScripts() {
       await ask({ title: L("بررسی کیفیت", "Quality check"), submit: L("بستن", "Close"), intro: `<p>${num(report.word_count)} ${L("کلمه", "words")} · ${report.estimated_minutes} ${L("دقیقه", "minutes")}</p>` + (report.findings.map(f => `<p class="note ${f.severity === "info" ? "" : "warn"}">${esc(f.message)}</p>`).join("") || `<p class="note">${L("موردی پیدا نشد.", "No findings.")}</p>`) });
     },
     cite: async data => await ask({ title: L("افزودن استناد", "Cite a claim"), fields: [{ name: "claim_id", label: L("ادعا", "Claim"), options: research.claims.map(c => [c.id, c.statement]) }, { name: "locator", label: L("محل در منبع", "Location in source"), max: 300 }], onSubmit: async form => { await flush(); await send("POST", `/api/sections/${data.section}/citations`, form); } }) && again(),
-    uncite: async data => { await flush(); await send("DELETE", `/api/sections/${data.section}/citations/${data.id}`); again(); },
+    uncite: async data => { await flush(); await send("DELETE", `/api/sections/${data.section}/citations/${data.id}`); await again(); },
     ai: async data => {
       const box = area(data.section), start = box.selectionStart, end = box.selectionEnd, whole = start === end;
       const answer = await aiDraft(data.task, whole ? box.value : box.value.slice(start, end), language);
@@ -295,11 +295,11 @@ async function renderScripts() {
       await flush();
       if (!await sure(L("پیش‌نویس با هوش مصنوعی ساخته شود؟", "Create an AI draft?"), L("متن فعلی جایگزین می‌شود. پیش از ادامه می‌توانید نسخهٔ ثابت ثبت کنید. هر بخش باید جداگانه پذیرفته شود.", "Current text is replaced. Save a fixed revision first if you need it. Every section must then be accepted by a person."))) return;
       await send("POST", `${P()}/scripts/${script.id}/generate`, { overwrite: true });
-      again();
+      await again();
     },
-    judge: async data => { await flush(); await send("POST", `${P()}/scripts/${script.id}/ai-review/${data.section}/approvals`, { decision: data.decision, note: L("بررسی انسانی", "Human review") }); again(); },
-    comment: async form => { await send("POST", `${P()}/scripts/${script.id}/comments`, form); again(); },
-    resolve: async data => { await send("POST", `/api/team/comments/${data.id}/resolve`); again(); },
+    judge: async data => { await flush(); await send("POST", `${P()}/scripts/${script.id}/ai-review/${data.section}/approvals`, { decision: data.decision, note: L("بررسی انسانی", "Human review") }); await again(); },
+    comment: async form => { await send("POST", `${P()}/scripts/${script.id}/comments`, form); await again(); },
+    resolve: async data => { await send("POST", `/api/team/comments/${data.id}/resolve`); await again(); },
   });
 }
 
@@ -348,13 +348,13 @@ async function renderNarration() {
   if ($("#pick")) $("#pick").onchange = event => { openTrack = event.target.value; again(); };
   actions(root, {
     ...wordActions,
-    speak: async form => { await send("POST", `/api/narration/${id}/synthesize`, form); again(); },
-    redo: async data => { await send("POST", `/api/narration/${id}/synthesize`, { ...speech(), segment_id: data.id }); again(); },
-    timing: async form => { await send("PATCH", `/api/narration/${id}/segments/${form.id}/timing`, { start_ms: form.start_ms, end_ms: form.end_ms }); again(); },
-    confirm: async () => { for (const s of track.segments) await send("PATCH", `/api/narration/${id}/segments/${s.id}/timing`, { start_ms: s.start_ms, end_ms: s.end_ms, note: "Confirmed by listening" }); again(); },
-    status: async data => { await send("PATCH", `/api/narration/${id}/status`, { status: data.status }); again(); },
-    clear: async () => { await send("PATCH", `/api/assets/${audio.asset_id}/rights`, { status: "cleared", note: "Voice terms checked by the user" }); again(); },
-    trackWord: async data => { await send("POST", `/api/narration/${id}/pronunciations/${data.id}/approvals`, { note: "Reviewed" }); again(); },
+    speak: async form => { await send("POST", `/api/narration/${id}/synthesize`, form); await again(); },
+    redo: async data => { await send("POST", `/api/narration/${id}/synthesize`, { ...speech(), segment_id: data.id }); await again(); },
+    timing: async form => { await send("PATCH", `/api/narration/${id}/segments/${form.id}/timing`, { start_ms: form.start_ms, end_ms: form.end_ms }); await again(); },
+    confirm: async () => { for (const s of track.segments) await send("PATCH", `/api/narration/${id}/segments/${s.id}/timing`, { start_ms: s.start_ms, end_ms: s.end_ms, note: "Confirmed by listening" }); await again(); },
+    status: async data => { await send("PATCH", `/api/narration/${id}/status`, { status: data.status }); await again(); },
+    clear: async () => { await send("PATCH", `/api/assets/${audio.asset_id}/rights`, { status: "cleared", note: "Voice terms checked by the user" }); await again(); },
+    trackWord: async data => { await send("POST", `/api/narration/${id}/pronunciations/${data.id}/approvals`, { note: "Reviewed" }); await again(); },
     srt: async data => {
       const out = await api(`/api/narration/${id}/subtitles?format=${data.format}`), link = document.createElement("a");
       link.href = URL.createObjectURL(new Blob([out.content], { type: "text/plain" }));

@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import io
 import ipaddress
 import json
 import os
@@ -25,6 +26,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
+
+from wanger_academy_engine.http_safety import CONNECTION_ERRORS, read_whole
 
 CHUNK = 8 * 1024 * 1024
 GRAPH = "https://graph.facebook.com/v25.0"
@@ -70,12 +73,14 @@ class HttpTransport:
         url: str,
         *,
         headers: dict[str, str] | None = None,
-        body: bytes | None = None,
+        body: Any = None,
     ) -> HttpResponse:
         parts = urllib.parse.urlsplit(url)
         loopback = parts.hostname in {"localhost", "127.0.0.1", "::1"}
         if parts.scheme != "https" and not (parts.scheme == "http" and loopback):
             raise PublishError("Only HTTPS destinations are allowed.")
+        if isinstance(body, _FileBody):
+            headers = {**(headers or {}), "Content-Length": str(body.size)}
         request = urllib.request.Request(
             url, data=body, headers=headers or {}, method=method
         )
@@ -84,7 +89,7 @@ class HttpTransport:
                 return HttpResponse(
                     response.status,
                     {k.lower(): v for k, v in response.headers.items()},
-                    response.read(16 * 1024 * 1024),
+                    read_whole(response, 16 * 1024 * 1024),
                 )
         except urllib.error.HTTPError as exc:
             return HttpResponse(
@@ -92,7 +97,7 @@ class HttpTransport:
                 {k.lower(): v for k, v in exc.headers.items()},
                 exc.read(1024 * 1024),
             )
-        except OSError as exc:
+        except CONNECTION_ERRORS as exc:
             raise PublishError(
                 "The service could not be reached.", code="network", retryable=True
             ) from exc
@@ -205,6 +210,36 @@ def require_public_host(hostname: str) -> None:
         raise PublishError("The website address could not be found.") from exc
     if not all(ipaddress.ip_address(item).is_global for item in addresses):
         raise PublishError("This address is not a public website.")
+
+
+_IN_MEMORY = 32 * 1024 * 1024
+
+
+class _FileBody:
+    """A request body of text around a file, read in pieces to save memory."""
+
+    def __init__(self, before: bytes, path: Path, after: bytes):
+        self._parts = [io.BytesIO(before), path.open("rb"), io.BytesIO(after)]
+        self.size = len(before) + path.stat().st_size + len(after)
+
+    def read(self, size: int = -1) -> bytes:
+        while self._parts:
+            if data := self._parts[0].read(size):
+                return data
+            self._parts.pop(0).close()
+        return b""
+
+
+def _around_file(before: bytes, path: Path, after: bytes) -> bytes | _FileBody:
+    if path.stat().st_size <= _IN_MEMORY:
+        return before + path.read_bytes() + after
+    return _FileBody(before, path, after)
+
+
+def x_length(text: str) -> int:
+    """Count characters the way X does: most scripts are 1, emoji and CJK are 2."""
+    single = ((0, 4351), (8192, 8205), (8208, 8223), (8242, 8247))
+    return sum(1 if any(a <= ord(c) <= b for a, b in single) else 2 for c in text)
 
 
 class Adapter:
@@ -794,7 +829,7 @@ class InstagramAdapter(_MetaAdapter):
                     "file_size": str(ctx.size),
                     "Content-Type": "application/octet-stream",
                 },
-                body=ctx.media_path.read_bytes(),
+                body=_around_file(b"", ctx.media_path, b""),
             )
             _raise_for(response, self.label)
             if response.json().get("success") is False:
@@ -1337,11 +1372,17 @@ class XAdapter(Adapter):
             f"{self.api}/tweets",
             self.bearer(ctx),
             {
-                "text": _caption(ctx, self.text_limit),
+                "text": self._text(ctx),
                 "media": {"media_ids": [media_id]},
             },
         ).json()["data"]["id"]
         return PublishResult("published", post, f"https://x.com/i/status/{post}")
+
+    def _text(self, ctx) -> str:
+        text = _caption(ctx, self.text_limit)
+        while x_length(text) > self.text_limit:
+            text = text[:-2].rstrip() + "…"
+        return text
 
     def metrics(self, http, token, account, remote_id):
         data = self._json(
@@ -1418,7 +1459,9 @@ class PinterestAdapter(Adapter):
                 'name="file"; filename="video.mp4"\r\n'
                 "Content-Type: video/mp4\r\n\r\n"
             ).encode()
-            body += ctx.media_path.read_bytes() + f"\r\n--{boundary}--\r\n".encode()
+            body = _around_file(
+                body, ctx.media_path, f"\r\n--{boundary}--\r\n".encode()
+            )
             _raise_for(
                 ctx.http.request(
                     "POST",
@@ -1504,6 +1547,7 @@ class WordPressAdapter(Adapter):
 
     def publish(self, ctx):
         site = ctx.token["site"]
+        require_public_host(urllib.parse.urlsplit(site).hostname or "")
         media = ctx.checkpoint.get("media")
         if not media:
             response = ctx.http.request(
@@ -1514,7 +1558,7 @@ class WordPressAdapter(Adapter):
                     "Content-Type": "video/mp4",
                     "Content-Disposition": f'attachment; filename="{uuid4().hex}.mp4"',
                 },
-                body=ctx.media_path.read_bytes(),
+                body=_around_file(b"", ctx.media_path, b""),
             )
             _raise_for(response, self.label)
             media = {
@@ -1581,6 +1625,7 @@ class WebhookAdapter(Adapter):
         )
 
     def publish(self, ctx):
+        require_public_host(urllib.parse.urlsplit(ctx.token["site"]).hostname or "")
         boundary = "wanger" + uuid4().hex
         meta = json.dumps(
             {
@@ -1597,13 +1642,16 @@ class WebhookAdapter(Adapter):
             f"--{boundary}\r\nContent-Disposition: form-data; "
             'name="video"; filename="video.mp4"\r\nContent-Type: video/mp4\r\n\r\n'
         ).encode()
-        body += ctx.media_path.read_bytes() + f"\r\n--{boundary}--\r\n".encode()
+        ending = f"\r\n--{boundary}--\r\n".encode()
         stamp = str(int(time.time()))
-        signature = hmac.new(
-            ctx.token["access_token"].encode(),
-            stamp.encode() + b"." + body,
-            hashlib.sha256,
-        ).hexdigest()
+        signed = hmac.new(
+            ctx.token["access_token"].encode(), stamp.encode() + b".", hashlib.sha256
+        )
+        reader = _FileBody(body, ctx.media_path, ending)
+        while piece := reader.read(1024 * 1024):
+            signed.update(piece)
+        signature = signed.hexdigest()
+        body = _around_file(body, ctx.media_path, ending)
         ctx.committing()
         response = ctx.http.request(
             "POST",

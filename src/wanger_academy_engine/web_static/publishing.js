@@ -27,13 +27,13 @@ async function renderRepurpose() {
     editor: () => go("editor"),
     mark: data => { $("#clip").elements[data.field].value = $("#source-video").currentTime.toFixed(1); },
     useIdea: data => { const h = ideas[data.index], form = $("#clip").elements; form.start.value = h.start_ms / 1000; form.end.value = h.end_ms / 1000; form.title.value = h.title; $("#source-video").currentTime = h.start_ms / 1000; $("#clip").scrollIntoView({ block: "center" }); },
-    clip: async form => { openTimeline = (await send("POST", P() + "/clips", { render_path: source.path, start_ms: Math.round(form.start * 1000), end_ms: Math.round(form.end * 1000), format: form.format, fit: form.fit, title: form.title })).id; go("editor"); },
+    clip: async form => { openTimeline = (await send("POST", P() + "/clips", { render_path: source.path, start_ms: Math.round(form.start * 1000), end_ms: Math.round(form.end * 1000), format: form.format, fit: form.fit, title: form.title })).id; await go("editor"); },
     thumb: async () => { await ask({ title: L("تصویر بندانگشتی", "Thumbnail"), fields: [{ name: "text", label: L("متن روی تصویر (اختیاری)", "Text on the image (optional)"), max: 120 }, { name: "format", label: L("شکل", "Shape"), options: SHAPES(), value: "landscape_fhd" }], onSubmit: form => send("POST", P() + "/thumbnails", { ...form, render_path: source.path, at_ms: Math.round($("#source-video").currentTime * 1000) }) }) && showToast(L("تصویر در کتابخانهٔ رسانه ذخیره شد.", "Saved to the media library.")); },
-    draft: async form => { await send("POST", P() + "/drafts", form); again(); },
-    saveDraft: async data => { await saveDraft(data.id); again(); },
-    approveDraft: async data => { await saveDraft(data.id); await send("POST", `${P()}/drafts/${data.id}/approvals`); again(); },
+    draft: async form => { await send("POST", P() + "/drafts", form); await again(); },
+    saveDraft: async data => { await saveDraft(data.id); await again(); },
+    approveDraft: async data => { await saveDraft(data.id); await send("POST", `${P()}/drafts/${data.id}/approvals`); await again(); },
     copyDraft: async data => { await navigator.clipboard.writeText(body(data.id)); showToast(L("کپی شد", "Copied")); },
-    dropDraft: async data => { if (await sure(L("این پیش‌نویس حذف شود؟", "Delete this draft?"))) { await send("DELETE", `${P()}/drafts/${data.id}`); again(); } },
+    dropDraft: async data => { if (await sure(L("این پیش‌نویس حذف شود؟", "Delete this draft?"))) { await send("DELETE", `${P()}/drafts/${data.id}`); await again(); } },
     website: data => ask({ title: L("بستهٔ آمادهٔ وب‌سایت", "Website package"), intro: `<p class="muted">${L("یک فایل ZIP شامل صفحهٔ HTML، ویدیو، زیرنویس و مقاله.", "A ZIP with an HTML page, video, subtitles, and the article.")}</p>`, fields: [{ name: "title", label: L("عنوان صفحه", "Page title"), required: true, max: 300 }, { name: "thumbnail_asset_id", label: L("تصویر", "Image"), options: [["", "—"], ...images.map(a => [a.id, a.title])] }], submit: L("دانلود", "Download"), onSubmit: form => download(P() + "/website-package", "website-package.zip", { method: "POST", body: JSON.stringify({ render_path: source.path, draft_id: data.id, title: form.title, thumbnail_asset_id: form.thumbnail_asset_id || null }) }) }),
   });
 }
@@ -112,10 +112,10 @@ async function renderPublishing() {
         onSubmit: form => send("POST", `/api/publishing/platforms/${data.platform}/credentials`, form),
       }) && again();
     },
-    disconnect: async data => { if (await sure(L("اتصال این حساب قطع شود؟", "Disconnect this account?"), L("پست‌های زمان‌بندی‌شدهٔ آن لغو می‌شوند.", "Its scheduled posts are cancelled."))) { await send("DELETE", "/api/publishing/accounts/" + data.id); again(); } },
+    disconnect: async data => { if (await sure(L("اتصال این حساب قطع شود؟", "Disconnect this account?"), L("پست‌های زمان‌بندی‌شدهٔ آن لغو می‌شوند.", "Its scheduled posts are cancelled."))) { await send("DELETE", "/api/publishing/accounts/" + data.id); await again(); } },
     policy: async form => { await send("PUT", "/api/publishing/policy", form); showToast(L("ذخیره شد", "Saved")); },
-    slot: async form => { await send("POST", "/api/publishing/slots", { ...form, weekday: Number(form.weekday) }); again(); },
-    dropSlot: async data => { await send("DELETE", "/api/publishing/slots/" + data.id); again(); },
+    slot: async form => { await send("POST", "/api/publishing/slots", { ...form, weekday: Number(form.weekday) }); await again(); },
+    dropSlot: async data => { await send("DELETE", "/api/publishing/slots/" + data.id); await again(); },
     approve: async data => {
       const p = post(data.id);
       await ask({ title: L("بررسی پیش از انتشار", "Review before publishing"), submit: L("تأیید می‌کنم", "Approve"), intro: `<video class="studio-video" controls src="${pathUrl(p.media_path)}"></video><p>${pill("", p.platform + " · " + p.account)}</p><h3 dir="auto">${esc(p.title)}</h3><p dir="auto" style="white-space:pre-wrap">${esc(p.description)}</p><p class="muted">${esc((p.tags || []).join(", "))}</p><pre>${esc(JSON.stringify({ ...p.options, article_html: undefined }, null, 1))}</pre>`, onSubmit: () => send("POST", url(p.id) + "/approvals") }) && again();
@@ -132,13 +132,13 @@ async function renderPublishing() {
       const p = post(data.id);
       await ask({ title: L("ویرایش پست", "Edit post"), intro: `<p class="muted">${L("هر تغییر، تأیید قبلی را باطل می‌کند.", "Any change removes the earlier approval.")}</p>`, fields: [{ name: "title", label: L("عنوان", "Title"), required: true, max: 300, value: p.title }, { name: "description", label: L("توضیحات", "Description"), rows: 6, max: 100000, value: p.description }, { name: "tags", label: L("برچسب‌ها", "Tags"), value: (p.tags || []).join(", ") }], onSubmit: form => send("PATCH", url(p.id), { ...form, tags: splitTags(form.tags) }) }) && again();
     },
-    cancel: async data => { if (await sure(L("این پست لغو شود؟", "Cancel this post?"))) { await send("POST", url(data.id) + "/cancel"); again(); } },
+    cancel: async data => { if (await sure(L("این پست لغو شود؟", "Cancel this post?"))) { await send("POST", url(data.id) + "/cancel"); await again(); } },
     retry: async data => {
       const p = post(data.id);
       if (p.needs_check && !await sure(L("آیا پلتفرم را بررسی کردید؟", "Did you check the platform?"), L("ممکن است ارسال قبلی منتشر شده باشد. فقط اگر در حساب خود ویدیو را ندیدید ادامه دهید، وگرنه پست تکراری می‌شود.", "The earlier upload may have been published. Continue only if the video is not in your account; otherwise it will be duplicated."))) return;
-      await send("POST", url(p.id) + "/retry", { confirmed: p.needs_check }); again();
+      await send("POST", url(p.id) + "/retry", { confirmed: p.needs_check }); await again();
     },
-    metrics: async data => { await send("POST", url(data.id) + "/metrics"); again(); },
+    metrics: async data => { await send("POST", url(data.id) + "/metrics"); await again(); },
     history: async data => { const { events } = await api(url(data.id) + "/history"); await ask({ title: L("تاریخچهٔ پست", "Post history"), submit: L("بستن", "Close"), intro: `<h3>${esc(post(data.id).title)}</h3>` + events.map(e => `<p><b>${esc(e.event)}</b> <span class="muted">${when(e.occurred_at)}</span><br><span dir="auto">${esc(e.detail || "")}</span></p>`).join("") }); },
   });
   if (posts.some(p => group(p.status) === "active")) poll(root, 4, async () => {

@@ -7,9 +7,15 @@ an SDK. It can target hosted providers or a local OpenAI-compatible endpoint.
 import json
 from dataclasses import dataclass
 from typing import Protocol
-from urllib.error import HTTPError, URLError
+from urllib.error import HTTPError
 from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import Request
+
+from wanger_academy_engine.http_safety import (
+    CONNECTION_ERRORS,
+    open_without_redirects,
+    read_whole,
+)
 
 
 class ProviderConfigurationError(ValueError):
@@ -171,8 +177,10 @@ class OpenAICompatibleProvider:
             method="POST",
         )
         try:
-            with urlopen(http_request, timeout=self._timeout_seconds) as response:
-                raw = response.read(2_000_001)
+            with open_without_redirects(
+                http_request, timeout=self._timeout_seconds
+            ) as response:
+                raw = read_whole(response, 2_000_001)
         except HTTPError as exc:
             code = "rate_limited" if exc.code == 429 else "http_error"
             raise ProviderRequestError(
@@ -180,7 +188,7 @@ class OpenAICompatibleProvider:
                 f"provider returned HTTP {exc.code}",
                 status_code=exc.code,
             ) from None
-        except (URLError, TimeoutError, OSError):
+        except CONNECTION_ERRORS:
             raise ProviderRequestError(
                 "network_error", "provider request could not be completed"
             ) from None

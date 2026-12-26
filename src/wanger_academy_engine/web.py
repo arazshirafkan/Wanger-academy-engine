@@ -1,10 +1,13 @@
 """Optional local web application for Wanger Academy Engine."""
 
 import hashlib
+import http.client
 import json
 import os
 import re
+import secrets
 import shutil
+import socket
 import subprocess
 import tempfile
 from datetime import date
@@ -14,12 +17,18 @@ from urllib.parse import quote, urlparse
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from wanger_academy_engine.ai_assistant import AIAssistant, AIAssistantError
+from wanger_academy_engine.backup import (
+    BackupManager,
+    finish_restore,
+    relocate_media,
+)
 from wanger_academy_engine.citation_repositories import CitationRepository
 from wanger_academy_engine.citation_services import CitationService
 from wanger_academy_engine.claim_repositories import ClaimRepository
@@ -27,6 +36,11 @@ from wanger_academy_engine.claim_services import ClaimService
 from wanger_academy_engine.distribution import DistributionError, DistributionStore
 from wanger_academy_engine.document_management import DocumentError, DocumentStore
 from wanger_academy_engine.economy import EconomyError, EconomyStore
+from wanger_academy_engine.email_delivery import (
+    Mailer,
+    event_message,
+    invitation_message,
+)
 from wanger_academy_engine.infrastructure import (
     APIKeyStore,
     AuthenticationError,
@@ -104,6 +118,11 @@ from wanger_academy_engine.storage import default_database_path
 from wanger_academy_engine.team_management import TeamError, TeamStore
 from wanger_academy_engine.templates import TemplateError, TemplateStore
 from wanger_academy_engine.timeline_editor import TimelineStore
+from wanger_academy_engine.upload_scanner import (
+    MalwareDetectedError,
+    ScannerUnavailableError,
+    UploadScanner,
+)
 from wanger_academy_engine.visual_generation import (
     ComfyUIProvider,
     VisualGenerationError,
@@ -148,6 +167,10 @@ class AuthCredentials(BaseModel):
 
     email: str = Field(min_length=3, max_length=254)
     password: str = Field(min_length=12, max_length=1024)
+
+
+class OwnerSetup(AuthCredentials):
+    setup_code: str = Field(default="", max_length=200)
 
 
 class APIKeyInput(BaseModel):
@@ -687,6 +710,19 @@ def _manifest_asset_ids(value) -> set[str]:
     return set()
 
 
+_PROJECT_FILE = re.compile(
+    r"projects/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/(.+)"
+)
+
+
+def _canonical_path(value: str) -> bool:
+    """Accept one spelling per file, so a scope check cannot be sidestepped."""
+    return not re.search(r"[\\:\x00-\x1f]", value) and all(
+        part not in {"", ".", ".."} and part == part.rstrip(" .")
+        for part in value.split("/")
+    )
+
+
 def create_app(database_path: str | Path | None = None) -> FastAPI:
     """Create an app instance; isolated database paths make tests deterministic."""
     app = FastAPI(title="Wanger Academy", docs_url=None, redoc_url=None)
@@ -734,6 +770,12 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     identity = IdentityStore(
         domain_database.with_name(domain_database.name + ".identity.sqlite3")
     )
+    # On a public address a stranger could otherwise claim the owner account first.
+    app.state.setup_code = (
+        os.environ.get("WANGER_SETUP_CODE", "").strip() or secrets.token_urlsafe(12)
+        if public_origin and identity.account_count() == 0
+        else None
+    )
     team_store = TeamStore(domain_database)
     template_store = TemplateStore(
         domain_database.with_name(domain_database.name + ".templates.sqlite3")
@@ -776,6 +818,22 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         )
     )
     files = open_file_store(domain_database)
+    scanner = UploadScanner.from_environment()
+    app.state.scanner = scanner
+
+    @app.exception_handler(MalwareDetectedError)
+    async def refuse_malware(_request: Request, exc: Exception):
+        return JSONResponse({"detail": str(exc)}, status_code=422)
+
+    @app.exception_handler(ScannerUnavailableError)
+    async def scanner_down(_request: Request, _exc: Exception):
+        return JSONResponse(
+            {"detail": "The security scanner is not available. Try again later."},
+            status_code=503,
+        )
+
+    # The installation folder may have been moved since the last start.
+    relocate_media(domain_database, files.root)
     release_workspace = ReleaseWorkspace(
         files, upload_state_database_path(domain_database)
     )
@@ -785,6 +843,28 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     publishing_center = PublishingCenter(
         sidecar(domain_database, "publishing"), vault, files
     )
+    mailer = Mailer.from_environment(
+        domain_database.with_name(domain_database.name + ".outbox")
+    )
+    app.state.mailer = mailer
+
+    def _email_event(workspace: str, kind: str, detail: str) -> None:
+        """Email members who asked for it; owners always hear of failed backups."""
+        if not mailer.enabled:
+            return
+        members = {item["user_id"] for item in team_store.list_members(workspace)}
+        link = public_origin or "http://127.0.0.1:8765"
+        for account in identity.list_accounts():
+            if (
+                account["user_id"] in members
+                and account["active"] == "true"
+                and (
+                    kind == "backup_failed" or identity.wants_email(account["user_id"])
+                )
+            ):
+                mailer.send(account["email"], *event_message(kind, detail, link))
+
+    publishing_center.on_notify = _email_event
     timeline_store = TimelineStore(sidecar(domain_database, "editor"))
 
     def _render_finished(payload: dict, succeeded: bool) -> None:
@@ -798,13 +878,34 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
 
     app.state.vault = vault
     app.state.publishing_center = publishing_center
+    backups = BackupManager(domain_database, vault)
+
+    def _backup_failed(message: str) -> None:
+        for account in identity.list_accounts():
+            if account["role"] == "owner" and account["active"] == "true":
+                publishing_center.notify(
+                    team_store.default_workspace(account["user_id"]),
+                    "backup_failed",
+                    message,
+                    "settings",
+                )
+
+    app.state.backups = backups
     app.state.workers = EmbeddedWorkers(
-        domain_database, publisher=publishing_center, notifier=_render_finished
+        domain_database,
+        publisher=publishing_center,
+        notifier=_render_finished,
+        backups=backups,
+        backup_failed=_backup_failed,
+        cleanup=files.remove_leftovers,
     )
     app.state.identity_store = identity
     app.state.file_store = files
     app.state.document_store = document_store
     app.state.tts_provider_factory = tts_provider_factory
+    # Workers, backups, email, and the scanner share the application log.
+    log_folder = domain_database.with_name(domain_database.name + ".logs")
+    configure_logging(log_folder / "application.log")
     logger = configure_logging(
         domain_database.with_name(domain_database.name + ".logs") / "web.log",
         logger_name="wanger_academy.web." + str(domain_database.resolve()),
@@ -819,7 +920,8 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             )
             if origin != expected:
                 return Response(status_code=403, content="Cross-origin mutation denied")
-        path = request.url.path
+        # The router matches this decoded path, so access checks must use it too.
+        path = request.scope["path"]
         public_paths = {
             "/api/health",
             "/api/auth/bootstrap",
@@ -828,12 +930,17 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             "/api/auth/options",
             "/api/auth/signup",
             "/api/auth/reset",
+            "/api/auth/forgot",
+            "/api/auth/verify",
+            "/api/health/ready",
+            # Closed unless the operator set a token, which it checks itself.
+            "/api/metrics",
             # Verified by its single-use state and a browser-bound cookie.
             "/api/publishing/oauth/callback",
         }
         if (
             request.method == "POST"
-            and path.startswith("/api/auth/")
+            and path.startswith(("/api/auth/", "/api/team/invitations/"))
             and path != "/api/auth/logout"
         ):
             client = request.client.host if request.client else "unknown"
@@ -856,6 +963,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 "/api/auth/logout",
                 "/api/auth/password",
                 "/api/notifications/read",
+                "/api/settings/email",
             }
             permission = "read" if is_read or is_personal else "write"
             try:
@@ -903,8 +1011,23 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             project_id = None
             if len(parts) >= 3 and parts[0] == "api" and parts[1] == "projects":
                 project_id = parts[2]
-            elif len(parts) >= 4 and parts[:3] == ["api", "files", "projects"]:
-                project_id = parts[3]
+            elif parts[:2] == ["api", "files"]:
+                relative = path.removeprefix("/api/files/")
+                match = _PROJECT_FILE.fullmatch(relative)
+                if match and _canonical_path(relative):
+                    project_id = match[1]
+                elif (
+                    account["role"] not in {"owner", "admin"}
+                    or not _canonical_path(relative)
+                    or relative.startswith((".", "projects"))
+                ):
+                    return Response(status_code=404, content="File not found")
+                if not is_read and match and match[2].startswith("renders/"):
+                    # Finished videos count as cleared media, so only the
+                    # renderer may create them.
+                    return Response(
+                        status_code=403, content="Finished videos are read-only"
+                    )
             elif len(parts) >= 4 and parts[:3] == ["api", "documents", "files"]:
                 project_id = team_store.managed_document_project(parts[3])
                 if project_id is None:
@@ -1021,14 +1144,23 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
 
     @app.get("/api/auth/bootstrap/status")
     def bootstrap_status():
-        return {"required": identity.account_count() == 0}
+        return {
+            "required": identity.account_count() == 0,
+            "code_required": app.state.setup_code is not None,
+            "instance": _instance_id(domain_database),
+        }
 
     @app.post("/api/auth/bootstrap", status_code=201)
-    def bootstrap(payload: AuthCredentials, request: Request, response: Response):
+    def bootstrap(payload: OwnerSetup, request: Request, response: Response):
         if identity.account_count() != 0:
             raise HTTPException(
                 status_code=409, detail="Initial owner account already exists"
             )
+        expected_code = app.state.setup_code
+        if expected_code is not None and not secrets.compare_digest(
+            payload.setup_code.strip().encode(), expected_code.encode()
+        ):
+            raise HTTPException(status_code=403, detail="The setup code is not correct")
         try:
             account = identity.create_account(payload.email, payload.password)
             team_store.ensure_personal_workspaces(
@@ -1232,7 +1364,15 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             )
         except TeamError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
-        return result
+        origin = public_origin or str(request.base_url).rstrip("/")
+        name = team_store.membership(
+            request.state.workspace_id, request.state.account["user_id"]
+        )["name"]
+        link = f"{origin}/?invite={result['token']}"
+        emailed = mailer.enabled and mailer.send(
+            invited_email, *invitation_message(name, link)
+        )
+        return {**result, "emailed": bool(emailed and mailer.backend.delivers)}
 
     @app.post("/api/team/invitations/{token}/accept", status_code=200)
     def accept_team_invitation(
@@ -1241,6 +1381,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         account = None
         try:
             email = identity._normalize_email(payload.email)
+            if not team_store.invitation_is_open(token, email):
+                # Without this check any made-up link would create an account.
+                raise TeamError("Invitation is invalid, expired, or already used")
             try:
                 account = identity.authenticate(email, payload.password)
             except AuthenticationError:
@@ -1528,27 +1671,39 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 )
         else:
             content_length = None
-        chunks = bytearray()
-        async for chunk in request.stream():
-            chunks.extend(chunk)
-            if len(chunks) > files.max_file_bytes:
-                raise HTTPException(
-                    status_code=413, detail="File exceeds configured size limit"
-                )
-        if content_length is not None and len(chunks) != content_length:
-            raise HTTPException(
-                status_code=400, detail="File size does not match Content-Length"
-            )
         try:
-            return files.put(relative_path, bytes(chunks))
+            files.plain_file(relative_path)  # Refuse an unsafe path before reading.
+        except UnsafePathError as exc:
+            raise HTTPException(status_code=400, detail="Unsafe file path") from exc
+        temporary = files.temporary_file()
+        try:
+            size = 0
+            with temporary.open("wb") as stream:
+                async for chunk in request.stream():
+                    size += len(chunk)
+                    if size > files.max_file_bytes:
+                        raise HTTPException(
+                            status_code=413, detail="File exceeds configured size limit"
+                        )
+                    await run_in_threadpool(stream.write, chunk)
+            if content_length is not None and size != content_length:
+                raise HTTPException(
+                    status_code=400, detail="File size does not match Content-Length"
+                )
+            await run_in_threadpool(scanner.check, temporary)
+            return await run_in_threadpool(files.put_file, relative_path, temporary)
         except UnsafePathError as exc:
             raise HTTPException(status_code=400, detail="Unsafe file path") from exc
         except ValueError as exc:
             raise HTTPException(status_code=413, detail=str(exc)) from exc
+        finally:
+            temporary.unlink(missing_ok=True)
 
     @app.get("/api/files/{relative_path:path}")
     def download_managed_file(relative_path: str):
         try:
+            if plain := files.plain_file(relative_path):
+                return FileResponse(plain, media_type="application/octet-stream")
             data = files.read(relative_path)
         except UnsafePathError as exc:
             raise HTTPException(status_code=400, detail="Unsafe file path") from exc
@@ -1599,7 +1754,18 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             raise HTTPException(
                 status_code=400, detail="File size does not match Content-Length"
             )
+        _scan_bytes(bytes(chunks))
         return bytes(chunks)
+
+    def _scan_bytes(data: bytes) -> None:
+        if not scanner.configured:
+            return
+        temporary = files.temporary_file()
+        try:
+            temporary.write_bytes(data)
+            scanner.check(temporary)
+        finally:
+            temporary.unlink(missing_ok=True)
 
     @app.get("/api/projects/{project_id}/documents/files")
     def list_managed_documents(project_id: UUID):
@@ -2222,6 +2388,12 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         local_path = None
         digest = None
         if payload.storage_path:
+            if not _canonical_path(
+                payload.storage_path
+            ) or not payload.storage_path.startswith(f"projects/{project_id}/"):
+                raise HTTPException(
+                    status_code=400, detail="Invalid managed asset path"
+                )
             try:
                 content = files.read(payload.storage_path)
                 path = (files.root / payload.storage_path).resolve(strict=True)
@@ -3001,7 +3173,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 "role": account["role"],
                 "workspace_role": request.state.workspace_role,
                 "workspace_id": request.state.workspace_id,
+                "wants_email": identity.wants_email(account["user_id"]),
             },
+            "email": mailer.enabled,
             "web": {
                 "mode": "local" if not public_origin else "remote_https",
                 "remote_binding_enabled": os.environ.get("WANGER_ALLOW_REMOTE") == "1",
@@ -3432,6 +3606,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             part in {"", ".", ".."} for part in candidate.parts
         ):
             raise HTTPException(status_code=400, detail="Invalid managed manifest path")
+        if candidate.parts[0] != ".render-manifests":
+            # Only plans written by this server may name inputs and an output.
+            raise HTTPException(status_code=404, detail="Render manifest not found")
         try:
             manifest_path = (files.root / candidate).resolve(strict=True)
             manifest_path.relative_to(files.root.resolve(strict=True))
@@ -3941,6 +4118,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         issue_session=_issue_session,
         speech=_speech,
         worker_running=lambda: app.state.workers.running,
+        workers_healthy=lambda: app.state.workers.healthy,
         studio=studio,
         research=research,
         research_intake=research_intake,
@@ -3958,6 +4136,10 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         visual_repository=visual_repository,
         narration=narration_service,
         files=files,
+        scanner=scanner,
+        backups=backups,
+        mailer=mailer,
+        log_folder=log_folder,
         economy=economy_store,
         team_store=team_store,
         identity=identity,
@@ -3983,10 +4165,50 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     return app
 
 
+def _instance_id(database: Path) -> str:
+    """Identify an installation without revealing where it is stored."""
+    return hashlib.sha256(str(database.resolve()).encode()).hexdigest()[:12]
+
+
+def _choose_port(host: str, port: int | None, instance: str) -> tuple[int, bool]:
+    """Return a usable port and whether this installation already runs there."""
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    candidates = [port] if port is not None else list(range(8765, 8776))
+    for candidate in candidates:
+        with socket.socket(family, socket.SOCK_STREAM) as probe:
+            if os.name == "posix":
+                probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            else:
+                probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            try:
+                probe.bind((host, candidate))
+                return candidate, False
+            except OSError:
+                pass
+        if _same_instance(host, candidate, instance):
+            return candidate, True
+    raise ValueError(
+        f"Port {candidates[0]} is used by another program. "
+        "Close it, or choose another port with --port."
+    )
+
+
+def _same_instance(host: str, port: int, instance: str) -> bool:
+    connection = http.client.HTTPConnection(host, port, timeout=3)
+    try:
+        connection.request("GET", "/api/auth/bootstrap/status")
+        response = connection.getresponse()
+        return json.loads(response.read(4096))["instance"] == instance
+    except (OSError, ValueError, TypeError, KeyError, http.client.HTTPException):
+        return False
+    finally:
+        connection.close()
+
+
 def run_web_server(
     *,
     host: str,
-    port: int,
+    port: int | None = None,
     database_path: str | Path | None = None,
     worker: bool = True,
     open_browser: bool = False,
@@ -4001,14 +4223,38 @@ def run_web_server(
                 "Remote binding requires WANGER_ALLOW_REMOTE=1 and an HTTPS "
                 "WANGER_PUBLIC_ORIGIN behind a TLS-terminating reverse proxy."
             )
-    if not 1 <= port <= 65535:
+    if port is not None and not 1 <= port <= 65535:
         raise ValueError("port must be between 1 and 65535")
     import uvicorn
 
     if not os.environ.get("WANGER_PUBLIC_ORIGIN"):
         # Someone running their own private copy should not meet hosted-tier limits.
         os.environ.setdefault("WANGER_DEFAULT_PLAN", "studio")
+    database = Path(
+        database_path if database_path is not None else default_database_path()
+    ).expanduser()
+    port, running = _choose_port(host, port, _instance_id(database))
+    if running:
+        print(f"Wanger Academy is already running at http://{host}:{port}/", flush=True)
+        if open_browser:
+            import webbrowser
+
+            webbrowser.open(f"http://{host}:{port}/")
+        return 0
+    print(f"Wanger Academy: http://{host}:{port}/", flush=True)
+    restored = finish_restore(database)
+    if restored:
+        print(f"Backup restored. Earlier data: {restored['previous_data']}", flush=True)
+        if not restored["saved_keys_usable"]:
+            print("Saved API keys and accounts must be connected again.", flush=True)
     app = create_app(database_path)
+    if not os.environ.get("WANGER_PUBLIC_ORIGIN") and host != "::1":
+        # Refuse foreign host names that resolve to this computer (DNS rebinding).
+        app.add_middleware(
+            TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"]
+        )
+    if app.state.setup_code is not None and not os.environ.get("WANGER_SETUP_CODE"):
+        print(f"Setup code for the owner account: {app.state.setup_code}", flush=True)
     if worker:
         app.state.workers.start()
     if open_browser:

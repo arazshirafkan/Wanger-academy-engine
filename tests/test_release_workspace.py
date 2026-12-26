@@ -141,6 +141,7 @@ def test_managed_media_is_readable_by_ffmpeg_and_plaintext_is_removed(
         Path(command[-1]).write_bytes(b"video")
 
     monkeypatch.setattr("wanger_academy_engine.rendering.run_ffmpeg", fake_run)
+    monkeypatch.setattr("wanger_academy_engine.rendering.verify_video", lambda *_: None)
     execute_render_manifest(path, media_store=production[4])
     root = production[4].root
     for item in inputs[:2]:

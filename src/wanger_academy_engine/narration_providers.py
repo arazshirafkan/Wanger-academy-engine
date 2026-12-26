@@ -86,7 +86,7 @@ class EspeakNGProvider:
                 "eSpeak NG is not installed. Install the system package "
                 "and ensure 'espeak-ng' is available on PATH."
             )
-        return executable
+        return shutil.which(executable) or os.path.abspath(executable)
 
     def list_voices(self, language: str) -> tuple[dict[str, str], ...]:
         if language not in {"fa", "en"}:
@@ -182,13 +182,15 @@ class EspeakNGProvider:
                         "-p",
                         str(pitch),
                         "-w",
-                        output,
+                        "speech.wav",
                         "--stdin",
                     ],
                     input=request.text.encode("utf-8"),
                     capture_output=True,
                     timeout=120,
                     check=False,
+                    # A relative name also works below a non-ASCII user folder.
+                    cwd=directory,
                 )
             except (OSError, subprocess.SubprocessError) as exc:
                 raise TTSSynthesisError(

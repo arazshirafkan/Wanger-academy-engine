@@ -1,8 +1,8 @@
 # Wanger Academy Engine Roadmap
 
-**Roadmap status:** Phases 0–24 merged to main; Phase 25 implemented, pending merge  
+**Roadmap status:** Phases 0–25 merged to main; version 1.0 release candidate in review  
 **Current schema:** v22  
-**Current implementation baseline:** main after Phase 24 plans and product economics  
+**Current implementation baseline:** main after Phase 25 production platform  
 **Policy:** free/open-source tooling first; no paid API, hosted dependency,
 or service requiring a payment method without a separate explicit decision.
 
@@ -708,7 +708,7 @@ require separate backup handling. See
 
 ## Phase 25: Production platform and multi-platform publishing
 
-**Implementation status: implemented on its feature branch; pending review and merge.**
+**Implementation status: complete and merged to main via PR #69 (2026-12-26).**
 
 Delivered:
 
@@ -727,8 +727,22 @@ Not delivered: live acceptance of any platform or cloud provider, payments and p
 email delivery, multi-host execution, and an independent security review. Details are in
 [Production platform](architecture/production-platform.md).
 
-### Next priorities
+## Version 1.0: hardening and release
 
-1. Live acceptance: a private YouTube upload with the owner's OAuth app.
-2. Independent security review before any public installation.
-3. Payment provider and prices, after an explicit owner decision.
+**Implementation status: release candidate `1.0.0rc1` on its feature branch; pending review and
+merge. No tag or release exists.**
+
+Delivered: complete and encrypted backups with safe restore, self-repairing installation, video sound
+and font quality, email, monitoring, optional malware scanning, an internal security review, fixes
+for simultaneous use, editor and upgrade checks in a real browser, and guides in both languages. See
+the [changelog](../CHANGELOG.md).
+
+Open, and only possible for the owner: the second part of the
+[release checklist](release/checklist.md).
+
+### Planned after 1.0
+
+- Keyframed animation, masks, green screen, multi-camera and shared editing.
+- PostgreSQL, object storage, and render workers on other computers
+  ([scaling design](architecture/scaling-design.md)).
+- Payments, after an explicit owner decision.

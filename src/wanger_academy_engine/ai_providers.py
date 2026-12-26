@@ -17,6 +17,11 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from wanger_academy_engine.http_safety import (
+    CONNECTION_ERRORS,
+    open_without_redirects,
+    read_whole,
+)
 from wanger_academy_engine.script_providers import (
     OpenAICompatibleProvider,
     ProviderRequestError,
@@ -197,8 +202,8 @@ def check_provider(
     request = urllib.request.Request(base_url.rstrip("/") + "/models", headers=headers)
     started = time.monotonic()
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            data = json.loads(response.read(4 * 1024 * 1024))
+        with open_without_redirects(request, timeout=timeout) as response:
+            data = json.loads(read_whole(response, 4 * 1024 * 1024))
     except urllib.error.HTTPError as exc:
         reasons = {
             401: "The API key was rejected.",
@@ -210,7 +215,7 @@ def check_provider(
             "detail": reasons.get(exc.code, f"The provider returned HTTP {exc.code}."),
             "models": [],
         }
-    except (OSError, ValueError):
+    except (*CONNECTION_ERRORS, ValueError):
         return {"ok": False, "detail": "The provider is unreachable.", "models": []}
     items = data.get("data", []) if isinstance(data, dict) else []
     models = sorted(

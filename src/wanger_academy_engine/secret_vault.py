@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from wanger_academy_engine.infrastructure import InfrastructureError
+from wanger_academy_engine.storage import ScopedConnection
 
 _NAME_RE = re.compile(r"[a-zA-Z0-9_.:-]{1,200}")
 MAX_SECRET_LENGTH = 32_768
@@ -42,11 +43,7 @@ class SecretVault:
             raise InfrastructureError(
                 "Secure key storage needs the 'cryptography' and 'keyring' packages."
             ) from exc
-        # Scope the key to this database so two installations never share one.
-        account = (
-            "vault-"
-            + hashlib.sha256(str(self.path.resolve()).encode()).hexdigest()[:24]
-        )
+        account = self._keyring_account()
         try:
             stored = keyring.get_password("wanger-academy", account)
             if stored is None:
@@ -80,10 +77,41 @@ class SecretVault:
                 ) from exc
         return self._cipher
 
+    def export_key(self) -> str:
+        """Return the master key for inclusion in an encrypted backup only."""
+        return self._master_key().decode("ascii")
+
+    def usable(self) -> bool:
+        """Whether saved secrets, if there are any, can be decrypted here."""
+        try:
+            for name in self.names()[:1]:
+                self.get(name)
+        except InfrastructureError:
+            return False
+        return True
+
+    def adopt_key(self, key: str) -> None:
+        """Keep a restored master key in the system keyring for this database."""
+        if self._given_key or os.environ.get("WANGER_SECRETS_KEY"):
+            return  # The operator's own key always wins.
+        try:
+            import keyring
+            from keyring.errors import KeyringError
+
+            keyring.set_password("wanger-academy", self._keyring_account(), key)
+        except (ImportError, KeyringError):
+            return
+        self._cipher = None
+
+    def _keyring_account(self) -> str:
+        # Scope the key to this database so two installations never share one.
+        digest = hashlib.sha256(str(self.path.resolve()).encode()).hexdigest()
+        return "vault-" + digest[:24]
+
     @contextmanager
     def _db(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        db = sqlite3.connect(self.path, timeout=15)
+        db = sqlite3.connect(self.path, timeout=15, factory=ScopedConnection)
         try:
             with db:
                 db.execute(

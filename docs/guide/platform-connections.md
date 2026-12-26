@@ -1,5 +1,7 @@
 # Connecting publishing platforms
 
+[فارسی](platform-connections.fa.md)
+
 Every platform requires **your own** developer app. Wanger Academy cannot create one
 for you. In Publishing center → Accounts and platforms:
 

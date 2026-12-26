@@ -71,7 +71,7 @@ const IMAGE = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQ
     for (let i = 0; i < 2; i++) { await page.locator("#content [data-do=link]").nth(i).click(); await dialog({}); }
     await act("status"); await idle(); await act("status", "[data-status=approved]"); await idle();
     await step("planning");
-    await act("script"); await idle();
+    await act("script"); await page.waitForSelector("textarea[data-section]"); await idle();
 
     const texts = ["پل معلق با کابل‌های فولادی بلند، وزن جاده را نگه می‌دارد. امروز می‌بینیم این کار چگونه انجام می‌شود.", "وزن جاده به آویزها می‌رسد. آویزها کابل اصلی را می‌کشند. کابل، نیرو را به برج‌ها و مهارها منتقل می‌کند."];
     const boxes = page.locator("textarea[data-section]");

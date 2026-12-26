@@ -29,10 +29,26 @@ async function renderAuth() {
   });
   if (query.has("reset")) return authForm(L("گذرواژهٔ جدید", "New password"), L("پس از ثبت، همهٔ نشست‌های قبلی بسته می‌شوند.", "All earlier sessions are signed out."), [passwordField(true, "new_password")], L("ثبت گذرواژه", "Save password"), async form => { await send("POST", "/api/auth/reset", { token: query.get("reset"), ...form }); clean(); showToast(L("گذرواژه عوض شد. وارد شوید.", "Password changed. Sign in.")); await render(); });
   const [status, options] = await Promise.all([api("/api/auth/bootstrap/status"), api("/api/auth/options")]);
-  if (status.required) return authForm(L("ساخت حساب مالک", "Create owner account"), L("این اولین حساب و مدیر اصلی برنامه خواهد بود.", "This first account owns and administers the application."), [emailField(), passwordField(true)], L("ایجاد حساب مالک", "Create owner account"), async form => { await send("POST", "/api/auth/bootstrap", form); await render(); });
+  if (status.required) return authForm(L("ساخت حساب مالک", "Create owner account"), L("این اولین حساب و مدیر اصلی برنامه خواهد بود.", "This first account owns and administers the application."), [emailField(), passwordField(true), ...(status.code_required ? [{ name: "setup_code", label: L("کد راه‌اندازی (در پنجرهٔ سرور نوشته شده)", "Setup code (printed in the server window)"), required: true, max: 200, attrs: 'autocomplete="off" dir="ltr"' }] : [])], L("ایجاد حساب مالک", "Create owner account"), async form => { await send("POST", "/api/auth/bootstrap", form); await render(); });
+  if (query.has("verify")) {
+    const token = query.get("verify"); clean();
+    try { await send("POST", "/api/auth/verify", { token }); showToast(L("حساب شما ساخته شد.", "Your account was created.")); return render(); }
+    catch (error) { showToast(error, true); }
+  }
   const root = authForm(L("ورود به وانگر آکادمی", "Sign in to Wanger Academy"), L("برای ادامه وارد حساب خود شوید.", "Sign in to continue."), [emailField(), passwordField(false)], L("ورود", "Sign in"), async form => { await send("POST", "/api/auth/login", form); await render(); },
-    `<p class="muted">${L("گذرواژه را فراموش کرده‌اید؟ از مدیر برنامه لینک بازیابی بگیرید. اگر خودتان مالک هستید، راهنمای بازیابی را در مستندات ببینید.", "Forgot your password? Ask the administrator for a recovery link. If you are the owner, see the recovery guide.")}</p>${options.signup ? btn("signup", L("ساخت حساب جدید", "Create an account")) : ""}`);
-  actions(root, { signup: () => authForm(L("ساخت حساب جدید", "Create an account"), "", [emailField(), passwordField(true)], L("ساخت حساب", "Create account"), async form => { await send("POST", "/api/auth/signup", form); await render(); }) });
+    options.email ? `<div class="row">${btn("forgot", L("گذرواژه را فراموش کرده‌ام", "I forgot my password"))}${options.signup ? btn("signup", L("ساخت حساب جدید", "Create an account")) : ""}</div>` : `<p class="muted">${L("گذرواژه را فراموش کرده‌اید؟ از مدیر برنامه لینک بازیابی بگیرید. اگر خودتان مالک هستید، راهنمای بازیابی را در مستندات ببینید.", "Forgot your password? Ask the administrator for a recovery link. If you are the owner, see the recovery guide.")}</p>${options.signup ? btn("signup", L("ساخت حساب جدید", "Create an account")) : ""}`);
+  const back = () => btn("back", L("بازگشت به ورود", "Back to sign in")), sent = message => { mount(card(L("ایمیل خود را ببینید", "Check your email"), `<p>${message}</p>${back()}`)); actions($("#content"), { back: renderAuth }); };
+  actions(root, {
+    signup: () => actions(authForm(L("ساخت حساب جدید", "Create an account"), "", [emailField(), passwordField(true)], L("ساخت حساب", "Create account"), async form => {
+      const result = await send("POST", "/api/auth/signup", form);
+      if (result.status === "check_email") sent(L("یک لینک برایتان فرستادیم. تا ۲۴ ساعت آن را باز کنید تا حساب ساخته شود. پوشهٔ هرزنامه را هم ببینید.", "We sent you a link. Open it within 24 hours to create the account. Check the spam folder too."));
+      else await render();
+    }, back()), { back: renderAuth }),
+    forgot: () => actions(authForm(L("بازیابی گذرواژه", "Reset password"), L("اگر این ایمیل حساب داشته باشد، لینک بازیابی به آن فرستاده می‌شود.", "If this address has an account, a recovery link is sent to it."), [emailField()], L("فرستادن لینک", "Send the link"), async form => {
+      await send("POST", "/api/auth/forgot", form);
+      sent(L("اگر این ایمیل حساب داشته باشد، لینک بازیابی تا چند دقیقهٔ دیگر می‌رسد و ۶۰ دقیقه اعتبار دارد.", "If this address has an account, the recovery link arrives within minutes and works for 60 minutes."));
+    }, back()), { back: renderAuth }),
+  });
 }
 
 /* AI connection -------------------------------------------------------------- */
@@ -98,23 +114,67 @@ async function renderPlans() {
   });
 }
 
+/* Backups: databases and media together -------------------------------------------- */
+
+async function backupCard() {
+  const state = await api("/api/admin/backups");
+  const every = [["0", L("خاموش", "Off")], ["24", L("هر روز", "Every day")], ["168", L("هر هفته", "Every week")]];
+  const waiting = state.restore_waiting ? `<p class="note" role="status">${L("یک بازیابی آماده است. برنامه را ببندید و دوباره اجرا کنید تا انجام شود.", "A restore is ready. Close the application and start it again to apply it.")}</p>` : "";
+  const failed = state.last_error ? `<p class="note bad" role="alert">${L("آخرین پشتیبان‌گیری ناموفق بود", "The last backup failed")}: ${esc(state.last_error)}</p>` : "";
+  const rows = state.backups.map(b => `<tr><td>${when(b.created_at)}</td><td>${bytes(b.size_bytes)}</td><td>${b.encrypted ? pill("done", L("رمزشده", "Encrypted")) : pill("", L("بدون رمز", "Not encrypted"))}</td><td class="row"><a class="button" href="/api/admin/backups/${b.name}" download>${L("دانلود", "Download")}</a>${btn("restore", L("بازیابی", "Restore"), "", `data-name="${b.name}" data-encrypted="${b.encrypted ? 1 : ""}"`)}${btn("dropBackup", L("حذف", "Delete"), "danger", `data-name="${b.name}"`)}</td></tr>`).join("");
+  return card(L("پشتیبان‌گیری و بازیابی", "Backup and restore"), `${waiting}${failed}<p>${L("هر پشتیبان همهٔ پروژه‌ها، سندها، صداها، تصویرها و ویدیوها را دارد و پس از ساخت، درستی آن بررسی می‌شود. یک نسخه را روی دیسک یا رایانهٔ دیگری نگه دارید.", "Each backup contains all projects, documents, audio, images, and videos, and is checked after it is made. Keep a copy on another disk or computer.")}</p>
+    ${rows ? `<table class="table"><tbody>${rows}</tbody></table>` : `<p class="empty">${L("هنوز پشتیبانی ساخته نشده است.", "No backup has been made yet.")}</p>`}
+    <form data-form="schedule" class="toolbar"><label>${L("پشتیبان خودکار", "Automatic backup")}<select name="every_hours">${choice(every, String(state.every_hours))}</select></label><label>${L("تعداد نگه‌داری", "Copies to keep")}<input type="number" name="keep" min="1" max="60" value="${state.keep}" required></label><button>${L("ذخیره", "Save")}</button></form>
+    <div class="row">${btn("passphrase", state.encrypted ? L("تغییر رمز پشتیبان‌ها", "Change the backup passphrase") : L("رمزگذاری پشتیبان‌ها", "Encrypt backups"))}${btn("upload", L("بارگذاری پشتیبان از رایانه", "Upload a backup from this computer"))}</div>
+    <p class="muted">${state.encrypted ? L("پشتیبان‌ها با رمز شما قفل می‌شوند و کلیدهای ذخیره‌شده را هم دارند. بدون این رمز هیچ‌کس نمی‌تواند آن‌ها را باز کند.", "Backups are locked with your passphrase and include saved keys. Nobody can open them without it.") : L("پشتیبان بدون رمز، کلیدهای API و اتصال حساب‌ها را ندارد؛ پس از بازیابی روی رایانهٔ دیگر باید دوباره وارد شوند.", "An unencrypted backup leaves out API keys and account connections; enter them again after restoring on another computer.")} <span dir="ltr">${esc(state.folder)}</span></p>`, btn("backup", L("ساخت پشتیبان", "Make a backup"), "primary"));
+}
+
+const backupActions = {
+  backup: async () => { await send("POST", "/api/admin/backups"); showToast(L("پشتیبان ساخته و بررسی شد.", "The backup was made and checked.")); renderSettings(); },
+  schedule: async form => { await send("PUT", "/api/admin/backups/settings", { every_hours: Number(form.every_hours), keep: Number(form.keep) }); showToast(L("ذخیره شد", "Saved")); renderSettings(); },
+  passphrase: async () => {
+    const state = await api("/api/admin/backups");
+    if (await ask({ title: L("رمز پشتیبان‌ها", "Backup passphrase"), intro: `<p>${L("حداقل ۱۲ نویسه. این رمز را جای امنی یادداشت کنید؛ اگر گم شود، پشتیبان‌ها باز نمی‌شوند. برای خاموش‌کردن رمزگذاری، خالی بگذارید.", "At least 12 characters. Write it down somewhere safe: without it the backups cannot be opened. Leave it empty to turn encryption off.")}</p>`, fields: [{ name: "passphrase", type: "password", label: L("رمز", "Passphrase"), attrs: 'minlength="12" autocomplete="new-password" dir="ltr"' }], onSubmit: form => send("PUT", "/api/admin/backups/settings", { every_hours: state.every_hours, keep: state.keep, passphrase: form.passphrase || "" }) })) renderSettings();
+  },
+  dropBackup: async data => { if (await sure(L("این پشتیبان برای همیشه حذف شود؟", "Delete this backup permanently?"))) { await send("DELETE", "/api/admin/backups/" + data.name); renderSettings(); } },
+  restore: async data => {
+    const done = await ask({ title: L("بازیابی پشتیبان", "Restore a backup"), intro: `<p>${L("همهٔ اطلاعات برنامه به زمان این پشتیبان برمی‌گردد. اطلاعات فعلی پاک نمی‌شود و در یک پوشهٔ جدا می‌ماند. جابه‌جایی هنگام اجرای بعدی برنامه انجام می‌شود.", "Everything returns to the time of this backup. Current data is not deleted; it is kept in a separate folder. The change happens the next time the application starts.")}</p>`, fields: data.encrypted ? [{ name: "passphrase", type: "password", label: L("رمز پشتیبان", "Backup passphrase"), required: true, attrs: 'autocomplete="off" dir="ltr"' }] : [], submit: L("آماده‌سازی بازیابی", "Prepare the restore"), onSubmit: form => send("POST", `/api/admin/backups/${data.name}/restore`, { passphrase: form.passphrase || "" }) });
+    if (done) { if (done.file_key_matches === false) showToast(L("رسانهٔ این پشتیبان با کلید دیگری رمز شده است؛ همان WANGER_FILE_ENCRYPTION_KEY را تنظیم کنید.", "Media in this backup uses another key; set the same WANGER_FILE_ENCRYPTION_KEY.")); renderSettings(); }
+  },
+  upload: () => {
+    const input = Object.assign(document.createElement("input"), { type: "file", accept: ".zip,.wbk" });
+    input.onchange = async () => {
+      const file = input.files[0]; if (!file) return;
+      try { await api("/api/admin/backup-upload?encrypted=" + file.name.endsWith(".wbk"), { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file }); showToast(L("پشتیبان بارگذاری شد.", "The backup was uploaded.")); renderSettings(); }
+      catch (error) { showToast(error.message); }
+    };
+    input.click();
+  },
+};
+
 /* Settings --------------------------------------------------------------------- */
 
 async function renderSettings() {
   const [settings, system] = await Promise.all([api("/api/settings"), api("/api/system/status")]), role = settings.account.role, admin = ["owner", "admin"].includes(role);
   const users = admin ? await api("/api/admin/users") : [];
   const roles = [["admin", L("مدیر", "Administrator")], ["editor", L("ویرایشگر", "Editor")], ["viewer", L("بیننده", "Viewer")]];
-  const root = mount(card(L("حساب من", "My account"), `<p dir="ltr" style="text-align:start">${esc(settings.account.email)} ${pill("", role)}</p><form data-form="password" class="toolbar">${field(passwordField(false, "current_password", L("گذرواژهٔ فعلی", "Current password")))}${field(passwordField(true, "new_password", L("گذرواژهٔ جدید", "New password")))}<button class="primary">${L("تغییر گذرواژه", "Change password")}</button></form><p class="muted">${L("با تغییر گذرواژه، دستگاه‌های دیگر خارج می‌شوند.", "Changing the password signs out other devices.")}</p>`) +
-    card(L("وضعیت برنامه", "System status"), `<div class="row">${[["FFmpeg", system.ffmpeg && system.ffprobe], [L("صدای فارسی", "Persian voice"), system.voices.fa], [L("صدای انگلیسی", "English voice"), system.voices.en], [L("انبار امن", "Secure storage"), system.secure_storage], [L("پردازشگر", "Worker"), system.worker_running]].map(([name, good]) => pill(good ? "done" : "failed", (good ? "✓ " : "✕ ") + name)).join("")}<span class="muted">${L("فضای آزاد", "Free space")}: ${bytes(system.free_disk_bytes)}</span></div>`) +
+  const root = mount(card(L("حساب من", "My account"), `<p dir="ltr" style="text-align:start">${esc(settings.account.email)} ${pill("", role)}</p><form data-form="password" class="toolbar">${field(passwordField(false, "current_password", L("گذرواژهٔ فعلی", "Current password")))}${field(passwordField(true, "new_password", L("گذرواژهٔ جدید", "New password")))}<button class="primary">${L("تغییر گذرواژه", "Change password")}</button></form><p class="muted">${L("با تغییر گذرواژه، دستگاه‌های دیگر خارج می‌شوند.", "Changing the password signs out other devices.")}</p>${settings.email ? `<label class="check"><input type="checkbox" id="wants-email" ${settings.account.wants_email ? "checked" : ""}> ${L("پایان یا خطای ساخت ویدیو و انتشار را به من ایمیل کن", "Email me when a video or post finishes or fails")}</label>` : ""}`) +
+    card(L("وضعیت برنامه", "System status"), `<div class="row">${[["FFmpeg", system.ffmpeg && system.ffprobe], [L("صدای فارسی", "Persian voice"), system.voices.fa], [L("صدای انگلیسی", "English voice"), system.voices.en], [L("انبار امن", "Secure storage"), system.secure_storage], [L("پردازشگر", "Worker"), system.worker_running]].map(([name, good]) => pill(good ? "done" : "failed", (good ? "✓ " : "✕ ") + name)).join("")}<span class="muted">${L("فضای آزاد", "Free space")}: ${bytes(system.free_disk_bytes)}</span></div>
+      <p class="muted">${system.scanner.working ? L("فایل‌های بارگذاری‌شده با ضدبدافزار بررسی می‌شوند.", "Uploaded files are checked by a malware scanner.") : system.scanner.configured ? L("ضدبدافزار تنظیم شده ولی پاسخ نمی‌دهد.", "The malware scanner is configured but not answering.") : L("ضدبدافزاری تنظیم نشده است؛ فایل‌ها از نظر بدافزار بررسی نمی‌شوند.", "No malware scanner is configured; uploads are not checked for malware.")} ${system.email ? "" : L("ارسال ایمیل خاموش است.", "Email is off.")}</p>
+      ${admin ? `<div class="row">${btn("diagnostics", L("گزارش عیب‌یابی", "Diagnostic report"))}${system.email ? btn("testEmail", L("ایمیل آزمایشی", "Send a test email")) : ""}</div>` : ""}`) +
     (admin ? card(L("کاربران", "Users"), `<table class="table"><tbody>${users.map(u => `<tr><td dir="ltr">${esc(u.email)}</td><td>${u.role === "owner" ? pill("", "owner") : `<select data-role="${u.user_id}" aria-label="${L("نقش", "Role")}">${choice(roles, u.role)}</select>`}</td><td>${pill(u.active === "true" ? "active" : "failed", u.active === "true" ? undefined : L("غیرفعال", "Disabled"))}</td><td class="row">${btn("recover", L("لینک بازیابی", "Recovery link"), "", `data-id="${u.user_id}"`)}${u.role !== "owner" && u.active === "true" ? btn("disable", L("غیرفعال‌کردن", "Disable"), "danger", `data-id="${u.user_id}"`) : ""}</td></tr>`).join("")}</tbody></table>`, btn("user", L("کاربر جدید", "New user"), "primary")) : "") +
-    (role === "owner" ? card(L("پشتیبان‌گیری", "Backup"), `<p>${L("این فایل همهٔ پایگاه‌داده‌ها را دارد. فایل‌های ویدیو، صدا و تصویر داخل آن نیستند؛ پوشهٔ رسانه را جداگانه کپی کنید.", "This file contains all databases. Video, audio, and image files are not included; copy the media folder separately.")}</p>${btn("backup", L("دانلود پشتیبان", "Download backup"), "primary")}`) : ""));
+    (role === "owner" ? await backupCard() : ""));
+  const wants = $("#wants-email");
+  if (wants) wants.onchange = () => busy(wants, async () => { await send("PUT", "/api/settings/email", { enabled: wants.checked }); showToast(L("ذخیره شد", "Saved")); });
   root.querySelectorAll("[data-role]").forEach(node => { node.onchange = () => busy(node, async () => { await send("PATCH", `/api/admin/users/${node.dataset.role}/role`, { role: node.value }); showToast(L("ذخیره شد", "Saved")); }); });
   actions(root, {
     password: async (form, node) => { await send("POST", "/api/auth/password", form); node.reset(); showToast(L("گذرواژه عوض شد.", "Password changed.")); },
     user: async () => await ask({ title: L("کاربر جدید", "New user"), fields: [emailField(), passwordField(true)], onSubmit: form => send("POST", "/api/admin/users", form) }) && renderSettings(),
     disable: async data => { if (await sure(L("این کاربر غیرفعال شود؟", "Disable this user?"))) { await send("POST", `/api/admin/users/${data.id}/disable`); renderSettings(); } },
     recover: async data => { const link = await send("POST", `/api/admin/users/${data.id}/recovery-link`); await ask({ title: L("لینک بازیابی", "Recovery link"), intro: `<p>${L("این لینک یک‌بارمصرف است و ۶۰ دقیقه اعتبار دارد. از راه امن برای خود کاربر بفرستید.", "This single-use link is valid for 60 minutes. Send it to the user privately.")}</p>`, fields: [{ name: "link", label: L("لینک", "Link"), value: location.origin + link.path, attrs: 'readonly dir="ltr"' }], submit: L("کپی", "Copy"), onSubmit: form => navigator.clipboard.writeText(form.link) }); },
-    backup: () => download("/api/admin/backup", "wanger-backup.zip"),
+    ...backupActions,
+    diagnostics: () => download("/api/admin/diagnostics", "wanger-diagnostics.json"),
+    testEmail: async () => { const state = await send("POST", "/api/admin/email/test"); showToast(state.delivers ? L("سرور ایمیل پیام را پذیرفت. صندوق خود را ببینید.", "The mail server accepted the message. Check your inbox.") : L("پیام فقط در پوشهٔ آزمایشی نوشته شد و فرستاده نشد.", "The message was only written to the development folder, not sent.")); },
   });
 }
 
@@ -131,9 +191,9 @@ async function renderProject() {
   actions(root, {
     projects: () => go("projects"), go: data => go(data.viewName),
     status: async form => { await send("PATCH", P(), form); showToast(L("ذخیره شد", "Saved")); },
-    task: async data => { if (data.id) await send("PATCH", "/api/tasks/" + data.id, { status: data.status }); else await send("POST", P() + "/tasks", data); again(); },
-    blocker: async form => { await send("POST", P() + "/blockers", form); again(); },
-    resolve: async data => { await send("POST", `/api/blockers/${data.id}/resolve`, { resolution_note: L("از رابط وب حل شد", "Resolved in the web interface") }); again(); },
+    task: async data => { if (data.id) await send("PATCH", "/api/tasks/" + data.id, { status: data.status }); else await send("POST", P() + "/tasks", data); await again(); },
+    blocker: async form => { await send("POST", P() + "/blockers", form); await again(); },
+    resolve: async data => { await send("POST", `/api/blockers/${data.id}/resolve`, { resolution_note: L("از رابط وب حل شد", "Resolved in the web interface") }); await again(); },
   });
   $("#steps").outerHTML = stepList(await projectSteps());
 }

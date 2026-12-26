@@ -28,6 +28,11 @@ from wanger_academy_engine.ai_providers import (
     environment_defaults,
     environment_key,
 )
+from wanger_academy_engine.http_safety import (
+    CONNECTION_ERRORS,
+    open_without_redirects,
+    read_whole,
+)
 from wanger_academy_engine.infrastructure import (
     APIKeyStore,
     InfrastructureError,
@@ -37,6 +42,7 @@ from wanger_academy_engine.publishing_platforms import (
     PublishError,
     require_public_host,
 )
+from wanger_academy_engine.storage import ScopedConnection
 
 _MAX_TEXT = 80_000
 _MAX_IMAGE_BYTES = 5 * 1024 * 1024
@@ -136,7 +142,7 @@ class AIAssistant:
             )
 
     def _connect(self) -> sqlite3.Connection:
-        db = sqlite3.connect(self.path, timeout=15)
+        db = sqlite3.connect(self.path, timeout=15, factory=ScopedConnection)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA busy_timeout=15000")
         return db
@@ -610,9 +616,9 @@ class AIAssistant:
             method="POST",
         )
         try:
-            with urllib.request.urlopen(request, timeout=45) as response:
-                raw = response.read(_MAX_RESPONSE_BYTES + 1)
-        except (urllib.error.URLError, TimeoutError) as exc:
+            with open_without_redirects(request, timeout=45) as response:
+                raw = read_whole(response, _MAX_RESPONSE_BYTES + 1)
+        except CONNECTION_ERRORS as exc:
             raise AIAssistantError("AI provider request failed or timed out.") from exc
         if len(raw) > _MAX_RESPONSE_BYTES:
             raise AIAssistantError("AI provider response exceeded the size limit.")

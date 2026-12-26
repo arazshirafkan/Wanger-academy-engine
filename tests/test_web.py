@@ -186,6 +186,7 @@ def test_https_public_origin_marks_session_cookie_secure(tmp_path, monkeypatch):
     from wanger_academy_engine.web import create_app
 
     monkeypatch.setenv("WANGER_PUBLIC_ORIGIN", "https://academy.example")
+    monkeypatch.setenv("WANGER_SETUP_CODE", "first-run-code")
     client = TestClient(
         create_app(tmp_path / "hosted.sqlite"),
         base_url="https://academy.example",
@@ -196,6 +197,7 @@ def test_https_public_origin_marks_session_cookie_secure(tmp_path, monkeypatch):
         json={
             "email": "owner@example.test",
             "password": "correct horse battery staple",
+            "setup_code": "first-run-code",
         },
     )
     assert response.status_code == 201

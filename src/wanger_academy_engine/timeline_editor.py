@@ -11,7 +11,6 @@ import hashlib
 import json
 import math
 import os
-import platform
 import re
 import shutil
 import sqlite3
@@ -25,10 +24,16 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from wanger_academy_engine.media_process import (
+    COLOR_TAGS,
+    STILL_TO_VIDEO,
     MediaProcessCancelled,
     MediaProcessError,
+    level_loudness,
     run_ffmpeg,
+    verify_video,
 )
+from wanger_academy_engine.media_tools import ass_filter
+from wanger_academy_engine.storage import ScopedConnection
 
 SCHEMA_VERSION = 1
 MAX_DURATION_MS = 2 * 60 * 60 * 1000
@@ -455,7 +460,7 @@ class TimelineStore:
 
     @contextmanager
     def _db(self):
-        db = sqlite3.connect(self.path, timeout=15)
+        db = sqlite3.connect(self.path, timeout=15, factory=ScopedConnection)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
         try:
@@ -677,8 +682,8 @@ def subtitle_font() -> str:
     configured = os.environ.get("WANGER_SUBTITLE_FONT", "").strip()
     if configured and re.fullmatch(r"[\w .-]{1,80}", configured):
         return configured
-    # These system fonts contain Persian glyphs on each supported platform.
-    return "DejaVu Sans" if platform.system() == "Linux" else "Tahoma"
+    # Bundled with the application and used by the editor preview as well.
+    return "Vazirmatn"
 
 
 def _ass_color(value: str, alpha: str = "00") -> str:
@@ -819,6 +824,8 @@ def _visual_filters(
     label = f"c{number}"
     filters = []
     source = f"[{index}:v:0]"
+    if asset["asset_type"] in {"image", "diagram", "other"}:
+        source += STILL_TO_VIDEO + ","
     size = f"{box_w}:{box_h}"
     if clip["fit"] == "cover":
         filters.append(
@@ -988,7 +995,8 @@ def render_timeline(
         filters = [
             f"color=c=0x{document['background'][1:]}:"
             f"s={document['width']}x{document['height']}:r={fps}:"
-            f"d={_seconds(duration)}[base]"
+            f"d={_seconds(duration)},format=gbrp,{STILL_TO_VIDEO},"
+            "format=yuv420p[base]"
         ]
         current, count, number = "base", 0, 0
         voices: list[str] = []
@@ -1025,7 +1033,7 @@ def render_timeline(
         ass = build_ass(document, include_subtitles=document["burn_subtitles"])
         if ass:
             (workspace / "overlay.ass").write_text(ass, encoding="utf-8")
-            filters.append(f"[{current}]ass=overlay.ass[titled]")
+            filters.append(f"[{current}]{ass_filter(workspace)}[titled]")
             current = "titled"
         filters.append(f"[{current}]format=yuv420p[vout]")
 
@@ -1088,6 +1096,7 @@ def render_timeline(
             str(crf),
             "-pix_fmt",
             "yuv420p",
+            *COLOR_TAGS,
             "-r",
             str(fps),
             "-c:a",
@@ -1113,6 +1122,8 @@ def render_timeline(
                 should_cancel=should_cancel,
                 cwd=workspace,
             )
+            verify_video(partial, duration)
+            level_loudness(executable, partial, should_cancel=should_cancel)
             os.replace(partial, output)
         except (MediaProcessCancelled, MediaProcessError):
             partial.unlink(missing_ok=True)
