@@ -19,6 +19,8 @@ from pathlib import Path
 from uuid import uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from wanger_academy_engine.storage import ScopedConnection
+
 PLATFORMS = {"youtube", "website", "instagram", "tiktok", "linkedin", "x", "facebook"}
 STATUSES = {"scheduled", "cancelled", "published", "failed"}
 
@@ -117,7 +119,7 @@ class DistributionStore:
             """)
 
     def _connect(self):
-        db = sqlite3.connect(self.path, timeout=30)
+        db = sqlite3.connect(self.path, timeout=30, factory=ScopedConnection)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("PRAGMA busy_timeout=30000")

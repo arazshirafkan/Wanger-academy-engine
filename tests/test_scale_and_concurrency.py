@@ -138,3 +138,30 @@ def test_every_write_takes_its_lock_first():
                     assert not any(word in body for word in writes), (
                         f"{path.name}:{node.lineno} needs immediate=True"
                     )
+
+
+@pytest.mark.skipif(not Path("/proc/self/fd").is_dir(), reason="reads /proc (Linux)")
+def test_requests_leave_no_database_file_open(tmp_path):
+    """Open files block a restore on Windows and pile up on busy servers."""
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    from wanger_academy_engine.web import create_app
+
+    client = TestClient(
+        create_app(tmp_path / "w.db"),
+        base_url="http://localhost",
+        headers={"Origin": "http://localhost"},
+    )
+    owner = {"email": "owner@example.org", "password": "a-long-password-1"}
+    client.post("/api/auth/bootstrap", json=owner)
+    project = client.post("/api/projects", json={"title": "P"}).json()["id"]
+    for page in ("", "/research", "/media", "/timelines", "/documents/files"):
+        assert client.get(f"/api/projects/{project}{page}").status_code == 200
+    opened = []
+    for item in Path("/proc/self/fd").iterdir():
+        try:
+            opened.append(os.readlink(item))
+        except OSError:
+            continue
+    assert not [name for name in opened if str(tmp_path) in name and "logs" not in name]

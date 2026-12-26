@@ -13,6 +13,8 @@ from uuid import UUID, uuid4
 
 from pypdf import PdfReader
 
+from wanger_academy_engine.storage import ScopedConnection
+
 
 class DocumentError(ValueError):
     """A document operation violates the document-management contract."""
@@ -91,7 +93,7 @@ class DocumentStore:
 
     @contextmanager
     def _connect(self):
-        db = sqlite3.connect(self.database_path, timeout=30)
+        db = sqlite3.connect(self.database_path, timeout=30, factory=ScopedConnection)
         try:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA foreign_keys = ON")

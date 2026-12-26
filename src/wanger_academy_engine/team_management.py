@@ -16,6 +16,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
+from wanger_academy_engine.storage import ScopedConnection
+
 TEAM_ROLES = frozenset({"owner", "admin", "editor", "reviewer", "viewer"})
 _ROLE_CAPABILITIES = {
     "owner": frozenset({"read", "write", "manage_team", "approve", "manage_workspace"}),
@@ -146,7 +148,7 @@ class TeamStore:
             )
 
     def _connect(self) -> sqlite3.Connection:
-        db = sqlite3.connect(self.path, timeout=15)
+        db = sqlite3.connect(self.path, timeout=15, factory=ScopedConnection)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("PRAGMA busy_timeout=15000")
@@ -520,7 +522,7 @@ class TeamStore:
         catalogue = self.path.with_name(self.path.name + ".documents.sqlite3")
         if not catalogue.exists():
             return None
-        with sqlite3.connect(catalogue) as db:
+        with sqlite3.connect(catalogue, factory=ScopedConnection) as db:
             row = db.execute(
                 "SELECT project_id FROM managed_documents WHERE document_id=? "
                 "AND deleted_at IS NULL",

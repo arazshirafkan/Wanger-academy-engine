@@ -34,6 +34,7 @@ from wanger_academy_engine.backup import (
     verify_backup,
 )
 from wanger_academy_engine.cli import main
+from wanger_academy_engine.infrastructure import close_logs
 from wanger_academy_engine.secret_vault import SecretVault
 from wanger_academy_engine.web import create_app
 
@@ -67,6 +68,7 @@ def studio(tmp_path, keys):
         ).json()["id"]
         timeline = call(client, "POST", base + "/timelines", {"title": "T"})["id"]
         client.app.state.vault.set("key:gemini", "saved-provider-key")
+    close_logs(database.with_name("w.db.logs"))  # The program has ended.
     ids = dict(project=project, image=image, document=document, timeline=timeline)
     return database, ids
 
@@ -86,6 +88,7 @@ def check_studio(database, ids):
         # New work must be possible too, not only reading.
         added = client.post(base + "/media", params={"filename": "b.png"}, content=PNG)
         assert added.status_code == 201
+    close_logs(database.with_name(database.name + ".logs"))
 
 
 @pytest.mark.parametrize("passphrase", [None, SECRET], ids=["plain", "encrypted"])
@@ -165,6 +168,7 @@ def test_restore_replaces_live_data_but_keeps_it(studio, tmp_path):
         client.post(
             f"/api/projects/{later}/media", params={"filename": "c.png"}, content=PNG
         )
+    close_logs(database.with_name("w.db.logs"))
     prepare_restore(file, database)
     with pytest.raises(BackupError, match="waiting"):
         prepare_restore(file, database)
@@ -339,6 +343,7 @@ def test_schedule_retention_and_web_restore(studio, tmp_path):
         call(client, "POST", restore, {"passphrase": "not the phrase"}, status=409)
         assert call(client, "POST", restore, {"passphrase": SECRET})["restart_required"]
         assert call(client, "GET", url)["restore_waiting"]
+    close_logs(database.with_name("w.db.logs"))
     assert finish_restore(database)["saved_keys_usable"]
     check_studio(database, ids)
 

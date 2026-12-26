@@ -29,6 +29,7 @@ from typing import Any
 from uuid import uuid4
 
 from wanger_academy_engine.media_process import MediaProcessCancelled
+from wanger_academy_engine.storage import ScopedConnection
 
 
 class InfrastructureError(RuntimeError):
@@ -159,7 +160,7 @@ class IdentityStore:
             os.chmod(self.path, 0o600)
 
     def _connect(self) -> sqlite3.Connection:
-        db = sqlite3.connect(self.path, timeout=15)
+        db = sqlite3.connect(self.path, timeout=15, factory=ScopedConnection)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("PRAGMA busy_timeout=15000")
@@ -1079,7 +1080,7 @@ class JobQueue:
             os.chmod(self.path, 0o600)
 
     def _connect(self) -> sqlite3.Connection:
-        db = sqlite3.connect(self.path, timeout=15)
+        db = sqlite3.connect(self.path, timeout=15, factory=ScopedConnection)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA busy_timeout=15000")
         return db
@@ -1518,6 +1519,20 @@ def configure_logging(
     return logger
 
 
+def close_logs(folder: str | Path) -> None:
+    """Close the log files in one folder, for example before it is moved."""
+    target = os.path.abspath(folder)
+    for name in list(logging.root.manager.loggerDict):
+        logger = logging.getLogger(name)
+        for handler in tuple(logger.handlers):
+            if (
+                isinstance(handler, _SecureRotatingFileHandler)
+                and os.path.dirname(handler.baseFilename) == target
+            ):
+                logger.removeHandler(handler)
+                handler.close()
+
+
 class EncryptedFileStore(FileStore):
     """FileStore variant that encrypts file bytes with Fernet before writing."""
 
@@ -1750,7 +1765,7 @@ class UsageLedger:
             os.chmod(self.path, 0o600)
 
     def _connect(self) -> sqlite3.Connection:
-        db = sqlite3.connect(self.path, timeout=15)
+        db = sqlite3.connect(self.path, timeout=15, factory=ScopedConnection)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA busy_timeout=15000")
         return db

@@ -104,6 +104,20 @@ def default_database_path() -> Path:
     return _data_directory() / "wanger_academy.db"
 
 
+class ScopedConnection(sqlite3.Connection):
+    """A connection whose ``with`` block ends the transaction and closes it.
+
+    A plain connection stays open after ``with``. The files then remain in use
+    until Python happens to collect it, which blocks a restore on Windows.
+    """
+
+    def __exit__(self, *details):
+        try:
+            return super().__exit__(*details)
+        finally:
+            self.close()
+
+
 @contextmanager
 def database_connection(
     database_path: str | Path | None = None, *, immediate: bool = False

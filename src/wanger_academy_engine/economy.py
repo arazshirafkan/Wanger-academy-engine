@@ -16,6 +16,8 @@ from pathlib import Path
 from typing import Protocol
 from uuid import uuid4
 
+from wanger_academy_engine.storage import ScopedConnection
+
 # Limits are product defaults, not prices. Prices stay unset until the owner
 # decides them; ``None`` is shown to users as "not announced".
 PLANS = {
@@ -256,7 +258,7 @@ class EconomyStore:
                 raise
 
     def _connect(self) -> sqlite3.Connection:
-        db = sqlite3.connect(self.path, timeout=15)
+        db = sqlite3.connect(self.path, timeout=15, factory=ScopedConnection)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA busy_timeout=15000")
         db.execute("PRAGMA foreign_keys=ON")

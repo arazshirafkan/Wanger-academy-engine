@@ -22,6 +22,7 @@
 - Narration from storyboards was 6 dB too quiet; colours shifted slightly between stills and video.
 - “Database is locked” when several people saved at the same time.
 - Buttons became active before the page was refreshed, so a slow computer could act on old data.
+- Database files stayed open after a request; on Windows this blocked moving or restoring them.
 - Editor shortcuts did not work with a Persian keyboard; a failed save was not tried again.
 - A cut connection could be accepted as a complete narration or answer.
 - A reinstall did not repair damaged package files.

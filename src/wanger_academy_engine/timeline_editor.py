@@ -33,6 +33,7 @@ from wanger_academy_engine.media_process import (
     verify_video,
 )
 from wanger_academy_engine.media_tools import ass_filter
+from wanger_academy_engine.storage import ScopedConnection
 
 SCHEMA_VERSION = 1
 MAX_DURATION_MS = 2 * 60 * 60 * 1000
@@ -459,7 +460,7 @@ class TimelineStore:
 
     @contextmanager
     def _db(self):
-        db = sqlite3.connect(self.path, timeout=15)
+        db = sqlite3.connect(self.path, timeout=15, factory=ScopedConnection)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
         try:

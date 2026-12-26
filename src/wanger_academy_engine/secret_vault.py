@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from wanger_academy_engine.infrastructure import InfrastructureError
+from wanger_academy_engine.storage import ScopedConnection
 
 _NAME_RE = re.compile(r"[a-zA-Z0-9_.:-]{1,200}")
 MAX_SECRET_LENGTH = 32_768
@@ -110,7 +111,7 @@ class SecretVault:
     @contextmanager
     def _db(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        db = sqlite3.connect(self.path, timeout=15)
+        db = sqlite3.connect(self.path, timeout=15, factory=ScopedConnection)
         try:
             with db:
                 db.execute(

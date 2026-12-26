@@ -42,6 +42,7 @@ from wanger_academy_engine.publishing_platforms import (
     PublishError,
     require_public_host,
 )
+from wanger_academy_engine.storage import ScopedConnection
 
 _MAX_TEXT = 80_000
 _MAX_IMAGE_BYTES = 5 * 1024 * 1024
@@ -141,7 +142,7 @@ class AIAssistant:
             )
 
     def _connect(self) -> sqlite3.Connection:
-        db = sqlite3.connect(self.path, timeout=15)
+        db = sqlite3.connect(self.path, timeout=15, factory=ScopedConnection)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA busy_timeout=15000")
         return db

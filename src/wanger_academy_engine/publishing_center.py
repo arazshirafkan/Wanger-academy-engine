@@ -35,6 +35,7 @@ from wanger_academy_engine.publishing_platforms import (
     rfc3339,
 )
 from wanger_academy_engine.secret_vault import SecretVault
+from wanger_academy_engine.storage import ScopedConnection
 
 STATUSES = (
     "draft",
@@ -161,7 +162,7 @@ class PublishingCenter:
 
     @contextmanager
     def _db(self):
-        db = sqlite3.connect(self.path, timeout=15)
+        db = sqlite3.connect(self.path, timeout=15, factory=ScopedConnection)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
         try:

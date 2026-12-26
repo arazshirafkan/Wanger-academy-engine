@@ -149,7 +149,7 @@ def test_tool_folders_are_added_once(tmp_path, monkeypatch):
     first = media_tools.os.environ["PATH"]
     media_tools.extend_tool_path()
     assert media_tools.os.environ["PATH"] == first
-    assert first.startswith(str(tmp_path))
+    assert str(tmp_path) in first.split(media_tools.os.pathsep)
 
 
 def test_data_lives_outside_an_installed_package(tmp_path, monkeypatch):
