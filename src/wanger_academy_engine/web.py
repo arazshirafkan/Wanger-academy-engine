@@ -17,6 +17,7 @@ from urllib.parse import quote, urlparse
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -1670,24 +1671,33 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 )
         else:
             content_length = None
-        chunks = bytearray()
-        async for chunk in request.stream():
-            chunks.extend(chunk)
-            if len(chunks) > files.max_file_bytes:
-                raise HTTPException(
-                    status_code=413, detail="File exceeds configured size limit"
-                )
-        if content_length is not None and len(chunks) != content_length:
-            raise HTTPException(
-                status_code=400, detail="File size does not match Content-Length"
-            )
         try:
-            _scan_bytes(bytes(chunks))
-            return files.put(relative_path, bytes(chunks))
+            files.plain_file(relative_path)  # Refuse an unsafe path before reading.
+        except UnsafePathError as exc:
+            raise HTTPException(status_code=400, detail="Unsafe file path") from exc
+        temporary = files.temporary_file()
+        try:
+            size = 0
+            with temporary.open("wb") as stream:
+                async for chunk in request.stream():
+                    size += len(chunk)
+                    if size > files.max_file_bytes:
+                        raise HTTPException(
+                            status_code=413, detail="File exceeds configured size limit"
+                        )
+                    await run_in_threadpool(stream.write, chunk)
+            if content_length is not None and size != content_length:
+                raise HTTPException(
+                    status_code=400, detail="File size does not match Content-Length"
+                )
+            await run_in_threadpool(scanner.check, temporary)
+            return await run_in_threadpool(files.put_file, relative_path, temporary)
         except UnsafePathError as exc:
             raise HTTPException(status_code=400, detail="Unsafe file path") from exc
         except ValueError as exc:
             raise HTTPException(status_code=413, detail=str(exc)) from exc
+        finally:
+            temporary.unlink(missing_ok=True)
 
     @app.get("/api/files/{relative_path:path}")
     def download_managed_file(relative_path: str):
