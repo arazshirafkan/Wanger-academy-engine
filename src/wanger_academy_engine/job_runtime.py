@@ -117,7 +117,7 @@ class EmbeddedWorkers:
         worker = build_media_worker(self._database, notifier=self._notifier)
         while not self._stop.is_set():
             try:
-                busy = worker.run_once(queue_name="render", lease_seconds=3700)
+                busy = worker.run_once(queue_name="render", lease_seconds=90)
             except Exception:
                 logger.exception("Media worker iteration failed")
                 busy = False

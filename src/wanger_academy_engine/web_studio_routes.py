@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import sqlite3
 from dataclasses import replace
@@ -12,6 +11,7 @@ from uuid import UUID, uuid4
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.concurrency import run_in_threadpool
 
 from wanger_academy_engine.claim_models import EvidenceRelationship
 from wanger_academy_engine.models import SourceRelevance, SourceType
@@ -603,21 +603,33 @@ def register_studio_routes(app: FastAPI, ctx: SimpleNamespace) -> None:
         ctx.project_or_404(project_id)
         if len(filename) > 255 or len(title) > 300 or len(folder) > 120:
             raise HTTPException(422, "File name, title, or folder is too long")
-        content = bytearray()
-        async for chunk in request.stream():
-            content.extend(chunk)
-            if len(content) > ctx.files.max_file_bytes:
-                raise HTTPException(413, "File exceeds the configured size limit")
-        if not content:
-            raise HTTPException(422, "The uploaded file is empty")
-        data = bytes(content)
-        extension, asset_type, mime = sniff_media(filename, data)
         limit = ctx.economy.summary(request.state.workspace_id)["limits"]["storage_mb"]
         used = studio.storage_bytes(list(_workspace_ids(request)))
-        if used + len(data) > limit * 1024 * 1024:
-            raise HTTPException(429, "Workspace storage limit reached for this plan")
-        relative = f"projects/{project_id}/media/{uuid4().hex}{extension}"
-        ctx.files.put(relative, data)
+        temporary = ctx.files.temporary_file()
+        try:
+            size = 0
+            with temporary.open("wb") as stream:
+                async for chunk in request.stream():
+                    size += len(chunk)
+                    if size > ctx.files.max_file_bytes:
+                        raise HTTPException(
+                            413, "File exceeds the configured size limit"
+                        )
+                    if used + size > limit * 1024 * 1024:
+                        raise HTTPException(
+                            429, "Workspace storage limit reached for this plan"
+                        )
+                    await run_in_threadpool(stream.write, chunk)
+            if not size:
+                raise HTTPException(422, "The uploaded file is empty")
+            with temporary.open("rb") as stream:
+                head = stream.read(16)
+            extension, asset_type, mime = sniff_media(filename, head)
+            await run_in_threadpool(ctx.scanner.check, temporary)
+            relative = f"projects/{project_id}/media/{uuid4().hex}{extension}"
+            stored = await run_in_threadpool(ctx.files.put_file, relative, temporary)
+        finally:
+            temporary.unlink(missing_ok=True)
         path = ctx.files.root / relative
         try:
             probe = {} if ctx.files.read_protected(path) else probe_media(path)
@@ -629,7 +641,7 @@ def register_studio_routes(app: FastAPI, ctx: SimpleNamespace) -> None:
                 asset_type=VisualAssetType(asset_type),
                 source_uri=None,
                 local_path=str(path),
-                sha256=hashlib.sha256(data).hexdigest(),
+                sha256=stored["sha256"],
                 creator=None,
                 rights_holder=(request.state.account["email"] if own_work else None),
                 license_name=None,
@@ -648,7 +660,7 @@ def register_studio_routes(app: FastAPI, ctx: SimpleNamespace) -> None:
                 asset.asset_id,
                 folder=folder.strip(),
                 mime_type=mime,
-                size_bytes=len(data),
+                size_bytes=size,
                 duration_ms=probe.get("duration_ms"),
                 width=probe.get("width"),
                 height=probe.get("height"),

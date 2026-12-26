@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import tempfile
@@ -15,7 +16,7 @@ from uuid import UUID, uuid4
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -104,6 +105,11 @@ from wanger_academy_engine.storage import default_database_path
 from wanger_academy_engine.team_management import TeamError, TeamStore
 from wanger_academy_engine.templates import TemplateError, TemplateStore
 from wanger_academy_engine.timeline_editor import TimelineStore
+from wanger_academy_engine.upload_scanner import (
+    MalwareDetectedError,
+    ScannerUnavailableError,
+    UploadScanner,
+)
 from wanger_academy_engine.visual_generation import (
     ComfyUIProvider,
     VisualGenerationError,
@@ -148,6 +154,10 @@ class AuthCredentials(BaseModel):
 
     email: str = Field(min_length=3, max_length=254)
     password: str = Field(min_length=12, max_length=1024)
+
+
+class OwnerSetup(AuthCredentials):
+    setup_code: str = Field(default="", max_length=200)
 
 
 class APIKeyInput(BaseModel):
@@ -687,6 +697,19 @@ def _manifest_asset_ids(value) -> set[str]:
     return set()
 
 
+_PROJECT_FILE = re.compile(
+    r"projects/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/(.+)"
+)
+
+
+def _canonical_path(value: str) -> bool:
+    """Accept one spelling per file, so a scope check cannot be sidestepped."""
+    return not re.search(r"[\\:\x00-\x1f]", value) and all(
+        part not in {"", ".", ".."} and part == part.rstrip(" .")
+        for part in value.split("/")
+    )
+
+
 def create_app(database_path: str | Path | None = None) -> FastAPI:
     """Create an app instance; isolated database paths make tests deterministic."""
     app = FastAPI(title="Wanger Academy", docs_url=None, redoc_url=None)
@@ -734,6 +757,12 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     identity = IdentityStore(
         domain_database.with_name(domain_database.name + ".identity.sqlite3")
     )
+    # On a public address a stranger could otherwise claim the owner account first.
+    app.state.setup_code = (
+        os.environ.get("WANGER_SETUP_CODE", "").strip() or secrets.token_urlsafe(12)
+        if public_origin and identity.account_count() == 0
+        else None
+    )
     team_store = TeamStore(domain_database)
     template_store = TemplateStore(
         domain_database.with_name(domain_database.name + ".templates.sqlite3")
@@ -776,6 +805,20 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         )
     )
     files = open_file_store(domain_database)
+    scanner = UploadScanner.from_environment()
+    app.state.scanner = scanner
+
+    @app.exception_handler(MalwareDetectedError)
+    async def refuse_malware(_request: Request, exc: Exception):
+        return JSONResponse({"detail": str(exc)}, status_code=422)
+
+    @app.exception_handler(ScannerUnavailableError)
+    async def scanner_down(_request: Request, _exc: Exception):
+        return JSONResponse(
+            {"detail": "The security scanner is not available. Try again later."},
+            status_code=503,
+        )
+
     release_workspace = ReleaseWorkspace(
         files, upload_state_database_path(domain_database)
     )
@@ -819,7 +862,8 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             )
             if origin != expected:
                 return Response(status_code=403, content="Cross-origin mutation denied")
-        path = request.url.path
+        # The router matches this decoded path, so access checks must use it too.
+        path = request.scope["path"]
         public_paths = {
             "/api/health",
             "/api/auth/bootstrap",
@@ -903,8 +947,23 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             project_id = None
             if len(parts) >= 3 and parts[0] == "api" and parts[1] == "projects":
                 project_id = parts[2]
-            elif len(parts) >= 4 and parts[:3] == ["api", "files", "projects"]:
-                project_id = parts[3]
+            elif parts[:2] == ["api", "files"]:
+                relative = path.removeprefix("/api/files/")
+                match = _PROJECT_FILE.fullmatch(relative)
+                if match and _canonical_path(relative):
+                    project_id = match[1]
+                elif (
+                    account["role"] not in {"owner", "admin"}
+                    or not _canonical_path(relative)
+                    or relative.startswith((".", "projects"))
+                ):
+                    return Response(status_code=404, content="File not found")
+                if not is_read and match and match[2].startswith("renders/"):
+                    # Finished videos count as cleared media, so only the
+                    # renderer may create them.
+                    return Response(
+                        status_code=403, content="Finished videos are read-only"
+                    )
             elif len(parts) >= 4 and parts[:3] == ["api", "documents", "files"]:
                 project_id = team_store.managed_document_project(parts[3])
                 if project_id is None:
@@ -1021,14 +1080,22 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
 
     @app.get("/api/auth/bootstrap/status")
     def bootstrap_status():
-        return {"required": identity.account_count() == 0}
+        return {
+            "required": identity.account_count() == 0,
+            "code_required": app.state.setup_code is not None,
+        }
 
     @app.post("/api/auth/bootstrap", status_code=201)
-    def bootstrap(payload: AuthCredentials, request: Request, response: Response):
+    def bootstrap(payload: OwnerSetup, request: Request, response: Response):
         if identity.account_count() != 0:
             raise HTTPException(
                 status_code=409, detail="Initial owner account already exists"
             )
+        expected_code = app.state.setup_code
+        if expected_code is not None and not secrets.compare_digest(
+            payload.setup_code.strip().encode(), expected_code.encode()
+        ):
+            raise HTTPException(status_code=403, detail="The setup code is not correct")
         try:
             account = identity.create_account(payload.email, payload.password)
             team_store.ensure_personal_workspaces(
@@ -1540,6 +1607,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
                 status_code=400, detail="File size does not match Content-Length"
             )
         try:
+            _scan_bytes(bytes(chunks))
             return files.put(relative_path, bytes(chunks))
         except UnsafePathError as exc:
             raise HTTPException(status_code=400, detail="Unsafe file path") from exc
@@ -1599,7 +1667,18 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             raise HTTPException(
                 status_code=400, detail="File size does not match Content-Length"
             )
+        _scan_bytes(bytes(chunks))
         return bytes(chunks)
+
+    def _scan_bytes(data: bytes) -> None:
+        if not scanner.configured:
+            return
+        temporary = files.temporary_file()
+        try:
+            temporary.write_bytes(data)
+            scanner.check(temporary)
+        finally:
+            temporary.unlink(missing_ok=True)
 
     @app.get("/api/projects/{project_id}/documents/files")
     def list_managed_documents(project_id: UUID):
@@ -2222,6 +2301,12 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         local_path = None
         digest = None
         if payload.storage_path:
+            if not _canonical_path(
+                payload.storage_path
+            ) or not payload.storage_path.startswith(f"projects/{project_id}/"):
+                raise HTTPException(
+                    status_code=400, detail="Invalid managed asset path"
+                )
             try:
                 content = files.read(payload.storage_path)
                 path = (files.root / payload.storage_path).resolve(strict=True)
@@ -3432,6 +3517,9 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
             part in {"", ".", ".."} for part in candidate.parts
         ):
             raise HTTPException(status_code=400, detail="Invalid managed manifest path")
+        if candidate.parts[0] != ".render-manifests":
+            # Only plans written by this server may name inputs and an output.
+            raise HTTPException(status_code=404, detail="Render manifest not found")
         try:
             manifest_path = (files.root / candidate).resolve(strict=True)
             manifest_path.relative_to(files.root.resolve(strict=True))
@@ -3958,6 +4046,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
         visual_repository=visual_repository,
         narration=narration_service,
         files=files,
+        scanner=scanner,
         economy=economy_store,
         team_store=team_store,
         identity=identity,
@@ -4009,6 +4098,13 @@ def run_web_server(
         # Someone running their own private copy should not meet hosted-tier limits.
         os.environ.setdefault("WANGER_DEFAULT_PLAN", "studio")
     app = create_app(database_path)
+    if not os.environ.get("WANGER_PUBLIC_ORIGIN") and host != "::1":
+        # Refuse foreign host names that resolve to this computer (DNS rebinding).
+        app.add_middleware(
+            TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"]
+        )
+    if app.state.setup_code is not None and not os.environ.get("WANGER_SETUP_CODE"):
+        print(f"Setup code for the owner account: {app.state.setup_code}", flush=True)
     if worker:
         app.state.workers.start()
     if open_browser:
