@@ -8,14 +8,15 @@
   from the browser or the terminal. Interrupted restores finish or are discarded; replaced data is
   kept.
 - Start scripts that check, repair, and update the installation and say exactly what is missing;
-  `wanger-academy doctor`; automatic choice of a free port.
+  \`wanger-academy doctor\`; automatic choice of a free port.
 - Outgoing email through your own mail server: invitations, address confirmation, recovery, notices.
 - Optional malware scanning, readiness and metrics addresses, structured logs, diagnostic report.
 - Vazirmatn font for Persian text in videos; loudness levelling; a check of every finished video.
 - A setup code for new public servers.
 - Persian and English guides for backup, security, AI and voices, deployment, platforms, and limits.
-- Automated checks: real Windows and macOS installations, upgrade from the previous version, editor
-  workflow, package build, dependency audit, performance measurement.
+- Automated checks include real Windows/macOS installation workflows, upgrade from the previous
+  version, editor workflow, package build, dependency audit, and performance measurement. The
+  recorded macOS job was cancelled and is being retried; see the release checklist for the gate.
 
 ### Fixed
 
@@ -28,7 +29,7 @@
 - A reinstall did not repair damaged package files.
 - Unfinished uploads and videos were never removed.
 - English labels in the Persian interface; workflow templates no longer require writing JSON.
-- The security problems listed in `docs/release/1.0-security-review.md`.
+- The security problems listed in \`docs/release/1.0-security-review.md\`.
 
 ### Changed
 
@@ -38,4 +39,4 @@
 
 ## Before 1.0
 
-Version 0.1.0 was never published as a release. Its phases are described in `docs/ROADMAP.md`.
+Version 0.1.0 was never published as a release. Its phases are described in \`docs/ROADMAP.md\`.
