@@ -11,7 +11,14 @@ This checklist distinguishes automated evidence from owner-only acceptance. A gr
 - [ ] macOS installation: run `start.sh --check`, strict doctor, and the focused video/backup/installation/web integration tests on `macos-latest`.
 - [ ] Package: dependency vulnerability audit, wheel/source/ZIP build, SHA256 inventory, install from the downloadable package, and start the installed wheel outside the source tree.
 - [ ] Review all job logs and confirm no required job is cancelled, skipped unexpectedly, or merely queued.
-- [ ] Save the CI run URL and exact commit SHA here: `[CI run URL]` / `[release commit SHA]`.
+- [ ] Save the CI run URL and exact commit SHA for the exact release commit here: `[CI run URL]` / `[release commit SHA]`. The current PR-branch validation is recorded below and does not replace release-commit validation.
+
+## Current PR-branch validation (not release sign-off)
+
+- Workflow: [PR #72 CI run](https://github.com/arazshirafkan/Wanger-academy-engine/actions/runs/52471427137)
+- Commit: `9c8b4010cdd40695a4412d627eda0f07be9c947e`
+- Result: all 9 required jobs passed, including macOS installation, Windows installation, browser workflow, web integration, package, and the four OS/Python quality combinations.
+- Any subsequent commit must receive a fresh complete CI run. The release commit must be validated independently before publication.
 
 ## Owner acceptance: required before calling the product stable
 
