@@ -7,11 +7,11 @@ This checklist distinguishes automated evidence from owner-only acceptance. A gr
 - [ ] Quality matrix: Ubuntu and Windows, Python 3.11 and 3.14 (Ruff and full pytest suite).
 - [ ] Web integration: full test suite with real FFmpeg and eSpeak NG. The standard CI job does not install the optional OCR extra or Tesseract; if OCR is enabled in the target installation, separately verify image and scanned-PDF OCR with the configured language data.
 - [ ] Browser workflow: bootstrap a new account, produce a video, exercise the editor, upgrade an older installation, and record performance.
-- [ ] Windows installation: run \`start-windows.bat\` from a Persian path containing spaces; verify first install, idempotent second start, repair, strict doctor, browser video, backup verification, and restore into a clean folder.
-- [ ] macOS installation: run \`start.sh --check\`, strict doctor, and the focused video/backup/installation/web integration tests on \`macos-latest\`.
+- [ ] Windows installation: run `start-windows.bat` from a Persian path containing spaces; verify first install, idempotent second start, repair, strict doctor, browser video, backup verification, and restore into a clean folder.
+- [ ] macOS installation: run `start.sh --check`, strict doctor, and the focused video/backup/installation/web integration tests on `macos-latest`.
 - [ ] Package: dependency vulnerability audit, wheel/source/ZIP build, SHA256 inventory, install from the downloadable package, and start the installed wheel outside the source tree.
 - [ ] Review all job logs and confirm no required job is cancelled, skipped unexpectedly, or merely queued.
-- [ ] Save the CI run URL and exact commit SHA here: \`[CI run URL]\` / \`[release commit SHA]\`.
+- [ ] Save the CI run URL and exact commit SHA here: `[CI run URL]` / `[release commit SHA]`.
 
 ## Owner acceptance: required before calling the product stable
 
@@ -20,7 +20,7 @@ These steps need the owner's actual computer, second computer, OAuth app, and pr
 ### Home Windows 10/11 installation and full video
 
 - [ ] On the intended Windows 10/11 computer, install the candidate using the published setup instructions.
-- [ ] Run \`start-windows.bat --check\` and \`python -m wanger_academy_engine doctor --strict\`; save the diagnostic output.
+- [ ] Run `start-windows.bat --check` and `python -m wanger_academy_engine doctor --strict`; save the diagnostic output.
 - [ ] Create a fresh project, complete the workflow, render an MP4, and confirm the file plays outside the application.
 - [ ] Record Windows edition/build, CPU/RAM, Python version, app commit/version, FFmpeg and eSpeak NG versions, and any errors.
 
@@ -55,7 +55,7 @@ These steps need the owner's actual computer, second computer, OAuth app, and pr
 
 ## Security and documentation sign-off
 
-- [ ] Read \`docs/release/1.0-security-review.md\` and \`docs/guide/known-limitations.md\` plus the Persian equivalent.
+- [ ] Read `docs/release/1.0-security-review.md` and `docs/guide/known-limitations.md` plus the Persian equivalent.
 - [ ] Confirm the accepted risks are acceptable for the intended **local, single-installation** use.
 - [ ] Before operating a public multi-user service, arrange an independent penetration test, restricted FFmpeg execution, outgoing firewall controls, malware scanning, and an incident/update owner.
 - [ ] Confirm English and Persian user, deployment, backup, security, AI/provider, platform, and limitation guides describe the same actual behavior.
@@ -63,10 +63,10 @@ These steps need the owner's actual computer, second computer, OAuth app, and pr
 ## Publish 1.0 (owner approval required)
 
 1. Complete every required item above and retain the evidence privately.
-2. Set the version to \`1.0.0\` in \`pyproject.toml\` and \`src/wanger_academy_engine/__init__.py\`; date the changelog and release notes.
+2. Set the version to `1.0.0` in `pyproject.toml` and `src/wanger_academy_engine/__init__.py`; date the changelog and release notes.
 3. Merge only with every required CI job green on the release commit.
-4. Download the \`release-files\` artifact from the package job on that exact commit. It contains the wheel, source archive, user ZIP, and \`SHA256SUMS\`.
+4. Download the `release-files` artifact from the package job on that exact commit. It contains the wheel, source archive, user ZIP, and `SHA256SUMS`.
 5. Install the downloaded package on a clean computer and verify the checksums.
-6. Only with the owner's separate explicit approval, create and push the annotated \`v1.0.0\` tag and publish the GitHub Release.
+6. Only with the owner's separate explicit approval, create and push the annotated `v1.0.0` tag and publish the GitHub Release.
 
 To withdraw a release, mark it as a pre-release and publish a corrected version. Never move a tag.
