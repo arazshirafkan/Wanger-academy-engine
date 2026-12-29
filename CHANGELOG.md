@@ -14,8 +14,9 @@
 - Vazirmatn font for Persian text in videos; loudness levelling; a check of every finished video.
 - A setup code for new public servers.
 - Persian and English guides for backup, security, AI and voices, deployment, platforms, and limits.
-- Automated checks: real Windows and macOS installations, upgrade from the previous version, editor
-  workflow, package build, dependency audit, performance measurement.
+- Automated checks include real Windows/macOS installation workflows, upgrade from the previous
+  version, editor workflow, package build, dependency audit, and performance measurement. The
+  recorded macOS job was cancelled and is being retried; see the release checklist for the gate.
 
 ### Fixed
 

@@ -39,18 +39,22 @@ Drag a clip to move it and drag an edge to trim it. `S` splits at the playhead, 
 
 Connect an account under Publishing center → Accounts and platforms ([platform guide](platform-connections.md)). Create a post from a finished video, review and approve it, then send or schedule it. “Published” appears only after the platform confirms it. Send your first YouTube upload as Private. The application must be running at the scheduled time.
 
-## 6. Repurposing and AI
+## 6. Repurposing content
 
-“Repurpose content” makes short vertical clips, thumbnails, descriptions, hashtags, articles, and a website package. AI is optional: choose Gemini, OpenAI, another compatible service, or a model on your own computer, then “Test connection”. The provider bills you directly. AI text is a draft; check facts against your sources.
+“Repurpose content” makes short vertical clips, thumbnails, descriptions, hashtags, articles, and a website package.
+
+## 7. AI (optional)
+
+Choose Gemini, OpenAI, another compatible service, or a model on your own computer, then press “Test connection”. Local models can run without a paid API key; cloud providers bill you directly. AI text is a draft; check facts against your sources.
 
 Details, costs, and voices: [AI and voices](ai-and-voices.md).
 
-## 7. Backup
+## 8. Backup
 
 Settings → Backup and restore → “Make a backup”. The file contains everything, media included.
 Keep a copy on another disk. See [Backup and restore](backup-and-restore.md).
 
-## 8. Problems
+## 9. Problems
 
 | Problem | Solution |
 |---|---|
@@ -68,7 +72,6 @@ Keep a copy on another disk. See [Backup and restore](backup-and-restore.md).
 To check the installation without opening it: `start-windows.bat --check` or `./start.sh --check`.
 Settings → “Diagnostic report” gives a report without passwords or keys.
 
-To update, download the new version over the old program files and keep the `data` folder. Make a
-backup first. The first start updates the program and the database.
+To update, make a backup, download the new version over the old program files, and keep the `data` folder. The first start updates the program and the database.
 
 What the application cannot do is listed in [Known limitations](known-limitations.md).

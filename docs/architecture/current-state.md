@@ -1,7 +1,7 @@
 # Wanger Academy Engine: Current Architecture and Capability Baseline
 
-**Baseline date:** 2026-12-26  
-**Baseline:** Phases 0–25 plus the version 1.0 release-candidate hardening (PR #71)  
+**Baseline date:** 2026-12-29  
+**Baseline:** Phases 0–25 plus version 1.0.0rc1 hardening, merged to `main` via PR #71; not yet published as a release  
 **Current database schema:** v22  
 **Runtime:** Python 3.11+, SQLite, `pypdf`, `python-docx`, `tzdata`, and optional local eSpeak NG executable for TTS
 
@@ -39,7 +39,7 @@ The engine should remain modular and provider-independent. AI, research retrieva
 | Local web workspace | Bilingual FastAPI dashboard integrating project lifecycle, research intake, document editing/library, script development, quality review, storyboard, media, narration/TTS, settings, and render queue; account/session roles, managed files, backup/restore, durable single-host jobs, resource limits, logs, keyring-backed provider keys, and usage budgets | No production security certification or distributed multi-host execution |
 | Production platform (Phase 25) | Browser workflow from research to finished video: evidence coverage, planning, script editing with AI drafts and review, narration controls, media uploads with rights expiry, storyboard builder, multi-track timeline editor, repurposing, publishing center for nine destinations, five-tier plans, account recovery, embedded worker; see [production-platform.md](production-platform.md) | No platform or cloud AI provider has been accepted live in this repository; no payments or multi-host execution |
 | Operation (1.0 candidate) | Verified full backups with media, optional encryption and schedule, restore at the next start; self-repairing start scripts and `doctor`; SMTP email; optional malware scanner; readiness, metrics, and diagnostics | Mail server and scanner come from the operator; no independent security certification |
-| Quality automation | Ruff lint/format and pytest in GitHub Actions | No automated scientific fact-checking or grammar correction |
+| Quality automation | Four-environment Ubuntu/Windows × Python 3.11/3.14 Ruff and pytest matrix; real-media web integration; Chromium production/editor/upgrade workflow; Windows and macOS installation workflows; package build, installed-wheel smoke test, and dependency audit | The recorded macOS installation job was cancelled and is being retried; owner-device/live-service acceptance is separate. No automated scientific fact-checking or grammar correction |
 
 ### Revision export package
 
@@ -224,8 +224,7 @@ rights clearance, or human editorial approval. YouTube Analytics data is
 delayed and daily boundaries follow Pacific time. The targeted API adapter is
 per-video; bulk Reporting API ingestion, traffic-source/demographic reports,
 granular audience-retention curves, revenue, and automated optimization remain
-outside scope. CI passed on Ubuntu/Windows × Python 3.11/3.14 with 519 passed
-and 2 opt-in live tests skipped per matrix leg. See
+outside scope. Release-candidate CI on commit `7df8e8ef7b8f3dbc3153c96639e8647f75cd4750` collected 851 tests per quality-matrix leg: Ubuntu/Python 3.11 and 3.14 each passed 826 with 25 skipped; Windows/Python 3.11 and 3.14 each passed 823 with 28 skipped. Real-media web integration passed 846 with 5 skipped. The browser workflow, Windows installation/backup-restore workflow, and package/dependency-audit job passed. The macOS installation job was cancelled, so the run was not fully green; a targeted retry is required. The dependency audit found no known vulnerabilities in audited installed dependencies; the unpublished project itself was skipped by pip-audit. See
 [youtube-analytics.md](youtube-analytics.md).
 
 
