@@ -5,7 +5,7 @@ This checklist distinguishes automated evidence from owner-only acceptance. A gr
 ## Automated acceptance: required on the exact release commit
 
 - [ ] Quality matrix: Ubuntu and Windows, Python 3.11 and 3.14 (Ruff and full pytest suite).
-- [ ] Web integration: full test suite with real FFmpeg and eSpeak NG; optional OCR dependencies covered where installed.
+- [ ] Web integration: full test suite with real FFmpeg and eSpeak NG. The standard CI job does not install the optional OCR extra or Tesseract; if OCR is enabled in the target installation, separately verify image and scanned-PDF OCR with the configured language data.
 - [ ] Browser workflow: bootstrap a new account, produce a video, exercise the editor, upgrade an older installation, and record performance.
 - [ ] Windows installation: run \`start-windows.bat\` from a Persian path containing spaces; verify first install, idempotent second start, repair, strict doctor, browser video, backup verification, and restore into a clean folder.
 - [ ] macOS installation: run \`start.sh --check\`, strict doctor, and the focused video/backup/installation/web integration tests on \`macos-latest\`.
